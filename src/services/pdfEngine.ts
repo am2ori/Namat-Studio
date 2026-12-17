@@ -1148,12 +1148,14 @@ export async function exportFlattenedPdfBytes(
           height,
         });
       } else if (angle === 90) {
+        // The page is shown turned 90° clockwise, so the picture (made in the shown orientation) is
+        // turned 90° counter-clockwise about the page's bottom-right corner to sit on it upright.
         page.drawImage(embeddedImage, {
-          x: 0,
-          y: height,
+          x: width,
+          y: 0,
           width: visualWidth,
           height: visualHeight,
-          rotate: degrees(-90),
+          rotate: degrees(90),
         });
       } else if (angle === 180) {
         page.drawImage(embeddedImage, {
@@ -1164,12 +1166,14 @@ export async function exportFlattenedPdfBytes(
           rotate: degrees(180),
         });
       } else if (angle === 270) {
+        // Shown turned 270° clockwise (90° counter-clockwise): turn the picture 90° clockwise about
+        // the page's top-left corner.
         page.drawImage(embeddedImage, {
-          x: width,
-          y: 0,
+          x: 0,
+          y: height,
           width: visualWidth,
           height: visualHeight,
-          rotate: degrees(90),
+          rotate: degrees(-90),
         });
       }
     }

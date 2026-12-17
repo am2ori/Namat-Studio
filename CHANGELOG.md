@@ -49,6 +49,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Merging a PDF that contains a form now brings its fields along: they were lost, so the merged
   pages showed empty, unfillable boxes. Extracting pages now keeps the annotations, filled form
   fields, watermark and page numbers on those pages; before, the extracted file had the bare pages.
+- Pages turned 90° or 270° (scanned documents, or after using "Rotate") saved their edits turned
+  upside down and on the opposite side of the page: a rectangle at the top-left landed at the
+  bottom-right. Annotations, form values, watermark and page numbers now land where they were drawn on
+  all four orientations.
 - On laptop-sized windows (up to ~1,450 px wide) the first editing tools (Select, Pan, Text…) were
   cut off by the mode buttons and could not be clicked or scrolled to; the tool strip now scrolls
   from its edge when it overflows.
