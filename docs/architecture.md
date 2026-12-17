@@ -117,8 +117,12 @@ non-zero. e2e tests run against the **built** `dist/` (`npm run build` first) an
   `setDoc.annotations(value | prev => value)` / `setView.scale(...)`. Edits go straight into the tab, so a tab can
   never be out of date and the unsaved mark follows an edit at once. Opening, switching and closing a tab are each
   ONE `useDocStore.setState(...)`, so the screen never shows a new tab with the old document.
-- `App.tsx` still holds the large handlers (open, save, page operations, annotations) and passes props down.
-  Next: let the child components read the stores directly, and a history manager (undo for page operations,
-  merged history for drags).
+- What the user can do lives in `src/actions/` as plain functions that read the stores when they run (so they
+  are called from anywhere and tested without a screen): `pageOperations.ts`, `annotations.ts` (with the pure
+  history in `services/history.ts`), `save.ts` (save over, save as, modified copy, print, PNG export; every save
+  is rebuilt from the original bytes plus the edits and verified before anything is written) and `navigation.ts`.
+- `App.tsx` still holds the open-file / tab handlers, search and keyboard shortcuts, and passes props down.
+  Next: move those out too, let the child components read the stores directly, and a history manager (undo for
+  page operations, merged history for drags).
 - Edits are flattened at save time; live, editable PDF annotations are not supported.
 - `window.confirm` is still used for confirmations (a custom dialog is planned).

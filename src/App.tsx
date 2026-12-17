@@ -22,9 +22,6 @@ import {
   renderPageThumbnail,
   destroyPdfDocument,
   findSearchMatches,
-  exportFlattenedPdfBytes,
-  InvalidPdfOutputError,
-  verifyPdfOutput,
   createBlankPdfDocumentBytes,
   createSamplePdfBytes,
 } from './services/pdfEngine';
@@ -52,6 +49,13 @@ import { SearchBar } from './components/SearchBar';
 import { lazyModal } from './components/lazyModal';
 import { UpdateBanner } from './components/UpdateBanner';
 import { jumpToPage } from './actions/navigation';
+import {
+  exportCurrentPagePng,
+  printPdf,
+  saveAsNewFile,
+  saveModifiedCopy,
+  saveOverwriteOriginal,
+} from './actions/save';
 import {
   addAnnotation,
   updateAnnotation,
@@ -88,7 +92,6 @@ import {
   setDoc,
   setView,
   VIEW_RESET,
-  markActiveTabSaved,
   DEFAULT_WATERMARK,
   DEFAULT_PAGE_NUMBERS,
 } from './state/documentStore';
@@ -115,7 +118,6 @@ export function App() {
   const activeDocId = useDocStore((s) => s.activeId);
   const fileName = useActiveDoc('fileName');
   const desktopFilePath = useActiveDoc('desktopFilePath');
-  const fileHandle = useActiveDoc('fileHandle');
   const pdfBytes = useActiveDoc('pdfBytes');
   const currentPage = useActiveDoc('currentPage');
   const totalPages = useActiveDoc('totalPages');
@@ -694,133 +696,6 @@ export function App() {
     );
   };
 
-  // ==================== MULTIPLE SAVE OPTIONS (OVERWRITE, SAVE AS, SAVE COPY) ====================
-  const buildFinalPdfBytes = async (): Promise<Uint8Array | null> => {
-    if (!pdfBytes) return null;
-    return await exportFlattenedPdfBytes(
-      pdfBytes,
-      annotations,
-      formFields,
-      watermark,
-      pageNumbers,
-      metadata
-    );
-  };
-
-  // Builds the final bytes and re-opens them before anything is written: if the result is not a
-  // complete PDF with the same page count, we stop here and the original file is never touched.
-  const buildVerifiedPdfBytes = async (): Promise<Uint8Array | null> => {
-    const bytes = await buildFinalPdfBytes();
-    if (!bytes) return null;
-    await verifyPdfOutput(bytes, pdfDoc?.numPages);
-    return bytes;
-  };
-
-  const saveErrorMessage = (err: unknown, arFallback: string, enFallback: string): string => {
-    if (err instanceof InvalidPdfOutputError) {
-      return lang === 'ar'
-        ? 'تعذّر إنشاء ملف PDF سليم، لم يتم حفظ أي شيء والملف الأصلي كما هو'
-        : 'Could not build a valid PDF. Nothing was saved and your original file is untouched';
-    }
-    return lang === 'ar' ? arFallback : enFallback;
-  };
-
-  // Option 1: Save Overwrite directly over the original file.
-  // The in-memory document (`pdfBytes`) and its edit state (annotations, form fields, watermark,
-  // page numbers, undo history) stay exactly as they are: every save is rebuilt from the clean
-  // original plus the current edits. Replacing `pdfBytes` with the saved (flattened) bytes would
-  // stamp the watermark / page numbers / field values a second time on the next save and throw
-  // away the user's ability to keep editing or undo.
-  const handleSaveOverwriteOriginal = async () => {
-    if (!pdfBytes) return;
-    const signatureAtSave = editSignature({ pdfBytes, annotations, formFields, watermark, pageNumbers, metadata });
-    setUi.isExporting(true);
-    try {
-      const finalBytes = await buildVerifiedPdfBytes();
-      if (!finalBytes) return;
-
-      const result = await platform.saveOverwrite(finalBytes, { desktopFilePath, fileHandle }, fileName);
-      if (result.status === 'cancelled') return;
-
-      if (result.handle) setDoc.fileHandle(result.handle);
-      markActiveTabSaved(signatureAtSave);
-      const savedName = result.name || fileName;
-      showToast(
-        result.how === 'overwrite'
-          ? lang === 'ar'
-            ? `تم الحفظ فوق الملف الأصلي مباشرة (${fileName}) ✓`
-            : `Saved directly over original file (${fileName}) ✓`
-          : result.how === 'picker'
-          ? lang === 'ar'
-            ? `تم حفظ التعديلات على الملف (${savedName}) ✓`
-            : `Saved changes to (${savedName}) ✓`
-          : lang === 'ar'
-          ? `تم حفظ الملف بنفس الاسم الأصلي (${fileName}) ✓`
-          : `Saved file as (${fileName}) ✓`
-      );
-    } catch (err) {
-      console.error('Save overwrite error:', err);
-      showToast(saveErrorMessage(err, 'حدث خطأ أثناء حفظ الملف', 'Error saving PDF file'));
-    } finally {
-      setUi.isExporting(false);
-    }
-  };
-
-  // Option 2: Save As (Choose new location / filename)
-  const handleSaveAsNewFile = async () => {
-    if (!pdfBytes) return;
-    const signatureAtSave = editSignature({ pdfBytes, annotations, formFields, watermark, pageNumbers, metadata });
-    setUi.isExporting(true);
-    try {
-      const finalBytes = await buildVerifiedPdfBytes();
-      if (!finalBytes) return;
-
-      const result = await platform.saveAs(finalBytes, fileName);
-      if (result.status === 'cancelled') return;
-
-      if (result.handle) setDoc.fileHandle(result.handle);
-      if (result.name) setDoc.fileName(result.name);
-      markActiveTabSaved(signatureAtSave);
-      showToast(
-        result.how === 'picker'
-          ? lang === 'ar'
-            ? `تم حفظ الملف باسم "${result.name}" بنجاح ✓`
-            : `Saved file as "${result.name}" ✓`
-          : lang === 'ar'
-          ? 'تم حفظ الملف بنجاح ✓'
-          : 'File saved successfully ✓'
-      );
-    } catch (err) {
-      console.error('Save as error:', err);
-      showToast(saveErrorMessage(err, 'حدث خطأ أثناء الحفظ باسم', 'Error during Save As'));
-    } finally {
-      setUi.isExporting(false);
-    }
-  };
-
-  // Option 3: Save Modified Copy (-معدل.pdf / -modified.pdf)
-  const handleSaveAndDownloadPdf = async () => {
-    if (!pdfBytes) return;
-    setUi.isExporting(true);
-    try {
-      const finalBytes = await buildVerifiedPdfBytes();
-      if (!finalBytes) return;
-      const cleanName = (fileName || 'Document').replace(/\.pdf$/i, '');
-      const suffix = lang === 'ar' ? '-معدل.pdf' : '-modified.pdf';
-      platform.download(finalBytes, `${cleanName}${suffix}`);
-      showToast(
-        lang === 'ar'
-          ? 'تم تنزيل نسخة PDF معدلة بكامل الحقول والتعديلات ✓'
-          : 'Downloaded modified PDF copy with all fields & edits ✓'
-      );
-    } catch (err) {
-      console.error('Export error:', err);
-      showToast(saveErrorMessage(err, 'حدث خطأ أثناء تصدير الملف', 'Error exporting PDF'));
-    } finally {
-      setUi.isExporting(false);
-    }
-  };
-
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -845,9 +720,9 @@ export function App() {
         e.preventDefault();
         if (!pdfDoc) return;
         if (e.shiftKey) {
-          handleSaveAsNewFile();
+          saveAsNewFile();
         } else {
-          handleSaveOverwriteOriginal();
+          saveOverwriteOriginal();
         }
         return;
       }
@@ -973,29 +848,6 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pagesTextMap]);
 
-  const handleExportCurrentPagePng = async () => {
-    if (!pdfDoc) return;
-    const dataUrl = await renderPageThumbnail(pdfDoc, currentPage, 1600);
-    platform.download(dataUrl, `${(fileName || 'Document').replace(/\.pdf$/i, '')}-page-${currentPage}.png`);
-    showToast(
-      lang === 'ar'
-        ? `تم حفظ الصفحة ${currentPage} كصورة عالية الدقة`
-        : `Saved page ${currentPage} as high-res PNG`
-    );
-  };
-
-  const handlePrintPdf = async () => {
-    if (!pdfBytes) return;
-    setUi.isExporting(true);
-    try {
-      const finalBytes = await buildFinalPdfBytes();
-      if (!finalBytes) return;
-      platform.print(finalBytes);
-    } finally {
-      setUi.isExporting(false);
-    }
-  };
-
   const getToolHelperText = (): string | null => {
     if (!pdfDoc || isViewOnlyLocked) return null;
     if (activeTab !== 'edit' && activeTool === 'hand') return null;
@@ -1115,11 +967,11 @@ export function App() {
           openFile: handleTriggerOpenFilePicker,
           createBlank: handleCreateBlankPdf,
           loadSample: handleLoadSampleDocument,
-          saveOverwrite: handleSaveOverwriteOriginal,
-          saveAs: handleSaveAsNewFile,
-          saveCopy: handleSaveAndDownloadPdf,
-          exportPagePng: handleExportCurrentPagePng,
-          print: handlePrintPdf,
+          saveOverwrite: saveOverwriteOriginal,
+          saveAs: saveAsNewFile,
+          saveCopy: saveModifiedCopy,
+          exportPagePng: exportCurrentPagePng,
+          print: printPdf,
           openRecent: handleOpenRecentFile,
           clearRecent: async () => {
             await clearAllRecentFiles();
@@ -1200,7 +1052,7 @@ export function App() {
               toggleSearch: () => setUi.showSearchBar((s) => !s),
               openPageText: () => setUi.isPageTextModalOpen(true),
               rotateCurrentPage: () => rotatePage(currentPage, 90),
-              print: handlePrintPdf,
+              print: printPdf,
               openSignature: () => setUi.isSignatureModalOpen(true),
               openStamp: () => setUi.isStampModalOpen(true),
               quickInsert: quickInsert,
@@ -1217,10 +1069,10 @@ export function App() {
                 }
               },
               openFile: handleTriggerOpenFilePicker,
-              saveOverwrite: handleSaveOverwriteOriginal,
-              saveAs: handleSaveAsNewFile,
-              saveCopy: handleSaveAndDownloadPdf,
-              exportPagePng: handleExportCurrentPagePng,
+              saveOverwrite: saveOverwriteOriginal,
+              saveAs: saveAsNewFile,
+              saveCopy: saveModifiedCopy,
+              exportPagePng: exportCurrentPagePng,
             }}
           />
 
@@ -1296,11 +1148,11 @@ export function App() {
                   onChangePageNumbers={setDoc.pageNumbers}
                   metadata={metadata}
                   onChangeMetadata={setDoc.metadata}
-                  onSaveOverwrite={handleSaveOverwriteOriginal}
-                  onSaveAs={handleSaveAsNewFile}
-                  onExportPdf={handleSaveAndDownloadPdf}
-                  onExportCurrentPagePng={handleExportCurrentPagePng}
-                  onPrint={handlePrintPdf}
+                  onSaveOverwrite={saveOverwriteOriginal}
+                  onSaveAs={saveAsNewFile}
+                  onExportPdf={saveModifiedCopy}
+                  onExportCurrentPagePng={exportCurrentPagePng}
+                  onPrint={printPdf}
                   isExporting={isExporting}
                   lang={lang}
                 />
