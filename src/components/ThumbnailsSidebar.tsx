@@ -1,0 +1,148 @@
+import React, { useMemo } from 'react';
+import { FilePlus2, RotateCw, X } from 'lucide-react';
+import { getTranslations } from '../i18n/translations';
+import { AppLanguage, PdfAnnotation } from '../types/pdf';
+import { LazyThumbFrame } from './LazyThumbFrame';
+
+interface ThumbnailsSidebarProps {
+  lang: AppLanguage;
+  thumbnails: string[];
+  currentPage: number;
+  totalPages: number;
+  annotations: PdfAnnotation[];
+  /** False while the file is view-only: merging would modify it. */
+  canMerge: boolean;
+  requestThumbnail: (pageNumber: number) => void;
+  cancelThumbnail: (pageNumber: number) => void;
+  onJumpToPage: (pageNumber: number) => void;
+  onRotatePage: (pageNumber: number, delta: 90 | -90) => void;
+  onMergeFiles: (files: FileList) => void;
+  onClose: () => void;
+}
+
+/** Page list on the side of the workspace: lazy thumbnails, annotation counts, rotate and merge. */
+export const ThumbnailsSidebar: React.FC<ThumbnailsSidebarProps> = ({
+  lang,
+  thumbnails,
+  currentPage,
+  totalPages,
+  annotations,
+  canMerge,
+  requestThumbnail,
+  cancelThumbnail,
+  onJumpToPage,
+  onRotatePage,
+  onMergeFiles,
+  onClose,
+}) => {
+  const t = getTranslations(lang);
+
+  // One pass instead of filtering every annotation for every page.
+  const annotationCounts = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const a of annotations) counts.set(a.pageNumber, (counts.get(a.pageNumber) ?? 0) + 1);
+    return counts;
+  }, [annotations]);
+
+  return (
+    <>
+      <div
+        onClick={onClose}
+        className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-30 lg:hidden"
+      />
+
+      <aside className="fixed lg:static top-0 start-0 bottom-0 w-60 sm:w-52 bg-white dark:bg-slate-900 border-e border-slate-200 dark:border-slate-800 flex flex-col z-40 lg:z-20 shadow-2xl lg:shadow-none shrink-0">
+        <div className="p-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+            {t.menuPages} ({totalPages})
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
+          {thumbnails.map((thumb, idx) => {
+            const pNum = idx + 1;
+            const isCurrent = currentPage === pNum;
+            const pageAnnsCount = annotationCounts.get(pNum) ?? 0;
+
+            return (
+              <div
+                key={pNum}
+                onClick={() => {
+                  onJumpToPage(pNum);
+                  if (window.innerWidth < 1024) onClose();
+                }}
+                className={`group cursor-pointer rounded-xl p-1.5 border-2 transition ${
+                  isCurrent
+                    ? 'border-blue-600 bg-blue-50/50 dark:bg-blue-950/40'
+                    : 'border-transparent hover:border-slate-300 dark:hover:border-slate-700 bg-slate-50 dark:bg-slate-800/50'
+                }`}
+              >
+                <LazyThumbFrame
+                  pageNumber={pNum}
+                  hasThumb={!!thumb}
+                  requestThumbnail={requestThumbnail}
+                  cancelThumbnail={cancelThumbnail}
+                  className="relative bg-white rounded-lg overflow-hidden shadow-sm flex items-center justify-center min-h-[96px]"
+                >
+                  {thumb ? (
+                    <img src={thumb} alt={`Page ${pNum}`} className="w-full h-auto object-contain" />
+                  ) : (
+                    <span className="text-[11px] text-slate-400">...</span>
+                  )}
+                  {pageAnnsCount > 0 && (
+                    <span className="absolute top-1 start-1 px-1.5 py-0.5 rounded bg-blue-600 text-white text-[10px] font-extrabold shadow">
+                      {pageAnnsCount}
+                    </span>
+                  )}
+                </LazyThumbFrame>
+                <div className="mt-1 flex items-center justify-between px-1">
+                  <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                    {t.pageLabel} {pNum}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onRotatePage(pNum, 90);
+                    }}
+                    className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 transition"
+                    title={t.btnRotate}
+                  >
+                    <RotateCw className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {canMerge && (
+          <div className="p-2 border-t border-slate-200 dark:border-slate-800">
+            <label className="w-full py-1.5 px-2.5 rounded-xl bg-slate-100 hover:bg-blue-50 dark:bg-slate-800 text-blue-600 dark:text-blue-400 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition">
+              <FilePlus2 className="w-3.5 h-3.5" />
+              <span>{lang === 'ar' ? 'دمج ملف PDF' : 'Merge PDF'}</span>
+              <input
+                type="file"
+                accept="application/pdf"
+                multiple
+                onChange={(e) =>
+                  e.target.files && e.target.files.length > 0 && onMergeFiles(e.target.files)
+                }
+                className="hidden"
+              />
+            </label>
+          </div>
+        )}
+      </aside>
+    </>
+  );
+};
+
+export default ThumbnailsSidebar;
