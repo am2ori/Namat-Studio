@@ -1,29 +1,51 @@
 // UTS PDF Studio — Service Worker (offline support for the installable PWA)
-// __APP_VERSION__ and the precache list are injected at build time by vite.config.ts
+// The version, the build id and the precache list below are injected at build time by vite.config.ts.
 const APP_VERSION = '__APP_VERSION__';
-const CACHE_NAME = 'uts-pdf-studio-v' + APP_VERSION;
+const BUILD_ID = '__BUILD_ID__';
+const CACHE_PREFIX = 'uts-pdf-studio-';
+const CACHE_NAME = CACHE_PREFIX + BUILD_ID;
 const PRECACHE_LIST = '__PRECACHE_LIST__';
 
+// A new version is installed in the background but does NOT take over by itself: an open page keeps
+// running the version it was loaded with (whose lazily loaded chunks have different names), and the
+// page decides when to switch (it asks us with SKIP_WAITING once the user agreed and saved their work).
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(async (cache) => {
+    caches.open(CACHE_NAME).then((cache) => {
       const list = Array.isArray(PRECACHE_LIST) ? PRECACHE_LIST : ['/', '/index.html'];
-      // Add one by one so a single failing asset never breaks the whole install
-      await Promise.all(
-        ['/', ...list].map((url) => cache.add(new Request(url, { cache: 'reload' })).catch(() => {}))
-      );
+      // All or nothing: a half-filled cache would break the app offline, so if anything fails the install
+      // fails, the current version keeps running, and the browser retries later.
+      return Promise.all(['/', ...list].map((url) => cache.add(new Request(url, { cache: 'reload' }))));
     })
   );
-  self.skipWaiting();
 });
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+});
+
+// Keeps this build's cache and the one before it. Pages of the previous version that are still open
+// (another tab, a window nobody reloaded) can then still find their lazily loaded chunks.
+function cachesToDelete(keys) {
+  const builds = keys
+    .filter((k) => k.startsWith(CACHE_PREFIX))
+    .map((k) => ({ key: k, id: Number(k.slice(CACHE_PREFIX.length)) }));
+  const keep = new Set(
+    builds
+      .filter((b) => Number.isFinite(b.id))
+      .sort((x, y) => y.id - x.id)
+      .slice(0, 2)
+      .map((b) => b.key)
+  );
+  keep.add(CACHE_NAME);
+  return builds.map((b) => b.key).filter((k) => !keep.has(k));
+}
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) =>
-        Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-      )
+      .then((keys) => Promise.all(cachesToDelete(keys).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

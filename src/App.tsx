@@ -119,6 +119,7 @@ import { APP_VERSION, APP_AUTHOR, APP_WEBSITE, APP_WEBSITE_LABEL } from './versi
 import { PdfPageWorkspace } from './components/PdfPageWorkspace';
 import { LazyThumbFrame } from './components/LazyThumbFrame';
 import { lazyModal } from './components/lazyModal';
+import { UpdateBanner } from './components/UpdateBanner';
 import { ThumbnailQueue } from './services/thumbnailQueue';
 import { hostFetch, isDesktopHost } from './services/desktopHost';
 import { editSignature, hasUnsavedChanges } from './services/dirtyState';
@@ -3434,6 +3435,8 @@ export function App() {
           )}
         </>
       )}
+
+      <UpdateBanner lang={lang} hasUnsavedChanges={unsavedTabIds.size > 0} />
 
       {/* ==================== 6. MODALS ==================== */}
       {pdfDoc && (

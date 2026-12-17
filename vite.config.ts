@@ -5,7 +5,8 @@ import { join, relative, resolve } from 'node:path';
 
 const pkg = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8'));
 const APP_VERSION: string = pkg.version;
-const BUILD_DATE = new Date().toISOString();
+const BUILD_STAMP = Date.now();
+const BUILD_DATE = new Date(BUILD_STAMP).toISOString();
 
 // Generates dist/sw.js from public/sw.js with the app version and a full precache list,
 // so the installed PWA (Android / iPhone / macOS / Windows browsers) works 100% offline
@@ -33,12 +34,16 @@ function serviceWorkerPrecachePlugin(): Plugin {
       );
       const swPath = join(outDir, 'sw.js');
       const template = readFileSync(swPath, 'utf8');
-      writeFileSync(
-        swPath,
-        template
-          .replace('__APP_VERSION__', APP_VERSION)
-          .replace("'__PRECACHE_LIST__'", JSON.stringify(precache))
-      );
+      // Quoted placeholders only, so a mention in a comment can never be the one that gets replaced.
+      const output = template
+        .replace("'__APP_VERSION__'", JSON.stringify(APP_VERSION))
+        .replace("'__BUILD_ID__'", JSON.stringify(String(BUILD_STAMP)))
+        .replace("'__PRECACHE_LIST__'", JSON.stringify(precache));
+      const leftover = output.match(/'__[A-Z_]+__'/);
+      if (leftover) {
+        throw new Error(`sw.js still contains the placeholder ${leftover[0]}: it was not injected`);
+      }
+      writeFileSync(swPath, output);
       writeFileSync(
         join(outDir, 'version.json'),
         JSON.stringify({ version: APP_VERSION, buildDate: BUILD_DATE }, null, 2)

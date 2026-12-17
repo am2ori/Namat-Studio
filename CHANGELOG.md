@@ -14,6 +14,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Updated Vite to a patched version.
 
 ### Changed
+- App updates no longer switch the open page underneath you: a banner offers "Update now" (disabled
+  while there are unsaved changes) and only that page reloads. The previous version's files are kept
+  so other open windows keep working until they are reloaded.
 - Faster start-up: the JavaScript needed to open a file is about half the size (388 KB → 191 KB
   compressed). The PDF editing library and the dialogs (signature, stamp, presentation, page text,
   page organizer, tools) are downloaded the first time they are used, and still work offline.
@@ -26,6 +29,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
   automatically).
 
 ### Fixed
+- The offline cache was never renamed between versions (the version number was injected into a comment
+  instead of the code), so old files piled up. Caches now follow the build, the build fails if the
+  injection ever breaks again, and a half-downloaded update can no longer be activated.
 - Rotating, deleting or reordering pages, switching tabs and closing a file now release the previous
   document from memory instead of keeping every old copy alive until the tab is closed; the print
   preview's temporary link is released too.
