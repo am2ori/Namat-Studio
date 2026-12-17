@@ -32,7 +32,14 @@ A document tab holds:
 
 - `pdfBytes`: the PDF **as it was opened** (or after a page operation). Saving never replaces it.
 - the user's edits, kept separate from the bytes: `annotations`, `formFields` (values), `watermark`,
-  `pageNumbers`, `metadata`, plus undo/redo stacks.
+  `pageNumbers`, `metadata`, plus its undo/redo `history` (`src/state/history.ts`).
+
+**Undo/redo** is a pure, immutable structure: each entry is a `DocSnapshot` (`pdfBytes`, `annotations`,
+`formFields`) taken *before* a change. Snapshots share references with the live state (nothing is copied), so an
+annotation edit costs a few pointers and a page operation keeps only the previous bytes array; a byte budget
+(200 MB of distinct PDFs) and an entry limit drop the oldest steps. Changes that pass the same `key` within
+~0.9 s (dragging, typing in a box or a form field) merge into one step. Undoing a page operation reloads the
+previous bytes (`applySnapshot` in `App.tsx`).
 
 **Every save rebuilds the output from `pdfBytes` + the current edits** (`exportFlattenedPdfBytes`). That is why
 saving twice never stamps a watermark twice, and why the user can keep editing and undoing after a save.
@@ -108,7 +115,6 @@ non-zero. e2e tests run against the **built** `dist/` (`npm run build` first) an
 ## Known debts (tracked in `PLAN.md`)
 
 - `App.tsx` still owns ~50 `useState`s and the large handlers (open, save, page operations, annotations). The plan
-  is a small store in `src/state/` with selectors plus a history manager (undo for page operations, merged
-  history for drags).
+  is a small store in `src/state/` with selectors; the history manager is done.
 - Edits are flattened at save time; live, editable PDF annotations are not supported.
 - `window.confirm` is still used for confirmations (a custom dialog is planned).

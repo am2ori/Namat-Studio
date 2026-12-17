@@ -417,25 +417,32 @@ export function WorkspaceToolbar({
                 </button>
               </div>
 
-              <div className="flex items-center gap-0.5 shrink-0">
-                <button
-                  type="button"
-                  disabled={!canUndo}
-                  onClick={actions.undo}
-                  className="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 disabled:opacity-35"
-                >
-                  <Undo2 className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  disabled={!canRedo}
-                  onClick={actions.redo}
-                  className="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 disabled:opacity-35"
-                >
-                  <Redo2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
             </>
+          )}
+
+          {(activeTab === 'edit' || activeTab === 'pages') && !isViewOnlyLocked && (
+            <div className="flex items-center gap-0.5 shrink-0">
+              <button
+                type="button"
+                disabled={!canUndo}
+                onClick={actions.undo}
+                aria-label={t.btnUndo}
+                title={`${t.btnUndo} (Ctrl+Z)`}
+                className="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 disabled:opacity-35"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={!canRedo}
+                onClick={actions.redo}
+                aria-label={t.btnRedo}
+                title={`${t.btnRedo} (Ctrl+Y)`}
+                className="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 disabled:opacity-35"
+              >
+                <Redo2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
           )}
         </div>
       </div>

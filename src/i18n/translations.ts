@@ -52,6 +52,8 @@ export const UI_TEXT = {
     btnFillAnywhere: 'كتابة بأي مكان',
     btnRotate: 'تدوير',
     btnPrint: 'طباعة',
+    btnUndo: 'تراجع',
+    btnRedo: 'إعادة',
     // Edit Tools
     toolSelect: 'تحديد',
     toolHand: 'تحريك',
@@ -150,6 +152,8 @@ export const UI_TEXT = {
     btnFillAnywhere: 'Type Anywhere',
     btnRotate: 'Rotate',
     btnPrint: 'Print',
+    btnUndo: 'Undo',
+    btnRedo: 'Redo',
     // Edit Tools
     toolSelect: 'Select',
     toolHand: 'Pan',

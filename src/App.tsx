@@ -15,6 +15,7 @@ import {
   PageViewMode,
   PdfAnnotation,
   PdfFormField,
+  DocSnapshot,
   ToolType,
   WatermarkSettings,
   PageNumberSettings,
@@ -76,6 +77,15 @@ import { lazyModal } from './components/lazyModal';
 import { UpdateBanner } from './components/UpdateBanner';
 import { ThumbnailQueue } from './services/thumbnailQueue';
 import { getPlatform, type WritableFileHandle } from './platform';
+import {
+  canRedo,
+  canUndo,
+  emptyHistory,
+  recordChange,
+  redoHistory,
+  undoHistory,
+  type History,
+} from './state/history';
 
 /** Chrome's "install this app" event: not part of the standard DOM typings. */
 interface BeforeInstallPromptEvent extends Event {
@@ -94,6 +104,9 @@ const PresentationModeModal = lazyModal(() => import('./components/PresentationM
 const AboutVersionModal = lazyModal(() => import('./components/AboutVersionModal'));
 const PageOrganizerView = lazy(() => import('./components/PageOrganizerView'));
 const ToolsAndSaveView = lazy(() => import('./components/ToolsAndSaveView'));
+
+/** The PDF bytes a history entry keeps alive (annotation-only entries share the live document's). */
+const historyBytesOf = (snapshot: DocSnapshot): Uint8Array => snapshot.pdfBytes;
 
 const DEFAULT_WATERMARK: WatermarkSettings = {
   enabled: false,
@@ -204,8 +217,7 @@ export function App() {
   const [formFields, setFormFields] = useState<PdfFormField[]>([]);
   const [highlightFormFields, setHighlightFormFields] = useState<boolean>(true);
   const [annotations, setAnnotations] = useState<PdfAnnotation[]>([]);
-  const [undoStack, setUndoStack] = useState<PdfAnnotation[][]>([]);
-  const [redoStack, setRedoStack] = useState<PdfAnnotation[][]>([]);
+  const [history, setHistory] = useState<History<DocSnapshot>>(() => emptyHistory());
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
 
   // Document-level enhancements for active document
@@ -217,6 +229,20 @@ export function App() {
     subject: '',
     keywords: 'PDF, UTS Studio',
   });
+
+  // The document as it is right now, readable from callbacks that must not depend on it (drag updates).
+  const liveDocRef = useRef<DocSnapshot | null>(null);
+  liveDocRef.current = pdfBytes ? { pdfBytes, annotations, formFields } : null;
+
+  /**
+   * Remembers `before` so the change about to happen can be undone. Changes with the same `key` that
+   * follow each other quickly (typing, dragging) become one undo step.
+   */
+  const recordHistory = useCallback((before: DocSnapshot | null, key?: string) => {
+    if (!before) return;
+    const now = Date.now();
+    setHistory((h) => recordChange(h, before, { key, now, bytesOf: historyBytesOf }));
+  }, []);
 
   const imageUploadInputRef = useRef<HTMLInputElement | null>(null);
   const newTabFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -396,8 +422,7 @@ export function App() {
               totalPages,
               annotations,
               formFields,
-              undoStack,
-              redoStack,
+              history,
               watermark,
               pageNumbers,
               metadata,
@@ -415,8 +440,7 @@ export function App() {
     totalPages,
     annotations,
     formFields,
-    undoStack,
-    redoStack,
+    history,
     watermark,
     pageNumbers,
     metadata,
@@ -521,7 +545,7 @@ export function App() {
 
   // Reload modified bytes inside the CURRENT active tab
   const reloadCurrentTabBytes = useCallback(
-    async (bytes: Uint8Array, vectorFontMode = useVectorFontEngine) => {
+    async (bytes: Uint8Array, vectorFontMode = useVectorFontEngine): Promise<boolean> => {
       try {
         const doc = await loadPdfJsDocument(bytes, vectorFontMode);
         const firstPage = await doc.getPage(Math.min(currentPage, doc.numPages));
@@ -537,9 +561,11 @@ export function App() {
         }
 
         populateThumbnailsAndText(doc);
+        return true;
       } catch (err) {
         console.error('Failed to reload PDF bytes:', err);
         showToast(lang === 'ar' ? 'تعذر تحديث صفحات الملف' : 'Failed to reload PDF pages');
+        return false;
       }
     },
     [
@@ -613,8 +639,7 @@ export function App() {
           totalPages: doc.numPages,
           annotations: initialAnns,
           formFields: extractedFields,
-          undoStack: [],
-          redoStack: [],
+          history: emptyHistory(),
           watermark: { ...DEFAULT_WATERMARK },
           pageNumbers: { ...DEFAULT_PAGE_NUMBERS },
           metadata: initialMeta,
@@ -641,8 +666,7 @@ export function App() {
         setIsAutoFit(true);
         setAnnotations(initialAnns);
         setFormFields(extractedFields);
-        setUndoStack([]);
-        setRedoStack([]);
+        setHistory(emptyHistory());
         setSelectedAnnotationId(null);
         setWatermark({ ...DEFAULT_WATERMARK });
         setPageNumbers({ ...DEFAULT_PAGE_NUMBERS });
@@ -761,8 +785,7 @@ export function App() {
       setScale(computeFitScaleForWidth(vp.width, pageViewMode));
       setAnnotations(target.annotations);
       setFormFields(target.formFields || []);
-      setUndoStack(target.undoStack);
-      setRedoStack(target.redoStack);
+      setHistory(target.history);
       setWatermark(target.watermark);
       setPageNumbers(target.pageNumbers);
       setMetadata(target.metadata);
@@ -829,8 +852,7 @@ export function App() {
       setThumbnails([]);
       setAnnotations([]);
       setFormFields([]);
-      setUndoStack([]);
-      setRedoStack([]);
+      setHistory(emptyHistory());
       setSelectedAnnotationId(null);
       return;
     }
@@ -855,6 +877,7 @@ export function App() {
   // Update interactive AcroForm field values
   const handleUpdateFormField = useCallback(
     (fieldId: string, value: string | boolean) => {
+      recordHistory(liveDocRef.current, `field:${fieldId}`);
       setFormFields((prev) => {
         const target = prev.find((f) => f.id === fieldId);
         if (!target) return prev;
@@ -878,11 +901,12 @@ export function App() {
         // ignore annotationStorage errors
       }
     },
-    [pdfDoc]
+    [pdfDoc, recordHistory]
   );
 
   // Reset all interactive form fields to empty/unchecked
   const handleClearAllFormFields = () => {
+    recordHistory(liveDocRef.current);
     setFormFields((prev) =>
       prev.map((f) => ({
         ...f,
@@ -898,8 +922,7 @@ export function App() {
 
   // Annotation Mutation Helpers with Undo/Redo
   const pushHistory = (nextAnnotations: PdfAnnotation[]) => {
-    setUndoStack((prev) => [...prev.slice(-25), annotations]);
-    setRedoStack([]);
+    recordHistory(liveDocRef.current);
     setAnnotations(nextAnnotations);
   };
 
@@ -909,9 +932,10 @@ export function App() {
 
   const handleUpdateAnnotation = useCallback(
     (id: string, patch: Partial<PdfAnnotation>) => {
+      recordHistory(liveDocRef.current, `ann:${id}`); // dragging / typing = one undo step
       setAnnotations((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
     },
-    []
+    [recordHistory]
   );
 
   const handleDeleteAnnotation = (id: string) => {
@@ -939,22 +963,30 @@ export function App() {
     showToast(lang === 'ar' ? 'تم تكرار العنصر' : 'Item duplicated');
   };
 
-  const handleUndo = () => {
-    if (undoStack.length === 0) return;
-    const previous = undoStack[undoStack.length - 1];
-    setRedoStack((prev) => [...prev, annotations]);
-    setUndoStack((prev) => prev.slice(0, -1));
-    setAnnotations(previous);
+  // Puts a history snapshot back on screen. A page operation replaced the PDF itself, so the old one
+  // is loaded again first; if that fails nothing changes and the caller keeps the history as it was.
+  const applySnapshot = async (snapshot: DocSnapshot): Promise<boolean> => {
+    if (snapshot.pdfBytes !== pdfBytes && !(await reloadCurrentTabBytes(snapshot.pdfBytes))) return false;
+    setAnnotations(snapshot.annotations);
+    setFormFields(snapshot.formFields);
     setSelectedAnnotationId(null);
+    return true;
   };
 
-  const handleRedo = () => {
-    if (redoStack.length === 0) return;
-    const next = redoStack[redoStack.length - 1];
-    setUndoStack((prev) => [...prev, annotations]);
-    setRedoStack((prev) => prev.slice(0, -1));
-    setAnnotations(next);
-    setSelectedAnnotationId(null);
+  const handleUndo = async () => {
+    const current = liveDocRef.current;
+    const step = current && undoHistory(history, current);
+    if (!step) return;
+    setHistory(step.history);
+    if (!(await applySnapshot(step.state))) setHistory(history);
+  };
+
+  const handleRedo = async () => {
+    const current = liveDocRef.current;
+    const step = current && redoHistory(history, current);
+    if (!step) return;
+    setHistory(step.history);
+    if (!(await applySnapshot(step.state))) setHistory(history);
   };
 
   // Quick 1-Click Form Fillers (Checkmark ✓, Cross ✗, Today's Date)
@@ -1227,10 +1259,10 @@ export function App() {
         handleDeleteAnnotation(selectedAnnotationId);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
-        handleUndo();
+        void handleUndo();
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
         e.preventDefault();
-        handleRedo();
+        void handleRedo();
       } else if (e.key === 'PageDown' || (e.key === 'ArrowLeft' && !selectedAnnotationId)) {
         if (pdfDoc && currentPage < totalPages) {
           e.preventDefault();
@@ -1338,6 +1370,7 @@ export function App() {
   const handleRotatePage = async (pageNum: number, delta: 90 | -90) => {
     if (!pdfBytes) return;
     const updated = await rotatePageBytes(pdfBytes, pageNum, delta);
+    recordHistory({ pdfBytes, annotations, formFields });
     setAnnotations((prev) => rotateAnnotationsForPage(prev, pageNum, delta));
     setFormFields((prev) => rotateFormFieldsForPage(prev, pageNum, delta));
     await reloadCurrentTabBytes(updated);
@@ -1347,6 +1380,7 @@ export function App() {
   const handleRotateAllPages = async (delta: 90 | -90) => {
     if (!pdfBytes) return;
     const updated = await rotateAllPagesBytes(pdfBytes, delta);
+    recordHistory({ pdfBytes, annotations, formFields });
     setAnnotations((prev) => {
       let next = prev;
       for (let p = 1; p <= totalPages; p++) {
@@ -1369,6 +1403,7 @@ export function App() {
     if (!pdfBytes) return;
     try {
       const updated = await deletePageBytes(pdfBytes, pageNum);
+      recordHistory({ pdfBytes, annotations, formFields });
       setAnnotations((prev) =>
         prev
           .filter((a) => a.pageNumber !== pageNum)
@@ -1389,6 +1424,7 @@ export function App() {
   const handleDuplicatePage = async (pageNum: number) => {
     if (!pdfBytes) return;
     const updated = await duplicatePageBytes(pdfBytes, pageNum);
+    recordHistory({ pdfBytes, annotations, formFields });
     setAnnotations((prev) => remapAnnotationsOnPageDuplicate(prev, pageNum));
     setFormFields((prev) => remapAnnotationsOnPageDuplicate(prev, pageNum));
     await reloadCurrentTabBytes(updated);
@@ -1398,6 +1434,7 @@ export function App() {
   const handleMovePage = async (fromPage: number, toPage: number) => {
     if (!pdfBytes) return;
     const updated = await movePageBytes(pdfBytes, fromPage, toPage);
+    recordHistory({ pdfBytes, annotations, formFields });
     setAnnotations((prev) => remapAnnotationsOnPageMove(prev, fromPage, toPage));
     setFormFields((prev) => remapAnnotationsOnPageMove(prev, fromPage, toPage));
     await reloadCurrentTabBytes(updated);
@@ -1412,6 +1449,7 @@ export function App() {
   const handleInsertBlankPage = async (afterPage: number) => {
     if (!pdfBytes) return;
     const updated = await insertBlankPageBytes(pdfBytes, afterPage);
+    recordHistory({ pdfBytes, annotations, formFields });
     setAnnotations((prev) => remapAnnotationsOnPageInsert(prev, afterPage));
     setFormFields((prev) => remapAnnotationsOnPageInsert(prev, afterPage));
     await reloadCurrentTabBytes(updated);
@@ -1428,6 +1466,7 @@ export function App() {
     }
     const pagesBefore = totalPages;
     const merged = await mergePdfFilesBytes(pdfBytes, extraBuffers);
+    recordHistory({ pdfBytes, annotations, formFields });
 
     // The merged-in pages may carry form fields: find them so they can be filled like the rest.
     // Their ids come from other files and could clash with ours, so they get their own prefix.
@@ -1691,8 +1730,8 @@ export function App() {
             pageViewMode={pageViewMode}
             isViewOnlyLocked={isViewOnlyLocked}
             showSearchBar={showSearchBar}
-            canUndo={undoStack.length > 0}
-            canRedo={redoStack.length > 0}
+            canUndo={canUndo(history)}
+            canRedo={canRedo(history)}
             isExporting={isExporting}
             openMenuId={openMenuId}
             setOpenMenuId={setOpenMenuId}

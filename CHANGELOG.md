@@ -6,6 +6,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Undo / redo now covers page operations (rotate, delete, duplicate, move, insert blank, merge), form field
+  values, and dragging / resizing / typing in annotations (one step per gesture, not per mouse move). Undo and
+  redo buttons also appear in the Pages tab. Undoing every change clears the "unsaved" dot.
 - `LICENSE` (Apache-2.0) and the `license` field in `package.json`: the source is now legally open source.
 
 ## [2.1.0] - 2026-12-17

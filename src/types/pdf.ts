@@ -1,4 +1,5 @@
 import type { WritableFileHandle } from '../platform/types';
+import type { History } from '../state/history';
 
 export type AppLanguage = 'ar' | 'en';
 
@@ -116,6 +117,13 @@ export interface SearchMatch {
   snippet: string;
 }
 
+/** What undo can restore: the PDF itself (page operations replace it) and the edits drawn on it. */
+export interface DocSnapshot {
+  pdfBytes: Uint8Array;
+  annotations: PdfAnnotation[];
+  formFields: PdfFormField[];
+}
+
 export interface OpenPdfDocumentTab {
   id: string;
   fileName: string;
@@ -126,8 +134,8 @@ export interface OpenPdfDocumentTab {
   totalPages: number;
   annotations: PdfAnnotation[];
   formFields: PdfFormField[];
-  undoStack: PdfAnnotation[][];
-  redoStack: PdfAnnotation[][];
+  /** Undo / redo history of this document (annotations, form fields and page operations). */
+  history: History<DocSnapshot>;
   watermark: WatermarkSettings;
   pageNumbers: PageNumberSettings;
   metadata: PdfDocumentMetadata;
