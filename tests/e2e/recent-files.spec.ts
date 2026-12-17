@@ -45,4 +45,42 @@ test.describe('recent files', () => {
     await expect(page.locator('canvas').first()).toBeVisible();
     await expect(page.getByText('3 / 3').first()).toBeVisible();
   });
+  test('two different files with the same name keep separate entries; the same file does not duplicate', async ({ page }) => {
+    const twoPages = await makeSamplePdf(2);
+    const fourPages = await makeSamplePdf(4);
+
+    await openPdf(page, twoPages, 'document.pdf', 2);
+    await page.waitForTimeout(1800);
+    await openPdf(page, fourPages, 'document.pdf', 4);
+    await page.waitForTimeout(1800);
+    await openPdf(page, twoPages, 'document.pdf', 2); // the very same first file again
+    await page.waitForTimeout(1800);
+
+    await page.reload();
+    const cards = page.locator('div.cursor-pointer', { hasText: 'document.pdf' });
+    await expect(cards).toHaveCount(2); // not 1 (overwritten) and not 3 (duplicated)
+    await expect(cards.filter({ hasText: '2 صفحات' })).toHaveCount(1);
+    await expect(cards.filter({ hasText: '4 صفحات' })).toHaveCount(1);
+
+    // each entry reopens its own content
+    await cards.filter({ hasText: '4 صفحات' }).click();
+    await expect(page.getByText('1 / 4').first()).toBeVisible();
+  });
+
+  test('asks the browser to keep the stored files (persistent storage)', async ({ page }) => {
+    type Counted = Window & { __persistCalls: number };
+    await page.addInitScript(() => {
+      const w = window as unknown as Counted;
+      w.__persistCalls = 0;
+      Object.assign(navigator.storage, {
+        persist: async () => {
+          w.__persistCalls++;
+          return true;
+        },
+        persisted: async () => false,
+      });
+    });
+    await openPdf(page, await makeSamplePdf(2), 'keep.pdf', 2);
+    await expect.poll(() => page.evaluate(() => (window as unknown as Counted).__persistCalls)).toBe(1);
+  });
 });

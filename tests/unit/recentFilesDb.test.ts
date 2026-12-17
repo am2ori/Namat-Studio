@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   MAX_RECENT_FILES,
   clearAllRecentFiles,
@@ -8,6 +8,8 @@ import {
   getAllRecentFiles,
   getRecentFileBytes,
   removeRecentFileRecord,
+  requestPersistentStorage,
+  resetPersistentStorageRequest,
   saveRecentFileRecord,
   updateRecentFileMeta,
 } from '../../src/services/recentFilesDb';
@@ -118,5 +120,41 @@ describe('recent files storage', () => {
       };
     });
     expect(stores.sort()).toEqual(['recent_blobs', 'recent_meta']);
+  });
+});
+
+describe('persistent storage request', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    resetPersistentStorageRequest();
+  });
+
+  it('asks the browser once to keep the data, and reports whether it was granted', async () => {
+    const persist = vi.fn(async () => true);
+    vi.stubGlobal('navigator', { storage: { persist, persisted: async () => false } });
+    expect(await requestPersistentStorage()).toBe(true);
+    expect(await requestPersistentStorage()).toBe(false); // already asked in this page load
+    expect(persist).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask again when storage is already persistent', async () => {
+    const persist = vi.fn(async () => true);
+    vi.stubGlobal('navigator', { storage: { persist, persisted: async () => true } });
+    expect(await requestPersistentStorage()).toBe(true);
+    expect(persist).not.toHaveBeenCalled();
+  });
+
+  it('is harmless where the API is missing or throws', async () => {
+    vi.stubGlobal('navigator', {});
+    expect(await requestPersistentStorage()).toBe(false);
+    resetPersistentStorageRequest();
+    vi.stubGlobal('navigator', {
+      storage: {
+        persist: async () => {
+          throw new Error('denied');
+        },
+      },
+    });
+    expect(await requestPersistentStorage()).toBe(false);
   });
 });

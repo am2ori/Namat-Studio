@@ -67,6 +67,31 @@ function openRecentDb(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
+let persistRequested = false;
+
+/**
+ * Asks the browser not to evict this site's storage when the disk runs low (the PDFs in "Recent files" and
+ * their unsaved edits live there). Asked once per page load, after the first file is stored; browsers decide
+ * on their own whether to grant it, and some ask the user. Returns whether storage is persistent.
+ */
+export async function requestPersistentStorage(): Promise<boolean> {
+  if (persistRequested) return false;
+  persistRequested = true;
+  try {
+    const storage = typeof navigator !== 'undefined' ? navigator.storage : undefined;
+    if (!storage?.persist) return false;
+    if (storage.persisted && (await storage.persisted())) return true;
+    return await storage.persist();
+  } catch {
+    return false;
+  }
+}
+
+/** For tests: lets `requestPersistentStorage` ask again. */
+export function resetPersistentStorageRequest(): void {
+  persistRequested = false;
+}
+
 /** Closes the shared connection (used by tests and before deleting the database). */
 export async function closeRecentFilesDb(): Promise<void> {
   if (!dbPromise) return;

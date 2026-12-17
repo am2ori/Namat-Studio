@@ -56,7 +56,9 @@ import {
   updateRecentFileMeta,
   removeRecentFileRecord,
   clearAllRecentFiles,
+  requestPersistentStorage,
 } from './services/recentFilesDb';
+import { makeRecentFileId } from './services/fileFingerprint';
 import { APP_AUTHOR, APP_WEBSITE_LABEL } from './version';
 import { PdfPageWorkspace } from './components/PdfPageWorkspace';
 import { ThumbnailsSidebar } from './components/ThumbnailsSidebar';
@@ -132,6 +134,9 @@ export function App() {
   // Which exact PDF bytes are already stored in IndexedDB per recent file, so moving between pages
   // only rewrites the small record instead of the whole PDF.
   const persistedRecentBytesRef = useRef<Map<string, Uint8Array>>(new Map());
+  // tab id -> key of that file in "Recent files" (path on disk, or name + fingerprint of the opened bytes).
+  // Fixed when the tab opens, so renaming ("Save as") or editing the PDF never creates a second entry.
+  const recentIdByTabRef = useRef<Map<string, string>>(new Map());
 
   // Native Desktop Menus & Save Options Dropdowns
   const [openMenuId, setOpenMenuId] = useState<MenuId | null>(null);
@@ -416,7 +421,7 @@ export function App() {
   useEffect(() => {
     if (!activeDocId || !pdfBytes || !fileName) return;
     const timer = window.setTimeout(async () => {
-      const recId = desktopFilePath || `file_${fileName}`;
+      const recId = recentIdByTabRef.current.get(activeDocId) || desktopFilePath || `file_${fileName}`;
       const meta = {
         id: recId,
         fileName,
@@ -553,6 +558,8 @@ export function App() {
         initialPage?: number;
         restoredAnnotations?: PdfAnnotation[];
         restoredFormFields?: PdfFormField[];
+        /** Key in "Recent files" when reopening one of its entries (keeps the same entry). */
+        recentId?: string;
       }
     ) => {
       try {
@@ -607,6 +614,11 @@ export function App() {
           savedSignature,
         };
 
+        const recId =
+          options?.recentId ||
+          (await makeRecentFileId({ desktopFilePath: options?.fullPath, fileName: name, bytes }));
+        recentIdByTabRef.current.set(newTabId, recId);
+
         setOpenDocs((prev) => [...prev, newTab]);
         setActiveDocId(newTabId);
         setFileName(name);
@@ -647,7 +659,6 @@ export function App() {
 
         // Render first page thumbnail immediately for Recent Files DB
         const firstThumb = await renderPageThumbnail(doc, 1, 180);
-        const recId = options?.fullPath || `file_${name}`;
         await saveRecentFileRecord({
           id: recId,
           fileName: name,
@@ -663,6 +674,7 @@ export function App() {
         });
         persistedRecentBytesRef.current.set(recId, bytes);
         refreshRecentFiles();
+        void requestPersistentStorage(); // ask the browser to keep these files (once per page load)
 
         populateThumbnailsAndText(doc);
       } catch (err) {
@@ -689,8 +701,8 @@ export function App() {
   const handleOpenRecentFile = async (rec: RecentPdfFileMeta) => {
     const existingTab = openDocs.find(
       (d) =>
-        (rec.desktopFilePath && d.desktopFilePath === rec.desktopFilePath) ||
-        d.fileName === rec.fileName
+        recentIdByTabRef.current.get(d.id) === rec.id ||
+        (rec.desktopFilePath && d.desktopFilePath === rec.desktopFilePath)
     );
     if (existingTab) {
       await handleSwitchDocumentTab(existingTab.id);
@@ -714,6 +726,7 @@ export function App() {
       initialPage: rec.lastPage || 1,
       restoredAnnotations: rec.annotations || [],
       restoredFormFields: rec.formFields || [],
+      recentId: rec.id,
     });
   };
 
@@ -794,6 +807,7 @@ export function App() {
       if (!ok) return;
     }
     const remaining = openDocs.filter((d) => d.id !== tabId);
+    recentIdByTabRef.current.delete(tabId);
 
     if (remaining.length === 0) {
       setOpenDocs([]);

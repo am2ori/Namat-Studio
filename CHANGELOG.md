@@ -49,6 +49,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Merging a PDF that contains a form now brings its fields along: they were lost, so the merged
   pages showed empty, unfillable boxes. Extracting pages now keeps the annotations, filled form
   fields, watermark and page numbers on those pages; before, the extracted file had the bare pages.
+- "Recent files": two different PDFs with the same name (`scan.pdf`, `document.pdf`...) no longer
+  overwrite each other in the list, and opening the same file again no longer adds a duplicate. Each
+  file is identified by a fingerprint of its content (or its path in the desktop app), and renaming it
+  with "Save as" keeps the same entry. The app also asks the browser once not to evict the stored
+  files when disk space runs low.
 - Pages turned 90° or 270° (scanned documents, or after using "Rotate") saved their edits turned
   upside down and on the opposite side of the page: a rectangle at the top-left landed at the
   bottom-right. Annotations, form values, watermark and page numbers now land where they were drawn on
