@@ -123,6 +123,41 @@ describe('annotation bookkeeping when pages change', () => {
     expect(back[2]).toBe(original[2]); // untouched pages keep the same object
   });
 
+  it('rotates an arrow with its end points, so it keeps pointing the same way on the page', () => {
+    const arrow = ann('arrow', 1, {
+      type: 'arrow',
+      x: 0.1,
+      y: 0.2,
+      width: 0.4,
+      height: 0.3,
+      points: [
+        { x: 0.1, y: 0.2 },
+        { x: 0.5, y: 0.5 },
+      ],
+    });
+    const [rotated] = rotateAnnotationsForPage([arrow], 1, 90);
+    // (x, y) -> (1 - y, x)
+    expect(rotated.points?.[0].x).toBeCloseTo(0.8);
+    expect(rotated.points?.[0].y).toBeCloseTo(0.1);
+    expect(rotated.points?.[1].x).toBeCloseTo(0.5);
+    expect(rotated.points?.[1].y).toBeCloseTo(0.5);
+    const back = rotateAnnotationsForPage([rotated], 1, -90)[0];
+    expect(back.points?.[0].x).toBeCloseTo(0.1);
+    expect(back.points?.[1].y).toBeCloseTo(0.5);
+  });
+
+  it('gives an arrow saved by an older version (no points) its two ends before rotating', () => {
+    const legacy = ann('old-arrow', 1, { type: 'arrow', x: 0.2, y: 0.4, width: 0.4, height: 0.1 });
+    expect(legacy.points).toBeUndefined();
+    const [rotated] = rotateAnnotationsForPage([legacy], 1, 90);
+    // it used to run left to right at y = 0.45; after a 90° turn it must run top to bottom at x = 0.55
+    expect(rotated.points).toHaveLength(2);
+    expect(rotated.points![0].x).toBeCloseTo(0.55);
+    expect(rotated.points![1].x).toBeCloseTo(0.55);
+    expect(rotated.points![0].y).toBeCloseTo(0.2);
+    expect(rotated.points![1].y).toBeCloseTo(0.6);
+  });
+
   it('rotating swaps width and height and keeps the box inside the page', () => {
     const [rotated] = rotateAnnotationsForPage([ann('a', 1, { x: 0.7, y: 0.85, width: 0.3, height: 0.15 })], 1, 90);
     expect(rotated.width).toBeCloseTo(0.15);

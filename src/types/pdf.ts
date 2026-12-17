@@ -52,7 +52,9 @@ export interface PdfAnnotation {
   text?: string;
   noteTitle?: string;
   imageDataUrl?: string; // Used for signature, stamp, or uploaded image
-  points?: NormalizedPoint[]; // Used for pen / highlight / arrow freehand or line paths
+  // Pen / highlight: the stroke path. Arrow: [start, end]. They move and scale with the box above
+  // (see services/annotationGeometry). Arrows saved by older versions have none.
+  points?: NormalizedPoint[];
   createdAt: number;
 }
 

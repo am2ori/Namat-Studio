@@ -16,6 +16,7 @@ import {
   SearchMatch,
 } from '../types/pdf';
 import { ensureArabicFontsLoaded } from './fonts';
+import { computeArrowGeometry, getArrowEndpoints } from './annotationGeometry';
 
 // Configure PDF.js worker using Vite bundled asset URL
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl;
@@ -489,7 +490,14 @@ export function rotateAnnotationsForPage(
       newY = Math.max(0, Math.min(1 - newH, 1 - ann.x - ann.width));
     }
 
-    const rotatedPoints = ann.points ? ann.points.map(rotatePoint) : undefined;
+    // An arrow saved by an older version has no points: give it its two ends first,
+    // otherwise rotating its box would turn it into a short horizontal stub.
+    let sourcePoints = ann.points;
+    if (ann.type === 'arrow' && (!sourcePoints || sourcePoints.length < 2)) {
+      const { start, end } = getArrowEndpoints(ann);
+      sourcePoints = [start, end];
+    }
+    const rotatedPoints = sourcePoints ? sourcePoints.map(rotatePoint) : undefined;
 
     return {
       ...ann,
@@ -916,24 +924,22 @@ async function renderAnnotationsOverlayToPng(
         ctx.stroke();
       }
     } else if (ann.type === 'arrow') {
-      const startX = x;
-      const startY = y + h / 2;
-      const endX = x + w;
-      const endY = y + h / 2;
+      // Same geometry as on screen (annotationGeometry), in page points
+      const { start, end } = getArrowEndpoints(ann);
+      const g = computeArrowGeometry(start, end, visualWidthPt, visualHeightPt, ann.strokeWidth || 3);
       ctx.strokeStyle = ann.color || '#dc2626';
       ctx.fillStyle = ann.color || '#dc2626';
-      ctx.lineWidth = ann.strokeWidth || 3.5;
+      ctx.lineWidth = ann.strokeWidth || 3;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(startX, startY);
-      ctx.lineTo(endX, endY);
+      ctx.moveTo(g.line.x1, g.line.y1);
+      ctx.lineTo(g.line.x2, g.line.y2);
       ctx.stroke();
 
-      const headLen = 12;
       ctx.beginPath();
-      ctx.moveTo(endX, endY);
-      ctx.lineTo(endX - headLen, endY - headLen * 0.6);
-      ctx.lineTo(endX - headLen, endY + headLen * 0.6);
+      ctx.moveTo(g.head[0][0], g.head[0][1]);
+      ctx.lineTo(g.head[1][0], g.head[1][1]);
+      ctx.lineTo(g.head[2][0], g.head[2][1]);
       ctx.closePath();
       ctx.fill();
     } else if (ann.type === 'text') {

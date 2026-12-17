@@ -21,6 +21,13 @@ import {
   NormalizedPoint,
 } from '../types/pdf';
 import { releasePageCanvas, renderPageToCanvas } from '../services/pdfEngine';
+import {
+  boundsOfPoints,
+  computeArrowGeometry,
+  getArrowEndpoints,
+  moveAnnotationPatch,
+  resizeAnnotationPatch,
+} from '../services/annotationGeometry';
 
 interface PdfPageWorkspaceProps {
   pdfDoc: pdfjsLib.PDFDocumentProxy;
@@ -51,6 +58,41 @@ interface PdfPageWorkspaceProps {
 }
 
 const QUICK_COLORS = ['#0f172a', '#2563eb', '#dc2626', '#16a34a', '#d97706', '#facc15'];
+
+/** One arrow, drawn in page units (points) so the head keeps its shape at any angle. */
+function ArrowShape({
+  start,
+  end,
+  widthPt,
+  heightPt,
+  color,
+  strokeWidth,
+  opacity,
+}: {
+  start: NormalizedPoint;
+  end: NormalizedPoint;
+  widthPt: number;
+  heightPt: number;
+  color: string;
+  strokeWidth: number;
+  opacity?: number;
+}) {
+  const g = computeArrowGeometry(start, end, widthPt, heightPt, strokeWidth);
+  return (
+    <g opacity={opacity}>
+      <line
+        x1={g.line.x1}
+        y1={g.line.y1}
+        x2={g.line.x2}
+        y2={g.line.y2}
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+      />
+      <polygon points={g.head.map(([x, y]) => `${x},${y}`).join(' ')} fill={color} />
+    </g>
+  );
+}
 
 const TEXT = {
   ar: {
@@ -197,6 +239,7 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
     origY: number;
     origW: number;
     origH: number;
+    origPoints?: NormalizedPoint[];
   } | null>(null);
 
   // Update estimated size when scale changes even before canvas renders
@@ -302,14 +345,22 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
       const dx = rawPixelDx / rect.width;
       const dy = rawPixelDy / rect.height;
 
+      const orig = {
+        x: interactionState.origX,
+        y: interactionState.origY,
+        width: interactionState.origW,
+        height: interactionState.origH,
+        points: interactionState.origPoints,
+      };
+
       if (interactionState.mode === 'move') {
         const nextX = Math.max(0, Math.min(1 - interactionState.origW, interactionState.origX + dx));
         const nextY = Math.max(0, Math.min(1 - interactionState.origH, interactionState.origY + dy));
-        onUpdateAnnotation(interactionState.annId, { x: nextX, y: nextY });
+        onUpdateAnnotation(interactionState.annId, moveAnnotationPatch(orig, nextX, nextY));
       } else if (interactionState.mode === 'resize') {
         const nextW = Math.max(0.04, Math.min(1 - interactionState.origX, interactionState.origW + dx));
         const nextH = Math.max(0.03, Math.min(1 - interactionState.origY, interactionState.origH + dy));
-        onUpdateAnnotation(interactionState.annId, { width: nextW, height: nextH });
+        onUpdateAnnotation(interactionState.annId, resizeAnnotationPatch(orig, nextW, nextH));
       }
     };
 
@@ -465,6 +516,37 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
       return;
     }
     setDrawingPoints([]);
+
+    if (dragCreateBox && activeTool === 'arrow') {
+      // An arrow keeps the two points the user dragged between, so it can point in any direction.
+      const dragged = Math.hypot(
+        dragCreateBox.curX - dragCreateBox.startX,
+        dragCreateBox.curY - dragCreateBox.startY
+      );
+      const start = { x: dragCreateBox.startX, y: dragCreateBox.startY };
+      const end =
+        dragged < 0.02
+          ? { x: Math.min(1, start.x + 0.24), y: start.y } // a plain click: default left-to-right arrow
+          : { x: dragCreateBox.curX, y: dragCreateBox.curY };
+      const newArrow: PdfAnnotation = {
+        id: `ann_${Date.now()}`,
+        pageNumber,
+        type: 'arrow',
+        ...boundsOfPoints([start, end]),
+        color: '#dc2626',
+        backgroundColor: 'transparent',
+        opacity: 1,
+        strokeWidth: 3,
+        fontSize: 16,
+        points: [start, end],
+        createdAt: Date.now(),
+      };
+      onAddAnnotation(newArrow);
+      onSelectAnnotation(newArrow.id);
+      setDragCreateBox(null);
+      onResetToolToSelect();
+      return;
+    }
 
     if (dragCreateBox) {
       const minX = Math.min(dragCreateBox.startX, dragCreateBox.curX);
@@ -630,6 +712,42 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
             strokeLinecap="round"
             strokeLinejoin="round"
             opacity={activeTool === 'highlight' ? 0.4 : 1}
+          />
+        )}
+      </svg>
+
+      {/* SVG Layer for Arrows: drawn in page units (points), the same geometry the PDF export uses */}
+      <svg
+        className="pointer-events-none absolute inset-0 w-full h-full"
+        viewBox={`0 0 ${pageSize.width / scale} ${pageSize.height / scale}`}
+        preserveAspectRatio="none"
+      >
+        {pageAnnotations
+          .filter((a) => a.type === 'arrow')
+          .map((ann) => {
+            const { start, end } = getArrowEndpoints(ann);
+            return (
+              <ArrowShape
+                key={ann.id}
+                start={start}
+                end={end}
+                widthPt={pageSize.width / scale}
+                heightPt={pageSize.height / scale}
+                color={ann.color}
+                strokeWidth={ann.strokeWidth || 3}
+                opacity={ann.opacity}
+              />
+            );
+          })}
+        {dragCreateBox && activeTool === 'arrow' && (
+          <ArrowShape
+            start={{ x: dragCreateBox.startX, y: dragCreateBox.startY }}
+            end={{ x: dragCreateBox.curX, y: dragCreateBox.curY }}
+            widthPt={pageSize.width / scale}
+            heightPt={pageSize.height / scale}
+            color="#dc2626"
+            strokeWidth={3}
+            opacity={0.7}
           />
         )}
       </svg>
@@ -805,7 +923,7 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
         })}
 
         {/* Drag-to-Create Preview Box */}
-        {dragCreateBox && (
+        {dragCreateBox && activeTool !== 'arrow' && (
           <div
             className="pointer-events-none absolute border-2 border-dashed border-blue-600 bg-blue-500/10"
             style={{
@@ -841,6 +959,7 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
                   origY: ann.y,
                   origW: ann.width,
                   origH: ann.height,
+                  origPoints: ann.points,
                 });
               }}
               style={{
@@ -877,6 +996,7 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
                         origY: ann.y,
                         origW: ann.width,
                         origH: ann.height,
+                        origPoints: ann.points,
                       });
                     }}
                     className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-[11px] font-bold text-slate-200 cursor-move touch-none"
@@ -951,10 +1071,14 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
                       <button
                         type="button"
                         onClick={() =>
-                          onUpdateAnnotation(ann.id, {
-                            width: Math.min(0.95, ann.width * 1.15),
-                            height: Math.min(0.95, ann.height * 1.15),
-                          })
+                          onUpdateAnnotation(
+                            ann.id,
+                            resizeAnnotationPatch(
+                              ann,
+                              Math.min(0.95, ann.width * 1.15),
+                              Math.min(0.95, ann.height * 1.15)
+                            )
+                          )
                         }
                         className="p-1.5 hover:bg-slate-700 rounded-lg text-xs font-bold flex items-center"
                         title={tx.increaseSizeTitle}
@@ -964,10 +1088,14 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
                       <button
                         type="button"
                         onClick={() =>
-                          onUpdateAnnotation(ann.id, {
-                            width: Math.max(0.05, ann.width * 0.85),
-                            height: Math.max(0.04, ann.height * 0.85),
-                          })
+                          onUpdateAnnotation(
+                            ann.id,
+                            resizeAnnotationPatch(
+                              ann,
+                              Math.max(0.05, ann.width * 0.85),
+                              Math.max(0.04, ann.height * 0.85)
+                            )
+                          )
                         }
                         className="p-1.5 hover:bg-slate-700 rounded-lg text-xs font-bold flex items-center"
                         title={tx.decreaseSizeTitle}
@@ -1035,25 +1163,6 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
                 />
               )}
 
-              {ann.type === 'arrow' && (
-                <svg
-                  className="w-full h-full overflow-visible"
-                  viewBox="0 0 100 40"
-                  preserveAspectRatio="none"
-                >
-                  <line
-                    x1="4"
-                    y1="20"
-                    x2="88"
-                    y2="20"
-                    stroke={ann.color}
-                    strokeWidth="6"
-                    strokeLinecap="round"
-                  />
-                  <polygon points="100,20 82,8 82,32" fill={ann.color} />
-                </svg>
-              )}
-
               {ann.type === 'text' && (
                 <div
                   onDoubleClick={() => onOpenTextModal(ann.id, ann.text || '')}
@@ -1106,6 +1215,7 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
                         origY: ann.y,
                         origW: ann.width,
                         origH: ann.height,
+                        origPoints: ann.points,
                       });
                     }}
                     className="bg-yellow-300 px-2 py-0.5 flex items-center justify-between text-yellow-900 text-[10px] font-extrabold cursor-move"
@@ -1166,6 +1276,7 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
                       origY: ann.y,
                       origW: ann.width,
                       origH: ann.height,
+                      origPoints: ann.points,
                     });
                   }}
                   className="absolute -bottom-3 -right-3 w-7 h-7 rounded-full bg-blue-600 border-2 border-white shadow-lg flex items-center justify-center cursor-nwse-resize z-40 touch-none"

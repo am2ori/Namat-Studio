@@ -38,6 +38,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Saving over the original more than once no longer stamps the watermark, page numbers and form
   values on top of themselves, and no longer discards annotations and undo history.
 - A plain browser no longer polls a non-existent desktop host API every second.
+- Arrows can point in any direction (they were always drawn left to right whatever you dragged), and
+  the arrow on screen and in the saved PDF now look the same.
+- Moving, resizing or duplicating a pen stroke, highlighter stroke or arrow moves the drawing itself;
+  before, only its selection box moved and the drawing stayed where it was (a duplicate sat exactly on
+  top of the original). Rotating a page also turns arrows saved by older versions correctly.
 
 ### Added
 - Unsaved-changes guard: a dot on tabs with unsaved work, a confirmation before closing such a tab,

@@ -63,6 +63,7 @@ import { WelcomeScreen } from './components/WelcomeScreen';
 import { StatusBar } from './components/StatusBar';
 import { AppMenuBar, type MenuId } from './components/AppMenuBar';
 import { WorkspaceToolbar } from './components/WorkspaceToolbar';
+import { moveAnnotationPatch } from './services/annotationGeometry';
 import { FormFieldsBanner } from './components/FormFieldsBanner';
 import { HelperBanner } from './components/HelperBanner';
 import { SearchBar } from './components/SearchBar';
@@ -902,8 +903,12 @@ export function App() {
     const copy: PdfAnnotation = {
       ...target,
       id: `ann_${Date.now()}`,
-      x: Math.min(1 - target.width, target.x + 0.03),
-      y: Math.min(1 - target.height, target.y + 0.03),
+      // drawings made of points move with their box, otherwise the copy would sit on the original
+      ...moveAnnotationPatch(
+        target,
+        Math.min(1 - target.width, target.x + 0.03),
+        Math.min(1 - target.height, target.y + 0.03)
+      ),
       createdAt: Date.now(),
     };
     pushHistory([...annotations, copy]);
