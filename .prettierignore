@@ -1,0 +1,11 @@
+dist/
+node_modules/
+public/pdfjs/
+public/licenses/
+package-lock.json
+coverage/
+test-results/
+playwright-report/
+src-tauri/target/
+*.min.js
+*.min.mjs

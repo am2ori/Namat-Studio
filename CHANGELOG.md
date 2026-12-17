@@ -7,6 +7,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - **Visual identity & rebrand to ستوديو نمط (Namat Studio):** imported `docs/brand/` assets, replaced the app icon with the outlined vector **Namat PDF** icon (`public/icon.svg`, regenerated `.ico`, PWA PNGs, and Apple touch icon), applied the shared Studio surface palette (`#FAF9F6` / `#FFFFFF` light, `#0B0C0F` / `#14161D` dark, `#111318` chrome ink, Signature Crimson `#E11D48` and Studio Emerald `#059669`), and updated branding across the UI, manifest, service worker (`namat-studio-*`), PDF metadata, launchers (`Namat-Studio-Mac.command`), docs, and release workflow (with automatic fallback for legacy `uts_pdf_*` settings).
+- Internal: extracted `useAppActions` (menu actions, toolbar actions, shortcut dispatcher), shrinking `src/App.tsx` to **299 lines** (down from 3,339; Phase 1.3 complete), and added Prettier formatting (`npm run format` / `npm run format:check`).
+
+### Fixed
+- Switching back to another document tab now restores the exact page you left it on instead of jumping to the top.
+- Adding a blank page at the end of a document now opens that newly inserted page instead of clamping to the previous page count.
 
 ### Added
 - Keyboard: Ctrl+F opens the search bar with the cursor in it; Ctrl+P prints the edited document; Ctrl+= / Ctrl+- /

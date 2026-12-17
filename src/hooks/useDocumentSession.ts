@@ -94,6 +94,7 @@ export function useDocumentSession() {
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [totalPages, setTotalPages] = useState<number>(1);
+  const totalPagesRef = useRef<number>(1);
   const [useVectorFontEngine] = useState<boolean>(false);
   const {
     thumbnails,
@@ -127,16 +128,16 @@ export function useDocumentSession() {
     setPageInputText(String(currentPage));
   }, [currentPage]);
 
-  // Programmatic jump to a specific page (scrolls smoothly in continuous mode)
-  const jumpToPage = useCallback(
-    (targetPage: number) => {
-      const clamped = Math.max(1, Math.min(totalPages, Math.round(targetPage)));
-      setCurrentPage(clamped);
-      setPageInputText(String(clamped));
-      setScrollToPageSignal({ page: clamped, seq: Date.now() + Math.random() });
-    },
-    [totalPages]
-  );
+  // Programmatic jump to a specific page (scrolls smoothly in continuous mode).
+  // Reads totalPagesRef so calling jumpToPage right after reloadCurrentTabBytes (e.g. inserting a blank page)
+  // clamps against the new page count rather than the pre-render closure value.
+  const jumpToPage = useCallback((targetPage: number) => {
+    const maxPages = Math.max(1, totalPagesRef.current);
+    const clamped = Math.max(1, Math.min(maxPages, Math.round(targetPage)));
+    setCurrentPage(clamped);
+    setPageInputText(String(clamped));
+    setScrollToPageSignal({ page: clamped, seq: Date.now() + Math.random() });
+  }, []);
 
   const { searchQuery, searchMatches, searchFocusRequest, runSearch, resetSearch, requestSearchFocus } =
     useSearch({ pagesTextMap, jumpToPage });
@@ -225,6 +226,7 @@ export function useDocumentSession() {
 
         setPdfBytes(bytes);
         setPdfDoc(doc);
+        totalPagesRef.current = doc.numPages;
         setTotalPages(doc.numPages);
         setCurrentPage((prev) => Math.min(Math.max(1, prev), doc.numPages));
         setBasePageWidth(vp.width);
@@ -319,6 +321,7 @@ export function useDocumentSession() {
         setFileHandle(options?.handle);
         setPdfBytes(bytes);
         setPdfDoc(doc);
+        totalPagesRef.current = doc.numPages;
         setTotalPages(doc.numPages);
         setCurrentPage(startPage);
         setPageInputText(String(startPage));
@@ -410,6 +413,7 @@ export function useDocumentSession() {
       setFileHandle(target.fileHandle);
       setPdfBytes(target.pdfBytes);
       setPdfDoc(doc);
+      totalPagesRef.current = doc.numPages;
       setTotalPages(doc.numPages);
       setCurrentPage(target.currentPage);
       setPageInputText(String(target.currentPage));
@@ -423,6 +427,12 @@ export function useDocumentSession() {
       setMetadata(target.metadata);
       setSelectedAnnotationId(null);
       resetSearch();
+
+      if (target.currentPage > 1) {
+        setTimeout(() => {
+          setScrollToPageSignal({ page: target.currentPage, seq: Date.now() });
+        }, 100);
+      }
 
       populateThumbnailsAndText(doc);
     } catch (err) {
