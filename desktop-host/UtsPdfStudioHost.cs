@@ -226,6 +226,25 @@ namespace UtsPdfStudio
                    data[0] == 0x25 && data[1] == 0x50 && data[2] == 0x44 && data[3] == 0x46 && data[4] == 0x2D;
         }
 
+        // A complete PDF ends with %%EOF (followed by at most a little whitespace): a body that was cut off
+        // somewhere on the way must never replace a good file.
+        private static bool HasPdfEndMarker(byte[] data)
+        {
+            if (data == null) return false;
+            byte[] marker = { 0x25, 0x25, 0x45, 0x4F, 0x46 }; // %%EOF
+            int start = Math.Max(0, data.Length - 1024);
+            for (int i = data.Length - marker.Length; i >= start; i--)
+            {
+                bool match = true;
+                for (int j = 0; j < marker.Length; j++)
+                {
+                    if (data[i + j] != marker[j]) { match = false; break; }
+                }
+                if (match) return true;
+            }
+            return false;
+        }
+
         // Write next to the target first, then swap, so a crash or full disk never leaves a half-written original.
         private static void WriteFileAtomically(string target, byte[] data)
         {
@@ -237,6 +256,11 @@ namespace UtsPdfStudio
                 {
                     fs.Write(data, 0, data.Length);
                     fs.Flush();
+                }
+                // Read the size back before the original is replaced: a short write must not win.
+                if (new FileInfo(tmp).Length != data.Length)
+                {
+                    throw new IOException("The temporary file has an unexpected size; the original was not changed");
                 }
                 if (File.Exists(target))
                 {
@@ -512,6 +536,11 @@ namespace UtsPdfStudio
                     if (!LooksLikePdf(bodyBytes))
                     {
                         Reject(res, 400, "Body is not a PDF");
+                        return;
+                    }
+                    if (!HasPdfEndMarker(bodyBytes))
+                    {
+                        Reject(res, 400, "PDF is incomplete (no end-of-file marker)");
                         return;
                     }
                     string fullTarget = Path.GetFullPath(targetPath);

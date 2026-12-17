@@ -6,7 +6,7 @@ vi.mock('../../src/services/desktopHost', () => ({
 }));
 
 import { hostFetch } from '../../src/services/desktopHost';
-import { BrowserPlatform } from '../../src/platform/browser';
+import { BrowserPlatform, WriteVerificationError } from '../../src/platform/browser';
 import { DesktopHostPlatform, HOST_POLL_INTERVAL_MS } from '../../src/platform/desktopHost';
 import type { WritableFileHandle } from '../../src/platform/types';
 
@@ -60,6 +60,37 @@ describe('BrowserPlatform', () => {
     expect(result).toEqual({ status: 'saved', how: 'overwrite' });
     expect(writes).toEqual([BYTES]);
     expect(picker).not.toHaveBeenCalled();
+  });
+
+  it('refuses to report "saved" when the file on disk has a different size than what was written', async () => {
+    stubBrowser();
+    const writes: Uint8Array[] = [];
+    const handle: WritableFileHandle = {
+      name: 'a.pdf',
+      createWritable: async () => ({ write: async (d) => void writes.push(d), close: async () => {} }),
+      getFile: async () => new File([new Uint8Array([1])], 'a.pdf'), // only 1 byte made it to disk
+    };
+    await expect(new BrowserPlatform().saveOverwrite(BYTES, { fileHandle: handle }, 'a.pdf')).rejects.toThrow(
+      WriteVerificationError
+    );
+  });
+
+  it('still saves when the handle cannot be read back (no getFile, or getFile fails)', async () => {
+    stubBrowser();
+    const base = { name: 'a.pdf', createWritable: async () => ({ write: async () => {}, close: async () => {} }) };
+    const noGetFile: WritableFileHandle = base;
+    const failingGetFile: WritableFileHandle = {
+      ...base,
+      getFile: async () => {
+        throw new Error('NotAllowedError');
+      },
+    };
+    for (const handle of [noGetFile, failingGetFile]) {
+      expect(await new BrowserPlatform().saveOverwrite(BYTES, { fileHandle: handle }, 'a.pdf')).toEqual({
+        status: 'saved',
+        how: 'overwrite',
+      });
+    }
   });
 
   it('asks where to save when the original is unknown, and returns the new handle', async () => {

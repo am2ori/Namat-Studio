@@ -84,7 +84,9 @@ expect_code "cannot overwrite a PDF that was never opened" 403 "$(code "${H[@]}"
 if grep -q 'original-two' "$WORK/never-opened.pdf"; then pass "never-opened.pdf is untouched"; else fail "never-opened.pdf was modified"; fi
 expect_code "cannot write non-PDF bytes" 400 "$(code "${H[@]}" -X POST --data-binary 'not a pdf' "$BASE/api/save-overwrite?path=$WORK/opened.pdf")"
 if grep -q 'original-one' "$WORK/opened.pdf"; then pass "opened.pdf is untouched after a rejected write"; else fail "opened.pdf was modified by a rejected write"; fi
-expect_code "can overwrite an opened PDF with PDF bytes" 200 "$(code "${H[@]}" -X POST --data-binary '%PDF-1.4 saved-by-test' "$BASE/api/save-overwrite?path=$WORK/opened.pdf")"
+expect_code "cannot write a truncated PDF (no %%EOF)" 400 "$(code "${H[@]}" -X POST --data-binary '%PDF-1.4 cut-off-in-the-middle' "$BASE/api/save-overwrite?path=$WORK/opened.pdf")"
+if grep -q 'original-one' "$WORK/opened.pdf"; then pass "opened.pdf is untouched after a truncated write"; else fail "opened.pdf was replaced by truncated bytes"; fi
+expect_code "can overwrite an opened PDF with PDF bytes" 200 "$(code "${H[@]}" -X POST --data-binary $'%PDF-1.4 saved-by-test\n%%EOF\n' "$BASE/api/save-overwrite?path=$WORK/opened.pdf")"
 if grep -q 'saved-by-test' "$WORK/opened.pdf"; then pass "opened.pdf holds the new bytes"; else fail "opened.pdf was not updated"; fi
 if ls "$WORK" | grep -qi 'tmp'; then fail "temporary files were left next to the PDF"; else pass "no temporary files left behind"; fi
 

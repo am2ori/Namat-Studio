@@ -15,10 +15,34 @@ const win = () => window as unknown as Window & FsAccessWindow;
 
 const isAbort = (err: unknown) => (err as { name?: string } | null)?.name === 'AbortError';
 
+/** The file on disk does not have the size we just wrote (disk full, sync client, AV software...). */
+export class WriteVerificationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'WriteVerificationError';
+  }
+}
+
 async function writeTo(handle: WritableFileHandle, bytes: Uint8Array): Promise<void> {
+  // The browser stages writes in a temporary file and only swaps it in on close(), so a failure before
+  // that leaves the original untouched.
   const writable = await handle.createWritable();
   await writable.write(bytes);
   await writable.close();
+
+  // Read the size back. A mismatch must not be reported as "saved": the caller keeps the document
+  // marked as having unsaved changes and shows an error instead.
+  let written: File | undefined;
+  try {
+    written = await handle.getFile?.();
+  } catch {
+    return; // cannot read it back (e.g. permission): nothing to compare, trust the successful close()
+  }
+  if (written && written.size !== bytes.length) {
+    throw new WriteVerificationError(
+      `Wrote ${bytes.length} bytes but the file on disk has ${written.size} bytes`
+    );
+  }
 }
 
 /** Triggers a browser download. Object URLs are released right away; data URLs need no cleanup. */

@@ -54,6 +54,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
   from its edge when it overflows.
 
 ### Added
+- Safer saving: before anything is written, the new PDF is re-opened and checked (valid header, end
+  marker, same page count). If it is not sound, nothing is saved and the original is left alone. After
+  writing in place the file size is read back, and a mismatch is reported as an error instead of
+  "saved". The Windows host also refuses a PDF that is missing its end marker and checks the temporary
+  file's size before it replaces your file.
 - Unsaved-changes guard: a dot on tabs with unsaved work, a confirmation before closing such a tab,
   and the browser's "leave site?" warning when closing the window.
 - Arabic fonts (Cairo, Tajawal) are bundled with the app instead of loaded from Google Fonts; the app

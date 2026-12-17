@@ -1178,6 +1178,51 @@ export async function exportFlattenedPdfBytes(
   return await pdfDoc.save();
 }
 
+/** Thrown when a freshly built PDF fails the pre-write sanity check: nothing has been written yet. */
+export class InvalidPdfOutputError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InvalidPdfOutputError';
+  }
+}
+
+const bytesToAscii = (bytes: Uint8Array, start: number, end: number): string => {
+  let out = '';
+  for (let i = Math.max(0, start); i < Math.min(bytes.length, end); i++) out += String.fromCharCode(bytes[i]);
+  return out;
+};
+
+/**
+ * Last line of defence before a file is written (or the original overwritten): re-open the bytes we are
+ * about to write and make sure they are a complete PDF with the page count we expect. Throws
+ * `InvalidPdfOutputError` otherwise, so the caller can stop with the original file untouched.
+ */
+export async function verifyPdfOutput(bytes: Uint8Array, expectedPageCount?: number): Promise<void> {
+  if (!bytes || bytes.length < 16) throw new InvalidPdfOutputError('The generated PDF is empty');
+  if (!bytesToAscii(bytes, 0, 1024).includes('%PDF-')) {
+    throw new InvalidPdfOutputError('The generated file does not start with a PDF header');
+  }
+  if (!bytesToAscii(bytes, bytes.length - 1024, bytes.length).includes('%%EOF')) {
+    throw new InvalidPdfOutputError('The generated PDF is truncated (no end-of-file marker)');
+  }
+  const { PDFDocument } = await loadPdfLib();
+  let pageCount: number;
+  try {
+    const reopened = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+    pageCount = reopened.getPageCount();
+  } catch (err) {
+    throw new InvalidPdfOutputError(
+      `The generated PDF cannot be re-opened: ${err instanceof Error ? err.message : String(err)}`
+    );
+  }
+  if (pageCount < 1) throw new InvalidPdfOutputError('The generated PDF has no pages');
+  if (expectedPageCount !== undefined && pageCount !== expectedPageCount) {
+    throw new InvalidPdfOutputError(
+      `The generated PDF has ${pageCount} pages but ${expectedPageCount} were expected`
+    );
+  }
+}
+
 /**
  * Page Organization Operations
  */

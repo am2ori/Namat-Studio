@@ -31,6 +31,8 @@ import {
   destroyPdfDocument,
   findSearchMatches,
   exportFlattenedPdfBytes,
+  InvalidPdfOutputError,
+  verifyPdfOutput,
   rotatePageBytes,
   rotateAllPagesBytes,
   rotateAnnotationsForPage,
@@ -1045,6 +1047,24 @@ export function App() {
     );
   };
 
+  // Builds the final bytes and re-opens them before anything is written: if the result is not a
+  // complete PDF with the same page count, we stop here and the original file is never touched.
+  const buildVerifiedPdfBytes = async (): Promise<Uint8Array | null> => {
+    const bytes = await buildFinalPdfBytes();
+    if (!bytes) return null;
+    await verifyPdfOutput(bytes, pdfDoc?.numPages);
+    return bytes;
+  };
+
+  const saveErrorMessage = (err: unknown, arFallback: string, enFallback: string): string => {
+    if (err instanceof InvalidPdfOutputError) {
+      return lang === 'ar'
+        ? 'تعذّر إنشاء ملف PDF سليم، لم يتم حفظ أي شيء والملف الأصلي كما هو'
+        : 'Could not build a valid PDF. Nothing was saved and your original file is untouched';
+    }
+    return lang === 'ar' ? arFallback : enFallback;
+  };
+
   // Option 1: Save Overwrite directly over the original file.
   // The in-memory document (`pdfBytes`) and its edit state (annotations, form fields, watermark,
   // page numbers, undo history) stay exactly as they are: every save is rebuilt from the clean
@@ -1056,7 +1076,7 @@ export function App() {
     const signatureAtSave = editSignature({ pdfBytes, annotations, formFields, watermark, pageNumbers, metadata });
     setIsExporting(true);
     try {
-      const finalBytes = await buildFinalPdfBytes();
+      const finalBytes = await buildVerifiedPdfBytes();
       if (!finalBytes) return;
 
       const result = await platform.saveOverwrite(finalBytes, { desktopFilePath, fileHandle }, fileName);
@@ -1080,7 +1100,7 @@ export function App() {
       );
     } catch (err) {
       console.error('Save overwrite error:', err);
-      showToast(lang === 'ar' ? 'حدث خطأ أثناء حفظ الملف' : 'Error saving PDF file');
+      showToast(saveErrorMessage(err, 'حدث خطأ أثناء حفظ الملف', 'Error saving PDF file'));
     } finally {
       setIsExporting(false);
     }
@@ -1092,7 +1112,7 @@ export function App() {
     const signatureAtSave = editSignature({ pdfBytes, annotations, formFields, watermark, pageNumbers, metadata });
     setIsExporting(true);
     try {
-      const finalBytes = await buildFinalPdfBytes();
+      const finalBytes = await buildVerifiedPdfBytes();
       if (!finalBytes) return;
 
       const result = await platform.saveAs(finalBytes, fileName);
@@ -1112,7 +1132,7 @@ export function App() {
       );
     } catch (err) {
       console.error('Save as error:', err);
-      showToast(lang === 'ar' ? 'حدث خطأ أثناء الحفظ باسم' : 'Error during Save As');
+      showToast(saveErrorMessage(err, 'حدث خطأ أثناء الحفظ باسم', 'Error during Save As'));
     } finally {
       setIsExporting(false);
     }
@@ -1123,7 +1143,7 @@ export function App() {
     if (!pdfBytes) return;
     setIsExporting(true);
     try {
-      const finalBytes = await buildFinalPdfBytes();
+      const finalBytes = await buildVerifiedPdfBytes();
       if (!finalBytes) return;
       const cleanName = (fileName || 'Document').replace(/\.pdf$/i, '');
       const suffix = lang === 'ar' ? '-معدل.pdf' : '-modified.pdf';
@@ -1135,7 +1155,7 @@ export function App() {
       );
     } catch (err) {
       console.error('Export error:', err);
-      showToast(lang === 'ar' ? 'حدث خطأ أثناء تصدير الملف' : 'Error exporting PDF');
+      showToast(saveErrorMessage(err, 'حدث خطأ أثناء تصدير الملف', 'Error exporting PDF'));
     } finally {
       setIsExporting(false);
     }

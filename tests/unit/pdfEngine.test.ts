@@ -6,6 +6,7 @@ import {
   exportFlattenedPdfBytes,
   extractPagesBytes,
   findSearchMatches,
+  InvalidPdfOutputError,
   insertBlankPageBytes,
   mergePdfFilesBytes,
   movePageBytes,
@@ -17,6 +18,7 @@ import {
   rotateAnnotationsForPage,
   rotateFormFieldsForPage,
   rotatePageBytes,
+  verifyPdfOutput,
 } from '../../src/services/pdfEngine';
 import type { PdfAnnotation, PdfFormField } from '../../src/types/pdf';
 
@@ -230,6 +232,41 @@ describe('exporting the final PDF', () => {
     const copy = base.slice();
     await exportFlattenedPdfBytes(base, [], [], noWatermark, noNumbers, emptyMeta);
     expect(base).toEqual(copy);
+  });
+});
+
+describe('verifyPdfOutput (checked before anything is written)', () => {
+  const noWatermark = { enabled: false, text: '', color: '#000', opacity: 0.2, fontSize: 40, diagonal: true };
+  const noNumbers = { enabled: false, position: 'bottom-center', format: 'numeric' } as const;
+  const emptyMeta = { title: '', author: '', subject: '', keywords: '' };
+
+  it('accepts a real export with the expected number of pages', async () => {
+    const out = await exportFlattenedPdfBytes(await makePdf(3), [], [], noWatermark, noNumbers, emptyMeta);
+    await expect(verifyPdfOutput(out, 3)).resolves.toBeUndefined();
+    await expect(verifyPdfOutput(out)).resolves.toBeUndefined();
+  });
+
+  it('rejects empty output and files that are not PDFs', async () => {
+    await expect(verifyPdfOutput(new Uint8Array(0))).rejects.toBeInstanceOf(InvalidPdfOutputError);
+    const text = new TextEncoder().encode('this is not a pdf, it is just some text of reasonable length');
+    await expect(verifyPdfOutput(text)).rejects.toThrow(/header/);
+  });
+
+  it('rejects a truncated PDF (cut off before the end-of-file marker)', async () => {
+    const good = await makePdf(2);
+    await expect(verifyPdfOutput(good.slice(0, good.length - 40))).rejects.toThrow(/truncated/);
+  });
+
+  it('rejects a PDF whose structure is broken even though header and trailer look fine', async () => {
+    const good = new TextDecoder('latin1').decode(await makePdf(2));
+    const broken = good.replace(/\/Type\s*\/Catalog/, '/Type /Nothing').replace(/\/Pages/g, '/Pagez');
+    const bytes = Uint8Array.from(broken, (c) => c.charCodeAt(0));
+    await expect(verifyPdfOutput(bytes)).rejects.toBeInstanceOf(InvalidPdfOutputError);
+  });
+
+  it('rejects a PDF whose page count is not the expected one', async () => {
+    const out = await makePdf(2);
+    await expect(verifyPdfOutput(out, 3)).rejects.toThrow(/2 pages but 3/);
   });
 });
 
