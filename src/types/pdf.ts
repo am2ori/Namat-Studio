@@ -144,3 +144,6 @@ export interface RecentPdfFileRecord {
   annotations?: PdfAnnotation[];
   formFields?: PdfFormField[];
 }
+
+/** A recent file without its (heavy) PDF bytes; what the start screen lists. */
+export type RecentPdfFileMeta = Omit<RecentPdfFileRecord, 'pdfBytes'>;

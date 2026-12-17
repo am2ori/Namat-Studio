@@ -13,6 +13,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - PDF.js runs with `isEvalSupported: false`.
 - Updated Vite to a patched version.
 
+### Changed
+- "Recent files" no longer reads every stored PDF when the start screen opens, and turning pages no
+  longer rewrites the whole PDF in the browser database (existing recent files are migrated
+  automatically).
+
 ### Fixed
 - Saving over the original more than once no longer stamps the watermark, page numbers and form
   values on top of themselves, and no longer discards annotations and undo history.

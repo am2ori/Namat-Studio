@@ -1,34 +1,106 @@
-import { RecentPdfFileRecord } from '../types/pdf';
+import { RecentPdfFileMeta, RecentPdfFileRecord } from '../types/pdf';
 
+/**
+ * "Recent files" storage (IndexedDB).
+ *
+ * v2 keeps the light data (name, page count, last page, thumbnail, edits...) apart from the heavy
+ * data (the PDF bytes):
+ *   - `recent_meta`  : listed on the start screen, small
+ *   - `recent_blobs` : the PDF bytes, read only when a file is actually reopened
+ * so the start screen never loads 16 PDFs into memory, and moving between pages only rewrites the
+ * small record. v1 stored everything in one `recent_files` store; it is migrated on upgrade.
+ */
 const DB_NAME = 'uts_pdf_studio_db';
-const DB_VERSION = 1;
-const STORE_NAME = 'recent_files';
-const MAX_RECENT_FILES = 16;
+const DB_VERSION = 2;
+const META_STORE = 'recent_meta';
+const BLOB_STORE = 'recent_blobs';
+const LEGACY_STORE = 'recent_files';
+export const MAX_RECENT_FILES = 16;
+
+let dbPromise: Promise<IDBDatabase> | null = null;
 
 function openRecentDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' });
-        store.createIndex('lastOpenedAt', 'lastOpenedAt', { unique: false });
+      const tx = req.transaction!;
+      const meta = db.objectStoreNames.contains(META_STORE)
+        ? tx.objectStore(META_STORE)
+        : db.createObjectStore(META_STORE, { keyPath: 'id' });
+      const blobs = db.objectStoreNames.contains(BLOB_STORE)
+        ? tx.objectStore(BLOB_STORE)
+        : db.createObjectStore(BLOB_STORE, { keyPath: 'id' });
+
+      // v1 -> v2: split every old record in two. Runs inside the upgrade transaction, so if anything
+      // fails the whole upgrade is rolled back and the old data stays untouched.
+      if (db.objectStoreNames.contains(LEGACY_STORE)) {
+        const cursorReq = tx.objectStore(LEGACY_STORE).openCursor();
+        cursorReq.onsuccess = () => {
+          const cursor = cursorReq.result;
+          if (cursor) {
+            const { pdfBytes, ...rest } = cursor.value as RecentPdfFileRecord;
+            meta.put(rest);
+            blobs.put({ id: rest.id, pdfBytes });
+            cursor.continue();
+          } else {
+            db.deleteObjectStore(LEGACY_STORE);
+          }
+        };
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      // Another tab upgrading the database must not be blocked by this connection.
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      resolve(db);
+    };
+    req.onerror = () => {
+      dbPromise = null;
+      reject(req.error);
+    };
+  });
+  return dbPromise;
+}
+
+/** Closes the shared connection (used by tests and before deleting the database). */
+export async function closeRecentFilesDb(): Promise<void> {
+  if (!dbPromise) return;
+  const pending = dbPromise;
+  dbPromise = null;
+  try {
+    (await pending).close();
+  } catch {
+    // never opened
+  }
+}
+
+function done(tx: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
   });
 }
 
-export async function getAllRecentFiles(): Promise<RecentPdfFileRecord[]> {
+function toMeta(record: RecentPdfFileRecord): RecentPdfFileMeta {
+  const { pdfBytes: _pdfBytes, ...meta } = record;
+  void _pdfBytes;
+  return meta;
+}
+
+/** The list for the start screen: newest first, without any PDF bytes. */
+export async function getAllRecentFiles(): Promise<RecentPdfFileMeta[]> {
   try {
     const db = await openRecentDb();
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const store = tx.objectStore(STORE_NAME);
-      const req = store.getAll();
+    return await new Promise<RecentPdfFileMeta[]>((resolve, reject) => {
+      const req = db.transaction(META_STORE, 'readonly').objectStore(META_STORE).getAll();
       req.onsuccess = () => {
-        const list = (req.result as RecentPdfFileRecord[]) || [];
+        const list = (req.result as RecentPdfFileMeta[]) || [];
         list.sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
         resolve(list);
       };
@@ -39,45 +111,74 @@ export async function getAllRecentFiles(): Promise<RecentPdfFileRecord[]> {
   }
 }
 
+/** The PDF bytes of one recent file, or undefined when they are gone. */
+export async function getRecentFileBytes(id: string): Promise<Uint8Array | undefined> {
+  try {
+    const db = await openRecentDb();
+    return await new Promise<Uint8Array | undefined>((resolve, reject) => {
+      const req = db.transaction(BLOB_STORE, 'readonly').objectStore(BLOB_STORE).get(id);
+      req.onsuccess = () => {
+        const bytes = (req.result as { pdfBytes?: Uint8Array } | undefined)?.pdfBytes;
+        resolve(bytes ? new Uint8Array(bytes) : undefined);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return undefined;
+  }
+}
+
+/** Stores a file with its bytes (when it is opened, or when its bytes change) and prunes the oldest. */
 export async function saveRecentFileRecord(record: RecentPdfFileRecord): Promise<void> {
   try {
     const db = await openRecentDb();
-    const existing = await getAllRecentFiles();
+    const tx = db.transaction([META_STORE, BLOB_STORE], 'readwrite');
+    const meta = tx.objectStore(META_STORE);
+    const blobs = tx.objectStore(BLOB_STORE);
 
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      const store = tx.objectStore(STORE_NAME);
-      store.put({
-        ...record,
-        pdfBytes: new Uint8Array(record.pdfBytes),
-      });
+    meta.put(toMeta(record));
+    blobs.put({ id: record.id, pdfBytes: new Uint8Array(record.pdfBytes) });
 
-      // Prune oldest records if exceeding MAX_RECENT_FILES
-      const others = existing.filter((item) => item.id !== record.id);
-      if (others.length >= MAX_RECENT_FILES) {
-        const toDelete = others.slice(MAX_RECENT_FILES - 1);
-        for (const oldItem of toDelete) {
-          store.delete(oldItem.id);
-        }
+    const all = meta.getAll();
+    all.onsuccess = () => {
+      const others = (all.result as RecentPdfFileMeta[])
+        .filter((item) => item.id !== record.id)
+        .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
+      for (const old of others.slice(MAX_RECENT_FILES - 1)) {
+        meta.delete(old.id);
+        blobs.delete(old.id);
       }
-
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
+    };
+    await done(tx);
   } catch (err) {
     console.warn('Could not save recent file to IndexedDB:', err);
+  }
+}
+
+/** Updates only the light record (last page, edits, thumbnail...). Never touches the PDF bytes. */
+export async function updateRecentFileMeta(id: string, patch: Partial<RecentPdfFileMeta>): Promise<void> {
+  try {
+    const db = await openRecentDb();
+    const tx = db.transaction(META_STORE, 'readwrite');
+    const store = tx.objectStore(META_STORE);
+    const get = store.get(id);
+    get.onsuccess = () => {
+      const existing = get.result as RecentPdfFileMeta | undefined;
+      if (existing) store.put({ ...existing, ...patch, id });
+    };
+    await done(tx);
+  } catch (err) {
+    console.warn('Could not update recent file in IndexedDB:', err);
   }
 }
 
 export async function removeRecentFileRecord(id: string): Promise<void> {
   try {
     const db = await openRecentDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).delete(id);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
+    const tx = db.transaction([META_STORE, BLOB_STORE], 'readwrite');
+    tx.objectStore(META_STORE).delete(id);
+    tx.objectStore(BLOB_STORE).delete(id);
+    await done(tx);
   } catch {
     // ignore
   }
@@ -86,12 +187,10 @@ export async function removeRecentFileRecord(id: string): Promise<void> {
 export async function clearAllRecentFiles(): Promise<void> {
   try {
     const db = await openRecentDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).clear();
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
+    const tx = db.transaction([META_STORE, BLOB_STORE], 'readwrite');
+    tx.objectStore(META_STORE).clear();
+    tx.objectStore(BLOB_STORE).clear();
+    await done(tx);
   } catch {
     // ignore
   }

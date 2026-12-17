@@ -72,7 +72,7 @@ import {
   PdfDocumentMetadata,
   SearchMatch,
   OpenPdfDocumentTab,
-  RecentPdfFileRecord,
+  RecentPdfFileMeta,
 } from './types/pdf';
 import {
   loadPdfJsDocument,
@@ -99,7 +99,9 @@ import {
 } from './services/pdfEngine';
 import {
   getAllRecentFiles,
+  getRecentFileBytes,
   saveRecentFileRecord,
+  updateRecentFileMeta,
   removeRecentFileRecord,
   clearAllRecentFiles,
 } from './services/recentFilesDb';
@@ -157,7 +159,10 @@ export function App() {
   const [pageInputText, setPageInputText] = useState<string>('1');
 
   // Recent Files History from IndexedDB
-  const [recentFiles, setRecentFiles] = useState<RecentPdfFileRecord[]>([]);
+  const [recentFiles, setRecentFiles] = useState<RecentPdfFileMeta[]>([]);
+  // Which exact PDF bytes are already stored in IndexedDB per recent file, so moving between pages
+  // only rewrites the small record instead of the whole PDF.
+  const persistedRecentBytesRef = useRef<Map<string, Uint8Array>>(new Map());
 
   // Native Desktop Menus & Save Options Dropdowns
   const [openMenuId, setOpenMenuId] = useState<
@@ -440,9 +445,9 @@ export function App() {
   // Update recent file entry when user navigates pages or edits annotations/fields
   useEffect(() => {
     if (!activeDocId || !pdfBytes || !fileName) return;
-    const timer = window.setTimeout(() => {
+    const timer = window.setTimeout(async () => {
       const recId = desktopFilePath || `file_${fileName}`;
-      saveRecentFileRecord({
+      const meta = {
         id: recId,
         fileName,
         desktopFilePath,
@@ -451,10 +456,16 @@ export function App() {
         lastOpenedAt: Date.now(),
         fileSize: pdfBytes.byteLength,
         thumbnailDataUrl: thumbnails[0] || undefined,
-        pdfBytes,
         annotations,
         formFields,
-      }).then(() => refreshRecentFiles());
+      };
+      if (persistedRecentBytesRef.current.get(recId) === pdfBytes) {
+        await updateRecentFileMeta(recId, meta); // same PDF as before: only the small record changes
+      } else {
+        await saveRecentFileRecord({ ...meta, pdfBytes }); // new or changed PDF (e.g. a page was deleted)
+        persistedRecentBytesRef.current.set(recId, pdfBytes);
+      }
+      refreshRecentFiles();
     }, 1200);
     return () => window.clearTimeout(timer);
   }, [
@@ -644,6 +655,7 @@ export function App() {
           annotations: initialAnns,
           formFields: extractedFields,
         });
+        persistedRecentBytesRef.current.set(recId, bytes);
         refreshRecentFiles();
 
         populateThumbnailsAndText(doc);
@@ -668,7 +680,7 @@ export function App() {
   );
 
   // Reopen a file from Recent Files list
-  const handleOpenRecentFile = async (rec: RecentPdfFileRecord) => {
+  const handleOpenRecentFile = async (rec: RecentPdfFileMeta) => {
     const existingTab = openDocs.find(
       (d) =>
         (rec.desktopFilePath && d.desktopFilePath === rec.desktopFilePath) ||
@@ -679,7 +691,19 @@ export function App() {
       return;
     }
 
-    await openNewDocumentTab(new Uint8Array(rec.pdfBytes), rec.fileName, {
+    const storedBytes = await getRecentFileBytes(rec.id);
+    if (!storedBytes) {
+      showToast(
+        lang === 'ar'
+          ? `تعذر العثور على نسخة «${rec.fileName}» المحفوظة، فأُزيل من القائمة`
+          : `The stored copy of "${rec.fileName}" is gone, so it was removed from the list`
+      );
+      await removeRecentFileRecord(rec.id);
+      refreshRecentFiles();
+      return;
+    }
+
+    await openNewDocumentTab(storedBytes, rec.fileName, {
       fullPath: rec.desktopFilePath,
       initialPage: rec.lastPage || 1,
       restoredAnnotations: rec.annotations || [],
