@@ -30,7 +30,7 @@ A bilingual (**Arabic / English**), offline-ready, privacy-first PDF reader, for
 ## التشغيل والتطوير محلياً | Local Development
 
 ### المتطلبات | Prerequisites
-- [Node.js](https://nodejs.org/) v20+
+- [Node.js](https://nodejs.org/) v22+
 
 ### التثبيت والتشغيل | Setup & Run
 

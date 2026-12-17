@@ -9,6 +9,7 @@ import {
   PdfDocumentMetadata,
   NormalizedPoint,
 } from '../types/pdf';
+import { ensureArabicFontsLoaded } from './fonts';
 
 // Configure PDF.js worker using Vite bundled asset URL
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl;
@@ -964,6 +965,8 @@ export async function exportFlattenedPdfBytes(
   pageNumbers: PageNumberSettings,
   metadata: PdfDocumentMetadata
 ): Promise<Uint8Array> {
+  // Canvas text must use the real Arabic fonts, not a fallback, or the file would differ from the screen.
+  await ensureArabicFontsLoaded();
   const pdfDoc = await PDFDocument.load(originalBytes, { ignoreEncryption: true });
 
   if (metadata.title) pdfDoc.setTitle(metadata.title);

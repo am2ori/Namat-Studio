@@ -20,9 +20,11 @@ assets that are copied into the app (`public/pdfjs/`), next to the copied files.
 
 ## Fonts
 
-The interface currently loads **Cairo** and **Tajawal** (SIL Open Font License 1.1) from Google
-Fonts. When they are bundled with the app (see PLAN.md, phase 1.4) their `OFL.txt` files must be
-shipped alongside them.
+**Cairo** (© 2009 The Cairo Project Authors) and **Tajawal** (license file attributed to Google Inc.) are
+bundled with the app from the `@fontsource-variable/cairo` and `@fontsource/tajawal` packages (Arabic and
+Latin subsets only, see `src/fonts.css`). Both are licensed under the **SIL Open Font License 1.1**. The
+license texts ship with the app in `public/licenses/` (served at `/licenses/`). No fonts are loaded from
+the network.
 
 ## Build and test tooling (not shipped to users)
 

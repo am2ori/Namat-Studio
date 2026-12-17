@@ -9,7 +9,7 @@ npm install          # also copies the PDF.js cmaps and fonts into public/pdfjs
 npm run dev          # development server
 ```
 
-Requires Node.js 20 or newer.
+Requires Node.js 22 or newer.
 
 ## Before you open a pull request
 

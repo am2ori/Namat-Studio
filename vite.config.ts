@@ -48,15 +48,15 @@ function serviceWorkerPrecachePlugin(): Plugin {
 }
 
 // Content-Security-Policy for the production build (not injected in `vite dev`, whose HMR needs inline scripts).
-// Nothing but the app's own files may run, and nothing may call out except to load the two fonts below.
+// Nothing but the app's own files may run or be loaded, and nothing may call out.
 //  - 'wasm-unsafe-eval' lets PDF.js compile WebAssembly image decoders; it does NOT allow JavaScript eval().
 //  - style-src 'unsafe-inline' is needed for React inline styles; no inline *scripts* are allowed.
-//  - fonts.googleapis.com / fonts.gstatic.com are temporary: remove them when the Arabic fonts are bundled (PLAN.md 1.4).
+//  - Fonts are self-hosted (src/fonts.css), so no third-party origin is allowed anywhere.
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "script-src 'self' 'wasm-unsafe-eval'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' data: blob: https://fonts.gstatic.com",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data: blob:",
   "img-src 'self' data: blob:",
   "connect-src 'self'",
   "worker-src 'self' blob:",
