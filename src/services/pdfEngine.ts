@@ -1,0 +1,1289 @@
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfjsWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { PDFDocument, PDFName, PDFDict, PDFArray, degrees } from 'pdf-lib';
+import {
+  PdfAnnotation,
+  PdfFormField,
+  WatermarkSettings,
+  PageNumberSettings,
+  PdfDocumentMetadata,
+  NormalizedPoint,
+} from '../types/pdf';
+
+// Configure PDF.js worker using Vite bundled asset URL
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl;
+
+export { pdfjsLib };
+
+// Track active render tasks per canvas to cancel any in-flight render immediately and prevent glyph scrambling
+const activeCanvasRenderTasks = new WeakMap<HTMLCanvasElement, pdfjsLib.RenderTask>();
+
+/**
+ * Load a PDF.js document from raw bytes with full local CMap, Standard Fonts, System Fonts, and XFA support.
+ * IMPORTANT: In PDF.js, `useSystemFonts` and `disableFontFace` are mutually exclusive
+ * (`loadSystemFont` asserts `!this.disableFontFace`), so `useSystemFonts` is set to `!disableFontFace`.
+ */
+export async function loadPdfJsDocument(
+  pdfBytes: Uint8Array,
+  disableFontFace = false
+): Promise<pdfjsLib.PDFDocumentProxy> {
+  const copy = new Uint8Array(pdfBytes);
+  const loadingTask = pdfjsLib.getDocument({
+    data: copy,
+    cMapUrl: '/pdfjs/cmaps/',
+    cMapPacked: true,
+    standardFontDataUrl: '/pdfjs/standard_fonts/',
+    useSystemFonts: !disableFontFace,
+    enableXfa: true,
+    isEvalSupported: true,
+    disableFontFace,
+    fontExtraProperties: true,
+  });
+  return await loadingTask.promise;
+}
+
+/**
+ * Clean & normalize form field string values (converts Arabic Presentation Forms \uFB50-\uFEFF
+ * to standard Unicode Arabic letters while preserving diacritics and punctuation).
+ */
+export function cleanFormUnicodeString(val: unknown): string {
+  if (val === null || val === undefined) return '';
+  if (Array.isArray(val)) {
+    return val.length > 0 ? String(val[0] ?? '').normalize('NFKC') : '';
+  }
+  return String(val).normalize('NFKC');
+}
+
+/**
+ * Extract all interactive AcroForm / Widget form fields across all pages of the PDF document
+ * so the user can click and fill them directly just like in Adobe Acrobat Reader / Pro.
+ */
+export async function extractAllFormFields(
+  pdfDoc: pdfjsLib.PDFDocumentProxy
+): Promise<PdfFormField[]> {
+  const allFields: PdfFormField[] = [];
+
+  for (let pageNumber = 1; pageNumber <= pdfDoc.numPages; pageNumber++) {
+    try {
+      const page = await pdfDoc.getPage(pageNumber);
+      const viewport = page.getViewport({ scale: 1 });
+      const rawAnnotations = await page.getAnnotations({ intent: 'display' });
+      const pageFields: PdfFormField[] = [];
+
+      for (const ann of rawAnnotations as any[]) {
+        if (!ann || ann.subtype !== 'Widget') continue;
+        if (ann.hidden || ann.pushButton || ann.isTooltipOnly) continue;
+        if (!Array.isArray(ann.rect) || ann.rect.length < 4) continue;
+
+        const vpRect = pdfjsLib.Util.normalizeRect(
+          viewport.convertToViewportRectangle(ann.rect)
+        );
+        const rawX = vpRect[0] / Math.max(1, viewport.width);
+        const rawY = vpRect[1] / Math.max(1, viewport.height);
+        const rawW = (vpRect[2] - vpRect[0]) / Math.max(1, viewport.width);
+        const rawH = (vpRect[3] - vpRect[1]) / Math.max(1, viewport.height);
+
+        const x = Math.max(0, Math.min(0.99, rawX));
+        const y = Math.max(0, Math.min(0.99, rawY));
+        const width = Math.max(0.012, Math.min(1 - x, rawW));
+        const height = Math.max(0.012, Math.min(1 - y, rawH));
+
+        const fieldName = String(ann.fieldName || ann.id || `field_${pageNumber}_${pageFields.length}`);
+        const label = String(ann.alternativeText || ann.fieldName || '').trim() || undefined;
+        const readOnly = Boolean(ann.readOnly);
+
+        if (ann.fieldType === 'Tx') {
+          const val = cleanFormUnicodeString(ann.fieldValue);
+          const defVal = cleanFormUnicodeString(ann.defaultFieldValue);
+          const alignment =
+            ann.textAlignment === 1
+              ? 'center'
+              : ann.textAlignment === 2
+              ? 'right'
+              : ann.textAlignment === 0
+              ? 'left'
+              : undefined;
+          const rawFontSize = ann.defaultAppearanceData?.fontSize;
+
+          pageFields.push({
+            id: String(ann.id || `${pageNumber}_${fieldName}_${pageFields.length}`),
+            fieldName,
+            label,
+            pageNumber,
+            fieldType: 'text',
+            x,
+            y,
+            width,
+            height,
+            value: val,
+            defaultValue: defVal,
+            multiline: Boolean(ann.multiLine),
+            readOnly,
+            maxLen: typeof ann.maxLen === 'number' && ann.maxLen > 0 ? ann.maxLen : undefined,
+            comb: Boolean(ann.comb),
+            fontSize: typeof rawFontSize === 'number' && rawFontSize > 0 ? rawFontSize : undefined,
+            textAlignment: alignment,
+          });
+        } else if (ann.fieldType === 'Btn') {
+          if (ann.checkBox) {
+            const exportVal = ann.exportValue ? String(ann.exportValue) : 'Yes';
+            const rawVal = ann.fieldValue;
+            const isChecked = Boolean(
+              rawVal &&
+                rawVal !== 'Off' &&
+                rawVal !== false &&
+                (ann.exportValue ? rawVal === ann.exportValue : true)
+            );
+            pageFields.push({
+              id: String(ann.id || `${pageNumber}_${fieldName}_${pageFields.length}`),
+              fieldName,
+              label,
+              pageNumber,
+              fieldType: 'checkbox',
+              x,
+              y,
+              width,
+              height,
+              value: isChecked,
+              defaultValue: isChecked,
+              exportValue: exportVal,
+              readOnly,
+            });
+          } else if (ann.radioButton) {
+            const btnVal = String(ann.buttonValue || ann.exportValue || ann.id || 'Choice');
+            const rawVal = ann.fieldValue;
+            const isChecked = Boolean(rawVal && rawVal !== 'Off' && rawVal === ann.buttonValue);
+            pageFields.push({
+              id: String(ann.id || `${pageNumber}_${fieldName}_${pageFields.length}`),
+              fieldName,
+              label,
+              pageNumber,
+              fieldType: 'radio',
+              x,
+              y,
+              width,
+              height,
+              value: isChecked,
+              defaultValue: isChecked,
+              radioButtonValue: btnVal,
+              readOnly,
+            });
+          }
+        } else if (ann.fieldType === 'Ch') {
+          const options = Array.isArray(ann.options)
+            ? ann.options.map((o: any) => ({
+                exportValue: cleanFormUnicodeString(o?.exportValue ?? o?.displayValue ?? ''),
+                displayValue: cleanFormUnicodeString(o?.displayValue ?? o?.exportValue ?? ''),
+              }))
+            : [];
+          const val = cleanFormUnicodeString(ann.fieldValue);
+          pageFields.push({
+            id: String(ann.id || `${pageNumber}_${fieldName}_${pageFields.length}`),
+            fieldName,
+            label,
+            pageNumber,
+            fieldType: 'select',
+            x,
+            y,
+            width,
+            height,
+            value: val,
+            defaultValue: val,
+            options,
+            readOnly,
+          });
+        }
+      }
+
+      // Sort fields on page from top-to-bottom, right-to-left (natural Arabic/form tab order)
+      pageFields.sort((a, b) => {
+        if (Math.abs(a.y - b.y) > 0.014) {
+          return a.y - b.y;
+        }
+        return b.x - a.x;
+      });
+
+      allFields.push(...pageFields);
+    } catch (err) {
+      console.warn(`Could not extract form fields for page ${pageNumber}:`, err);
+    }
+  }
+
+  return allFields;
+}
+
+/**
+ * Normalize Arabic & Unicode text (converts Arabic Presentation Forms \uFB50-\uFEFF to standard letters
+ * and strips diacritics/tatweel) so searching and copying Arabic text works reliably.
+ */
+export function normalizeArabicText(input: string): string {
+  if (!input) return '';
+  return input
+    .normalize('NFKC')
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '') // Strip harakat & tatweel
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي');
+}
+
+/**
+ * Extract readable text from all pages for instant full-text search & copy
+ */
+export async function extractAllPagesText(
+  pdfDoc: pdfjsLib.PDFDocumentProxy
+): Promise<Map<number, string>> {
+  const map = new Map<number, string>();
+  for (let i = 1; i <= pdfDoc.numPages; i++) {
+    try {
+      const page = await pdfDoc.getPage(i);
+      const textContent = await page.getTextContent();
+      const parts: string[] = [];
+      let lastY: number | null = null;
+
+      for (const item of textContent.items as any[]) {
+        if (!item || typeof item.str !== 'string') continue;
+        const y = item.transform ? item.transform[5] : null;
+        if (lastY !== null && y !== null && Math.abs(y - lastY) > 6) {
+          parts.push('\n');
+        } else if (parts.length > 0 && !parts[parts.length - 1].endsWith('\n')) {
+          parts.push(' ');
+        }
+        parts.push(item.str.normalize('NFKC'));
+        if (y !== null) lastY = y;
+      }
+
+      map.set(i, parts.join('').replace(/[ \t]+/g, ' ').trim());
+    } catch {
+      map.set(i, '');
+    }
+  }
+  return map;
+}
+
+/**
+ * Render a specific PDF page to an HTMLCanvasElement using an atomic offscreen buffer
+ * and cancelling any previous in-flight RenderTask so concurrent renders NEVER collide or scramble glyphs.
+ * Uses `AnnotationMode.ENABLE_FORMS` so editable form fields are rendered by our interactive HTML layer
+ * instead of rasterizing broken static widget appearances onto the canvas.
+ */
+export async function renderPageToCanvas(
+  pdfDoc: pdfjsLib.PDFDocumentProxy,
+  pageNumber: number,
+  targetCanvas: HTMLCanvasElement,
+  scale: number
+): Promise<{ width: number; height: number }> {
+  // 1. Cancel any previous render task running for this targetCanvas
+  const existingTask = activeCanvasRenderTasks.get(targetCanvas);
+  if (existingTask) {
+    try {
+      existingTask.cancel();
+    } catch {
+      // ignore cancel errors
+    }
+    activeCanvasRenderTasks.delete(targetCanvas);
+  }
+
+  const page = await pdfDoc.getPage(pageNumber);
+  const viewport = page.getViewport({ scale });
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+
+  const pixelWidth = Math.max(1, Math.floor(viewport.width * dpr));
+  const pixelHeight = Math.max(1, Math.floor(viewport.height * dpr));
+  const cssWidth = Math.max(1, Math.floor(viewport.width));
+  const cssHeight = Math.max(1, Math.floor(viewport.height));
+
+  // 2. Render to a completely isolated offscreen canvas first
+  const offscreenCanvas = document.createElement('canvas');
+  offscreenCanvas.width = pixelWidth;
+  offscreenCanvas.height = pixelHeight;
+  const offCtx = offscreenCanvas.getContext('2d', { alpha: false });
+  if (!offCtx) throw new Error('Offscreen 2D context unavailable');
+
+  offCtx.fillStyle = '#ffffff';
+  offCtx.fillRect(0, 0, pixelWidth, pixelHeight);
+  offCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const renderTask = page.render({
+    canvasContext: offCtx,
+    viewport,
+    annotationMode: pdfjsLib.AnnotationMode.ENABLE_FORMS,
+  });
+
+  activeCanvasRenderTasks.set(targetCanvas, renderTask);
+
+  try {
+    await renderTask.promise;
+  } catch (err: any) {
+    if (err?.name === 'RenderingCancelledException') {
+      return { width: cssWidth, height: cssHeight };
+    }
+    throw err;
+  } finally {
+    if (activeCanvasRenderTasks.get(targetCanvas) === renderTask) {
+      activeCanvasRenderTasks.delete(targetCanvas);
+    }
+  }
+
+  // 3. Atomically copy the finished crisp render onto the visible targetCanvas
+  targetCanvas.width = pixelWidth;
+  targetCanvas.height = pixelHeight;
+  targetCanvas.style.width = `${cssWidth}px`;
+  targetCanvas.style.height = `${cssHeight}px`;
+
+  const targetCtx = targetCanvas.getContext('2d');
+  if (targetCtx) {
+    targetCtx.setTransform(1, 0, 0, 1, 0, 0);
+    targetCtx.clearRect(0, 0, pixelWidth, pixelHeight);
+    targetCtx.drawImage(offscreenCanvas, 0, 0);
+  }
+
+  return { width: cssWidth, height: cssHeight };
+}
+
+/**
+ * Render a thumbnail DataURL for a page
+ */
+export async function renderPageThumbnail(
+  pdfDoc: pdfjsLib.PDFDocumentProxy,
+  pageNumber: number,
+  targetWidth = 220
+): Promise<string> {
+  const page = await pdfDoc.getPage(pageNumber);
+  const unscaledViewport = page.getViewport({ scale: 1 });
+  const scale = targetWidth / Math.max(1, unscaledViewport.width);
+  const viewport = page.getViewport({ scale });
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.floor(viewport.width));
+  canvas.height = Math.max(1, Math.floor(viewport.height));
+  const ctx = canvas.getContext('2d', { alpha: false });
+  if (!ctx) return '';
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  await page.render({
+    canvasContext: ctx,
+    viewport,
+    annotationMode: pdfjsLib.AnnotationMode.ENABLE_FORMS,
+  }).promise;
+
+  return canvas.toDataURL('image/jpeg', 0.85);
+}
+
+/**
+ * Rotate normalized annotation coordinates when a page is rotated 90° clockwise or counter-clockwise
+ */
+export function rotateAnnotationsForPage(
+  annotations: PdfAnnotation[],
+  pageNumber: number,
+  deltaDegrees: 90 | -90
+): PdfAnnotation[] {
+  const rotatePoint = (pt: NormalizedPoint): NormalizedPoint => {
+    if (deltaDegrees === 90) {
+      return { x: 1 - pt.y, y: pt.x };
+    } else {
+      return { x: pt.y, y: 1 - pt.x };
+    }
+  };
+
+  return annotations.map((ann) => {
+    if (ann.pageNumber !== pageNumber) return ann;
+
+    let newX = ann.x;
+    let newY = ann.y;
+    const newW = ann.height;
+    const newH = ann.width;
+
+    if (deltaDegrees === 90) {
+      newX = Math.max(0, Math.min(1 - newW, 1 - ann.y - ann.height));
+      newY = Math.max(0, Math.min(1 - newH, ann.x));
+    } else {
+      newX = Math.max(0, Math.min(1 - newW, ann.y));
+      newY = Math.max(0, Math.min(1 - newH, 1 - ann.x - ann.width));
+    }
+
+    const rotatedPoints = ann.points ? ann.points.map(rotatePoint) : undefined;
+
+    return {
+      ...ann,
+      x: newX,
+      y: newY,
+      width: newW,
+      height: newH,
+      points: rotatedPoints,
+    };
+  });
+}
+
+/**
+ * Rotate normalized form field coordinates when a page is rotated 90° clockwise or counter-clockwise
+ */
+export function rotateFormFieldsForPage(
+  fields: PdfFormField[],
+  pageNumber: number,
+  deltaDegrees: 90 | -90
+): PdfFormField[] {
+  return fields.map((field) => {
+    if (field.pageNumber !== pageNumber) return field;
+    const newW = field.height;
+    const newH = field.width;
+    const newX =
+      deltaDegrees === 90
+        ? Math.max(0, Math.min(1 - newW, 1 - field.y - field.height))
+        : Math.max(0, Math.min(1 - newW, field.y));
+    const newY =
+      deltaDegrees === 90
+        ? Math.max(0, Math.min(1 - newH, field.x))
+        : Math.max(0, Math.min(1 - newH, 1 - field.x - field.width));
+
+    return {
+      ...field,
+      x: newX,
+      y: newY,
+      width: newW,
+      height: newH,
+    };
+  });
+}
+
+/**
+ * Remap annotation page numbers when a page is moved from `fromPage` to `toPage`
+ */
+export function remapAnnotationsOnPageMove<T extends { pageNumber: number }>(
+  items: T[],
+  fromPage: number,
+  toPage: number
+): T[] {
+  if (fromPage === toPage) return items;
+  return items.map((item) => {
+    const p = item.pageNumber;
+    if (p === fromPage) {
+      return { ...item, pageNumber: toPage };
+    }
+    if (fromPage < toPage && p > fromPage && p <= toPage) {
+      return { ...item, pageNumber: p - 1 };
+    }
+    if (fromPage > toPage && p >= toPage && p < fromPage) {
+      return { ...item, pageNumber: p + 1 };
+    }
+    return item;
+  });
+}
+
+/**
+ * Remap annotations when a page is duplicated (copies annotations onto the duplicated page too!)
+ */
+export function remapAnnotationsOnPageDuplicate<T extends { id: string; pageNumber: number }>(
+  items: T[],
+  duplicatedPageNumber: number
+): T[] {
+  const shifted = items.map((item) =>
+    item.pageNumber > duplicatedPageNumber
+      ? { ...item, pageNumber: item.pageNumber + 1 }
+      : item
+  );
+  const cloned = items
+    .filter((item) => item.pageNumber === duplicatedPageNumber)
+    .map((item, idx) => ({
+      ...item,
+      id: `${item.id}_dup_${Date.now()}_${idx}`,
+      pageNumber: duplicatedPageNumber + 1,
+    }));
+  return [...shifted, ...cloned];
+}
+
+/**
+ * Remap annotations when a blank page is inserted after `afterPageNumber`
+ */
+export function remapAnnotationsOnPageInsert<T extends { pageNumber: number }>(
+  items: T[],
+  afterPageNumber: number
+): T[] {
+  return items.map((item) =>
+    item.pageNumber > afterPageNumber
+      ? { ...item, pageNumber: item.pageNumber + 1 }
+      : item
+  );
+}
+
+/**
+ * Generate a high-resolution Stamp image DataURL supporting Arabic & English
+ */
+export function generateStampDataUrl(options: {
+  titleAr: string;
+  subtitleText: string;
+  color: string;
+  bgColor: string;
+  borderColor: string;
+  includeDate?: boolean;
+  /** Locale used to format the stamp date (defaults to 'ar-SA') */
+  locale?: string;
+}): string {
+  const canvas = document.createElement('canvas');
+  canvas.width = 560;
+  canvas.height = 220;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const pad = 16;
+  const w = canvas.width - pad * 2;
+  const h = canvas.height - pad * 2;
+  const r = 22;
+
+  ctx.save();
+  ctx.fillStyle = options.bgColor;
+  ctx.strokeStyle = options.borderColor;
+  ctx.lineWidth = 8;
+
+  ctx.beginPath();
+  ctx.roundRect(pad, pad, w, h, r);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.lineWidth = 3;
+  ctx.setLineDash([10, 6]);
+  ctx.beginPath();
+  ctx.roundRect(pad + 12, pad + 12, w - 24, h - 24, r - 6);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Keep RTL by default; use LTR only when an explicit non-Arabic locale is requested
+  ctx.direction = options.locale && !options.locale.startsWith('ar') ? 'ltr' : 'rtl';
+  ctx.fillStyle = options.color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '800 44px "Tajawal", "Cairo", sans-serif';
+  ctx.fillText(options.titleAr, canvas.width / 2, options.includeDate ? 86 : 100);
+
+  const dateStr = new Date().toLocaleDateString(options.locale || 'ar-SA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  const sub = options.includeDate
+    ? `${options.subtitleText} • ${dateStr}`
+    : options.subtitleText;
+
+  ctx.font = '700 22px "Tajawal", "Cairo", sans-serif';
+  ctx.fillText(sub, canvas.width / 2, 148);
+  ctx.restore();
+
+  return canvas.toDataURL('image/png');
+}
+
+function dataUrlToUint8Array(dataUrl: string): Uint8Array {
+  const base64 = dataUrl.split(',')[1] || '';
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+/**
+ * Helper to wrap multiline text to fit inside a given width on a 2D canvas
+ */
+function wrapCanvasTextLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string[] {
+  const rawLines = text.split('\n');
+  const wrapped: string[] = [];
+  for (const rawLine of rawLines) {
+    if (!rawLine.trim()) {
+      wrapped.push('');
+      continue;
+    }
+    const words = rawLine.split(' ');
+    let currentLine = words[0] || '';
+    for (let i = 1; i < words.length; i++) {
+      const testLine = `${currentLine} ${words[i]}`;
+      if (ctx.measureText(testLine).width <= maxWidth) {
+        currentLine = testLine;
+      } else {
+        wrapped.push(currentLine);
+        currentLine = words[i];
+      }
+    }
+    wrapped.push(currentLine);
+  }
+  return wrapped;
+}
+
+/**
+ * Render an entire page's interactive form fields + custom annotations + watermark + page numbers
+ * onto an offscreen high-DPI transparent PNG taking into account the visual rotation of the PDF page
+ * so exported and printed PDFs match the screen 100% with full Arabic shaping!
+ */
+async function renderAnnotationsOverlayToPng(
+  visualWidthPt: number,
+  visualHeightPt: number,
+  annotations: PdfAnnotation[],
+  formFields: PdfFormField[],
+  watermark: WatermarkSettings,
+  pageNumberConfig: PageNumberSettings,
+  currentPage: number,
+  totalPages: number
+): Promise<Uint8Array | null> {
+  const activeFormFields = formFields.filter((f) => {
+    if (f.fieldType === 'checkbox' || f.fieldType === 'radio') {
+      return f.value === true;
+    }
+    return String(f.value ?? '').trim().length > 0;
+  });
+
+  const hasAnnotations = annotations.length > 0;
+  const hasFormValues = activeFormFields.length > 0;
+  const hasWatermark = watermark.enabled && watermark.text.trim().length > 0;
+  const hasPageNumber = pageNumberConfig.enabled;
+
+  if (!hasAnnotations && !hasFormValues && !hasWatermark && !hasPageNumber) {
+    return null;
+  }
+
+  const scale = 2.5;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(visualWidthPt * scale);
+  canvas.height = Math.ceil(visualHeightPt * scale);
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(scale, scale);
+
+  // 1. Draw Watermark if enabled
+  if (hasWatermark) {
+    ctx.save();
+    ctx.globalAlpha = watermark.opacity;
+    ctx.fillStyle = watermark.color;
+    ctx.direction = /[\u0600-\u06FF]/.test(watermark.text) ? 'rtl' : 'ltr';
+    ctx.font = `800 ${watermark.fontSize}px "Tajawal", "Cairo", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.translate(visualWidthPt / 2, visualHeightPt / 2);
+    if (watermark.diagonal) {
+      ctx.rotate((-35 * Math.PI) / 180);
+    }
+    ctx.fillText(watermark.text, 0, 0);
+    ctx.restore();
+  }
+
+  // 2. Draw all filled Interactive Form Fields (AcroForm values)
+  for (const field of activeFormFields) {
+    const fx = field.x * visualWidthPt;
+    const fy = field.y * visualHeightPt;
+    const fw = field.width * visualWidthPt;
+    const fh = field.height * visualHeightPt;
+
+    ctx.save();
+
+    if (field.fieldType === 'checkbox') {
+      if (field.value === true) {
+        const checkSize = Math.max(9, Math.min(fw, fh) * 0.82);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `800 ${checkSize}px "Tajawal", "Arial", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('✓', fx + fw / 2, fy + fh / 2 + 0.5);
+      }
+    } else if (field.fieldType === 'radio') {
+      if (field.value === true) {
+        const radius = Math.max(2.5, Math.min(fw, fh) * 0.28);
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(fx + fw / 2, fy + fh / 2, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (field.fieldType === 'text' || field.fieldType === 'select') {
+      let textVal = String(field.value ?? '');
+      if (field.fieldType === 'select' && field.options && field.options.length > 0) {
+        const found = field.options.find(
+          (o) => o.exportValue === textVal || o.displayValue === textVal
+        );
+        if (found) textVal = found.displayValue;
+      }
+
+      if (textVal.trim().length > 0) {
+        ctx.beginPath();
+        ctx.rect(fx, fy, fw, fh);
+        ctx.clip();
+
+        const isRtl = /[\u0600-\u06FF]/.test(textVal);
+        ctx.direction = isRtl ? 'rtl' : 'ltr';
+        ctx.fillStyle = '#0f172a';
+
+        const computedFontSize =
+          field.fontSize && field.fontSize > 0
+            ? Math.min(field.fontSize, fh * 0.78)
+            : field.multiline
+            ? 12
+            : Math.max(8.5, Math.min(15, fh * 0.6));
+
+        ctx.font = `700 ${computedFontSize}px "Tajawal", "Cairo", "Arial", sans-serif`;
+
+        if (field.comb && field.maxLen && field.maxLen > 0 && !field.multiline) {
+          const cellW = fw / field.maxLen;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const chars = Array.from(textVal).slice(0, field.maxLen);
+          chars.forEach((ch, idx) => {
+            const cellIndex = isRtl ? field.maxLen! - 1 - idx : idx;
+            ctx.fillText(ch, fx + cellIndex * cellW + cellW / 2, fy + fh / 2);
+          });
+        } else if (!field.multiline) {
+          const align = field.textAlignment || (isRtl ? 'right' : 'left');
+          ctx.textAlign = align;
+          ctx.textBaseline = 'middle';
+          const textX =
+            align === 'center'
+              ? fx + fw / 2
+              : align === 'right'
+              ? fx + fw - 4
+              : fx + 4;
+          ctx.fillText(textVal, textX, fy + fh / 2);
+        } else {
+          const align = field.textAlignment || (isRtl ? 'right' : 'left');
+          ctx.textAlign = align;
+          ctx.textBaseline = 'top';
+          const textX =
+            align === 'center'
+              ? fx + fw / 2
+              : align === 'right'
+              ? fx + fw - 4
+              : fx + 4;
+          const wrappedLines = wrapCanvasTextLines(ctx, textVal, Math.max(20, fw - 8));
+          const lineHeight = computedFontSize * 1.32;
+          wrappedLines.forEach((line, idx) => {
+            ctx.fillText(line, textX, fy + 3 + idx * lineHeight);
+          });
+        }
+      }
+    }
+
+    ctx.restore();
+  }
+
+  // 3. Draw all custom page annotations in order
+  for (const ann of annotations) {
+    const x = ann.x * visualWidthPt;
+    const y = ann.y * visualHeightPt;
+    const w = ann.width * visualWidthPt;
+    const h = ann.height * visualHeightPt;
+
+    ctx.save();
+    ctx.globalAlpha = ann.opacity ?? 1;
+
+    if (ann.type === 'whiteout') {
+      ctx.fillStyle = ann.backgroundColor || '#ffffff';
+      ctx.fillRect(x, y, w, h);
+    } else if (ann.type === 'highlight') {
+      ctx.fillStyle = ann.color || '#facc15';
+      ctx.globalAlpha = 0.38;
+      if (ann.points && ann.points.length > 1) {
+        ctx.strokeStyle = ann.color || '#facc15';
+        ctx.lineWidth = ann.strokeWidth || 18;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ann.points.forEach((pt, idx) => {
+          const px = pt.x * visualWidthPt;
+          const py = pt.y * visualHeightPt;
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+      } else {
+        ctx.fillRect(x, y, w, h);
+      }
+    } else if (ann.type === 'rect') {
+      if (ann.backgroundColor && ann.backgroundColor !== 'transparent') {
+        ctx.fillStyle = ann.backgroundColor;
+        ctx.fillRect(x, y, w, h);
+      }
+      ctx.strokeStyle = ann.color || '#2563eb';
+      ctx.lineWidth = ann.strokeWidth || 3;
+      ctx.strokeRect(x, y, w, h);
+    } else if (ann.type === 'circle') {
+      ctx.beginPath();
+      ctx.ellipse(x + w / 2, y + h / 2, Math.abs(w / 2), Math.abs(h / 2), 0, 0, Math.PI * 2);
+      if (ann.backgroundColor && ann.backgroundColor !== 'transparent') {
+        ctx.fillStyle = ann.backgroundColor;
+        ctx.fill();
+      }
+      ctx.strokeStyle = ann.color || '#2563eb';
+      ctx.lineWidth = ann.strokeWidth || 3;
+      ctx.stroke();
+    } else if (ann.type === 'pen') {
+      if (ann.points && ann.points.length > 1) {
+        ctx.strokeStyle = ann.color || '#1e40af';
+        ctx.lineWidth = ann.strokeWidth || 3.5;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ann.points.forEach((pt, idx) => {
+          const px = pt.x * visualWidthPt;
+          const py = pt.y * visualHeightPt;
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+      }
+    } else if (ann.type === 'arrow') {
+      const startX = x;
+      const startY = y + h / 2;
+      const endX = x + w;
+      const endY = y + h / 2;
+      ctx.strokeStyle = ann.color || '#dc2626';
+      ctx.fillStyle = ann.color || '#dc2626';
+      ctx.lineWidth = ann.strokeWidth || 3.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.lineTo(endX, endY);
+      ctx.stroke();
+
+      const headLen = 12;
+      ctx.beginPath();
+      ctx.moveTo(endX, endY);
+      ctx.lineTo(endX - headLen, endY - headLen * 0.6);
+      ctx.lineTo(endX - headLen, endY + headLen * 0.6);
+      ctx.closePath();
+      ctx.fill();
+    } else if (ann.type === 'text') {
+      if (ann.backgroundColor && ann.backgroundColor !== 'transparent') {
+        ctx.fillStyle = ann.backgroundColor;
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, 6);
+        ctx.fill();
+      }
+      ctx.fillStyle = ann.color || '#0f172a';
+      const fontSize = ann.fontSize || 18;
+      ctx.font = `700 ${fontSize}px "Tajawal", "Cairo", sans-serif`;
+      ctx.textBaseline = 'top';
+
+      const textLines = (ann.text || '').split('\n');
+      const isRtl = /[\u0600-\u06FF]/.test(ann.text || '');
+      ctx.direction = isRtl ? 'rtl' : 'ltr';
+      ctx.textAlign = isRtl ? 'right' : 'left';
+      const textX = isRtl ? x + w - 6 : x + 6;
+
+      textLines.forEach((line, idx) => {
+        ctx.fillText(line, textX, y + 4 + idx * (fontSize * 1.35));
+      });
+    } else if (ann.type === 'note') {
+      ctx.fillStyle = '#fef08a';
+      ctx.strokeStyle = '#eab308';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, 24, [8, 8, 0, 0]);
+      ctx.fill();
+
+      ctx.direction = 'rtl';
+      ctx.fillStyle = '#854d0e';
+      ctx.font = `700 11px "Tajawal", sans-serif`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(ann.noteTitle || 'ملاحظة', x + w - 8, y + 12);
+
+      ctx.fillStyle = '#1e293b';
+      const fontSize = ann.fontSize || 13;
+      ctx.font = `600 ${fontSize}px "Tajawal", sans-serif`;
+      ctx.textBaseline = 'top';
+      const lines = (ann.text || '').split('\n');
+      lines.forEach((line, idx) => {
+        ctx.fillText(line, x + w - 8, y + 30 + idx * (fontSize * 1.35));
+      });
+    } else if (
+      (ann.type === 'signature' || ann.type === 'stamp' || ann.type === 'image') &&
+      ann.imageDataUrl
+    ) {
+      await new Promise<void>((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          ctx.drawImage(img, x, y, w, h);
+          resolve();
+        };
+        img.onerror = () => resolve();
+        img.src = ann.imageDataUrl!;
+      });
+    }
+
+    ctx.restore();
+  }
+
+  // 4. Draw Page Number if enabled
+  if (hasPageNumber) {
+    ctx.save();
+    ctx.fillStyle = '#475569';
+    ctx.direction = pageNumberConfig.format === 'arabic' ? 'rtl' : 'ltr';
+    ctx.font = '700 12px "Tajawal", "Cairo", sans-serif';
+    const label =
+      pageNumberConfig.format === 'arabic'
+        ? `صفحة ${currentPage} من ${totalPages}`
+        : `${currentPage} / ${totalPages}`;
+
+    let px = visualWidthPt / 2;
+    let py = visualHeightPt - 22;
+    ctx.textAlign = 'center';
+
+    if (pageNumberConfig.position === 'bottom-right') {
+      px = visualWidthPt - 36;
+      ctx.textAlign = 'right';
+    } else if (pageNumberConfig.position === 'bottom-left') {
+      px = 36;
+      ctx.textAlign = 'left';
+    } else if (pageNumberConfig.position === 'top-center') {
+      py = 24;
+    }
+
+    ctx.fillText(label, px, py);
+    ctx.restore();
+  }
+
+  const dataUrl = canvas.toDataURL('image/png');
+  return dataUrlToUint8Array(dataUrl);
+}
+
+/**
+ * Export the modified PDF with all interactive form fields, annotations, watermarks, page numbers,
+ * and metadata baked in cleanly. Removes old `/Widget` appearance streams so pre-existing garbled
+ * `/AP` streams never overlap with the crisp Arabic/English rendered form values.
+ */
+export async function exportFlattenedPdfBytes(
+  originalBytes: Uint8Array,
+  annotations: PdfAnnotation[],
+  formFields: PdfFormField[],
+  watermark: WatermarkSettings,
+  pageNumbers: PageNumberSettings,
+  metadata: PdfDocumentMetadata
+): Promise<Uint8Array> {
+  const pdfDoc = await PDFDocument.load(originalBytes, { ignoreEncryption: true });
+
+  if (metadata.title) pdfDoc.setTitle(metadata.title);
+  if (metadata.author) pdfDoc.setAuthor(metadata.author);
+  if (metadata.subject) pdfDoc.setSubject(metadata.subject);
+  if (metadata.keywords) {
+    pdfDoc.setKeywords(
+      metadata.keywords
+        .split(',')
+        .map((k) => k.trim())
+        .filter(Boolean)
+    );
+  }
+  pdfDoc.setProducer('UTS PDF Studio');
+  pdfDoc.setCreator('UTS PDF Studio');
+
+  const pages = pdfDoc.getPages();
+  const totalPages = pages.length;
+
+  // If the document has form fields, strip `/Widget` annotations from pages and `/AcroForm` from catalog
+  // so old/garbled widget appearance streams don't conflict with the newly rendered form values.
+  if (formFields.length > 0) {
+    for (const page of pages) {
+      try {
+        const annotsRef = page.node.get(PDFName.of('Annots'));
+        const annotsArray = pdfDoc.context.lookupMaybe(annotsRef, PDFArray);
+        if (annotsArray) {
+          const kept: any[] = [];
+          for (let idx = 0; idx < annotsArray.size(); idx++) {
+            const itemRef = annotsArray.get(idx);
+            const dict = pdfDoc.context.lookupMaybe(itemRef, PDFDict);
+            const subtype = dict?.get(PDFName.of('Subtype'));
+            if (subtype && subtype.toString() === '/Widget') {
+              continue;
+            }
+            kept.push(itemRef);
+          }
+          if (kept.length === 0) {
+            page.node.delete(PDFName.of('Annots'));
+          } else {
+            page.node.set(PDFName.of('Annots'), pdfDoc.context.obj(kept));
+          }
+        }
+      } catch {
+        // Ignore non-standard Annots
+      }
+    }
+    try {
+      pdfDoc.catalog.delete(PDFName.of('AcroForm'));
+    } catch {
+      // Ignore
+    }
+  }
+
+  for (let i = 0; i < totalPages; i++) {
+    const pageNumber = i + 1;
+    const page = pages[i];
+    const { width, height } = page.getSize();
+    const angle = ((page.getRotation().angle % 360) + 360) % 360;
+    const isSideways = angle === 90 || angle === 270;
+    const visualWidth = isSideways ? height : width;
+    const visualHeight = isSideways ? width : height;
+
+    const pageAnns = annotations.filter((a) => a.pageNumber === pageNumber);
+    const pageFields = formFields.filter((f) => f.pageNumber === pageNumber);
+
+    const overlayPngBytes = await renderAnnotationsOverlayToPng(
+      visualWidth,
+      visualHeight,
+      pageAnns,
+      pageFields,
+      watermark,
+      pageNumbers,
+      pageNumber,
+      totalPages
+    );
+
+    if (overlayPngBytes) {
+      const embeddedImage = await pdfDoc.embedPng(overlayPngBytes);
+      if (angle === 0) {
+        page.drawImage(embeddedImage, {
+          x: 0,
+          y: 0,
+          width,
+          height,
+        });
+      } else if (angle === 90) {
+        page.drawImage(embeddedImage, {
+          x: 0,
+          y: height,
+          width: visualWidth,
+          height: visualHeight,
+          rotate: degrees(-90),
+        });
+      } else if (angle === 180) {
+        page.drawImage(embeddedImage, {
+          x: width,
+          y: height,
+          width,
+          height,
+          rotate: degrees(180),
+        });
+      } else if (angle === 270) {
+        page.drawImage(embeddedImage, {
+          x: width,
+          y: 0,
+          width: visualWidth,
+          height: visualHeight,
+          rotate: degrees(90),
+        });
+      }
+    }
+  }
+
+  return await pdfDoc.save();
+}
+
+/**
+ * Page Organization Operations
+ */
+export async function rotatePageBytes(
+  pdfBytes: Uint8Array,
+  pageNumber: number,
+  deltaDegrees: 90 | -90 | 180
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+  const page = doc.getPage(pageNumber - 1);
+  const currentRotation = page.getRotation().angle;
+  const nextRotation = (currentRotation + deltaDegrees + 360) % 360;
+  page.setRotation(degrees(nextRotation));
+  return await doc.save();
+}
+
+export async function rotateAllPagesBytes(
+  pdfBytes: Uint8Array,
+  deltaDegrees: 90 | -90
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+  for (const page of doc.getPages()) {
+    const currentRotation = page.getRotation().angle;
+    page.setRotation(degrees((currentRotation + deltaDegrees + 360) % 360));
+  }
+  return await doc.save();
+}
+
+export async function deletePageBytes(
+  pdfBytes: Uint8Array,
+  pageNumber: number
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+  if (doc.getPageCount() <= 1) {
+    throw new Error('لا يمكن حذف الصفحة الوحيدة في المستند / Cannot delete the only page in the document');
+  }
+  doc.removePage(pageNumber - 1);
+  return await doc.save();
+}
+
+export async function duplicatePageBytes(
+  pdfBytes: Uint8Array,
+  pageNumber: number
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+  const [copiedPage] = await doc.copyPages(doc, [pageNumber - 1]);
+  doc.insertPage(pageNumber, copiedPage);
+  return await doc.save();
+}
+
+export async function movePageBytes(
+  pdfBytes: Uint8Array,
+  fromPageNumber: number,
+  toPageNumber: number
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+  const count = doc.getPageCount();
+  if (
+    fromPageNumber < 1 ||
+    fromPageNumber > count ||
+    toPageNumber < 1 ||
+    toPageNumber > count ||
+    fromPageNumber === toPageNumber
+  ) {
+    return pdfBytes;
+  }
+
+  const newDoc = await PDFDocument.create();
+  const order = Array.from({ length: count }, (_, idx) => idx);
+  const [removed] = order.splice(fromPageNumber - 1, 1);
+  order.splice(toPageNumber - 1, 0, removed);
+
+  const copiedPages = await newDoc.copyPages(doc, order);
+  copiedPages.forEach((p) => newDoc.addPage(p));
+  return await newDoc.save();
+}
+
+export async function insertBlankPageBytes(
+  pdfBytes: Uint8Array,
+  afterPageNumber: number
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+  const refPage = doc.getPage(Math.max(0, Math.min(doc.getPageCount() - 1, afterPageNumber - 1)));
+  const { width, height } = refPage.getSize();
+  doc.insertPage(afterPageNumber, [width, height]);
+  return await doc.save();
+}
+
+export async function mergePdfFilesBytes(
+  baseBytes: Uint8Array,
+  additionalFilesBytes: Uint8Array[]
+): Promise<Uint8Array> {
+  const mergedDoc = await PDFDocument.load(baseBytes, { ignoreEncryption: true });
+  for (const fileBytes of additionalFilesBytes) {
+    const otherDoc = await PDFDocument.load(fileBytes, { ignoreEncryption: true });
+    const indices = otherDoc.getPageIndices();
+    const copied = await mergedDoc.copyPages(otherDoc, indices);
+    copied.forEach((p) => mergedDoc.addPage(p));
+  }
+  return await mergedDoc.save();
+}
+
+export async function extractPagesBytes(
+  pdfBytes: Uint8Array,
+  pageNumbers: number[]
+): Promise<Uint8Array> {
+  const srcDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+  const newDoc = await PDFDocument.create();
+  const validIndices = pageNumbers
+    .map((n) => n - 1)
+    .filter((idx) => idx >= 0 && idx < srcDoc.getPageCount());
+
+  if (validIndices.length === 0) {
+    throw new Error('الرجاء اختيار صفحة واحدة على الأقل للاستخراج / Please select at least one page to extract');
+  }
+
+  const copied = await newDoc.copyPages(srcDoc, validIndices);
+  copied.forEach((p) => newDoc.addPage(p));
+  return await newDoc.save();
+}
+
+/**
+ * Create a clean blank 1-page A4 PDF when the user wants to start a blank document from scratch
+ */
+export async function createBlankPdfDocumentBytes(): Promise<Uint8Array> {
+  const pdfDoc = await PDFDocument.create();
+  pdfDoc.addPage([595.28, 841.89]);
+  return await pdfDoc.save();
+}
+
+/**
+ * Create a sample interactive PDF form with real AcroForm fields (Text fields, Checkboxes, Dropdown)
+ * so the user can test interactive form filling and signing just like in Adobe Acrobat Reader.
+ */
+export async function createSamplePdfBytes(): Promise<Uint8Array> {
+  const pdfDoc = await PDFDocument.create();
+  pdfDoc.setTitle('نموذج تفاعلي تجريبي - UTS PDF Studio');
+  pdfDoc.setAuthor('UTS PDF Studio');
+
+  const pageWidth = 595.28;
+  const pageHeight = 841.89;
+  const scale = 2;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.floor(pageWidth * scale);
+  canvas.height = Math.floor(pageHeight * scale);
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(scale, scale);
+  ctx.direction = 'rtl';
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, pageWidth, pageHeight);
+
+  const grad = ctx.createLinearGradient(0, 0, pageWidth, 0);
+  grad.addColorStop(0, '#1e3a8a');
+  grad.addColorStop(1, '#2563eb');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, pageWidth, 95);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 20px "Tajawal", sans-serif';
+  ctx.textAlign = 'right';
+  ctx.fillText('نموذج استمارة تفاعلية قابلة للتعبئة المباشرة (AcroForm)', pageWidth - 36, 48);
+  ctx.font = '600 12px "Tajawal", sans-serif';
+  ctx.fillText('اضغط داخل أي حقل أزرق للكتابة المباشرة أو اختيار الإجابة تماماً مثل أدوبي أكروبات', pageWidth - 36, 74);
+
+  // Draw form labels on background
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '700 14px "Tajawal", sans-serif';
+  ctx.fillText('الاسم الكامل:', pageWidth - 36, 152);
+  ctx.fillText('رقم الهوية / السجل:', pageWidth - 36, 202);
+  ctx.fillText('رقم الجوال:', pageWidth - 36, 252);
+  ctx.fillText('القسم / الإدارة:', pageWidth - 36, 302);
+  ctx.fillText('ملاحظات وتفاصيل الطلب:', pageWidth - 36, 360);
+  ctx.fillText('أقر بصحة البيانات المدخلة أعلاه:', pageWidth - 68, 476);
+
+  const pngBytes = dataUrlToUint8Array(canvas.toDataURL('image/png'));
+  const embeddedPng = await pdfDoc.embedPng(pngBytes);
+  const page = pdfDoc.addPage([pageWidth, pageHeight]);
+  page.drawImage(embeddedPng, { x: 0, y: 0, width: pageWidth, height: pageHeight });
+
+  // Add real interactive AcroForm fields using pdf-lib
+  const form = pdfDoc.getForm();
+
+  const fullNameField = form.createTextField('FullName');
+  fullNameField.addToPage(page, { x: 60, y: pageHeight - 165, width: 370, height: 28 });
+
+  const idField = form.createTextField('NationalID');
+  idField.addToPage(page, { x: 230, y: pageHeight - 215, width: 200, height: 28 });
+
+  const phoneField = form.createTextField('Phone');
+  phoneField.addToPage(page, { x: 230, y: pageHeight - 265, width: 200, height: 28 });
+
+  const deptDropdown = form.createDropdown('Department');
+  deptDropdown.addOptions(['الإدارة العامة', 'الموارد البشرية', 'الشؤون المالية', 'تقنية المعلومات']);
+  deptDropdown.addToPage(page, { x: 230, y: pageHeight - 315, width: 200, height: 28 });
+
+  const notesField = form.createTextField('Notes');
+  notesField.enableMultiline();
+  notesField.addToPage(page, { x: 60, y: pageHeight - 438, width: 370, height: 68 });
+
+  const agreeCheck = form.createCheckBox('AgreeTerms');
+  agreeCheck.addToPage(page, { x: pageWidth - 58, y: pageHeight - 485, width: 20, height: 20 });
+
+  return await pdfDoc.save();
+}

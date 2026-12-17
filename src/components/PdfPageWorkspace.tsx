@@ -1,0 +1,1368 @@
+import React, { useEffect, useRef, useState } from 'react';
+import * as pdfjsLib from 'pdfjs-dist';
+import {
+  Trash2,
+  Copy,
+  Plus,
+  Minus,
+  Move,
+  MessageSquare,
+  Edit3,
+  Check,
+} from 'lucide-react';
+import {
+  AppLanguage,
+  PageViewMode,
+  PdfAnnotation,
+  PdfFormField,
+  ToolType,
+  WatermarkSettings,
+  PageNumberSettings,
+  NormalizedPoint,
+} from '../types/pdf';
+import { renderPageToCanvas } from '../services/pdfEngine';
+
+interface PdfPageWorkspaceProps {
+  pdfDoc: pdfjsLib.PDFDocumentProxy;
+  currentPage: number;
+  totalPages: number;
+  pageViewMode: PageViewMode;
+  scrollToPageSignal: { page: number; seq: number } | null;
+  onPageVisibleInScroll: (pageNumber: number) => void;
+  scale: number;
+  nightPaperMode: boolean;
+  activeTool: ToolType;
+  onResetToolToSelect: () => void;
+  annotations: PdfAnnotation[];
+  formFields: PdfFormField[];
+  highlightFormFields: boolean;
+  isViewOnlyLocked: boolean;
+  onUpdateFormField: (fieldId: string, value: string | boolean) => void;
+  selectedAnnotationId: string | null;
+  onSelectAnnotation: (id: string | null) => void;
+  onAddAnnotation: (ann: PdfAnnotation) => void;
+  onUpdateAnnotation: (id: string, patch: Partial<PdfAnnotation>) => void;
+  onDeleteAnnotation: (id: string) => void;
+  onDuplicateAnnotation: (id: string) => void;
+  watermark: WatermarkSettings;
+  pageNumbers: PageNumberSettings;
+  defaultColor: string;
+  lang: AppLanguage;
+}
+
+const QUICK_COLORS = ['#0f172a', '#2563eb', '#dc2626', '#16a34a', '#d97706', '#facc15'];
+
+const TEXT = {
+  ar: {
+    defaultNoteTitle: 'ملاحظة هامة',
+    fieldTitlePrefix: 'حقل:',
+    fieldReadOnlyTitle: 'حقل للقراءة فقط',
+    fieldClickToFill: 'اضغط لتعبئة هذا الحقل مباشرة',
+    typeHerePlaceholder: 'اكتب هنا...',
+    selectOptionPlaceholder: '-- اختر --',
+    dragToMoveTitle: 'اسحب من هنا لتحريك العنصر',
+    moveLabel: 'تحريك',
+    textModalBtn: 'نافذة كتابة',
+    changeColorTitle: 'تغيير اللون',
+    increaseFontTitle: 'تكبير النص',
+    decreaseFontTitle: 'تصغير النص',
+    increaseSizeTitle: 'تكبير الحجم',
+    decreaseSizeTitle: 'تصغير الحجم',
+    duplicateTitle: 'تكرار العنصر',
+    deleteTitle: 'حذف العنصر',
+    directTextPlaceholder: 'اكتب النص مباشرة هنا...',
+    clickToType: 'اضغط للكتابة...',
+    noteHeader: 'ملاحظة',
+    notePlaceholder: 'اكتب ملاحظتك هنا...',
+    resizeHandleTitle: 'اسحب لتكبير أو تصغير الإطار',
+    modalEditTitle: 'كتابة وتعديل النص',
+    modalClose: 'إغلاق',
+    modalTextareaPlaceholder: 'اكتب النص هنا بالعربية أو الإنجليزية...',
+    modalSaveBtn: 'حفظ النص على الورقة',
+  },
+  en: {
+    defaultNoteTitle: 'Important Note',
+    fieldTitlePrefix: 'Field:',
+    fieldReadOnlyTitle: 'Read-only field',
+    fieldClickToFill: 'Click to fill this field directly',
+    typeHerePlaceholder: 'Type here...',
+    selectOptionPlaceholder: '-- Select --',
+    dragToMoveTitle: 'Drag to move this item',
+    moveLabel: 'Move',
+    textModalBtn: 'Edit Box',
+    changeColorTitle: 'Change Color',
+    increaseFontTitle: 'Increase Font Size',
+    decreaseFontTitle: 'Decrease Font Size',
+    increaseSizeTitle: 'Increase Size',
+    decreaseSizeTitle: 'Decrease Size',
+    duplicateTitle: 'Duplicate Item',
+    deleteTitle: 'Delete Item',
+    directTextPlaceholder: 'Type text directly here...',
+    clickToType: 'Click to type...',
+    noteHeader: 'Sticky Note',
+    notePlaceholder: 'Write your note here...',
+    resizeHandleTitle: 'Drag to resize box',
+    modalEditTitle: 'Write & Edit Text',
+    modalClose: 'Close',
+    modalTextareaPlaceholder: 'Type your text here...',
+    modalSaveBtn: 'Save Text on Page',
+  },
+};
+
+interface SinglePageSheetProps {
+  pdfDoc: pdfjsLib.PDFDocumentProxy;
+  pageNumber: number;
+  totalPages: number;
+  isLazyContinuous: boolean;
+  scale: number;
+  nightPaperMode: boolean;
+  activeTool: ToolType;
+  onResetToolToSelect: () => void;
+  pageAnnotations: PdfAnnotation[];
+  pageFormFields: PdfFormField[];
+  highlightFormFields: boolean;
+  isViewOnlyLocked: boolean;
+  onUpdateFormField: (fieldId: string, value: string | boolean) => void;
+  selectedAnnotationId: string | null;
+  onSelectAnnotation: (id: string | null) => void;
+  onAddAnnotation: (ann: PdfAnnotation) => void;
+  onUpdateAnnotation: (id: string, patch: Partial<PdfAnnotation>) => void;
+  onDeleteAnnotation: (id: string) => void;
+  onDuplicateAnnotation: (id: string) => void;
+  onOpenTextModal: (annId: string, currentText: string) => void;
+  watermark: WatermarkSettings;
+  pageNumbers: PageNumberSettings;
+  defaultColor: string;
+  registerPageRef?: (pageNumber: number, el: HTMLDivElement | null) => void;
+  lang: AppLanguage;
+}
+
+const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
+  pdfDoc,
+  pageNumber,
+  totalPages,
+  isLazyContinuous,
+  scale,
+  nightPaperMode,
+  activeTool,
+  onResetToolToSelect,
+  pageAnnotations,
+  pageFormFields,
+  highlightFormFields,
+  isViewOnlyLocked,
+  onUpdateFormField,
+  selectedAnnotationId,
+  onSelectAnnotation,
+  onAddAnnotation,
+  onUpdateAnnotation,
+  onDeleteAnnotation,
+  onDuplicateAnnotation,
+  onOpenTextModal,
+  watermark,
+  pageNumbers,
+  defaultColor,
+  registerPageRef,
+  lang,
+}) => {
+  const tx = TEXT[lang];
+  const sheetContainerRef = useRef<HTMLDivElement | null>(null);
+  const pdfCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+
+  const [pageSize, setPageSize] = useState<{ width: number; height: number }>({
+    width: Math.round(595 * scale),
+    height: Math.round(842 * scale),
+  });
+  const [isNearViewport, setIsNearViewport] = useState<boolean>(
+    !isLazyContinuous || pageNumber <= 2
+  );
+  const [isRendering, setIsRendering] = useState<boolean>(false);
+
+  // Freehand / Drag creation state
+  const [drawingPoints, setDrawingPoints] = useState<NormalizedPoint[]>([]);
+  const [dragCreateBox, setDragCreateBox] = useState<{
+    startX: number;
+    startY: number;
+    curX: number;
+    curY: number;
+  } | null>(null);
+
+  // Dragging or resizing an existing annotation
+  const [interactionState, setInteractionState] = useState<{
+    mode: 'move' | 'resize';
+    annId: string;
+    startClientX: number;
+    startClientY: number;
+    origX: number;
+    origY: number;
+    origW: number;
+    origH: number;
+  } | null>(null);
+
+  // Update estimated size when scale changes even before canvas renders
+  useEffect(() => {
+    let active = true;
+    pdfDoc
+      .getPage(pageNumber)
+      .then((p) => {
+        if (!active) return;
+        const vp = p.getViewport({ scale });
+        setPageSize({
+          width: Math.max(1, Math.floor(vp.width)),
+          height: Math.max(1, Math.floor(vp.height)),
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [pdfDoc, pageNumber, scale]);
+
+  // Lazy viewport observer for continuous scroll mode
+  useEffect(() => {
+    if (!isLazyContinuous) {
+      setIsNearViewport(true);
+      return;
+    }
+    const el = sheetContainerRef.current;
+    if (!el) return;
+
+    const obs = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setIsNearViewport(true);
+          }
+        }
+      },
+      { rootMargin: '1000px 0px' }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [isLazyContinuous]);
+
+  // Render PDF page when near viewport
+  useEffect(() => {
+    if (!isNearViewport || !pdfCanvasRef.current) return;
+    let cancelled = false;
+    const render = async () => {
+      if (!pdfCanvasRef.current) return;
+      setIsRendering(true);
+      try {
+        const dims = await renderPageToCanvas(
+          pdfDoc,
+          pageNumber,
+          pdfCanvasRef.current,
+          scale
+        );
+        if (!cancelled) {
+          setPageSize(dims);
+        }
+      } catch (err) {
+        console.error('Error rendering PDF page:', err);
+      } finally {
+        if (!cancelled) setIsRendering(false);
+      }
+    };
+    render();
+    return () => {
+      cancelled = true;
+    };
+  }, [pdfDoc, pageNumber, scale, isNearViewport]);
+
+  // Handle global pointer move/up for moving or resizing annotations smoothly
+  useEffect(() => {
+    if (!interactionState) return;
+
+    const handleGlobalMove = (e: PointerEvent) => {
+      if (!overlayRef.current) return;
+      const rect = overlayRef.current.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      const rawPixelDx = e.clientX - interactionState.startClientX;
+      const rawPixelDy = e.clientY - interactionState.startClientY;
+
+      if (Math.hypot(rawPixelDx, rawPixelDy) < 4) return;
+
+      const dx = rawPixelDx / rect.width;
+      const dy = rawPixelDy / rect.height;
+
+      if (interactionState.mode === 'move') {
+        const nextX = Math.max(0, Math.min(1 - interactionState.origW, interactionState.origX + dx));
+        const nextY = Math.max(0, Math.min(1 - interactionState.origH, interactionState.origY + dy));
+        onUpdateAnnotation(interactionState.annId, { x: nextX, y: nextY });
+      } else if (interactionState.mode === 'resize') {
+        const nextW = Math.max(0.04, Math.min(1 - interactionState.origX, interactionState.origW + dx));
+        const nextH = Math.max(0.03, Math.min(1 - interactionState.origY, interactionState.origH + dy));
+        onUpdateAnnotation(interactionState.annId, { width: nextW, height: nextH });
+      }
+    };
+
+    const handleGlobalUp = () => {
+      setInteractionState(null);
+    };
+
+    window.addEventListener('pointermove', handleGlobalMove);
+    window.addEventListener('pointerup', handleGlobalUp);
+    window.addEventListener('pointercancel', handleGlobalUp);
+    return () => {
+      window.removeEventListener('pointermove', handleGlobalMove);
+      window.removeEventListener('pointerup', handleGlobalUp);
+      window.removeEventListener('pointercancel', handleGlobalUp);
+    };
+  }, [interactionState, onUpdateAnnotation]);
+
+  const getNormalizedCoords = (e: React.PointerEvent<HTMLDivElement>): NormalizedPoint => {
+    const rect = overlayRef.current!.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
+      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
+    };
+  };
+
+  const handleOverlayPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.target !== overlayRef.current) return;
+
+    if (activeTool === 'hand' || activeTool === 'select') {
+      onSelectAnnotation(null);
+      return;
+    }
+
+    const pt = getNormalizedCoords(e);
+
+    if (activeTool === 'text') {
+      const w = 0.34;
+      const h = 0.055;
+      const newAnn: PdfAnnotation = {
+        id: `ann_${Date.now()}`,
+        pageNumber,
+        type: 'text',
+        x: Math.max(0.02, Math.min(1 - w - 0.02, pt.x - w / 2)),
+        y: Math.max(0.02, Math.min(1 - h - 0.02, pt.y - h / 2)),
+        width: w,
+        height: h,
+        color: defaultColor === '#facc15' ? '#0f172a' : defaultColor,
+        backgroundColor: 'transparent',
+        opacity: 1,
+        strokeWidth: 2,
+        fontSize: 16,
+        text: '',
+        createdAt: Date.now(),
+      };
+      onAddAnnotation(newAnn);
+      onSelectAnnotation(newAnn.id);
+      onResetToolToSelect();
+      if (window.innerWidth < 640) {
+        onOpenTextModal(newAnn.id, '');
+      }
+      return;
+    }
+
+    if (activeTool === 'note') {
+      const w = 0.36;
+      const h = 0.15;
+      const newAnn: PdfAnnotation = {
+        id: `ann_${Date.now()}`,
+        pageNumber,
+        type: 'note',
+        x: Math.max(0.02, Math.min(1 - w - 0.02, pt.x - w / 2)),
+        y: Math.max(0.02, Math.min(1 - h - 0.02, pt.y - h / 2)),
+        width: w,
+        height: h,
+        color: '#854d0e',
+        backgroundColor: '#fef08a',
+        opacity: 0.98,
+        strokeWidth: 2,
+        fontSize: 14,
+        noteTitle: tx.defaultNoteTitle,
+        text: '',
+        createdAt: Date.now(),
+      };
+      onAddAnnotation(newAnn);
+      onSelectAnnotation(newAnn.id);
+      onResetToolToSelect();
+      if (window.innerWidth < 640) {
+        onOpenTextModal(newAnn.id, '');
+      }
+      return;
+    }
+
+    if (activeTool === 'pen' || activeTool === 'highlight') {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setDrawingPoints([pt]);
+      return;
+    }
+
+    if (
+      activeTool === 'whiteout' ||
+      activeTool === 'rect' ||
+      activeTool === 'circle' ||
+      activeTool === 'arrow'
+    ) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setDragCreateBox({
+        startX: pt.x,
+        startY: pt.y,
+        curX: pt.x,
+        curY: pt.y,
+      });
+    }
+  };
+
+  const handleOverlayPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (drawingPoints.length > 0) {
+      const pt = getNormalizedCoords(e);
+      setDrawingPoints((prev) => [...prev, pt]);
+      return;
+    }
+    if (dragCreateBox) {
+      const pt = getNormalizedCoords(e);
+      setDragCreateBox((prev) => (prev ? { ...prev, curX: pt.x, curY: pt.y } : null));
+    }
+  };
+
+  const handleOverlayPointerUp = () => {
+    if (drawingPoints.length > 1 && (activeTool === 'pen' || activeTool === 'highlight')) {
+      const xs = drawingPoints.map((p) => p.x);
+      const ys = drawingPoints.map((p) => p.y);
+      const minX = Math.max(0, Math.min(...xs) - 0.01);
+      const maxX = Math.min(1, Math.max(...xs) + 0.01);
+      const minY = Math.max(0, Math.min(...ys) - 0.01);
+      const maxY = Math.min(1, Math.max(...ys) + 0.01);
+
+      const newAnn: PdfAnnotation = {
+        id: `ann_${Date.now()}`,
+        pageNumber,
+        type: activeTool,
+        x: minX,
+        y: minY,
+        width: Math.max(0.02, maxX - minX),
+        height: Math.max(0.02, maxY - minY),
+        color: activeTool === 'highlight' ? '#facc15' : defaultColor,
+        opacity: activeTool === 'highlight' ? 0.38 : 1,
+        strokeWidth: activeTool === 'highlight' ? 18 : 3.5,
+        fontSize: 16,
+        points: drawingPoints,
+        createdAt: Date.now(),
+      };
+      onAddAnnotation(newAnn);
+      setDrawingPoints([]);
+      return;
+    }
+    setDrawingPoints([]);
+
+    if (dragCreateBox) {
+      const minX = Math.min(dragCreateBox.startX, dragCreateBox.curX);
+      const minY = Math.min(dragCreateBox.startY, dragCreateBox.curY);
+      const rawW = Math.abs(dragCreateBox.curX - dragCreateBox.startX);
+      const rawH = Math.abs(dragCreateBox.curY - dragCreateBox.startY);
+
+      const w = rawW < 0.02 ? 0.24 : rawW;
+      const h = rawH < 0.015 ? (activeTool === 'whiteout' ? 0.045 : 0.1) : rawH;
+
+      const newAnn: PdfAnnotation = {
+        id: `ann_${Date.now()}`,
+        pageNumber,
+        type: activeTool as any,
+        x: Math.min(1 - w, minX),
+        y: Math.min(1 - h, minY),
+        width: w,
+        height: h,
+        color:
+          activeTool === 'whiteout'
+            ? '#ffffff'
+            : activeTool === 'arrow'
+            ? '#dc2626'
+            : defaultColor,
+        backgroundColor: activeTool === 'whiteout' ? '#ffffff' : 'transparent',
+        opacity: 1,
+        strokeWidth: 3,
+        fontSize: 16,
+        createdAt: Date.now(),
+      };
+      onAddAnnotation(newAnn);
+      onSelectAnnotation(newAnn.id);
+      setDragCreateBox(null);
+      onResetToolToSelect();
+    }
+  };
+
+  const isDrawingMode =
+    activeTool === 'pen' ||
+    activeTool === 'highlight' ||
+    activeTool === 'whiteout' ||
+    activeTool === 'rect' ||
+    activeTool === 'circle' ||
+    activeTool === 'arrow';
+
+  const getTouchAndCursorClass = () => {
+    if (isDrawingMode || interactionState) {
+      return 'touch-none cursor-crosshair';
+    }
+    if (activeTool === 'hand') {
+      return 'touch-pan-x touch-pan-y cursor-grab active:cursor-grabbing';
+    }
+    if (activeTool === 'text' || activeTool === 'note') {
+      return 'touch-pan-y cursor-text';
+    }
+    return 'touch-pan-x touch-pan-y cursor-default';
+  };
+
+  return (
+    <div
+      ref={(el) => {
+        sheetContainerRef.current = el;
+        registerPageRef?.(pageNumber, el);
+      }}
+      data-page-number={pageNumber}
+      className="relative bg-white shadow-xl sm:shadow-2xl rounded-sm transition-shadow duration-200 border border-slate-300 dark:border-slate-700 shrink-0"
+      style={{
+        width: `${pageSize.width}px`,
+        height: `${pageSize.height}px`,
+      }}
+    >
+      {/* Subtle Page Number Badge in Continuous / Two-page View */}
+      {totalPages > 1 && (
+        <div className="pointer-events-none absolute top-2 right-2 z-20 px-2 py-0.5 rounded-md bg-slate-900/60 backdrop-blur-sm text-white text-[10px] font-extrabold">
+          {pageNumber} / {totalPages}
+        </div>
+      )}
+
+      {/* Base PDF Canvas */}
+      <canvas
+        ref={pdfCanvasRef}
+        className={`block pointer-events-none transition duration-200 ${
+          nightPaperMode ? 'invert hue-rotate-180 contrast-95 brightness-95' : ''
+        }`}
+      />
+
+      {/* Watermark Live Preview Layer */}
+      {watermark.enabled && watermark.text.trim() && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
+          <span
+            className="font-extrabold whitespace-nowrap select-none"
+            style={{
+              color: watermark.color,
+              opacity: watermark.opacity,
+              fontSize: `${watermark.fontSize * scale}px`,
+              transform: watermark.diagonal ? 'rotate(-35deg)' : 'none',
+            }}
+          >
+            {watermark.text}
+          </span>
+        </div>
+      )}
+
+      {/* Page Number Live Preview Layer */}
+      {pageNumbers.enabled && (
+        <div
+          className={`pointer-events-none absolute px-4 sm:px-6 py-1.5 text-slate-600 font-bold select-none ${
+            pageNumbers.position === 'bottom-center'
+              ? 'bottom-1 inset-x-0 text-center'
+              : pageNumbers.position === 'bottom-right'
+              ? 'bottom-1 right-2 text-right'
+              : pageNumbers.position === 'bottom-left'
+              ? 'bottom-1 left-2 text-left'
+              : 'top-1 inset-x-0 text-center'
+          }`}
+          style={{ fontSize: `${Math.max(9, 12 * scale)}px` }}
+        >
+          {pageNumbers.format === 'arabic'
+            ? `صفحة ${pageNumber} من ${totalPages}`
+            : `${pageNumber} / ${totalPages}`}
+        </div>
+      )}
+
+      {/* SVG Layer for Freehand Pen & Highlighter Paths */}
+      <svg
+        className="pointer-events-none absolute inset-0 w-full h-full"
+        viewBox="0 0 1000 1000"
+        preserveAspectRatio="none"
+      >
+        {pageAnnotations
+          .filter(
+            (a) =>
+              (a.type === 'pen' || a.type === 'highlight') &&
+              a.points &&
+              a.points.length > 1
+          )
+          .map((ann) => {
+            const pathData = ann.points!
+              .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x * 1000} ${p.y * 1000}`)
+              .join(' ');
+            return (
+              <path
+                key={ann.id}
+                d={pathData}
+                fill="none"
+                stroke={ann.color}
+                strokeWidth={(ann.strokeWidth || 4) * 1.6}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity={ann.opacity}
+              />
+            );
+          })}
+
+        {drawingPoints.length > 1 && (
+          <path
+            d={drawingPoints
+              .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x * 1000} ${p.y * 1000}`)
+              .join(' ')}
+            fill="none"
+            stroke={activeTool === 'highlight' ? '#facc15' : defaultColor}
+            strokeWidth={activeTool === 'highlight' ? 28 : 6}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            opacity={activeTool === 'highlight' ? 0.4 : 1}
+          />
+        )}
+      </svg>
+
+      {/* Interactive Overlay Layer */}
+      <div
+        ref={overlayRef}
+        onPointerDown={handleOverlayPointerDown}
+        onPointerMove={handleOverlayPointerMove}
+        onPointerUp={handleOverlayPointerUp}
+        className={`absolute inset-0 ${getTouchAndCursorClass()}`}
+      >
+        {/* ==================== NATIVE INTERACTIVE ACROFORM FIELDS LAYER ==================== */}
+        {pageFormFields.map((field) => {
+          const isDisabled = Boolean(field.readOnly || isViewOnlyLocked);
+          const pixelHeight = field.height * pageSize.height;
+          const pixelWidth = field.width * pageSize.width;
+          const computedFontSize =
+            field.fontSize && field.fontSize > 0
+              ? Math.max(9, Math.min(field.fontSize * scale, pixelHeight * 0.72))
+              : field.multiline
+              ? Math.max(10, 12 * scale)
+              : Math.max(9, Math.min(15 * scale, pixelHeight * 0.58));
+
+          const baseHighlightClasses = highlightFormFields
+            ? 'bg-blue-500/[0.11] hover:bg-blue-500/[0.18] focus:bg-white/95 border border-blue-600/45 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/35'
+            : 'bg-transparent hover:bg-blue-500/[0.06] focus:bg-white/90 border border-transparent focus:border-blue-600';
+
+          const alignClass =
+            field.textAlignment === 'center'
+              ? 'text-center'
+              : field.textAlignment === 'left'
+              ? 'text-left'
+              : field.textAlignment === 'right'
+              ? 'text-right'
+              : '';
+
+          return (
+            <div
+              key={field.id}
+              onPointerDown={(e) => {
+                if (!isDrawingMode) {
+                  e.stopPropagation();
+                }
+              }}
+              style={{
+                left: `${field.x * 100}%`,
+                top: `${field.y * 100}%`,
+                width: `${field.width * 100}%`,
+                height: `${field.height * 100}%`,
+                pointerEvents: isDrawingMode ? 'none' : 'auto',
+              }}
+              className="absolute z-10 flex items-center justify-center"
+              title={
+                field.label
+                  ? `${tx.fieldTitlePrefix} ${field.label}`
+                  : isDisabled
+                  ? tx.fieldReadOnlyTitle
+                  : tx.fieldClickToFill
+              }
+            >
+              {field.fieldType === 'text' && field.multiline && (
+                <textarea
+                  dir="auto"
+                  value={String(field.value ?? '')}
+                  readOnly={isDisabled}
+                  maxLength={field.maxLen}
+                  onChange={(e) => onUpdateFormField(field.id, e.target.value)}
+                  placeholder={highlightFormFields && !isDisabled ? tx.typeHerePlaceholder : ''}
+                  style={{
+                    fontSize: `${computedFontSize}px`,
+                    lineHeight: 1.3,
+                  }}
+                  className={`w-full h-full px-1.5 py-1 rounded-[2px] text-slate-900 font-bold resize-none focus:outline-none transition-colors select-text ${baseHighlightClasses} ${alignClass}`}
+                />
+              )}
+
+              {field.fieldType === 'text' && !field.multiline && (
+                <input
+                  type="text"
+                  dir="auto"
+                  value={String(field.value ?? '')}
+                  readOnly={isDisabled}
+                  maxLength={field.maxLen}
+                  onChange={(e) => onUpdateFormField(field.id, e.target.value)}
+                  placeholder={
+                    highlightFormFields && !isDisabled && pixelWidth > 55
+                      ? tx.typeHerePlaceholder
+                      : ''
+                  }
+                  style={{
+                    fontSize: `${computedFontSize}px`,
+                    letterSpacing:
+                      field.comb && field.maxLen && field.maxLen > 1
+                        ? `${Math.max(1, pixelWidth / field.maxLen - computedFontSize * 0.62)}px`
+                        : undefined,
+                  }}
+                  className={`w-full h-full px-1.5 rounded-[2px] text-slate-900 font-bold focus:outline-none transition-colors select-text ${baseHighlightClasses} ${alignClass}`}
+                />
+              )}
+
+              {field.fieldType === 'checkbox' && (
+                <button
+                  type="button"
+                  disabled={isDisabled}
+                  onClick={() => {
+                    if (!isDisabled) {
+                      onUpdateFormField(field.id, !field.value);
+                    }
+                  }}
+                  className={`w-full h-full flex items-center justify-center rounded-[2px] transition ${
+                    field.value
+                      ? 'bg-blue-600/15 border border-blue-600 text-slate-950 font-black'
+                      : baseHighlightClasses
+                  } ${isDisabled ? 'cursor-default' : 'cursor-pointer'}`}
+                  style={{
+                    fontSize: `${Math.max(10, Math.min(pixelWidth, pixelHeight) * 0.82)}px`,
+                    lineHeight: 1,
+                  }}
+                >
+                  {field.value ? '✓' : ''}
+                </button>
+              )}
+
+              {field.fieldType === 'radio' && (
+                <button
+                  type="button"
+                  disabled={isDisabled}
+                  onClick={() => {
+                    if (!isDisabled) {
+                      onUpdateFormField(field.id, !field.value);
+                    }
+                  }}
+                  className={`w-full h-full flex items-center justify-center rounded-full transition ${
+                    field.value
+                      ? 'bg-blue-600/15 border border-blue-600'
+                      : baseHighlightClasses
+                  } ${isDisabled ? 'cursor-default' : 'cursor-pointer'}`}
+                >
+                  {field.value && (
+                    <span
+                      className="rounded-full bg-slate-900 block"
+                      style={{
+                        width: `${Math.max(5, Math.min(pixelWidth, pixelHeight) * 0.48)}px`,
+                        height: `${Math.max(5, Math.min(pixelWidth, pixelHeight) * 0.48)}px`,
+                      }}
+                    />
+                  )}
+                </button>
+              )}
+
+              {field.fieldType === 'select' && (
+                <select
+                  dir="auto"
+                  disabled={isDisabled}
+                  value={String(field.value ?? '')}
+                  onChange={(e) => onUpdateFormField(field.id, e.target.value)}
+                  style={{
+                    fontSize: `${computedFontSize}px`,
+                  }}
+                  className={`w-full h-full px-1 rounded-[2px] text-slate-900 font-bold focus:outline-none transition-colors cursor-pointer ${baseHighlightClasses}`}
+                >
+                  <option value="">{tx.selectOptionPlaceholder}</option>
+                  {(field.options || []).map((opt, idx) => (
+                    <option key={`${opt.exportValue}_${idx}`} value={opt.exportValue}>
+                      {opt.displayValue || opt.exportValue}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          );
+        })}
+
+        {/* Drag-to-Create Preview Box */}
+        {dragCreateBox && (
+          <div
+            className="pointer-events-none absolute border-2 border-dashed border-blue-600 bg-blue-500/10"
+            style={{
+              left: `${Math.min(dragCreateBox.startX, dragCreateBox.curX) * 100}%`,
+              top: `${Math.min(dragCreateBox.startY, dragCreateBox.curY) * 100}%`,
+              width: `${Math.abs(dragCreateBox.curX - dragCreateBox.startX) * 100}%`,
+              height: `${Math.abs(dragCreateBox.curY - dragCreateBox.startY) * 100}%`,
+            }}
+          />
+        )}
+
+        {/* Rendered Custom Interactive Annotations */}
+        {pageAnnotations.map((ann) => {
+          const isSelected = selectedAnnotationId === ann.id;
+          const placeToolbarBelow = ann.y < 0.12;
+          const alignToolbarLeft = ann.x < 0.35;
+
+          return (
+            <div
+              key={ann.id}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                onSelectAnnotation(ann.id);
+                if ((ann.type === 'text' || ann.type === 'note') && isSelected) {
+                  return;
+                }
+                setInteractionState({
+                  mode: 'move',
+                  annId: ann.id,
+                  startClientX: e.clientX,
+                  startClientY: e.clientY,
+                  origX: ann.x,
+                  origY: ann.y,
+                  origW: ann.width,
+                  origH: ann.height,
+                });
+              }}
+              style={{
+                left: `${ann.x * 100}%`,
+                top: `${ann.y * 100}%`,
+                width: `${ann.width * 100}%`,
+                height: `${ann.height * 100}%`,
+              }}
+              className={`group absolute touch-none transition-shadow ${
+                isSelected
+                  ? 'ring-2 ring-blue-600 shadow-lg z-30'
+                  : 'hover:ring-2 hover:ring-blue-400/70 z-20'
+              } ${ann.type === 'text' && isSelected ? 'cursor-text' : 'cursor-move'}`}
+            >
+              {/* Floating Quick-Control Bar */}
+              {isSelected && (
+                <div
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className={`absolute ${
+                    placeToolbarBelow ? '-bottom-12' : '-top-12'
+                  } ${
+                    alignToolbarLeft ? 'left-0' : 'right-0'
+                  } flex items-center gap-1 bg-slate-900/95 backdrop-blur text-white px-2 py-1.5 rounded-xl shadow-2xl whitespace-nowrap z-50 border border-slate-700`}
+                >
+                  <div
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      setInteractionState({
+                        mode: 'move',
+                        annId: ann.id,
+                        startClientX: e.clientX,
+                        startClientY: e.clientY,
+                        origX: ann.x,
+                        origY: ann.y,
+                        origW: ann.width,
+                        origH: ann.height,
+                      });
+                    }}
+                    className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-[11px] font-bold text-slate-200 cursor-move touch-none"
+                    title={tx.dragToMoveTitle}
+                  >
+                    <Move className="w-3 h-3" />
+                    <span>{tx.moveLabel}</span>
+                  </div>
+
+                  {(ann.type === 'text' || ann.type === 'note') && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenTextModal(ann.id, ann.text || '')}
+                      className="flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-[11px] font-extrabold text-white ms-1"
+                    >
+                      <Edit3 className="w-3 h-3" />
+                      <span>{tx.textModalBtn}</span>
+                    </button>
+                  )}
+
+                  {(ann.type === 'text' ||
+                    ann.type === 'rect' ||
+                    ann.type === 'circle' ||
+                    ann.type === 'arrow' ||
+                    ann.type === 'pen' ||
+                    ann.type === 'highlight') && (
+                    <div className="flex items-center gap-1 ps-1.5 border-s border-slate-700">
+                      {QUICK_COLORS.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => onUpdateAnnotation(ann.id, { color: c })}
+                          className={`w-4 h-4 rounded-full border ${
+                            ann.color === c ? 'border-white scale-125' : 'border-transparent'
+                          }`}
+                          style={{ backgroundColor: c }}
+                          title={tx.changeColorTitle}
+                        />
+                      ))}
+                    </div>
+                  )}
+
+                  {ann.type === 'text' || ann.type === 'note' ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateAnnotation(ann.id, {
+                            fontSize: Math.min(52, (ann.fontSize || 16) + 2),
+                          })
+                        }
+                        className="p-1.5 hover:bg-slate-700 rounded-lg text-xs font-bold flex items-center"
+                        title={tx.increaseFontTitle}
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateAnnotation(ann.id, {
+                            fontSize: Math.max(10, (ann.fontSize || 16) - 2),
+                          })
+                        }
+                        className="p-1.5 hover:bg-slate-700 rounded-lg text-xs font-bold flex items-center"
+                        title={tx.decreaseFontTitle}
+                      >
+                        <Minus className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateAnnotation(ann.id, {
+                            width: Math.min(0.95, ann.width * 1.15),
+                            height: Math.min(0.95, ann.height * 1.15),
+                          })
+                        }
+                        className="p-1.5 hover:bg-slate-700 rounded-lg text-xs font-bold flex items-center"
+                        title={tx.increaseSizeTitle}
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateAnnotation(ann.id, {
+                            width: Math.max(0.05, ann.width * 0.85),
+                            height: Math.max(0.04, ann.height * 0.85),
+                          })
+                        }
+                        className="p-1.5 hover:bg-slate-700 rounded-lg text-xs font-bold flex items-center"
+                        title={tx.decreaseSizeTitle}
+                      >
+                        <Minus className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => onDuplicateAnnotation(ann.id)}
+                    className="p-1.5 hover:bg-slate-700 rounded-lg text-slate-200 hover:text-white"
+                    title={tx.duplicateTitle}
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onDeleteAnnotation(ann.id)}
+                    className="p-1.5 hover:bg-red-600 rounded-lg text-red-400 hover:text-white"
+                    title={tx.deleteTitle}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {/* Visual Content by Annotation Type */}
+              {ann.type === 'whiteout' && (
+                <div
+                  className="w-full h-full shadow-inner"
+                  style={{ backgroundColor: ann.backgroundColor || '#ffffff' }}
+                />
+              )}
+
+              {ann.type === 'highlight' && (!ann.points || ann.points.length <= 1) && (
+                <div
+                  className="w-full h-full mix-blend-multiply rounded-sm"
+                  style={{
+                    backgroundColor: ann.color || '#facc15',
+                    opacity: ann.opacity ?? 0.38,
+                  }}
+                />
+              )}
+
+              {ann.type === 'rect' && (
+                <div
+                  className="w-full h-full rounded-sm"
+                  style={{
+                    border: `${Math.max(2, (ann.strokeWidth || 3) * scale)}px solid ${ann.color}`,
+                    backgroundColor: ann.backgroundColor || 'transparent',
+                  }}
+                />
+              )}
+
+              {ann.type === 'circle' && (
+                <div
+                  className="w-full h-full rounded-full"
+                  style={{
+                    border: `${Math.max(2, (ann.strokeWidth || 3) * scale)}px solid ${ann.color}`,
+                    backgroundColor: ann.backgroundColor || 'transparent',
+                  }}
+                />
+              )}
+
+              {ann.type === 'arrow' && (
+                <svg
+                  className="w-full h-full overflow-visible"
+                  viewBox="0 0 100 40"
+                  preserveAspectRatio="none"
+                >
+                  <line
+                    x1="4"
+                    y1="20"
+                    x2="88"
+                    y2="20"
+                    stroke={ann.color}
+                    strokeWidth="6"
+                    strokeLinecap="round"
+                  />
+                  <polygon points="100,20 82,8 82,32" fill={ann.color} />
+                </svg>
+              )}
+
+              {ann.type === 'text' && (
+                <div
+                  onDoubleClick={() => onOpenTextModal(ann.id, ann.text || '')}
+                  className="w-full h-full flex flex-col overflow-hidden"
+                >
+                  {isSelected ? (
+                    <textarea
+                      autoFocus
+                      dir="auto"
+                      value={ann.text || ''}
+                      onChange={(e) => onUpdateAnnotation(ann.id, { text: e.target.value })}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      placeholder={tx.directTextPlaceholder}
+                      className="w-full h-full p-1 bg-white/85 focus:bg-white/95 font-bold leading-snug resize-none focus:outline-none select-text"
+                      style={{
+                        color: ann.color || '#0f172a',
+                        fontSize: `${Math.max(10, (ann.fontSize || 16) * scale)}px`,
+                      }}
+                    />
+                  ) : (
+                    <div
+                      dir="auto"
+                      className="w-full h-full p-1 font-bold leading-snug whitespace-pre-wrap break-words select-none"
+                      style={{
+                        color: ann.color || '#0f172a',
+                        fontSize: `${Math.max(10, (ann.fontSize || 16) * scale)}px`,
+                      }}
+                    >
+                      {ann.text || tx.clickToType}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {ann.type === 'note' && (
+                <div
+                  onDoubleClick={() => onOpenTextModal(ann.id, ann.text || '')}
+                  className="w-full h-full bg-yellow-200 border-2 border-yellow-400 rounded-xl shadow-md flex flex-col overflow-hidden"
+                >
+                  <div
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      onSelectAnnotation(ann.id);
+                      setInteractionState({
+                        mode: 'move',
+                        annId: ann.id,
+                        startClientX: e.clientX,
+                        startClientY: e.clientY,
+                        origX: ann.x,
+                        origY: ann.y,
+                        origW: ann.width,
+                        origH: ann.height,
+                      });
+                    }}
+                    className="bg-yellow-300 px-2 py-0.5 flex items-center justify-between text-yellow-900 text-[10px] font-extrabold cursor-move"
+                  >
+                    <span className="flex items-center gap-1">
+                      <MessageSquare className="w-3 h-3" />
+                      {tx.noteHeader}
+                    </span>
+                    <Move className="w-3 h-3 opacity-60" />
+                  </div>
+                  {isSelected ? (
+                    <textarea
+                      autoFocus
+                      dir="auto"
+                      value={ann.text || ''}
+                      onChange={(e) => onUpdateAnnotation(ann.id, { text: e.target.value })}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      placeholder={tx.notePlaceholder}
+                      className="flex-1 w-full p-1.5 bg-yellow-100/90 text-slate-900 font-bold leading-snug resize-none focus:outline-none select-text"
+                      style={{
+                        fontSize: `${Math.max(9, (ann.fontSize || 13) * scale)}px`,
+                      }}
+                    />
+                  ) : (
+                    <div
+                      dir="auto"
+                      className="flex-1 w-full p-1.5 text-slate-900 font-bold leading-snug whitespace-pre-wrap break-words overflow-hidden"
+                      style={{
+                        fontSize: `${Math.max(9, (ann.fontSize || 13) * scale)}px`,
+                      }}
+                    >
+                      {ann.text || tx.notePlaceholder}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {(ann.type === 'signature' || ann.type === 'stamp' || ann.type === 'image') &&
+                ann.imageDataUrl && (
+                  <img
+                    src={ann.imageDataUrl}
+                    alt={ann.type}
+                    draggable={false}
+                    className="w-full h-full object-contain pointer-events-none select-none"
+                  />
+                )}
+
+              {isSelected && (
+                <div
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    setInteractionState({
+                      mode: 'resize',
+                      annId: ann.id,
+                      startClientX: e.clientX,
+                      startClientY: e.clientY,
+                      origX: ann.x,
+                      origY: ann.y,
+                      origW: ann.width,
+                      origH: ann.height,
+                    });
+                  }}
+                  className="absolute -bottom-3 -right-3 w-7 h-7 rounded-full bg-blue-600 border-2 border-white shadow-lg flex items-center justify-center cursor-nwse-resize z-40 touch-none"
+                  title={tx.resizeHandleTitle}
+                >
+                  <span className="w-2 h-2 rounded-full bg-white" />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Loading indicator */}
+      {isRendering && (
+        <div className="pointer-events-none absolute top-2 left-2 px-2 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-bold">
+          ...
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
+  pdfDoc,
+  currentPage,
+  totalPages,
+  pageViewMode,
+  scrollToPageSignal,
+  onPageVisibleInScroll,
+  scale,
+  nightPaperMode,
+  activeTool,
+  onResetToolToSelect,
+  annotations,
+  formFields,
+  highlightFormFields,
+  isViewOnlyLocked,
+  onUpdateFormField,
+  selectedAnnotationId,
+  onSelectAnnotation,
+  onAddAnnotation,
+  onUpdateAnnotation,
+  onDeleteAnnotation,
+  onDuplicateAnnotation,
+  watermark,
+  pageNumbers,
+  defaultColor,
+  lang,
+}) => {
+  const tx = TEXT[lang];
+  const pageRefsMap = useRef<Map<number, HTMLDivElement>>(new Map());
+  const isProgrammaticScrollRef = useRef<boolean>(false);
+
+  const [editingTextAnnId, setEditingTextAnnId] = useState<string | null>(null);
+  const [editingTextValue, setEditingTextValue] = useState<string>('');
+
+  const registerPageRef = (pageNum: number, el: HTMLDivElement | null) => {
+    if (el) {
+      pageRefsMap.current.set(pageNum, el);
+    } else {
+      pageRefsMap.current.delete(pageNum);
+    }
+  };
+
+  // Scroll to target page when user clicks thumbnail, next/prev, or page jump input in continuous mode
+  useEffect(() => {
+    if (pageViewMode !== 'continuous' || !scrollToPageSignal) return;
+    const el = pageRefsMap.current.get(scrollToPageSignal.page);
+    if (el) {
+      isProgrammaticScrollRef.current = true;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const t = window.setTimeout(() => {
+        isProgrammaticScrollRef.current = false;
+      }, 650);
+      return () => window.clearTimeout(t);
+    }
+  }, [pageViewMode, scrollToPageSignal]);
+
+  // Track which page is currently most visible in Continuous Scroll mode
+  useEffect(() => {
+    if (pageViewMode !== 'continuous') return;
+
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (isProgrammaticScrollRef.current) return;
+        let bestPage: number | null = null;
+        let bestRatio = 0;
+        for (const entry of entries) {
+          if (entry.isIntersecting && entry.intersectionRatio > bestRatio) {
+            const pAttr = (entry.target as HTMLElement).getAttribute('data-page-number');
+            if (pAttr) {
+              bestRatio = entry.intersectionRatio;
+              bestPage = Number(pAttr);
+            }
+          }
+        }
+        if (bestPage !== null) {
+          onPageVisibleInScroll(bestPage);
+        }
+      },
+      { threshold: [0.25, 0.5, 0.75] }
+    );
+
+    pageRefsMap.current.forEach((el) => obs.observe(el));
+    return () => obs.disconnect();
+  }, [pageViewMode, totalPages, scale, onPageVisibleInScroll]);
+
+  // Compute which pages to display based on pageViewMode
+  let pagesToDisplay: number[] = [currentPage];
+  if (pageViewMode === 'continuous') {
+    pagesToDisplay = Array.from({ length: totalPages }, (_, idx) => idx + 1);
+  } else if (pageViewMode === 'two-page') {
+    const startPage = currentPage % 2 === 0 ? Math.max(1, currentPage - 1) : currentPage;
+    pagesToDisplay =
+      startPage + 1 <= totalPages ? [startPage, startPage + 1] : [startPage];
+  }
+
+  const effectiveScale =
+    pageViewMode === 'two-page' ? Math.max(0.32, +(scale * 0.78).toFixed(2)) : scale;
+
+  return (
+    <div
+      className={`relative flex ${
+        pageViewMode === 'continuous'
+          ? 'flex-col items-center gap-5'
+          : pageViewMode === 'two-page'
+          ? 'flex-row flex-wrap items-start justify-center gap-4'
+          : 'items-start justify-center'
+      } min-h-full py-4 px-2 sm:p-6 select-none`}
+    >
+      {pagesToDisplay.map((pNum) => (
+        <SinglePageSheet
+          key={pNum}
+          pdfDoc={pdfDoc}
+          pageNumber={pNum}
+          totalPages={totalPages}
+          isLazyContinuous={pageViewMode === 'continuous'}
+          scale={effectiveScale}
+          nightPaperMode={nightPaperMode}
+          activeTool={activeTool}
+          onResetToolToSelect={onResetToolToSelect}
+          pageAnnotations={annotations.filter((a) => a.pageNumber === pNum)}
+          pageFormFields={formFields.filter((f) => f.pageNumber === pNum)}
+          highlightFormFields={highlightFormFields}
+          isViewOnlyLocked={isViewOnlyLocked}
+          onUpdateFormField={onUpdateFormField}
+          selectedAnnotationId={selectedAnnotationId}
+          onSelectAnnotation={onSelectAnnotation}
+          onAddAnnotation={onAddAnnotation}
+          onUpdateAnnotation={onUpdateAnnotation}
+          onDeleteAnnotation={onDeleteAnnotation}
+          onDuplicateAnnotation={onDuplicateAnnotation}
+          onOpenTextModal={(annId, currentText) => {
+            setEditingTextAnnId(annId);
+            setEditingTextValue(currentText);
+          }}
+          watermark={watermark}
+          pageNumbers={pageNumbers}
+          defaultColor={defaultColor}
+          registerPageRef={registerPageRef}
+          lang={lang}
+        />
+      ))}
+
+      {/* Clean Mobile & Desktop Quick Text Editor Modal */}
+      {editingTextAnnId && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
+        >
+          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-4 border border-slate-200 dark:border-slate-700 animate-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between">
+              <h3 className="font-extrabold text-base text-slate-900 dark:text-white flex items-center gap-2">
+                <Edit3 className="w-4 h-4 text-blue-600" />
+                {tx.modalEditTitle}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingTextAnnId(null)}
+                className="text-xs font-bold text-slate-400 hover:text-slate-600"
+              >
+                {tx.modalClose}
+              </button>
+            </div>
+            <textarea
+              autoFocus
+              rows={4}
+              dir="auto"
+              value={editingTextValue}
+              onChange={(e) => setEditingTextValue(e.target.value)}
+              placeholder={tx.modalTextareaPlaceholder}
+              className="w-full p-3.5 rounded-xl border-2 border-blue-500 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white font-bold text-base focus:outline-none"
+            />
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdateAnnotation(editingTextAnnId, {
+                    text: editingTextValue,
+                  });
+                  setEditingTextAnnId(null);
+                }}
+                className="flex-1 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm flex items-center justify-center gap-1.5 shadow-md"
+              >
+                <Check className="w-4 h-4" />
+                {tx.modalSaveBtn}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

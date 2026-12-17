@@ -1,0 +1,144 @@
+export type AppLanguage = 'ar' | 'en';
+
+export type PageViewMode =
+  | 'continuous'  // التمرير المستمر لجميع الصفحات تحت بعضها
+  | 'single'      // عرض صفحة واحدة
+  | 'two-page';   // عرض صفحتين متقابلتين كالكتاب
+
+export type ToolType =
+  | 'hand'        // تصفح وتحريك الورقة
+  | 'select'      // تحديد وتحريك العناصر
+  | 'text'        // إضافة نص
+  | 'highlight'   // تظليل نص
+  | 'pen'         // قلم رسم حر
+  | 'whiteout'    // مبيض / طمس وتغطية نص قديم
+  | 'rect'        // مستطيل / إطار
+  | 'circle'      // دائرة
+  | 'arrow'       // سهم إشارة
+  | 'note'        // ملاحظة لاصقة
+  | 'signature'   // توقيع إلكتروني
+  | 'stamp'       // ختم رسمي
+  | 'image';      // إدراج صورة
+
+export type AppWorkspaceTab =
+  | 'read'        // قراءة وتعبئة النماذج
+  | 'edit'        // تعديل وتوقيع
+  | 'pages'       // ترتيب ودمج الصفحات
+  | 'tools';      // أدوات ذكية وحفظ
+
+export interface NormalizedPoint {
+  x: number; // 0 to 1 relative to page width
+  y: number; // 0 to 1 relative to page height
+}
+
+export interface PdfAnnotation {
+  id: string;
+  pageNumber: number; // 1-based page number
+  type: Exclude<ToolType, 'hand' | 'select'>;
+  // Normalized bounding box (0..1 relative to page width/height)
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  // Styling
+  color: string;
+  backgroundColor?: string;
+  opacity: number;
+  strokeWidth: number;
+  fontSize: number;
+  // Content
+  text?: string;
+  noteTitle?: string;
+  imageDataUrl?: string; // Used for signature, stamp, or uploaded image
+  points?: NormalizedPoint[]; // Used for pen / highlight / arrow freehand or line paths
+  createdAt: number;
+}
+
+export interface PdfFormFieldOption {
+  exportValue: string;
+  displayValue: string;
+}
+
+export interface PdfFormField {
+  id: string;
+  fieldName: string;
+  label?: string;
+  pageNumber: number; // 1-based page number
+  fieldType: 'text' | 'checkbox' | 'radio' | 'select';
+  // Normalized bounding box (0..1 relative to visual page width/height)
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  // Current value (string for text/select, boolean for checkbox/radio)
+  value: string | boolean;
+  defaultValue?: string | boolean;
+  exportValue?: string;
+  radioButtonValue?: string;
+  options?: PdfFormFieldOption[];
+  multiline?: boolean;
+  readOnly?: boolean;
+  required?: boolean;
+  maxLen?: number;
+  comb?: boolean;
+  fontSize?: number;
+  textAlignment?: 'left' | 'center' | 'right';
+}
+
+export interface WatermarkSettings {
+  enabled: boolean;
+  text: string;
+  color: string;
+  opacity: number;
+  fontSize: number;
+  diagonal: boolean;
+}
+
+export interface PageNumberSettings {
+  enabled: boolean;
+  position: 'bottom-center' | 'bottom-right' | 'bottom-left' | 'top-center';
+  format: 'arabic' | 'numeric'; // 'صفحة 1 من 5' vs '1 / 5'
+}
+
+export interface PdfDocumentMetadata {
+  title: string;
+  author: string;
+  subject: string;
+  keywords: string;
+}
+
+export interface SearchMatch {
+  pageNumber: number;
+  snippet: string;
+}
+
+export interface OpenPdfDocumentTab {
+  id: string;
+  fileName: string;
+  desktopFilePath?: string;
+  fileHandle?: any;
+  pdfBytes: Uint8Array;
+  currentPage: number;
+  totalPages: number;
+  annotations: PdfAnnotation[];
+  formFields: PdfFormField[];
+  undoStack: PdfAnnotation[][];
+  redoStack: PdfAnnotation[][];
+  watermark: WatermarkSettings;
+  pageNumbers: PageNumberSettings;
+  metadata: PdfDocumentMetadata;
+}
+
+export interface RecentPdfFileRecord {
+  id: string;
+  fileName: string;
+  desktopFilePath?: string;
+  totalPages: number;
+  lastPage: number;
+  lastOpenedAt: number;
+  fileSize: number;
+  thumbnailDataUrl?: string;
+  pdfBytes: Uint8Array;
+  annotations?: PdfAnnotation[];
+  formFields?: PdfFormField[];
+}

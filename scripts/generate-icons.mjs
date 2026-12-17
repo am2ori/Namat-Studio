@@ -1,0 +1,102 @@
+// Generates every platform icon from the single master icon `public/icon.svg`:
+//  - desktop-host/app.ico   (Windows .exe icon + PDF file-association icon, 16..256px)
+//  - public/icon-192.png, public/icon-512.png            (PWA / Android / Chrome / Edge)
+//  - public/icon-maskable-512.png                        (Android adaptive icon)
+//  - public/apple-touch-icon.png (180px)                 (iPhone / iPad / macOS Safari)
+//  - public/favicon.ico                                  (legacy browsers)
+// Run with: node scripts/generate-icons.mjs
+import { Resvg } from '@resvg/resvg-js';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const masterSvg = readFileSync(resolve(root, 'public/icon.svg'), 'utf8');
+
+// Full-bleed square variant (safe-zone padded) for maskable / Apple icons
+const innerContent = masterSvg
+  .replace(/<svg[^>]*>/, '')
+  .replace('</svg>', '')
+  .replace(/<rect width="128" height="128"[^>]*\/>/, '');
+const squareSvg = (contentScale) => {
+  const offset = (128 - 128 * contentScale) / 2;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <rect width="128" height="128" fill="#2563EB"/>
+  <g transform="translate(${offset} ${offset}) scale(${contentScale})">${innerContent}</g>
+</svg>`;
+};
+
+function renderPng(svg, size) {
+  const r = new Resvg(svg, { fitTo: { mode: 'width', value: size }, background: 'rgba(0,0,0,0)' });
+  const img = r.render();
+  return { png: img.asPng(), rgba: img.pixels, width: img.width, height: img.height };
+}
+
+// Classic BMP/DIB icon entry (max compatibility with csc.exe /win32icon and Explorer)
+function dibEntry({ rgba, width, height }) {
+  const header = Buffer.alloc(40);
+  header.writeUInt32LE(40, 0);
+  header.writeInt32LE(width, 4);
+  header.writeInt32LE(height * 2, 8); // XOR + AND masks
+  header.writeUInt16LE(1, 12);
+  header.writeUInt16LE(32, 14);
+  header.writeUInt32LE(0, 16);
+  const xor = Buffer.alloc(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    const srcRow = (height - 1 - y) * width * 4; // bottom-up
+    for (let x = 0; x < width; x++) {
+      const s = srcRow + x * 4;
+      const d = (y * width + x) * 4;
+      xor[d] = rgba[s + 2];
+      xor[d + 1] = rgba[s + 1];
+      xor[d + 2] = rgba[s];
+      xor[d + 3] = rgba[s + 3];
+    }
+  }
+  const andRowBytes = Math.ceil(width / 32) * 4;
+  const andMask = Buffer.alloc(andRowBytes * height); // all 0 => use alpha channel
+  header.writeUInt32LE(xor.length + andMask.length, 20);
+  return Buffer.concat([header, xor, andMask]);
+}
+
+function buildIco(svg, sizes) {
+  const images = sizes.map((size) => {
+    const r = renderPng(svg, size);
+    return { size, data: size >= 256 ? Buffer.from(r.png) : dibEntry(r) };
+  });
+  const header = Buffer.alloc(6);
+  header.writeUInt16LE(0, 0);
+  header.writeUInt16LE(1, 2);
+  header.writeUInt16LE(images.length, 4);
+  const dir = Buffer.alloc(16 * images.length);
+  let offset = 6 + dir.length;
+  images.forEach((img, i) => {
+    const o = i * 16;
+    dir.writeUInt8(img.size >= 256 ? 0 : img.size, o);
+    dir.writeUInt8(img.size >= 256 ? 0 : img.size, o + 1);
+    dir.writeUInt8(0, o + 2);
+    dir.writeUInt8(0, o + 3);
+    dir.writeUInt16LE(1, o + 4);
+    dir.writeUInt16LE(32, o + 6);
+    dir.writeUInt32LE(img.data.length, o + 8);
+    dir.writeUInt32LE(offset, o + 12);
+    offset += img.data.length;
+  });
+  return Buffer.concat([header, dir, ...images.map((i) => i.data)]);
+}
+
+const out = (p, buf) => {
+  const full = resolve(root, p);
+  mkdirSync(dirname(full), { recursive: true });
+  writeFileSync(full, buf);
+  console.log('  ✓', p, `(${buf.length} bytes)`);
+};
+
+console.log('Generating UTS PDF Studio icons from public/icon.svg ...');
+out('desktop-host/app.ico', buildIco(masterSvg, [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]));
+out('public/favicon.ico', buildIco(masterSvg, [16, 32, 48]));
+out('public/icon-192.png', Buffer.from(renderPng(masterSvg, 192).png));
+out('public/icon-512.png', Buffer.from(renderPng(masterSvg, 512).png));
+out('public/icon-maskable-512.png', Buffer.from(renderPng(squareSvg(0.78), 512).png));
+out('public/apple-touch-icon.png', Buffer.from(renderPng(squareSvg(0.86), 180).png));
+console.log('Done.');
