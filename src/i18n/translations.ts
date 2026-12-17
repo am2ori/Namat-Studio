@@ -73,7 +73,9 @@ export const UI_TEXT = {
     highlightFieldsOff: 'تظليل الحقول',
     clearFields: 'تفريغ الحقول',
     // Welcome Screen
-    welcomeTitle: 'UTS PDF Studio',
+    brandShort: 'ستوديو نمط',
+    productBadge: 'نمط PDF',
+    welcomeTitle: 'ستوديو نمط',
     welcomeSub: 'بيئة سطح مكتب متكاملة لقراءة ملفات PDF، وتعبئة النماذج التفاعلية، والتوقيع، وعرض الشرائح',
     choosePdfBtn: 'فتح ملف PDF من جهازك',
     recentSectionHeader: 'الملفات المفتوحة مؤخراً (اضغط للفتح الفوري)',
@@ -173,7 +175,9 @@ export const UI_TEXT = {
     highlightFieldsOff: 'Highlight Fields',
     clearFields: 'Clear Fields',
     // Welcome Screen
-    welcomeTitle: 'UTS PDF Studio',
+    brandShort: 'Namat Studio',
+    productBadge: 'Namat PDF',
+    welcomeTitle: 'Namat Studio',
     welcomeSub: 'Professional desktop suite for reading PDFs, filling interactive forms, signing, and presenting slides',
     choosePdfBtn: 'Open PDF File from Computer',
     recentSectionHeader: 'Recent Files (Click to Open Instantly)',

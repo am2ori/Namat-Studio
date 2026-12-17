@@ -14,7 +14,7 @@ const BUILD_DATE = new Date(BUILD_STAMP).toISOString();
 function serviceWorkerPrecachePlugin(): Plugin {
   let outDir = 'dist';
   return {
-    name: 'uts-sw-precache',
+    name: 'namat-sw-precache',
     apply: 'build',
     configResolved(cfg) {
       outDir = resolve(cfg.root, cfg.build.outDir);
@@ -74,7 +74,7 @@ const CONTENT_SECURITY_POLICY = [
 
 function contentSecurityPolicyPlugin(): Plugin {
   return {
-    name: 'uts-csp',
+    name: 'namat-csp',
     apply: 'build',
     transformIndexHtml() {
       return [

@@ -10,10 +10,10 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("UTS PDF Studio")]
-[assembly: AssemblyDescription("UTS PDF Studio - Comprehensive Arabic & English PDF Reader & Editor")]
+[assembly: AssemblyTitle("Namat Studio")]
+[assembly: AssemblyDescription("Namat Studio - Comprehensive Arabic & English PDF Reader & Editor")]
 [assembly: AssemblyCompany("Umar Ali (umarali.cc)")]
-[assembly: AssemblyProduct("UTS PDF Studio")]
+[assembly: AssemblyProduct("Namat Studio")]
 [assembly: AssemblyCopyright("Copyright © Umar Ali - umarali.cc")]
 [assembly: AssemblyVersion("2.0.0.0")]
 [assembly: AssemblyFileVersion("2.0.0.0")]
@@ -65,7 +65,7 @@ namespace UtsPdfStudio
                 }
             }
 
-            // Check if an instance of UTS PDF Studio is already running on PORT
+            // Check if an instance of Namat Studio is already running on PORT
             if (IsServerRunning())
             {
                 if (candidateFile != null)
@@ -102,7 +102,7 @@ namespace UtsPdfStudio
             string distDir = Path.Combine(baseDir, "dist");
             if (!Directory.Exists(distDir))
             {
-                MessageBox.Show("لم يتم العثور على مجلد البرنامج dist في:\n" + distDir, "UTS PDF Studio", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("لم يتم العثور على مجلد البرنامج dist في:\n" + distDir, "Namat Studio", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
 

@@ -93,23 +93,28 @@ export const AppMenuBar: React.FC<AppMenuBarProps> = ({
   const t = getTranslations(lang);
 
   return (
-  <div className="bg-slate-900 text-slate-100 border-b border-slate-800 px-2.5 py-1 flex items-center justify-between gap-2 text-xs z-40 shrink-0">
+  <div
+    role="menubar"
+    data-testid="app-menu-bar"
+    aria-label={t.brandShort}
+    className="bg-[#111318] text-slate-100 border-b border-white/10 px-2.5 py-1 flex items-center justify-between gap-2 text-xs z-40 shrink-0"
+  >
     <div className="flex items-center gap-1 min-w-0">
       {/* Unified App Icon + Brand + Version Badge (Matches Taskbar & PDF File Icon!) */}
       <button
         type="button"
         onClick={() => actions.openAbout()}
-        className="flex items-center gap-1.5 pe-2 ps-1 py-0.5 rounded-lg hover:bg-slate-800 transition shrink-0"
+        className="flex items-center gap-1.5 pe-2 ps-1 py-0.5 rounded-lg hover:bg-white/10 transition shrink-0"
         title={`${t.welcomeTitle} v${APP_VERSION} — ${APP_AUTHOR} (${APP_WEBSITE_LABEL})`}
       >
-        <img src="/icon.svg" alt="UTS PDF" className="w-5 h-5 rounded-md shadow-sm shrink-0" />
-        <span className="font-black text-xs text-white whitespace-nowrap">UTS PDF</span>
-        <span className="px-1.5 py-0.2 rounded bg-blue-600/30 border border-blue-500/40 text-blue-300 text-[10px] font-mono font-bold">
+        <img src="/icon.svg" alt={t.brandShort} className="w-5 h-5 rounded-md shadow-sm shrink-0" />
+        <span className="font-black text-xs text-white whitespace-nowrap">{t.brandShort}</span>
+        <span className="px-1.5 py-0.2 rounded bg-rose-500/20 border border-rose-400/40 text-rose-200 text-[10px] font-mono font-bold">
           v{APP_VERSION}
         </span>
       </button>
 
-      <div className="h-4 w-px bg-slate-800 mx-0.5 shrink-0" />
+      <div className="h-4 w-px bg-white/10 mx-0.5 shrink-0" />
 
       {/* FILE MENU */}
       <div className="relative" onClick={(e) => e.stopPropagation()}>
@@ -518,9 +523,9 @@ export const AppMenuBar: React.FC<AppMenuBarProps> = ({
       <button
         type="button"
         onClick={() => actions.openAbout()}
-        className="px-2.5 py-1 rounded-md font-bold text-slate-300 hover:bg-slate-800 hover:text-white flex items-center gap-1 whitespace-nowrap transition"
+        className="px-2.5 py-1 rounded-md font-bold text-slate-300 hover:bg-white/10 hover:text-white flex items-center gap-1 whitespace-nowrap transition"
       >
-        <Info className="w-3.5 h-3.5 text-blue-400" />
+        <Info className="w-3.5 h-3.5 text-rose-400" />
         <span>{t.menuAbout}</span>
       </button>
     </div>
@@ -531,18 +536,18 @@ export const AppMenuBar: React.FC<AppMenuBarProps> = ({
         href={APP_WEBSITE}
         target="_blank"
         rel="noopener noreferrer"
-        className="hidden lg:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-[11px] font-bold whitespace-nowrap transition"
+        className="hidden lg:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white text-[11px] font-bold whitespace-nowrap transition"
         title={`${APP_AUTHOR} — ${APP_WEBSITE_LABEL}`}
       >
         <span>{APP_AUTHOR}</span>
-        <span className="text-blue-400">• {APP_WEBSITE_LABEL}</span>
+        <span className="text-emerald-400">• {APP_WEBSITE_LABEL}</span>
       </a>
 
       {/* Multi-device Install Info Button */}
       <button
         type="button"
         onClick={() => actions.openInstall()}
-        className="p-1 rounded hover:bg-slate-800 text-slate-300 transition"
+        className="p-1 rounded hover:bg-white/10 text-slate-300 transition"
         title={t.installOnDevicesBtn}
       >
         <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
@@ -552,7 +557,7 @@ export const AppMenuBar: React.FC<AppMenuBarProps> = ({
       <button
         type="button"
         onClick={() => actions.toggleLanguage()}
-        className="flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 border border-blue-500/30 font-extrabold text-[11px] whitespace-nowrap transition"
+        className="flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 border border-rose-400/35 font-extrabold text-[11px] whitespace-nowrap transition"
         title={lang === 'ar' ? 'Switch to English' : 'التبديل إلى العربية'}
       >
         <Globe className="w-3 h-3" />

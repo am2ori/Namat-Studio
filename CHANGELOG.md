@@ -5,6 +5,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Visual identity & rebrand to ستوديو نمط (Namat Studio):** imported `docs/brand/` assets, replaced the app icon with the outlined vector **Namat PDF** icon (`public/icon.svg`, regenerated `.ico`, PWA PNGs, and Apple touch icon), applied the shared Studio surface palette (`#FAF9F6` / `#FFFFFF` light, `#0B0C0F` / `#14161D` dark, `#111318` chrome ink, Signature Crimson `#E11D48` and Studio Emerald `#059669`), and updated branding across the UI, manifest, service worker (`namat-studio-*`), PDF metadata, launchers (`Namat-Studio-Mac.command`), docs, and release workflow (with automatic fallback for legacy `uts_pdf_*` settings).
+
 ### Added
 - Keyboard: Ctrl+F opens the search bar with the cursor in it; Ctrl+P prints the edited document; Ctrl+= / Ctrl+- /
   Ctrl+0 zoom and fit the width; Ctrl+Tab / Ctrl+W switch and close files; Ctrl+Shift+Z redoes.

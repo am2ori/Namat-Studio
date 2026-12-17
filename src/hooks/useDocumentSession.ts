@@ -117,7 +117,7 @@ export function useDocumentSession() {
     title: '',
     author: `${APP_AUTHOR} (${APP_WEBSITE_LABEL})`,
     subject: '',
-    keywords: 'PDF, UTS Studio',
+    keywords: 'PDF, Namat Studio, ستوديو نمط',
   });
 
   const newTabFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -273,7 +273,7 @@ export function useDocumentSession() {
           title: cleanTitle,
           author: `${APP_AUTHOR} (${APP_WEBSITE_LABEL})`,
           subject: 'PDF Document',
-          keywords: 'PDF, UTS Studio',
+          keywords: 'PDF, Namat Studio, ستوديو نمط',
         };
         // "Clean" means: the file as it is on disk. Annotations / field values restored from the
         // Recent Files list are unsaved work, so they count as changes against this baseline.

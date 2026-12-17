@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="a-pdf-bg" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1B1322"/>
+      <stop offset="55%" stop-color="#0E0B16"/>
+      <stop offset="100%" stop-color="#06050B"/>
+    </linearGradient>
+    <linearGradient id="a-pdf-p1" x1="26" y1="24" x2="52" y2="90" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E2E8F0"/>
+    </linearGradient>
+    <linearGradient id="a-pdf-p2" x1="40" y1="96" x2="102" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#94A3B8"/>
+    </linearGradient>
+    <linearGradient id="a-pdf-key" x1="78" y1="24" x2="102" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDA4AF"/>
+      <stop offset="48%" stop-color="#E11D48"/>
+      <stop offset="100%" stop-color="#9F1239"/>
+    </linearGradient>
+  </defs>
+  <rect id="icon-bg" width="128" height="128" rx="28" fill="url(#a-pdf-bg)"/>
+  <rect id="icon-frame" x="1" y="1" width="126" height="126" rx="27" stroke="#FDA4AF" stroke-opacity="0.16" stroke-width="2"/>
+  <path d="M26 31C26 27.134 29.134 24 33 24H43C46.866 24 50 27.134 50 31V66A14 14 0 0 0 54.6 76.4L34.9 90.4A38 38 0 0 1 26 66V31Z" fill="url(#a-pdf-p1)"/>
+  <path d="M39.3 94.9L59.8 79.4A14 14 0 0 0 78 66V58L102 50V66A38 38 0 0 1 39.3 94.9Z" fill="url(#a-pdf-p2)"/>
+  <path d="M78 52.2V31C78 27.134 81.134 24 85 24H95C98.866 24 102 27.134 102 31V44.2L78 52.2Z" fill="url(#a-pdf-key)"/>
+</svg>

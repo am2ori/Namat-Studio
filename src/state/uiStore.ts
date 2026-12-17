@@ -39,11 +39,12 @@ export interface UiValues {
 }
 
 function readLang(): AppLanguage {
-  return localStorage.getItem('uts_pdf_lang') === 'en' ? 'en' : 'ar';
+  const saved = localStorage.getItem('namat_lang') ?? localStorage.getItem('uts_pdf_lang');
+  return saved === 'en' ? 'en' : 'ar';
 }
 
 function readViewMode(): PageViewMode {
-  const saved = localStorage.getItem('uts_pdf_view_mode');
+  const saved = localStorage.getItem('namat_view_mode') ?? localStorage.getItem('uts_pdf_view_mode');
   return saved === 'single' || saved === 'two-page' || saved === 'continuous' ? saved : 'continuous';
 }
 

@@ -29,7 +29,7 @@ GitHub > Actions > Release > **Run workflow**, and type the tag. The workflow fi
 
 ```bash
 sha256sum -c SHA256SUMS.txt
-gh attestation verify uts-pdf-studio-web-X.Y.Z.zip --repo am2ori/UTS-Studio   # only for releases built while the repository was public
+gh attestation verify namat-studio-web-X.Y.Z.zip --repo am2ori/UTS-Studio   # only for releases built while the repository was public
 ```
 
 ## Not here yet

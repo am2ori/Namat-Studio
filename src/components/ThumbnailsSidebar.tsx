@@ -51,14 +51,15 @@ export const ThumbnailsSidebar: React.FC<ThumbnailsSidebarProps> = ({
         className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-30 lg:hidden"
       />
 
-      <aside className="fixed lg:static top-0 start-0 bottom-0 w-60 sm:w-52 bg-white dark:bg-slate-900 border-e border-slate-200 dark:border-slate-800 flex flex-col z-40 lg:z-20 shadow-2xl lg:shadow-none shrink-0">
-        <div className="p-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-          <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+      <aside className="fixed lg:static top-0 start-0 bottom-0 w-60 sm:w-52 bg-white dark:bg-[#14161D] border-e border-stone-200 dark:border-white/10 flex flex-col z-40 lg:z-20 shadow-2xl lg:shadow-none shrink-0">
+        <div className="p-2.5 border-b border-stone-200 dark:border-white/10 flex items-center justify-between">
+          <span className="text-xs font-extrabold text-[#111216] dark:text-slate-200">
             {t.menuPages} ({totalPages})
           </span>
           <button
             type="button"
             onClick={onClose}
+            aria-label={lang === 'ar' ? 'إغلاق الشريط الجانبي' : 'Close sidebar'}
             className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white"
           >
             <X className="w-4 h-4" />
@@ -80,8 +81,8 @@ export const ThumbnailsSidebar: React.FC<ThumbnailsSidebarProps> = ({
                 }}
                 className={`group cursor-pointer rounded-xl p-1.5 border-2 transition ${
                   isCurrent
-                    ? 'border-blue-600 bg-blue-50/50 dark:bg-blue-950/40'
-                    : 'border-transparent hover:border-slate-300 dark:hover:border-slate-700 bg-slate-50 dark:bg-slate-800/50'
+                    ? 'border-[#E11D48] bg-rose-50/60 dark:bg-rose-950/35'
+                    : 'border-transparent hover:border-stone-300 dark:hover:border-white/15 bg-[#FAF9F6] dark:bg-white/[0.03]'
                 }`}
               >
                 <LazyThumbFrame
@@ -97,7 +98,7 @@ export const ThumbnailsSidebar: React.FC<ThumbnailsSidebarProps> = ({
                     <span className="text-[11px] text-slate-400">...</span>
                   )}
                   {pageAnnsCount > 0 && (
-                    <span className="absolute top-1 start-1 px-1.5 py-0.5 rounded bg-blue-600 text-white text-[10px] font-extrabold shadow">
+                    <span className="absolute top-1 start-1 px-1.5 py-0.5 rounded bg-[#E11D48] text-white text-[10px] font-extrabold shadow">
                       {pageAnnsCount}
                     </span>
                   )}
@@ -112,8 +113,9 @@ export const ThumbnailsSidebar: React.FC<ThumbnailsSidebarProps> = ({
                       e.stopPropagation();
                       onRotatePage(pNum, 90);
                     }}
-                    className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 transition"
+                    className="p-0.5 rounded hover:bg-stone-200 dark:hover:bg-white/10 text-slate-500 transition"
                     title={t.btnRotate}
+                    aria-label={`${t.btnRotate} (${pNum})`}
                   >
                     <RotateCw className="w-3 h-3" />
                   </button>
@@ -124,8 +126,8 @@ export const ThumbnailsSidebar: React.FC<ThumbnailsSidebarProps> = ({
         </div>
 
         {canMerge && (
-          <div className="p-2 border-t border-slate-200 dark:border-slate-800">
-            <label className="w-full py-1.5 px-2.5 rounded-xl bg-slate-100 hover:bg-blue-50 dark:bg-slate-800 text-blue-600 dark:text-blue-400 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition">
+          <div className="p-2 border-t border-stone-200 dark:border-white/10">
+            <label className="w-full py-1.5 px-2.5 rounded-xl bg-stone-100 hover:bg-rose-50 dark:bg-white/5 dark:hover:bg-rose-950/30 text-[#E11D48] dark:text-rose-400 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition">
               <FilePlus2 className="w-3.5 h-3.5" />
               <span>{lang === 'ar' ? 'دمج ملف PDF' : 'Merge PDF'}</span>
               <input

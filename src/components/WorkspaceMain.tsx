@@ -122,7 +122,7 @@ export function WorkspaceMain({ pdfDoc, session, pageOps, saveOps, annotationOps
 
         <main
           ref={session.mainViewportRef}
-          className="flex-1 overflow-auto relative bg-slate-200/80 dark:bg-slate-950 flex flex-col"
+          className="flex-1 overflow-auto relative bg-stone-200/75 dark:bg-[#0B0C0F] flex flex-col"
         >
           <PdfPageWorkspace
             pdfDoc={pdfDoc}

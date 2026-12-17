@@ -1,11 +1,11 @@
-# UTS PDF Studio
+# ستوديو نمط — Namat Studio
 
-قارئ ومحرر وموقّع ملفات PDF ثنائي اللغة (**العربية / English**)، يعمل بالكامل محلياً بدون إنترنت (100% Offline & Privacy-First) من المتصفح كتطبيق PWA على أي نظام، مع مضيف مكتبي لـ **Windows** ومُشغّل لـ **macOS** (التفاصيل في [المنصات](#المنصات--platforms)).
+قارئ ومحرر وموقّع ملفات PDF ثنائي اللغة (**العربية / English**) — منتج **نمط PDF (Namat PDF)** ضمن منظومة **ستوديو نمط (Namat Studio)**، يعمل بالكامل محلياً بدون إنترنت (100% Offline & Privacy-First) كتطبيق PWA وتطبيق سطح مكتب أصلي (التفاصيل في [المنصات](#المنصات--platforms) والهوية البصرية في [docs/brand/README.md](docs/brand/README.md)).
 
-A bilingual (**Arabic / English**), offline-ready, privacy-first PDF reader, form filler, signer, and presentation studio built with React, TypeScript, Vite, PDF.js, and pdf-lib.
+**Namat Studio** is a bilingual (**Arabic / English**), offline-ready, privacy-first PDF reader, form filler, signer, and presentation studio built with React, TypeScript, Vite, PDF.js, and pdf-lib.
 
-> **⚠️ إشعار أمني | Security notice (Windows, version 2.0.0):** المضيف المكتبي في 2.0.0 كان يسمح لأي موقع مفتوح في المتصفح بقراءة ملفات الجهاز والكتابة فوق ملفات `.pdf` طالما البرنامج شغّال. أُصلح ذلك في **2.1.0**: حدّث نسخة ويندوز (`UTS-PDF-Studio.exe`) إلى 2.1.0، وإلى أن تفعل أغلق البرنامج قبل تصفح مواقع لا تثق بها.
-> The Windows host in 2.0.0 let any website open in your browser read files on the PC and overwrite `.pdf` files while the app was running. Fixed in **2.1.0**: update the Windows app to 2.1.0, and until then close it before browsing sites you do not trust.
+> **⚠️ إشعار أمني | Security notice (Windows, version 2.0.0):** المضيف المكتبي في 2.0.0 كان يسمح لأي موقع مفتوح في المتصفح بقراءة ملفات الجهاز والكتابة فوق ملفات `.pdf` طالما البرنامج شغّال. أُصلح ذلك في **2.1.0**: حدّث نسخة ويندوز إلى 2.1.0+، وإلى أن تفعل أغلق البرنامج قبل تصفح مواقع لا تثق بها.
+> The Windows host in 2.0.0 let any website open in your browser read files on the PC and overwrite `.pdf` files while the app was running. Fixed in **2.1.0**: update the Windows app to 2.1.0+, and until then close it before browsing sites you do not trust.
 
 ---
 
@@ -27,7 +27,7 @@ A bilingual (**Arabic / English**), offline-ready, privacy-first PDF reader, for
 |---|---|---|
 | **Windows** | المضيف `desktop-host/` (C#) يقدّم التطبيق على `127.0.0.1` ويربط ملفات `.pdf` به | ✓ عبر المضيف (ملفات فتحها المضيف فقط) |
 | **Chrome / Edge على الحاسوب** (Windows وmacOS وLinux) | تطبيق PWA قابل للتثبيت، أو فتح الموقع مباشرة | ✓ عبر File System Access API |
-| **macOS** | `UTS-PDF-Studio-Mac.command` يقدّم مجلد `dist/` المبني على `127.0.0.1` في نافذة Chrome/Edge (يتطلب `npm run build` أولاً و`python3`) | ✓ إن فُتح في Chrome/Edge |
+| **macOS** | `Namat-Studio-Mac.command` يقدّم مجلد `dist/` المبني على `127.0.0.1` في نافذة Chrome/Edge (يتطلب `npm run build` أولاً و`python3`) | ✓ إن فُتح في Chrome/Edge |
 | **Safari وFirefox وAndroid وiOS** | تطبيق PWA (التثبيت على الشاشة الرئيسية) | تنزيل نسخة معدلة بدلاً من الحفظ فوق الأصل، لأن هذه المتصفحات لا توفّر File System Access API للحفظ |
 
 الملفات لا تغادر جهازك في أي منصة. / Files never leave your device on any platform.
@@ -107,7 +107,7 @@ npm run icons
 ├── docs/adr/             # Architecture decision records
 ├── public/               # PWA manifest, Service Worker template, icons
 ├── desktop-host/         # Windows native launcher & PDF file association installer (C#) + its security test
-├── UTS-PDF-Studio-Mac.command   # macOS launcher (serves the built dist/ locally)
+├── Namat-Studio-Mac.command   # macOS launcher (serves the built dist/ locally)
 ├── scripts/              # Icon generator, PDF.js asset sync, bundle-size check
 └── .github/workflows/    # GitHub Actions: lint, tests, build, e2e, host security, CodeQL
 ```

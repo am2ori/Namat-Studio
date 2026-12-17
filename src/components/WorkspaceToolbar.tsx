@@ -104,10 +104,10 @@ export function WorkspaceToolbar({
   const t = getTranslations(lang);
 
   return (
-    <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-2.5 py-1.5 flex items-center justify-between gap-2 z-30 shadow-sm shrink-0">
+    <div className="bg-white dark:bg-[#14161D] border-b border-stone-200 dark:border-white/10 px-2.5 py-1.5 flex items-center justify-between gap-2 z-30 shadow-sm shrink-0">
       {/* Left/Start: Compact Mode Switcher Pills */}
       {!isViewOnlyLocked ? (
-        <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl border border-slate-200/80 dark:border-slate-700 shrink-0">
+        <div className="flex items-center bg-stone-100 dark:bg-[#0B0C0F] p-0.5 rounded-xl border border-stone-200/80 dark:border-white/10 shrink-0">
           {[
             { id: 'read', label: t.tabRead, icon: BookOpen },
             { id: 'edit', label: t.tabEdit, icon: Edit3 },
@@ -123,8 +123,8 @@ export function WorkspaceToolbar({
                 onClick={() => actions.setActiveTab(tab.id as AppWorkspaceTab)}
                 className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-extrabold whitespace-nowrap shrink-0 transition ${
                   active
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-[#E11D48] text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-[#111216] dark:hover:text-white'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -148,13 +148,13 @@ export function WorkspaceToolbar({
           {(activeTab === 'read' || isViewOnlyLocked) && (
             <>
               {/* Page Layout Switcher Pills (Continuous Scroll / Single / Two-Page) */}
-              <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl shrink-0">
+              <div className="flex items-center bg-stone-100 dark:bg-[#0B0C0F] p-0.5 rounded-xl shrink-0">
                 <button
                   type="button"
                   onClick={() => actions.setViewMode('continuous')}
                   className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-extrabold whitespace-nowrap transition ${
                     pageViewMode === 'continuous'
-                      ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm'
+                      ? 'bg-white dark:bg-[#14161D] text-[#E11D48] dark:text-rose-400 shadow-sm'
                       : 'text-slate-600 dark:text-slate-400'
                   }`}
                   title={t.continuousScroll}
@@ -167,7 +167,7 @@ export function WorkspaceToolbar({
                   onClick={() => actions.setViewMode('single')}
                   className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-extrabold whitespace-nowrap transition ${
                     pageViewMode === 'single'
-                      ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm'
+                      ? 'bg-white dark:bg-[#14161D] text-[#E11D48] dark:text-rose-400 shadow-sm'
                       : 'text-slate-600 dark:text-slate-400'
                   }`}
                   title={t.singlePageView}
@@ -180,7 +180,7 @@ export function WorkspaceToolbar({
                   onClick={() => actions.setViewMode('two-page')}
                   className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-extrabold whitespace-nowrap transition ${
                     pageViewMode === 'two-page'
-                      ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm'
+                      ? 'bg-white dark:bg-[#14161D] text-[#E11D48] dark:text-rose-400 shadow-sm'
                       : 'text-slate-600 dark:text-slate-400'
                   }`}
                   title={t.twoPageView}
@@ -194,7 +194,7 @@ export function WorkspaceToolbar({
                 <button
                   type="button"
                   onClick={actions.fillAnywhere}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold whitespace-nowrap shrink-0 transition"
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#059669] hover:bg-emerald-700 text-white text-xs font-extrabold whitespace-nowrap shrink-0 transition"
                 >
                   <Type className="w-3.5 h-3.5" />
                   <span>{t.btnFillAnywhere}</span>
@@ -206,8 +206,8 @@ export function WorkspaceToolbar({
                 onClick={actions.toggleSearch}
                 className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition ${
                   showSearchBar
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                    ? 'bg-[#E11D48] text-white'
+                    : 'bg-stone-100 dark:bg-white/5 text-slate-700 dark:text-slate-300'
                 }`}
               >
                 <Search className="w-3.5 h-3.5" />

@@ -81,8 +81,8 @@ jobs:
         run: |
           VERSION="${TAG#v}"
           mkdir release
-          (cd dist && zip -r -X "../release/uts-pdf-studio-web-${VERSION}.zip" .)
-          npm sbom --sbom-format cyclonedx --omit dev > "release/uts-pdf-studio-${VERSION}.sbom.cdx.json"
+          (cd dist && zip -r -X "../release/namat-studio-web-${VERSION}.zip" .)
+          npm sbom --sbom-format cyclonedx --omit dev > "release/namat-studio-${VERSION}.sbom.cdx.json"
           (cd release && sha256sum -- * > SHA256SUMS.txt)
           cat release/SHA256SUMS.txt
 
@@ -100,7 +100,7 @@ jobs:
           case "$TAG" in *-*) FLAGS="--prerelease" ;; esac
           gh release create "$TAG" release/* \
             --draft $FLAGS \
-            --title "UTS PDF Studio ${TAG}" \
+            --title "Namat Studio ${TAG}" \
             --notes-file release-notes.md \
             --verify-tag
 

@@ -6,10 +6,10 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("UTS PDF Studio Setup")]
-[assembly: AssemblyDescription("Installer & File Association Setup for UTS PDF Studio")]
+[assembly: AssemblyTitle("Namat Studio Setup")]
+[assembly: AssemblyDescription("Installer & File Association Setup for Namat Studio")]
 [assembly: AssemblyCompany("Umar Ali (umarali.cc)")]
-[assembly: AssemblyProduct("UTS PDF Studio")]
+[assembly: AssemblyProduct("Namat Studio")]
 [assembly: AssemblyCopyright("Copyright © Umar Ali - umarali.cc")]
 [assembly: AssemblyVersion("2.1.0.0")]
 [assembly: AssemblyFileVersion("2.1.0.0")]
@@ -36,7 +36,7 @@ namespace UtsPdfSetup
             {
                 if (!isAuto)
                 {
-                    MessageBox.Show("لم يتم العثور على الملف التنفيذي UTS-PDF-Studio.exe في نفس المجلد!", "تثبيت UTS PDF Studio", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show("لم يتم العثور على الملف التنفيذي UTS-PDF-Studio.exe في نفس المجلد!", "تثبيت Namat Studio", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
                 Environment.ExitCode = 1;
                 return;
@@ -53,8 +53,8 @@ namespace UtsPdfSetup
                 {
                     using (RegistryKey progKey = classesKey.CreateSubKey(progId))
                     {
-                        progKey.SetValue("", "UTS PDF Studio Document");
-                        progKey.SetValue("FriendlyTypeName", "UTS PDF Studio Document");
+                        progKey.SetValue("", "Namat Studio Document");
+                        progKey.SetValue("FriendlyTypeName", "Namat Studio Document");
                         using (RegistryKey iconKey = progKey.CreateSubKey("DefaultIcon"))
                         {
                             iconKey.SetValue("", iconSpec);
@@ -67,7 +67,7 @@ namespace UtsPdfSetup
 
                     using (RegistryKey appKey = classesKey.CreateSubKey(@"Applications\UTS-PDF-Studio.exe"))
                     {
-                        appKey.SetValue("FriendlyAppName", "UTS PDF Studio - قارئ ومحرر PDF");
+                        appKey.SetValue("FriendlyAppName", "Namat Studio - قارئ ومحرر PDF");
                         using (RegistryKey iconKey = appKey.CreateSubKey("DefaultIcon"))
                         {
                             iconKey.SetValue("", iconSpec);
@@ -90,18 +90,18 @@ namespace UtsPdfSetup
 
                 // 2. Create Desktop & Start Menu Shortcuts
                 CreateShortcut(
-                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "UTS PDF Studio.lnk"),
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Namat Studio.lnk"),
                     appExePath,
                     baseDir,
-                    "UTS PDF Studio v2.1.0 - Umar Ali (umarali.cc)",
+                    "Namat Studio v2.1.0 - Umar Ali (umarali.cc)",
                     icoPath
                 );
 
                 CreateShortcut(
-                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "UTS PDF Studio.lnk"),
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Namat Studio.lnk"),
                     appExePath,
                     baseDir,
-                    "UTS PDF Studio v2.1.0 - Umar Ali (umarali.cc)",
+                    "Namat Studio v2.1.0 - Umar Ali (umarali.cc)",
                     icoPath
                 );
 
@@ -119,12 +119,12 @@ namespace UtsPdfSetup
                 }
 
                 DialogResult dr = MessageBox.Show(
-                    "تم تثبيت برنامج UTS PDF Studio (الإصدار v2.1.0) على جهازك بنجاح! ✓\n\n" +
+                    "تم تثبيت برنامج Namat Studio (الإصدار v2.1.0) على جهازك بنجاح! ✓\n\n" +
                     "• تطوير وحقوق: Umar Ali (umarali.cc)\n" +
                     "• تم تحديث أيقونة البرنامج على سطح المكتب وقائمة ابدأ وملفات الـ PDF.\n" +
                     "• تم تسجيل البرنامج في نظام ويندوز لفتح ملفات الـ PDF (بدون الحاجة لأي سيرفر أو إنترنت).\n\n" +
                     "هل ترغب في تشغيل البرنامج الآن؟",
-                    "تثبيت UTS PDF Studio v2.1.0 بنجاح",
+                    "تثبيت Namat Studio v2.1.0 بنجاح",
                     MessageBoxButtons.YesNo,
                     MessageBoxIcon.Information,
                     MessageBoxDefaultButton.Button1,
@@ -140,7 +140,7 @@ namespace UtsPdfSetup
             {
                 if (!isAuto)
                 {
-                    MessageBox.Show("حدث خطأ أثناء التثبيت:\n" + ex.Message, "UTS PDF Studio", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show("حدث خطأ أثناء التثبيت:\n" + ex.Message, "Namat Studio", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
                 Environment.ExitCode = 2;
             }

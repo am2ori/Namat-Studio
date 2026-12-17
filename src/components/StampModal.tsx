@@ -98,7 +98,7 @@ export const StampModal: React.FC<StampModalProps> = ({
 }) => {
   const tx = TEXT[lang];
   const [customTitle, setCustomTitle] = useState(tx.defaultCustomTitle);
-  const [customSubtitle, setCustomSubtitle] = useState('UTS STUDIO');
+  const [customSubtitle, setCustomSubtitle] = useState('NAMAT STUDIO');
   const [includeDate, setIncludeDate] = useState(true);
 
   useEffect(() => {

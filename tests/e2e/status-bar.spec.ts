@@ -25,10 +25,10 @@ test('bottom bar: page navigation, page box, zoom and sidebar toggle', async ({ 
   // zoom: percentage changes, and "fit width" brings it back to the automatic value
   const zoomLabel = page.locator('footer button[title="ملاءمة عرض الشاشة"]');
   const fitValue = await zoomLabel.innerText();
-  await page.getByTitle('Zoom In').click();
+  await page.getByTitle('تكبير').click();
   await expect(zoomLabel).not.toHaveText(fitValue);
-  await page.getByTitle('Zoom Out').click();
-  await page.getByTitle('Zoom Out').click();
+  await page.getByTitle('تصغير').click();
+  await page.getByTitle('تصغير').click();
   await expect(zoomLabel).not.toHaveText(fitValue);
   await zoomLabel.click();
   await expect(zoomLabel).toHaveText(fitValue);

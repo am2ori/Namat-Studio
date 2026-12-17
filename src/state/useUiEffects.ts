@@ -13,14 +13,15 @@ export function useUiEffects(): void {
 
   // Language and direction on <html>, without triggering the browser's translate pop-up.
   useEffect(() => {
-    localStorage.setItem('uts_pdf_lang', lang);
+    localStorage.setItem('namat_lang', lang);
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.lang = lang;
     document.documentElement.setAttribute('translate', 'no');
+    document.title = lang === 'ar' ? 'ستوديو نمط — Namat Studio' : 'Namat Studio — ستوديو نمط';
   }, [lang]);
 
   useEffect(() => {
-    localStorage.setItem('uts_pdf_view_mode', pageViewMode);
+    localStorage.setItem('namat_view_mode', pageViewMode);
   }, [pageViewMode]);
 
   useEffect(() => {

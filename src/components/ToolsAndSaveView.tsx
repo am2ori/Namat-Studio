@@ -135,17 +135,17 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
   const tx = TEXT[lang];
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-100/90 dark:bg-slate-950">
+    <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#FAF9F6] dark:bg-[#0B0C0F]">
       <div className="max-w-4xl mx-auto space-y-6">
         {/* Big Hero Save & Export Card */}
-        <div className="bg-gradient-to-l from-blue-700 to-indigo-600 rounded-2xl p-6 text-white shadow-lg flex flex-col gap-4">
+        <div className="bg-gradient-to-l from-[#111318] via-[#1B1520] to-[#3B1020] rounded-2xl p-6 text-white shadow-lg border border-white/10 flex flex-col gap-4">
           <div className="space-y-1 text-center sm:text-start">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-xs font-bold mb-1">
-              <ShieldCheck className="w-4 h-4" />
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/20 border border-rose-400/30 text-rose-200 text-xs font-bold mb-1">
+              <ShieldCheck className="w-4 h-4 text-emerald-400" />
               {tx.localBadge}
             </div>
             <h2 className="text-xl sm:text-2xl font-extrabold">{tx.heroTitle}</h2>
-            <p className="text-xs sm:text-sm text-blue-100">{tx.heroSub}</p>
+            <p className="text-xs sm:text-sm text-slate-300">{tx.heroSub}</p>
           </div>
 
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">

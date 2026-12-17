@@ -36,7 +36,7 @@ test('arrow keys follow the reading direction: Arabic left = next, English right
 });
 
 test('English interface: the right arrow goes to the next page', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('uts_pdf_lang', 'en'));
+  await page.addInitScript(() => localStorage.setItem('namat_lang', 'en'));
   await openPdf(page, await makeSamplePdf(3));
   const pageBox = page.locator('footer input[inputmode="numeric"]');
   await page.keyboard.press('ArrowRight');

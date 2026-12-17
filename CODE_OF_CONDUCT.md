@@ -1,6 +1,6 @@
 # Code of conduct
 
-We want UTS PDF Studio to be a welcoming project for everyone, in Arabic and in English.
+We want Namat Studio (ستوديو نمط) to be a welcoming project for everyone, in Arabic and in English.
 
 - Be respectful and assume good intent. Disagree with ideas, not people.
 - No harassment, insults, discrimination, or personal attacks.

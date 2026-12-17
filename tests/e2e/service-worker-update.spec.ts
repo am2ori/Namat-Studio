@@ -68,13 +68,13 @@ test('a new version waits for the user, then updates this page only, keeping the
   await page.goto(origin);
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   await expect(page.getByTestId('update-banner')).toHaveCount(0); // first install is not an "update"
-  expect(await cacheNames(page)).toEqual(['uts-pdf-studio-100']);
+  expect(await cacheNames(page)).toEqual(['namat-studio-100']);
 
   // A new build is deployed: it installs in the background but does NOT take over by itself.
   await page.evaluate(() => ((window as MarkedWindow).__stillTheSamePage = true));
   await deployNewBuild(page, 200);
   await expect(page.getByTestId('update-banner')).toBeVisible();
-  expect(await cacheNames(page)).toEqual(['uts-pdf-studio-100', 'uts-pdf-studio-200']);
+  expect(await cacheNames(page)).toEqual(['namat-studio-100', 'namat-studio-200']);
   expect(await page.evaluate(() => (window as MarkedWindow).__stillTheSamePage)).toBe(true);
 
   // The user agrees: the worker takes over and the page reloads itself.
@@ -85,7 +85,7 @@ test('a new version waits for the user, then updates this page only, keeping the
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   await expect(page.getByTestId('update-banner')).toHaveCount(0);
   // The previous build's cache stays so a page that is still open can load its lazy chunks.
-  expect(await cacheNames(page)).toEqual(['uts-pdf-studio-100', 'uts-pdf-studio-200']);
+  expect(await cacheNames(page)).toEqual(['namat-studio-100', 'namat-studio-200']);
 
   // One build later, the oldest cache is finally removed.
   await deployNewBuild(page, 300);
@@ -94,7 +94,7 @@ test('a new version waits for the user, then updates this page only, keeping the
   await page.getByRole('button', { name: 'تحديث الآن' }).click();
   await reloadedAgain;
   await expect.poll(async () => (await cacheNames(page)).join()).toBe(
-    'uts-pdf-studio-200,uts-pdf-studio-300'
+    'namat-studio-200,namat-studio-300'
   );
 });
 

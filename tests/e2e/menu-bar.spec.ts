@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 
 test('menu bar without a document: file menu creates a blank PDF', async ({ page }) => {
   await page.goto('/');
-  const bar = page.locator('div.bg-slate-900').first();
+  const bar = page.getByRole('menubar');
   // document-only menus are not offered yet
   await expect(bar.getByRole('button', { name: 'تعديل وتوقيع' })).toHaveCount(0);
   await expect(bar.getByRole('button', { name: /عرض الشرائح/ })).toHaveCount(0);
@@ -26,7 +26,7 @@ test('menu bar without a document: file menu creates a blank PDF', async ({ page
 
 test('menu bar with a document: view mode, close tab, one menu open at a time', async ({ page }) => {
   await openPdf(page, await makeSamplePdf(3));
-  const bar = page.locator('div.bg-slate-900').first();
+  const bar = page.getByRole('menubar');
 
   await bar.getByRole('button', { name: 'ملف', exact: true }).click();
   await expect(page.getByRole('button', { name: /طباعة المستند/ })).toBeVisible();
@@ -55,7 +55,7 @@ test('menu bar with a document: view mode, close tab, one menu open at a time', 
 
 test('menu bar: edit menu picks a tool, language and theme switches', async ({ page }) => {
   await openPdf(page, await makeSamplePdf(2), 'two.pdf', 2);
-  const bar = page.locator('div.bg-slate-900').first();
+  const bar = page.getByRole('menubar');
 
   await bar.getByRole('button', { name: 'تعديل وتوقيع' }).click();
   await page.getByRole('button', { name: 'نص مباشر' }).click();

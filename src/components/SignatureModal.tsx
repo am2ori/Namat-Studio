@@ -68,7 +68,8 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
   const [typedName, setTypedName] = useState<string>('');
   const [savedSignatures, setSavedSignatures] = useState<string[]>(() => {
     try {
-      const raw = localStorage.getItem('uts_pdf_saved_signatures');
+      const raw =
+        localStorage.getItem('namat_saved_signatures') ?? localStorage.getItem('uts_pdf_saved_signatures');
       return raw ? JSON.parse(raw) : [];
     } catch {
       return [];
@@ -149,7 +150,7 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
     try {
       const updated = [dataUrl, ...savedSignatures.filter((s) => s !== dataUrl)].slice(0, 4);
       setSavedSignatures(updated);
-      localStorage.setItem('uts_pdf_saved_signatures', JSON.stringify(updated));
+      localStorage.setItem('namat_saved_signatures', JSON.stringify(updated));
     } catch {
       // ignore storage quota errors
     }
@@ -203,7 +204,7 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
   const deleteSavedSignature = (idx: number) => {
     const updated = savedSignatures.filter((_, i) => i !== idx);
     setSavedSignatures(updated);
-    localStorage.setItem('uts_pdf_saved_signatures', JSON.stringify(updated));
+    localStorage.setItem('namat_saved_signatures', JSON.stringify(updated));
   };
 
   return (

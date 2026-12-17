@@ -1,8 +1,9 @@
-// UTS PDF Studio — Service Worker (offline support for the installable PWA)
+// Namat Studio (ستوديو نمط) — Service Worker (offline support for the installable PWA)
 // The version, the build id and the precache list below are injected at build time by vite.config.ts.
 const APP_VERSION = '__APP_VERSION__';
 const BUILD_ID = '__BUILD_ID__';
-const CACHE_PREFIX = 'uts-pdf-studio-';
+const CACHE_PREFIX = 'namat-studio-';
+const LEGACY_CACHE_PREFIX = 'uts-pdf-studio-';
 const CACHE_NAME = CACHE_PREFIX + BUILD_ID;
 const PRECACHE_LIST = '__PRECACHE_LIST__';
 
@@ -27,6 +28,7 @@ self.addEventListener('message', (event) => {
 // Keeps this build's cache and the one before it. Pages of the previous version that are still open
 // (another tab, a window nobody reloaded) can then still find their lazily loaded chunks.
 function cachesToDelete(keys) {
+  const legacy = keys.filter((k) => k.startsWith(LEGACY_CACHE_PREFIX));
   const builds = keys
     .filter((k) => k.startsWith(CACHE_PREFIX))
     .map((k) => ({ key: k, id: Number(k.slice(CACHE_PREFIX.length)) }));
@@ -38,7 +40,7 @@ function cachesToDelete(keys) {
       .map((b) => b.key)
   );
   keep.add(CACHE_NAME);
-  return builds.map((b) => b.key).filter((k) => !keep.has(k));
+  return [...legacy, ...builds.map((b) => b.key).filter((k) => !keep.has(k))];
 }
 
 self.addEventListener('activate', (event) => {

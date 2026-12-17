@@ -23,11 +23,15 @@ describe('ui store', () => {
     expect(defaults.useUiStore.getState().lang).toBe('ar');
     expect(defaults.useUiStore.getState().pageViewMode).toBe('continuous');
 
-    const saved = await freshStore({ uts_pdf_lang: 'en', uts_pdf_view_mode: 'two-page' });
+    const saved = await freshStore({ namat_lang: 'en', namat_view_mode: 'two-page' });
     expect(saved.useUiStore.getState().lang).toBe('en');
     expect(saved.useUiStore.getState().pageViewMode).toBe('two-page');
 
-    const junk = await freshStore({ uts_pdf_lang: 'fr', uts_pdf_view_mode: 'wide' });
+    const legacy = await freshStore({ uts_pdf_lang: 'en', uts_pdf_view_mode: 'single' });
+    expect(legacy.useUiStore.getState().lang).toBe('en');
+    expect(legacy.useUiStore.getState().pageViewMode).toBe('single');
+
+    const junk = await freshStore({ namat_lang: 'fr', namat_view_mode: 'wide' });
     expect(junk.useUiStore.getState().lang).toBe('ar');
     expect(junk.useUiStore.getState().pageViewMode).toBe('continuous');
   });

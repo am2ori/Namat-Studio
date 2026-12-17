@@ -17,11 +17,12 @@ const masterSvg = readFileSync(resolve(root, 'public/icon.svg'), 'utf8');
 const innerContent = masterSvg
   .replace(/<svg[^>]*>/, '')
   .replace('</svg>', '')
-  .replace(/<rect width="128" height="128"[^>]*\/>/, '');
+  .replace(/<rect[^>]*id="icon-bg"[^>]*\/>/, '')
+  .replace(/<rect[^>]*id="icon-frame"[^>]*\/>/, '');
 const squareSvg = (contentScale) => {
   const offset = (128 - 128 * contentScale) / 2;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
-  <rect width="128" height="128" fill="#2563EB"/>
+  <rect width="128" height="128" fill="#111318"/>
   <g transform="translate(${offset} ${offset}) scale(${contentScale})">${innerContent}</g>
 </svg>`;
 };
@@ -92,7 +93,7 @@ const out = (p, buf) => {
   console.log('  ✓', p, `(${buf.length} bytes)`);
 };
 
-console.log('Generating UTS PDF Studio icons from public/icon.svg ...');
+console.log('Generating Namat Studio (ستوديو نمط) icons from public/icon.svg ...');
 out('desktop-host/app.ico', buildIco(masterSvg, [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]));
 out('public/favicon.ico', buildIco(masterSvg, [16, 32, 48]));
 out('public/icon-192.png', Buffer.from(renderPng(masterSvg, 192).png));

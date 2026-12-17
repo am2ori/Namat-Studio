@@ -1,6 +1,6 @@
 # Third-party notices
 
-UTS PDF Studio is built on the open-source components below. Each keeps its own license; the
+Namat Studio (ستوديو نمط) is built on the open-source components below. Each keeps its own license; the
 full texts ship inside the packages (`node_modules/<package>/LICENSE`) and, for the PDF.js
 assets that are copied into the app (`public/pdfjs/`), next to the copied files.
 

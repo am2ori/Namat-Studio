@@ -1,4 +1,4 @@
-# Contributing to UTS PDF Studio
+# Contributing to Namat Studio (ستوديو نمط)
 
 Thank you for helping. Bug reports, translations, tests and code are all welcome.
 

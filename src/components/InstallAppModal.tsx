@@ -14,7 +14,7 @@ interface InstallAppModalProps {
 const TEXT = {
   ar: {
     title: 'تثبيت التطبيق والعمل بدون إنترنت',
-    subtitle: 'استخدم UTS PDF Studio كتطبيق مستقل على الجوال والكمبيوتر',
+    subtitle: 'استخدم ستوديو نمط كتطبيق مستقل على الجوال والكمبيوتر',
     close: 'إغلاق',
     offlineTitle: 'نعم! يعمل 100% بدون إنترنت (Offline Ready)',
     offlineDesc:
@@ -23,7 +23,7 @@ const TEXT = {
     installNow: 'تثبيت التطبيق الآن بضغطة واحدة على جهازك',
     desktopTitle: '1. على الكمبيوتر (Windows / Mac):',
     desktopPre: 'اضغط على أيقونة ',
-    desktopStrong: '"تثبيت التطبيق / Install UTS PDF Studio"',
+    desktopStrong: '"تثبيت التطبيق / Install Namat Studio"',
     desktopPost:
       ' الموجودة في يمين شريط عنوان المتصفح (Chrome أو Edge) ليظهر لك التطبيق بأيقونة مستقلة على سطح المكتب وقائمة ابدأ ويعمل بدون إنترنت.',
     androidTitle: '2. على جوال أندرويد (Android):',
@@ -42,7 +42,7 @@ const TEXT = {
   },
   en: {
     title: 'Install the App & Work Offline',
-    subtitle: 'Use UTS PDF Studio as a standalone app on mobile and desktop',
+    subtitle: 'Use Namat Studio as a standalone app on mobile and desktop',
     close: 'Close',
     offlineTitle: 'Yes! Works 100% offline (Offline Ready)',
     offlineDesc:
@@ -51,7 +51,7 @@ const TEXT = {
     installNow: 'Install the app on your device with one click',
     desktopTitle: '1. On desktop (Windows / Mac):',
     desktopPre: 'Click the ',
-    desktopStrong: '"Install UTS PDF Studio"',
+    desktopStrong: '"Install Namat Studio"',
     desktopPost:
       ' icon in the browser address bar (Chrome or Edge) to get the app with its own icon on your desktop and Start menu, working offline.',
     androidTitle: '2. On Android phones:',
@@ -83,16 +83,16 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4">
-      <div className="bg-white dark:bg-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-lg max-h-[92dvh] overflow-y-auto border border-slate-200 dark:border-slate-700 animate-in fade-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4">
+      <div className="bg-white dark:bg-[#14161D] rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-lg max-h-[92dvh] overflow-y-auto border border-stone-200 dark:border-white/10 animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-4 bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-700">
+        <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-4 bg-[#FAF9F6]/95 dark:bg-[#111318]/95 backdrop-blur border-b border-stone-200 dark:border-white/10">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#E11D48] text-white flex items-center justify-center shadow-sm shrink-0">
               <Smartphone className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-extrabold text-base sm:text-lg text-slate-900 dark:text-white">
+              <h3 className="font-extrabold text-base sm:text-lg text-[#111216] dark:text-white">
                 {tx.title}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">

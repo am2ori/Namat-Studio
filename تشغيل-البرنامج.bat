@@ -1,10 +1,10 @@
 @echo off
 chcp 65001 >nul
-title UTS PDF Studio
+title ستوديو نمط — Namat Studio
 echo ===================================================
-echo   جاري تشغيل برنامج UTS PDF Studio للكمبيوتر والجوال
+echo   جاري تشغيل ستوديو نمط (Namat Studio)
 echo ===================================================
 cd /d "%~dp0"
-start "" "http://127.0.0.1:5173"
-npm run dev
+start "" "http://127.0.0.1:4173"
+npm run preview
 pause

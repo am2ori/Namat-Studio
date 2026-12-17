@@ -263,7 +263,7 @@ export function App() {
           handleOpenFilesIntoTabs(e.dataTransfer.files);
         }
       }}
-      className="notranslate h-[100dvh] w-screen flex flex-col bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden select-none"
+      className="notranslate h-[100dvh] w-screen flex flex-col bg-[#FAF9F6] dark:bg-[#0B0C0F] text-[#111216] dark:text-white overflow-hidden select-none"
     >
       {/* Hidden inputs */}
       <input

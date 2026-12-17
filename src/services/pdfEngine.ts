@@ -1095,8 +1095,8 @@ export async function exportFlattenedPdfBytes(
         .filter(Boolean)
     );
   }
-  pdfDoc.setProducer('UTS PDF Studio');
-  pdfDoc.setCreator('UTS PDF Studio');
+  pdfDoc.setProducer('Namat Studio');
+  pdfDoc.setCreator('Namat Studio');
 
   const pages = pdfDoc.getPages();
   const totalPages = pages.length;
@@ -1394,8 +1394,8 @@ export async function createBlankPdfDocumentBytes(): Promise<Uint8Array> {
 export async function createSamplePdfBytes(): Promise<Uint8Array> {
   const { PDFDocument } = await loadPdfLib();
   const pdfDoc = await PDFDocument.create();
-  pdfDoc.setTitle('نموذج تفاعلي تجريبي - UTS PDF Studio');
-  pdfDoc.setAuthor('UTS PDF Studio');
+  pdfDoc.setTitle('نموذج تفاعلي تجريبي - ستوديو نمط');
+  pdfDoc.setAuthor('Namat Studio');
 
   const pageWidth = 595.28;
   const pageHeight = 841.89;
