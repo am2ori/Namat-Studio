@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Search, X } from 'lucide-react';
 import { getTranslations } from '../i18n/translations';
 import { AppLanguage, SearchMatch } from '../types/pdf';
@@ -10,6 +11,8 @@ interface SearchBarProps {
   onQueryChange: (query: string) => void;
   onJumpToPage: (pageNumber: number) => void;
   onClose: () => void;
+  /** Changes each time the user asks to search again (Ctrl+F): the input takes focus and selects its text. */
+  focusRequest?: number;
 }
 
 /** Text search across all pages: the input plus one chip per page that has a match. */
@@ -21,14 +24,22 @@ export function SearchBar({
   onQueryChange,
   onJumpToPage,
   onClose,
+  focusRequest = 0,
 }: SearchBarProps) {
   const t = getTranslations(lang);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, [focusRequest]);
 
   return (
     <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 py-1.5 flex flex-wrap items-center justify-center gap-2 z-20 shrink-0">
       <div className="relative flex-1 min-w-[200px] max-w-md">
         <Search className="w-4 h-4 text-slate-400 absolute end-3 top-1/2 -translate-y-1/2" />
         <input
+          ref={inputRef}
           type="text"
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}

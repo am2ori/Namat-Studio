@@ -27,23 +27,6 @@ import {
   extractAllPagesText,
   destroyPdfDocument,
   findSearchMatches,
-  exportFlattenedPdfBytes,
-  InvalidPdfOutputError,
-  verifyPdfOutput,
-  rotatePageBytes,
-  rotateAllPagesBytes,
-  rotateAnnotationsForPage,
-  rotateFormFieldsForPage,
-  remapAnnotationsOnPageMove,
-  remapAnnotationsOnPageDuplicate,
-  remapAnnotationsOnPageInsert,
-  remapAnnotationsOnPagesExtract,
-  deletePageBytes,
-  duplicatePageBytes,
-  movePageBytes,
-  insertBlankPageBytes,
-  mergePdfFilesBytes,
-  extractPagesBytes,
   createBlankPdfDocumentBytes,
   createSamplePdfBytes,
 } from './services/pdfEngine';
@@ -93,6 +76,10 @@ import {
   useUiStore,
 } from './state/uiStore';
 import { useUiEffects } from './state/useUiEffects';
+import { toolHintText } from './services/toolHints';
+import { useSaveActions } from './hooks/useSaveActions';
+import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
+import { usePageOperations } from './hooks/usePageOperations';
 
 // Heavy screens and dialogs are downloaded on first use (they are precached by the service worker,
 // so they also work offline).
@@ -209,11 +196,11 @@ export function App() {
 
   // Navigation state
   const [defaultColor] = useState<string>('#1d4ed8');
-  const [isExporting, setIsExporting] = useState<boolean>(false);
 
   // Search state
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [searchMatches, setSearchMatches] = useState<SearchMatch[]>([]);
+  const [searchFocusRequest, setSearchFocusRequest] = useState<number>(0);
 
   // Native Interactive Form Fields (AcroForm) + Custom Annotations + Undo/Redo History
   const [formFields, setFormFields] = useState<PdfFormField[]>([]);
@@ -995,216 +982,104 @@ export function App() {
     );
   };
 
-  // ==================== MULTIPLE SAVE OPTIONS (OVERWRITE, SAVE AS, SAVE COPY) ====================
-  const buildFinalPdfBytes = async (): Promise<Uint8Array | null> => {
-    if (!pdfBytes) return null;
-    return await exportFlattenedPdfBytes(
-      pdfBytes,
-      annotations,
-      formFields,
-      watermark,
-      pageNumbers,
-      metadata
-    );
+  const {
+    isExporting,
+    handleSaveOverwriteOriginal,
+    handleSaveAsNewFile,
+    handleSaveAndDownloadPdf,
+    handleExtractPages,
+    handleExportCurrentPagePng,
+    handlePrintPdf,
+  } = useSaveActions({
+    pdfBytes,
+    pdfDoc,
+    annotations,
+    formFields,
+    watermark,
+    pageNumbers,
+    metadata,
+    fileName,
+    desktopFilePath,
+    fileHandle,
+    currentPage,
+    totalPages,
+    lang,
+    setFileName,
+    setFileHandle,
+    markActiveTabSaved,
+  });
+
+  const zoomBy = (delta: number) => {
+    setIsAutoFit(false);
+    setScale((s) => Math.max(0.35, Math.min(2.6, +(s + delta).toFixed(2))));
   };
 
-  // Builds the final bytes and re-opens them before anything is written: if the result is not a
-  // complete PDF with the same page count, we stop here and the original file is never touched.
-  const buildVerifiedPdfBytes = async (): Promise<Uint8Array | null> => {
-    const bytes = await buildFinalPdfBytes();
-    if (!bytes) return null;
-    await verifyPdfOutput(bytes, pdfDoc?.numPages);
-    return bytes;
+  const fitWidth = () => {
+    setIsAutoFit(true);
+    setScale(computeFitScaleForWidth(basePageWidth, pageViewMode));
   };
 
-  const saveErrorMessage = (err: unknown, arFallback: string, enFallback: string): string => {
-    if (err instanceof InvalidPdfOutputError) {
-      return lang === 'ar'
-        ? 'تعذّر إنشاء ملف PDF سليم، لم يتم حفظ أي شيء والملف الأصلي كما هو'
-        : 'Could not build a valid PDF. Nothing was saved and your original file is untouched';
-    }
-    return lang === 'ar' ? arFallback : enFallback;
+  const cycleDocumentTab = (direction: 1 | -1) => {
+    if (openDocs.length < 2) return;
+    const index = openDocs.findIndex((d) => d.id === activeDocId);
+    void handleSwitchDocumentTab(openDocs[(index + direction + openDocs.length) % openDocs.length].id);
   };
 
-  // Option 1: Save Overwrite directly over the original file.
-  // The in-memory document (`pdfBytes`) and its edit state (annotations, form fields, watermark,
-  // page numbers, undo history) stay exactly as they are: every save is rebuilt from the clean
-  // original plus the current edits. Replacing `pdfBytes` with the saved (flattened) bytes would
-  // stamp the watermark / page numbers / field values a second time on the next save and throw
-  // away the user's ability to keep editing or undo.
-  const handleSaveOverwriteOriginal = async () => {
-    if (!pdfBytes) return;
-    const signatureAtSave = editSignature({ pdfBytes, annotations, formFields, watermark, pageNumbers, metadata });
-    setIsExporting(true);
-    try {
-      const finalBytes = await buildVerifiedPdfBytes();
-      if (!finalBytes) return;
-
-      const result = await platform.saveOverwrite(finalBytes, { desktopFilePath, fileHandle }, fileName);
-      if (result.status === 'cancelled') return;
-
-      if (result.handle) setFileHandle(result.handle);
-      markActiveTabSaved(signatureAtSave);
-      const savedName = result.name || fileName;
-      showToast(
-        result.how === 'overwrite'
-          ? lang === 'ar'
-            ? `تم الحفظ فوق الملف الأصلي مباشرة (${fileName}) ✓`
-            : `Saved directly over original file (${fileName}) ✓`
-          : result.how === 'picker'
-          ? lang === 'ar'
-            ? `تم حفظ التعديلات على الملف (${savedName}) ✓`
-            : `Saved changes to (${savedName}) ✓`
-          : lang === 'ar'
-          ? `تم حفظ الملف بنفس الاسم الأصلي (${fileName}) ✓`
-          : `Saved file as (${fileName}) ✓`
-      );
-    } catch (err) {
-      console.error('Save overwrite error:', err);
-      showToast(saveErrorMessage(err, 'حدث خطأ أثناء حفظ الملف', 'Error saving PDF file'));
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
-  // Option 2: Save As (Choose new location / filename)
-  const handleSaveAsNewFile = async () => {
-    if (!pdfBytes) return;
-    const signatureAtSave = editSignature({ pdfBytes, annotations, formFields, watermark, pageNumbers, metadata });
-    setIsExporting(true);
-    try {
-      const finalBytes = await buildVerifiedPdfBytes();
-      if (!finalBytes) return;
-
-      const result = await platform.saveAs(finalBytes, fileName);
-      if (result.status === 'cancelled') return;
-
-      if (result.handle) setFileHandle(result.handle);
-      if (result.name) setFileName(result.name);
-      markActiveTabSaved(signatureAtSave);
-      showToast(
-        result.how === 'picker'
-          ? lang === 'ar'
-            ? `تم حفظ الملف باسم "${result.name}" بنجاح ✓`
-            : `Saved file as "${result.name}" ✓`
-          : lang === 'ar'
-          ? 'تم حفظ الملف بنجاح ✓'
-          : 'File saved successfully ✓'
-      );
-    } catch (err) {
-      console.error('Save as error:', err);
-      showToast(saveErrorMessage(err, 'حدث خطأ أثناء الحفظ باسم', 'Error during Save As'));
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
-  // Option 3: Save Modified Copy (-معدل.pdf / -modified.pdf)
-  const handleSaveAndDownloadPdf = async () => {
-    if (!pdfBytes) return;
-    setIsExporting(true);
-    try {
-      const finalBytes = await buildVerifiedPdfBytes();
-      if (!finalBytes) return;
-      const cleanName = (fileName || 'Document').replace(/\.pdf$/i, '');
-      const suffix = lang === 'ar' ? '-معدل.pdf' : '-modified.pdf';
-      platform.download(finalBytes, `${cleanName}${suffix}`);
-      showToast(
-        lang === 'ar'
-          ? 'تم تنزيل نسخة PDF معدلة بكامل الحقول والتعديلات ✓'
-          : 'Downloaded modified PDF copy with all fields & edits ✓'
-      );
-    } catch (err) {
-      console.error('Export error:', err);
-      showToast(saveErrorMessage(err, 'حدث خطأ أثناء تصدير الملف', 'Error exporting PDF'));
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
-  // Keyboard shortcuts
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (isPresentationOpen) return;
-
-      if (e.key === 'F5') {
-        if (pdfDoc) {
-          e.preventDefault();
-          if (e.shiftKey) jumpToPage(1);
+  useKeyboardShortcuts({
+    context: { lang, hasDocument: !!pdfDoc, currentPage, totalPages, hasSelectedAnnotation: !!selectedAnnotationId },
+    paused: isPresentationOpen,
+    zoomByWheel: (direction) => zoomBy(direction * 0.1),
+    run: (command) => {
+      switch (command.type) {
+        case 'present':
+          if (command.fromStart) jumpToPage(1);
           setIsPresentationOpen(true);
-        }
-        return;
+          break;
+        case 'fullscreen':
+          toggleFullscreen();
+          break;
+        case 'save':
+          void handleSaveOverwriteOriginal();
+          break;
+        case 'saveAs':
+          void handleSaveAsNewFile();
+          break;
+        case 'open':
+          void handleTriggerOpenFilePicker();
+          break;
+        case 'find':
+          setShowSearchBar(true);
+          setSearchFocusRequest((n) => n + 1);
+          break;
+        case 'print':
+          void handlePrintPdf();
+          break;
+        case 'fitWidth':
+          fitWidth();
+          break;
+        case 'zoom':
+          zoomBy(command.direction * 0.12);
+          break;
+        case 'closeTab':
+          void handleCloseDocumentTab(null, activeDocId);
+          break;
+        case 'cycleTab':
+          cycleDocumentTab(command.direction);
+          break;
+        case 'deleteSelected':
+          if (selectedAnnotationId) handleDeleteAnnotation(selectedAnnotationId);
+          break;
+        case 'undo':
+          void handleUndo();
+          break;
+        case 'redo':
+          void handleRedo();
+          break;
+        case 'goToPage':
+          jumpToPage(command.page);
+          break;
       }
-
-      if (e.key === 'F11') {
-        e.preventDefault();
-        toggleFullscreen();
-        return;
-      }
-
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-        e.preventDefault();
-        if (!pdfDoc) return;
-        if (e.shiftKey) {
-          handleSaveAsNewFile();
-        } else {
-          handleSaveOverwriteOriginal();
-        }
-        return;
-      }
-
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
-        e.preventDefault();
-        handleTriggerOpenFilePicker();
-        return;
-      }
-
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-
-      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedAnnotationId) {
-        e.preventDefault();
-        handleDeleteAnnotation(selectedAnnotationId);
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-        e.preventDefault();
-        void handleUndo();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
-        e.preventDefault();
-        void handleRedo();
-      } else if (e.key === 'PageDown' || (e.key === 'ArrowLeft' && !selectedAnnotationId)) {
-        if (pdfDoc && currentPage < totalPages) {
-          e.preventDefault();
-          jumpToPage(currentPage + 1);
-        }
-      } else if (e.key === 'PageUp' || (e.key === 'ArrowRight' && !selectedAnnotationId)) {
-        if (pdfDoc && currentPage > 1) {
-          e.preventDefault();
-          jumpToPage(currentPage - 1);
-        }
-      } else if (e.key === 'Home' && pdfDoc) {
-        e.preventDefault();
-        jumpToPage(1);
-      } else if (e.key === 'End' && pdfDoc) {
-        e.preventDefault();
-        jumpToPage(totalPages);
-      }
-    };
-
-    const handleWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.metaKey) {
-        e.preventDefault();
-        setIsAutoFit(false);
-        const delta = e.deltaY < 0 ? 0.1 : -0.1;
-        setScale((s) => Math.max(0.35, Math.min(2.6, +(s + delta).toFixed(2))));
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('wheel', handleWheel, { passive: false });
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('wheel', handleWheel);
-    };
+    },
   });
 
   // Insert Signature / Stamp / Uploaded Image directly onto center of current page
@@ -1274,226 +1149,32 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pagesTextMap]);
 
-  // Page Organization Operations
-  const handleRotatePage = async (pageNum: number, delta: 90 | -90) => {
-    if (!pdfBytes) return;
-    const updated = await rotatePageBytes(pdfBytes, pageNum, delta);
-    recordHistory({ pdfBytes, annotations, formFields });
-    setAnnotations((prev) => rotateAnnotationsForPage(prev, pageNum, delta));
-    setFormFields((prev) => rotateFormFieldsForPage(prev, pageNum, delta));
-    await reloadCurrentTabBytes(updated);
-    showToast(lang === 'ar' ? `تم تدوير الصفحة ${pageNum}` : `Rotated page ${pageNum}`);
-  };
+  const {
+    handleRotatePage,
+    handleRotateAllPages,
+    handleDeletePage,
+    handleDuplicatePage,
+    handleMovePage,
+    handleInsertBlankPage,
+    handleMergeFiles,
+  } = usePageOperations({
+    pdfBytes,
+    annotations,
+    formFields,
+    totalPages,
+    lang,
+    useVectorFontEngine,
+    setAnnotations,
+    setFormFields,
+    reloadCurrentTabBytes,
+    recordHistory,
+    jumpToPage,
+  });
 
-  const handleRotateAllPages = async (delta: 90 | -90) => {
-    if (!pdfBytes) return;
-    const updated = await rotateAllPagesBytes(pdfBytes, delta);
-    recordHistory({ pdfBytes, annotations, formFields });
-    setAnnotations((prev) => {
-      let next = prev;
-      for (let p = 1; p <= totalPages; p++) {
-        next = rotateAnnotationsForPage(next, p, delta);
-      }
-      return next;
-    });
-    setFormFields((prev) => {
-      let next = prev;
-      for (let p = 1; p <= totalPages; p++) {
-        next = rotateFormFieldsForPage(next, p, delta);
-      }
-      return next;
-    });
-    await reloadCurrentTabBytes(updated);
-    showToast(lang === 'ar' ? 'تم تدوير جميع صفحات المستند' : 'Rotated all pages');
-  };
-
-  const handleDeletePage = async (pageNum: number) => {
-    if (!pdfBytes) return;
-    try {
-      const updated = await deletePageBytes(pdfBytes, pageNum);
-      recordHistory({ pdfBytes, annotations, formFields });
-      setAnnotations((prev) =>
-        prev
-          .filter((a) => a.pageNumber !== pageNum)
-          .map((a) => (a.pageNumber > pageNum ? { ...a, pageNumber: a.pageNumber - 1 } : a))
-      );
-      setFormFields((prev) =>
-        prev
-          .filter((f) => f.pageNumber !== pageNum)
-          .map((f) => (f.pageNumber > pageNum ? { ...f, pageNumber: f.pageNumber - 1 } : f))
-      );
-      await reloadCurrentTabBytes(updated);
-      showToast(lang === 'ar' ? `تم حذف الصفحة ${pageNum}` : `Deleted page ${pageNum}`);
-    } catch (err) {
-      showToast(err instanceof Error && err.message ? err.message : 'Error');
-    }
-  };
-
-  const handleDuplicatePage = async (pageNum: number) => {
-    if (!pdfBytes) return;
-    const updated = await duplicatePageBytes(pdfBytes, pageNum);
-    recordHistory({ pdfBytes, annotations, formFields });
-    setAnnotations((prev) => remapAnnotationsOnPageDuplicate(prev, pageNum));
-    setFormFields((prev) => remapAnnotationsOnPageDuplicate(prev, pageNum));
-    await reloadCurrentTabBytes(updated);
-    showToast(lang === 'ar' ? `تم تكرار الصفحة ${pageNum}` : `Duplicated page ${pageNum}`);
-  };
-
-  const handleMovePage = async (fromPage: number, toPage: number) => {
-    if (!pdfBytes) return;
-    const updated = await movePageBytes(pdfBytes, fromPage, toPage);
-    recordHistory({ pdfBytes, annotations, formFields });
-    setAnnotations((prev) => remapAnnotationsOnPageMove(prev, fromPage, toPage));
-    setFormFields((prev) => remapAnnotationsOnPageMove(prev, fromPage, toPage));
-    await reloadCurrentTabBytes(updated);
-    jumpToPage(toPage);
-    showToast(
-      lang === 'ar'
-        ? `تم نقل الصفحة ${fromPage} إلى موضع ${toPage}`
-        : `Moved page ${fromPage} to ${toPage}`
-    );
-  };
-
-  const handleInsertBlankPage = async (afterPage: number) => {
-    if (!pdfBytes) return;
-    const updated = await insertBlankPageBytes(pdfBytes, afterPage);
-    recordHistory({ pdfBytes, annotations, formFields });
-    setAnnotations((prev) => remapAnnotationsOnPageInsert(prev, afterPage));
-    setFormFields((prev) => remapAnnotationsOnPageInsert(prev, afterPage));
-    await reloadCurrentTabBytes(updated);
-    jumpToPage(afterPage + 1);
-    showToast(lang === 'ar' ? 'تم إضافة صفحة بيضاء جديدة' : 'Inserted blank page');
-  };
-
-  const handleMergeFiles = async (files: FileList) => {
-    if (!pdfBytes) return;
-    const extraBuffers: Uint8Array[] = [];
-    for (let i = 0; i < files.length; i++) {
-      const buf = await files[i].arrayBuffer();
-      extraBuffers.push(new Uint8Array(buf));
-    }
-    const pagesBefore = totalPages;
-    const merged = await mergePdfFilesBytes(pdfBytes, extraBuffers);
-    recordHistory({ pdfBytes, annotations, formFields });
-
-    // The merged-in pages may carry form fields: find them so they can be filled like the rest.
-    // Their ids come from other files and could clash with ours, so they get their own prefix.
-    const mergedDoc = await loadPdfJsDocument(merged, useVectorFontEngine);
-    try {
-      const incoming = (await extractAllFormFields(mergedDoc, pagesBefore + 1)).map((f) => ({
-        ...f,
-        id: `merged_${Date.now().toString(36)}_${f.id}`,
-      }));
-      if (incoming.length > 0) {
-        setFormFields((prev) => [...prev, ...incoming]);
-      }
-    } finally {
-      await destroyPdfDocument(mergedDoc);
-    }
-    await reloadCurrentTabBytes(merged);
-    showToast(
-      lang === 'ar' ? `تم دمج ${files.length} ملف بنجاح!` : `Merged ${files.length} PDF files!`
-    );
-  };
-
-  const handleExtractPages = async (pageNums: number[]) => {
-    if (!pdfBytes) return;
-    setIsExporting(true);
-    try {
-      // The extracted pages are a new document: build it from those pages of the original, carry over the
-      // edits that sit on them (renumbered to their new position), then export it like any other document.
-      // So the watermark and page numbers are drawn for the new document ("1 / 3"), not the old one ("5 / 20").
-      const valid = pageNums.filter((n) => n >= 1 && n <= totalPages);
-      const pagesOnly = await extractPagesBytes(pdfBytes, pageNums);
-      const extracted = await exportFlattenedPdfBytes(
-        pagesOnly,
-        remapAnnotationsOnPagesExtract(annotations, pageNums),
-        remapAnnotationsOnPagesExtract(formFields, pageNums),
-        watermark,
-        pageNumbers,
-        metadata
-      );
-      await verifyPdfOutput(extracted, valid.length);
-      platform.download(extracted, `${(fileName || 'Document').replace(/\.pdf$/i, '')}-extracted.pdf`);
-      showToast(
-        lang === 'ar'
-          ? 'تم استخراج وتحميل الصفحات المحددة بنجاح!'
-          : 'Extracted selected pages successfully!'
-      );
-    } catch (err) {
-      showToast(err instanceof Error && err.message ? err.message : 'Error');
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
-  const handleExportCurrentPagePng = async () => {
-    if (!pdfDoc) return;
-    const dataUrl = await renderPageThumbnail(pdfDoc, currentPage, 1600);
-    platform.download(dataUrl, `${(fileName || 'Document').replace(/\.pdf$/i, '')}-page-${currentPage}.png`);
-    showToast(
-      lang === 'ar'
-        ? `تم حفظ الصفحة ${currentPage} كصورة عالية الدقة`
-        : `Saved page ${currentPage} as high-res PNG`
-    );
-  };
-
-  const handlePrintPdf = async () => {
-    if (!pdfBytes) return;
-    setIsExporting(true);
-    try {
-      const finalBytes = await buildFinalPdfBytes();
-      if (!finalBytes) return;
-      platform.print(finalBytes);
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
-  const getToolHelperText = (): string | null => {
-    if (!pdfDoc || isViewOnlyLocked) return null;
-    if (activeTab !== 'edit' && activeTool === 'hand') return null;
-    if (lang === 'en') {
-      switch (activeTool) {
-        case 'text':
-          return 'Click anywhere on the page to type directly';
-        case 'highlight':
-          return 'Drag across text to highlight';
-        case 'pen':
-          return 'Draw freely on the page';
-        case 'whiteout':
-          return 'Drag over old text to cover it with whiteout';
-        case 'note':
-          return 'Click anywhere on the page to place a sticky note';
-        case 'rect':
-        case 'circle':
-        case 'arrow':
-          return 'Drag on the page to draw the shape';
-        default:
-          return null;
-      }
-    }
-    switch (activeTool) {
-      case 'text':
-        return 'اضغط في أي مكان على الورقة للكتابة المباشرة فوراً';
-      case 'highlight':
-        return 'اسحب فوق السطور لتظليلها باللون الأصفر';
-      case 'pen':
-        return 'ارسم بحرية فوق الورقة بإصبعك أو بالماوس';
-      case 'whiteout':
-        return 'اسحب فوق أي كلمة قديمة لتغطيتها باللون الأبيض';
-      case 'note':
-        return 'اضغط في أي مكان على الورقة لإضافة ملاحظة صفراء';
-      case 'rect':
-      case 'circle':
-      case 'arrow':
-        return 'اسحب على الورقة لرسم الشكل أو اضغط لإضافته';
-      default:
-        return null;
-    }
-  };
-
-  const helperBannerText = getToolHelperText();
+  const helperBannerText =
+    !pdfDoc || isViewOnlyLocked || (activeTab !== 'edit' && activeTool === 'hand')
+      ? null
+      : toolHintText(lang, activeTool);
   const currentPageFormFieldsCount = formFields.filter((f) => f.pageNumber === currentPage).length;
 
   return (
@@ -1689,6 +1370,7 @@ export function App() {
               onQueryChange={handleRunSearch}
               onJumpToPage={jumpToPage}
               onClose={() => setShowSearchBar(false)}
+              focusRequest={searchFocusRequest}
             />
           )}
 
@@ -1822,18 +1504,9 @@ export function App() {
               onStartPresentation={() => setIsPresentationOpen(true)}
               scale={scale}
               isAutoFit={isAutoFit}
-              onZoomOut={() => {
-                setIsAutoFit(false);
-                setScale((s) => Math.max(0.35, +(s - 0.12).toFixed(2)));
-              }}
-              onZoomIn={() => {
-                setIsAutoFit(false);
-                setScale((s) => Math.min(2.6, +(s + 0.12).toFixed(2)));
-              }}
-              onFitWidth={() => {
-                setIsAutoFit(true);
-                setScale(computeFitScaleForWidth(basePageWidth, pageViewMode));
-              }}
+              onZoomOut={() => zoomBy(-0.12)}
+              onZoomIn={() => zoomBy(0.12)}
+              onFitWidth={fitWidth}
             />
           )}
         </>

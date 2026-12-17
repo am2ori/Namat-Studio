@@ -1,0 +1,48 @@
+import { useEffect, useRef } from 'react';
+import { resolveShortcut, type ShortcutCommand, type ShortcutContext } from '../services/shortcuts';
+
+export interface ShortcutHandlers {
+  context: Omit<ShortcutContext, 'inTextField'>;
+  /** While the slideshow is open it handles its own keys. */
+  paused: boolean;
+  run: (command: ShortcutCommand) => void;
+  /** Ctrl + mouse wheel. */
+  zoomByWheel: (direction: 1 | -1) => void;
+}
+
+/**
+ * Listens for the app's keyboard shortcuts and Ctrl + wheel zoom. The listeners are attached once; they
+ * always call the latest handlers, so nothing is re-bound on every render.
+ */
+export function useKeyboardShortcuts(handlers: ShortcutHandlers): void {
+  const latest = useRef(handlers);
+  useEffect(() => {
+    latest.current = handlers;
+  });
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const { context, paused, run } = latest.current;
+      if (paused) return;
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      const inTextField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      const command = resolveShortcut(event, { ...context, inTextField });
+      if (!command) return;
+      event.preventDefault();
+      if (command.type !== 'swallow') run(command);
+    };
+
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      latest.current.zoomByWheel(event.deltaY < 0 ? 1 : -1);
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('wheel', onWheel);
+    };
+  }, []);
+}

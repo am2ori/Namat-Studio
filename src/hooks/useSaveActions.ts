@@ -1,0 +1,255 @@
+import { useState } from 'react';
+import type * as pdfjsLib from 'pdfjs-dist';
+import type {
+  AppLanguage,
+  PageNumberSettings,
+  PdfAnnotation,
+  PdfDocumentMetadata,
+  PdfFormField,
+  WatermarkSettings,
+} from '../types/pdf';
+import {
+  exportFlattenedPdfBytes,
+  extractPagesBytes,
+  InvalidPdfOutputError,
+  remapAnnotationsOnPagesExtract,
+  renderPageThumbnail,
+  verifyPdfOutput,
+} from '../services/pdfEngine';
+import { editSignature } from '../services/dirtyState';
+import { getPlatform, type WritableFileHandle } from '../platform';
+import { showToast } from '../state/uiStore';
+
+export interface SaveActionsDeps {
+  pdfBytes: Uint8Array | null;
+  pdfDoc: pdfjsLib.PDFDocumentProxy | null;
+  annotations: PdfAnnotation[];
+  formFields: PdfFormField[];
+  watermark: WatermarkSettings;
+  pageNumbers: PageNumberSettings;
+  metadata: PdfDocumentMetadata;
+  fileName: string;
+  desktopFilePath: string | undefined;
+  fileHandle: WritableFileHandle | undefined;
+  currentPage: number;
+  totalPages: number;
+  lang: AppLanguage;
+  setFileName: (name: string) => void;
+  setFileHandle: (handle: WritableFileHandle) => void;
+  /** Remember that the active tab's current edits are on disk now. */
+  markActiveTabSaved: (signature: string) => void;
+}
+
+/** Saving, exporting, printing: everything that turns the document and its edits into a file. */
+export function useSaveActions({
+  pdfBytes,
+  pdfDoc,
+  annotations,
+  formFields,
+  watermark,
+  pageNumbers,
+  metadata,
+  fileName,
+  desktopFilePath,
+  fileHandle,
+  currentPage,
+  totalPages,
+  lang,
+  setFileName,
+  setFileHandle,
+  markActiveTabSaved,
+}: SaveActionsDeps) {
+  const platform = getPlatform();
+  const [isExporting, setIsExporting] = useState<boolean>(false);
+
+  // ==================== MULTIPLE SAVE OPTIONS (OVERWRITE, SAVE AS, SAVE COPY) ====================
+  const buildFinalPdfBytes = async (): Promise<Uint8Array | null> => {
+    if (!pdfBytes) return null;
+    return await exportFlattenedPdfBytes(
+      pdfBytes,
+      annotations,
+      formFields,
+      watermark,
+      pageNumbers,
+      metadata
+    );
+  };
+
+  // Builds the final bytes and re-opens them before anything is written: if the result is not a
+  // complete PDF with the same page count, we stop here and the original file is never touched.
+  const buildVerifiedPdfBytes = async (): Promise<Uint8Array | null> => {
+    const bytes = await buildFinalPdfBytes();
+    if (!bytes) return null;
+    await verifyPdfOutput(bytes, pdfDoc?.numPages);
+    return bytes;
+  };
+
+  const saveErrorMessage = (err: unknown, arFallback: string, enFallback: string): string => {
+    if (err instanceof InvalidPdfOutputError) {
+      return lang === 'ar'
+        ? 'تعذّر إنشاء ملف PDF سليم، لم يتم حفظ أي شيء والملف الأصلي كما هو'
+        : 'Could not build a valid PDF. Nothing was saved and your original file is untouched';
+    }
+    return lang === 'ar' ? arFallback : enFallback;
+  };
+
+  // Option 1: Save Overwrite directly over the original file.
+  // The in-memory document (`pdfBytes`) and its edit state (annotations, form fields, watermark,
+  // page numbers, undo history) stay exactly as they are: every save is rebuilt from the clean
+  // original plus the current edits. Replacing `pdfBytes` with the saved (flattened) bytes would
+  // stamp the watermark / page numbers / field values a second time on the next save and throw
+  // away the user's ability to keep editing or undo.
+  const handleSaveOverwriteOriginal = async () => {
+    if (!pdfBytes) return;
+    const signatureAtSave = editSignature({ pdfBytes, annotations, formFields, watermark, pageNumbers, metadata });
+    setIsExporting(true);
+    try {
+      const finalBytes = await buildVerifiedPdfBytes();
+      if (!finalBytes) return;
+
+      const result = await platform.saveOverwrite(finalBytes, { desktopFilePath, fileHandle }, fileName);
+      if (result.status === 'cancelled') return;
+
+      if (result.handle) setFileHandle(result.handle);
+      markActiveTabSaved(signatureAtSave);
+      const savedName = result.name || fileName;
+      showToast(
+        result.how === 'overwrite'
+          ? lang === 'ar'
+            ? `تم الحفظ فوق الملف الأصلي مباشرة (${fileName}) ✓`
+            : `Saved directly over original file (${fileName}) ✓`
+          : result.how === 'picker'
+          ? lang === 'ar'
+            ? `تم حفظ التعديلات على الملف (${savedName}) ✓`
+            : `Saved changes to (${savedName}) ✓`
+          : lang === 'ar'
+          ? `تم حفظ الملف بنفس الاسم الأصلي (${fileName}) ✓`
+          : `Saved file as (${fileName}) ✓`
+      );
+    } catch (err) {
+      console.error('Save overwrite error:', err);
+      showToast(saveErrorMessage(err, 'حدث خطأ أثناء حفظ الملف', 'Error saving PDF file'));
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  // Option 2: Save As (Choose new location / filename)
+  const handleSaveAsNewFile = async () => {
+    if (!pdfBytes) return;
+    const signatureAtSave = editSignature({ pdfBytes, annotations, formFields, watermark, pageNumbers, metadata });
+    setIsExporting(true);
+    try {
+      const finalBytes = await buildVerifiedPdfBytes();
+      if (!finalBytes) return;
+
+      const result = await platform.saveAs(finalBytes, fileName);
+      if (result.status === 'cancelled') return;
+
+      if (result.handle) setFileHandle(result.handle);
+      if (result.name) setFileName(result.name);
+      markActiveTabSaved(signatureAtSave);
+      showToast(
+        result.how === 'picker'
+          ? lang === 'ar'
+            ? `تم حفظ الملف باسم "${result.name}" بنجاح ✓`
+            : `Saved file as "${result.name}" ✓`
+          : lang === 'ar'
+          ? 'تم حفظ الملف بنجاح ✓'
+          : 'File saved successfully ✓'
+      );
+    } catch (err) {
+      console.error('Save as error:', err);
+      showToast(saveErrorMessage(err, 'حدث خطأ أثناء الحفظ باسم', 'Error during Save As'));
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  // Option 3: Save Modified Copy (-معدل.pdf / -modified.pdf)
+  const handleSaveAndDownloadPdf = async () => {
+    if (!pdfBytes) return;
+    setIsExporting(true);
+    try {
+      const finalBytes = await buildVerifiedPdfBytes();
+      if (!finalBytes) return;
+      const cleanName = (fileName || 'Document').replace(/\.pdf$/i, '');
+      const suffix = lang === 'ar' ? '-معدل.pdf' : '-modified.pdf';
+      platform.download(finalBytes, `${cleanName}${suffix}`);
+      showToast(
+        lang === 'ar'
+          ? 'تم تنزيل نسخة PDF معدلة بكامل الحقول والتعديلات ✓'
+          : 'Downloaded modified PDF copy with all fields & edits ✓'
+      );
+    } catch (err) {
+      console.error('Export error:', err);
+      showToast(saveErrorMessage(err, 'حدث خطأ أثناء تصدير الملف', 'Error exporting PDF'));
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleExtractPages = async (pageNums: number[]) => {
+    if (!pdfBytes) return;
+    setIsExporting(true);
+    try {
+      // The extracted pages are a new document: build it from those pages of the original, carry over the
+      // edits that sit on them (renumbered to their new position), then export it like any other document.
+      // So the watermark and page numbers are drawn for the new document ("1 / 3"), not the old one ("5 / 20").
+      const valid = pageNums.filter((n) => n >= 1 && n <= totalPages);
+      const pagesOnly = await extractPagesBytes(pdfBytes, pageNums);
+      const extracted = await exportFlattenedPdfBytes(
+        pagesOnly,
+        remapAnnotationsOnPagesExtract(annotations, pageNums),
+        remapAnnotationsOnPagesExtract(formFields, pageNums),
+        watermark,
+        pageNumbers,
+        metadata
+      );
+      await verifyPdfOutput(extracted, valid.length);
+      platform.download(extracted, `${(fileName || 'Document').replace(/\.pdf$/i, '')}-extracted.pdf`);
+      showToast(
+        lang === 'ar'
+          ? 'تم استخراج وتحميل الصفحات المحددة بنجاح!'
+          : 'Extracted selected pages successfully!'
+      );
+    } catch (err) {
+      showToast(err instanceof Error && err.message ? err.message : 'Error');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleExportCurrentPagePng = async () => {
+    if (!pdfDoc) return;
+    const dataUrl = await renderPageThumbnail(pdfDoc, currentPage, 1600);
+    platform.download(dataUrl, `${(fileName || 'Document').replace(/\.pdf$/i, '')}-page-${currentPage}.png`);
+    showToast(
+      lang === 'ar'
+        ? `تم حفظ الصفحة ${currentPage} كصورة عالية الدقة`
+        : `Saved page ${currentPage} as high-res PNG`
+    );
+  };
+
+  const handlePrintPdf = async () => {
+    if (!pdfBytes) return;
+    setIsExporting(true);
+    try {
+      const finalBytes = await buildFinalPdfBytes();
+      if (!finalBytes) return;
+      platform.print(finalBytes);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  return {
+    isExporting,
+    handleSaveOverwriteOriginal,
+    handleSaveAsNewFile,
+    handleSaveAndDownloadPdf,
+    handleExtractPages,
+    handleExportCurrentPagePng,
+    handlePrintPdf,
+  };
+}
