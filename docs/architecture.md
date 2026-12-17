@@ -1,0 +1,114 @@
+# Architecture
+
+A map for contributors: what the pieces are, how data flows, and the rules that keep users' files safe.
+Decisions that were weighed and settled live in [`docs/adr/`](adr/); the roadmap is in `PLAN.md`.
+
+## The shape of the app
+
+```
+ React UI (src/components)         ← shows state, sends "actions"
+        │
+ App.tsx (shell: state + handlers) ← the one place that owns the open documents (see "Known debts")
+        │
+   ┌────┴─────────────────────────────┐
+   │ src/services   (logic)           │  pdfEngine, annotationGeometry, textLayout, dirtyState,
+   │                                  │  recentFilesDb, fileFingerprint, thumbnailQueue, fonts…
+   │ src/platform   (where files      │  PlatformAdapter: open / save over the original / save as /
+   │  come from and go to)            │  download / print / confirm
+   └────┬──────────────────┬──────────┘
+        │                  │
+   Browser / PWA      Windows host (desktop-host/*.cs)
+   (File System        local HTTP server on 127.0.0.1 with a per-run token
+    Access API)
+```
+
+Two PDF libraries, each used for one job: **`pdfjs-dist`** renders pages, reads text and form fields;
+**`pdf-lib`** writes PDFs (export, merge, extract, rotate, delete, reorder). `pdf-lib` is loaded on first use
+(`loadPdfLib()`), so opening and reading a file does not pay for it. See ADR 0001.
+
+## The document model — the rule that matters most
+
+A document tab holds:
+
+- `pdfBytes`: the PDF **as it was opened** (or after a page operation). Saving never replaces it.
+- the user's edits, kept separate from the bytes: `annotations`, `formFields` (values), `watermark`,
+  `pageNumbers`, `metadata`, plus undo/redo stacks.
+
+**Every save rebuilds the output from `pdfBytes` + the current edits** (`exportFlattenedPdfBytes`). That is why
+saving twice never stamps a watermark twice, and why the user can keep editing and undoing after a save.
+Never write the exported bytes back into `pdfBytes`.
+
+### Coordinates
+
+Annotations are stored in **normalized page coordinates** (`0..1` of the page as the user sees it, i.e. after
+`/Rotate`). Drawn shapes (`points`) move and scale with their box (`annotationGeometry.ts`, pure functions).
+Rotating a page rotates its annotations (`rotateAnnotationsForPage`); delete / duplicate / move / insert have
+matching `remapAnnotationsOnPage*` functions. A document where `/Rotate` is 90 or 270 is the usual source of
+placement bugs: `tests/e2e/rotated-pages.spec.ts` covers all four orientations.
+
+### How edits become part of the file
+
+For each page the export draws the annotations, form values, watermark and page number onto one transparent
+canvas (`renderAnnotationsOverlayToPng`; Arabic text is shaped by the browser, which is why this runs in the
+page, not in Node) and places that PNG on the page, turned to match `/Rotate`. Text boxes and notes use
+`textLayout.ts` (`wrapTextLines`, `detectTextDirection`) so wrapping matches the screen. Consequences: edits
+are flattened (not live PDF annotations), and a test that wants to "see" an edit in the saved file either
+checks for the image on the page or re-opens the saved file and looks at the pixels.
+
+### Save safety (nothing may corrupt the user's file)
+
+1. `verifyPdfOutput` re-opens the freshly built bytes (header, `%%EOF`, loads in `pdf-lib`, page count) before
+   anything is written. On failure: nothing is written and the user is told the original is untouched.
+2. Browser: the File System Access API stages the write and swaps it in on `close()`; the size on disk is read
+   back afterwards and a mismatch is an error, never "saved".
+3. Windows host: only files that were opened through the host can be overwritten, the body must be a complete
+   PDF, it is written to a temp file next to the target, its size checked, and then swapped in atomically.
+4. `dirtyState.ts` fingerprints a tab's edits (`editSignature`); a tab is "unsaved" while its fingerprint
+   differs from the one stored at the last save. The tab dot, the close confirmation and `beforeunload`
+   all read it.
+
+## Rendering and performance
+
+- Pages are drawn only near the viewport and released when they leave it (`releasePageCanvas`); thumbnails are
+  drawn when they scroll into view through `ThumbnailQueue`; the text index for search is built in batches.
+- Opening a document costs the PDF.js worker + first page only. `scripts/check-bundle-size.mjs` fails the build
+  if the initial JavaScript passes 230 KB (gzip); dialogs and `pdf-lib` are lazy chunks.
+- Old documents are released explicitly (`destroyPdfDocument`) when tabs close or bytes change.
+
+## Storage
+
+- **Recent files** (`recentFilesDb.ts`, IndexedDB v2): `recent_meta` (small: name, pages, last page, thumbnail,
+  edits) and `recent_blobs` (the PDF bytes, read only when a file is reopened). A file's key is its path (desktop
+  host) or `file_<name>_<size>-<SHA-256 prefix>` (`fileFingerprint.ts`), fixed when its tab opens. The app asks the
+  browser for persistent storage once per page load.
+- No account, no network calls for data: files never leave the device. Fonts (Cairo, Tajawal) are bundled.
+
+## Offline, updates and security
+
+- `public/sw.js` precaches the build. A new version waits in the background; the page offers "Update now" and only
+  switches after unsaved work is saved (`serviceWorkerUpdate.ts`, `UpdateBanner`). The previous build's cache is
+  kept so a window nobody reloaded still finds its lazy chunks.
+- A strict Content-Security-Policy ships in `index.html` (no `unsafe-eval`, no inline scripts; PDF.js runs with
+  `isEvalSupported: false`). `tests/e2e/csp.spec.ts` fails on any violation.
+- Windows host: bound to `127.0.0.1`, per-run token on every API call, `Host`/`Origin` checks, no CORS headers,
+  serves only `dist/`, only `.pdf` files. `desktop-host/tests/host-security.sh` attacks it like a hostile website.
+
+## Tests: what to write where
+
+| You changed… | Add a test in… |
+|---|---|
+| a pure function (geometry, text layout, fingerprint, page remapping, engine byte functions) | `tests/unit/` (Vitest, no browser) |
+| anything that needs a canvas, the DOM, IndexedDB in a real browser, or the saved file's pixels | `tests/e2e/` (Playwright; `helpers.ts` builds PDFs in memory and fakes the save picker) |
+| the Windows host | `desktop-host/tests/host-security.sh` |
+
+Habits that have paid off: write the failing test first and confirm it fails for the right reason; when a test
+guards a bug, break the code on purpose once to see it fail; never assert on a measurement you did not check is
+non-zero. e2e tests run against the **built** `dist/` (`npm run build` first) and use the Arabic UI labels.
+
+## Known debts (tracked in `PLAN.md`)
+
+- `App.tsx` still owns ~50 `useState`s and the large handlers (open, save, page operations, annotations). The plan
+  is a small store in `src/state/` with selectors plus a history manager (undo for page operations, merged
+  history for drags).
+- Edits are flattened at save time; live, editable PDF annotations are not supported.
+- `window.confirm` is still used for confirmations (a custom dialog is planned).

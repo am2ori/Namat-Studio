@@ -77,8 +77,8 @@ bash desktop-host/tests/host-security.sh  # Windows host security test (needs mo
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) before sending changes, [SECURITY.md](SECURITY.md) to report a
-vulnerability, [CHANGELOG.md](CHANGELOG.md) for what changed, and [docs/adr](docs/adr) for why technical
-choices were made.
+vulnerability, [CHANGELOG.md](CHANGELOG.md) for what changed, [docs/architecture.md](docs/architecture.md)
+for how the code is organised, and [docs/adr](docs/adr) for why technical choices were made.
 
 ### توليد الأيقونات | Regenerating App Icons
 لتحديث جميع أيقونات المنصات (PWA, Windows `.ico`, Apple Touch) من الأيقونة الرئيسية `public/icon.svg`:
