@@ -9,7 +9,6 @@ import React, {
 } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import {
-  PageViewMode,
   PdfAnnotation,
   PdfFormField,
   DocSnapshot,
@@ -24,19 +23,15 @@ import {
   loadPdfJsDocument,
   extractAllFormFields,
   renderPageThumbnail,
-  extractAllPagesText,
   destroyPdfDocument,
   findSearchMatches,
   createBlankPdfDocumentBytes,
   createSamplePdfBytes,
 } from './services/pdfEngine';
 import {
-  getAllRecentFiles,
   getRecentFileBytes,
   saveRecentFileRecord,
-  updateRecentFileMeta,
   removeRecentFileRecord,
-  clearAllRecentFiles,
   requestPersistentStorage,
 } from './services/recentFilesDb';
 import { makeRecentFileId } from './services/fileFingerprint';
@@ -54,7 +49,9 @@ import { HelperBanner } from './components/HelperBanner';
 import { SearchBar } from './components/SearchBar';
 import { lazyModal } from './components/lazyModal';
 import { UpdateBanner } from './components/UpdateBanner';
-import { ThumbnailQueue } from './services/thumbnailQueue';
+import { useThumbnails } from './hooks/useThumbnails';
+import { useRecentFiles } from './hooks/useRecentFiles';
+import { useViewport } from './hooks/useViewport';
 import { getPlatform, type WritableFileHandle } from './platform';
 import {
   canRedo,
@@ -165,15 +162,6 @@ export function App() {
   } | null>(null);
   const [pageInputText, setPageInputText] = useState<string>('1');
 
-  // Recent Files History from IndexedDB
-  const [recentFiles, setRecentFiles] = useState<RecentPdfFileMeta[]>([]);
-  // Which exact PDF bytes are already stored in IndexedDB per recent file, so moving between pages
-  // only rewrites the small record instead of the whole PDF.
-  const persistedRecentBytesRef = useRef<Map<string, Uint8Array>>(new Map());
-  // tab id -> key of that file in "Recent files" (path on disk, or name + fingerprint of the opened bytes).
-  // Fixed when the tab opens, so renaming ("Save as") or editing the PDF never creates a second entry.
-  const recentIdByTabRef = useRef<Map<string, string>>(new Map());
-
   // Multi-Document Tabs State
   const [openDocs, setOpenDocs] = useState<OpenPdfDocumentTab[]>([]);
   const [activeDocId, setActiveDocId] = useState<string>('');
@@ -186,13 +174,15 @@ export function App() {
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [totalPages, setTotalPages] = useState<number>(1);
-  const [basePageWidth, setBasePageWidth] = useState<number>(595.28);
-  const [scale, setScale] = useState<number>(1);
-  const [isAutoFit, setIsAutoFit] = useState<boolean>(true);
   const [useVectorFontEngine] = useState<boolean>(false);
-  const [thumbnails, setThumbnails] = useState<string[]>([]);
-  const [thumbnailEpoch, setThumbnailEpoch] = useState<number>(0);
-  const [pagesTextMap, setPagesTextMap] = useState<Map<number, string>>(new Map());
+  const {
+    thumbnails,
+    pagesTextMap,
+    populateThumbnailsAndText,
+    requestThumbnail,
+    cancelThumbnail,
+    clearThumbnails,
+  } = useThumbnails();
 
   // Navigation state
   const [defaultColor] = useState<string>('#1d4ed8');
@@ -234,24 +224,11 @@ export function App() {
 
   const imageUploadInputRef = useRef<HTMLInputElement | null>(null);
   const newTabFileInputRef = useRef<HTMLInputElement | null>(null);
-  const mainViewportRef = useRef<HTMLElement | null>(null);
-  const thumbnailTaskGenRef = useRef<number>(0);
-  const thumbnailQueueRef = useRef<ThumbnailQueue | null>(null);
 
   // Sync pageInputText whenever currentPage changes
   useEffect(() => {
     setPageInputText(String(currentPage));
   }, [currentPage]);
-
-  // Load Recent Files from IndexedDB on startup
-  const refreshRecentFiles = useCallback(async () => {
-    const list = await getAllRecentFiles();
-    setRecentFiles(list);
-  }, []);
-
-  useEffect(() => {
-    refreshRecentFiles();
-  }, [refreshRecentFiles]);
 
   // Programmatic jump to a specific page (scrolls smoothly in continuous mode)
   const jumpToPage = useCallback(
@@ -264,44 +241,17 @@ export function App() {
     [totalPages]
   );
 
-  // Smart Auto-Fit Scale Calculator
-  const computeFitScaleForWidth = useCallback(
-    (pageWidthPt: number, mode: PageViewMode = pageViewMode) => {
-      const container = mainViewportRef.current;
-      const availableWidth = container ? container.clientWidth : window.innerWidth;
-      const horizontalPadding = window.innerWidth < 640 ? 20 : 52;
-      const divisor = mode === 'two-page' ? pageWidthPt * 2 + 24 : pageWidthPt;
-      const targetWidth = Math.max(260, availableWidth - horizontalPadding);
-      const fitted = targetWidth / Math.max(1, divisor);
-      return Math.max(0.35, Math.min(1.35, +fitted.toFixed(2)));
-    },
-    [pageViewMode]
-  );
-
-  useEffect(() => {
-    const updateFit = () => {
-      if (isAutoFit) {
-        setScale(computeFitScaleForWidth(basePageWidth, pageViewMode));
-      }
-    };
-    updateFit();
-    window.addEventListener('resize', updateFit);
-    return () => window.removeEventListener('resize', updateFit);
-  }, [isAutoFit, basePageWidth, showThumbnailsSidebar, activeTab, pageViewMode, computeFitScaleForWidth]);
-
-  useEffect(() => {
-    if (!pdfDoc) return;
-    pdfDoc
-      .getPage(currentPage)
-      .then((page) => {
-        const vp = page.getViewport({ scale: 1 });
-        setBasePageWidth(vp.width);
-        if (isAutoFit) {
-          setScale(computeFitScaleForWidth(vp.width, pageViewMode));
-        }
-      })
-      .catch(() => {});
-  }, [pdfDoc, currentPage, isAutoFit, pageViewMode, computeFitScaleForWidth]);
+  const {
+    mainViewportRef,
+    scale,
+    setScale,
+    isAutoFit,
+    setIsAutoFit,
+    setBasePageWidth,
+    computeFitScaleForWidth,
+    zoomBy,
+    fitWidth,
+  } = useViewport({ pdfDoc, currentPage, pageViewMode, showThumbnailsSidebar, activeTab });
 
   // Keep active tab synced inside openDocs array whenever active state changes
   useEffect(() => {
@@ -343,46 +293,18 @@ export function App() {
     metadata,
   ]);
 
-  const firstThumbnail = thumbnails[0];
-
-  // Update recent file entry when user navigates pages or edits annotations/fields
-  useEffect(() => {
-    if (!activeDocId || !pdfBytes || !fileName) return;
-    const timer = window.setTimeout(async () => {
-      const recId = recentIdByTabRef.current.get(activeDocId) || desktopFilePath || `file_${fileName}`;
-      const meta = {
-        id: recId,
-        fileName,
-        desktopFilePath,
-        totalPages,
-        lastPage: currentPage,
-        lastOpenedAt: Date.now(),
-        fileSize: pdfBytes.byteLength,
-        thumbnailDataUrl: firstThumbnail || undefined,
-        annotations,
-        formFields,
-      };
-      if (persistedRecentBytesRef.current.get(recId) === pdfBytes) {
-        await updateRecentFileMeta(recId, meta); // same PDF as before: only the small record changes
-      } else {
-        await saveRecentFileRecord({ ...meta, pdfBytes }); // new or changed PDF (e.g. a page was deleted)
-        persistedRecentBytesRef.current.set(recId, pdfBytes);
-      }
-      refreshRecentFiles();
-    }, 1200);
-    return () => window.clearTimeout(timer);
-  }, [
-    activeDocId,
-    fileName,
-    desktopFilePath,
-    pdfBytes,
-    totalPages,
-    currentPage,
-    firstThumbnail,
-    annotations,
-    formFields,
-    refreshRecentFiles,
-  ]);
+  const { recentFiles, refreshRecentFiles, persistedRecentBytesRef, recentIdByTabRef, removeRecent, clearRecent } =
+    useRecentFiles({
+      activeDocId,
+      pdfBytes,
+      fileName,
+      desktopFilePath,
+      totalPages,
+      currentPage,
+      firstThumbnail: thumbnails[0],
+      annotations,
+      formFields,
+    });
 
   // Free the previous PDF.js document whenever it is replaced (page edit, tab switch) or closed.
   // Every page component has already aborted its render by the time this effect runs.
@@ -392,53 +314,6 @@ export function App() {
     previousPdfDocRef.current = pdfDoc;
     if (previous && previous !== pdfDoc) void destroyPdfDocument(previous);
   }, [pdfDoc]);
-
-  // Prepare lazy thumbnails and incremental text indexing for a loaded PDFDocumentProxy.
-  // Thumbnails are rendered only when a list asks for them (see LazyThumbFrame).
-  const populateThumbnailsAndText = useCallback(async (doc: pdfjsLib.PDFDocumentProxy) => {
-    const genId = ++thumbnailTaskGenRef.current;
-    thumbnailQueueRef.current?.dispose();
-
-    setThumbnails(new Array(doc.numPages).fill(''));
-    setPagesTextMap(new Map());
-
-    const queue = new ThumbnailQueue(
-      (pageNumber) => renderPageThumbnail(doc, pageNumber, 180),
-      (pageNumber, dataUrl) => {
-        if (thumbnailTaskGenRef.current !== genId) return;
-        setThumbnails((prev) => {
-          if (prev.length !== doc.numPages || prev[pageNumber - 1] === dataUrl) return prev;
-          const next = prev.slice();
-          next[pageNumber - 1] = dataUrl;
-          return next;
-        });
-      }
-    );
-    thumbnailQueueRef.current = queue;
-    setThumbnailEpoch(genId);
-    queue.request(1); // the first page is always needed (recent files card)
-
-    const isStale = () => thumbnailTaskGenRef.current !== genId;
-    const textMap = await extractAllPagesText(doc, {
-      shouldCancel: isStale,
-      onProgress: (partial) => {
-        if (!isStale()) setPagesTextMap(new Map(partial));
-      },
-    });
-    if (!isStale()) setPagesTextMap(textMap);
-  }, []);
-
-  const requestThumbnail = useCallback(
-    (pageNumber: number) => thumbnailQueueRef.current?.request(pageNumber),
-    // a new epoch means a new queue: hand out new callbacks so mounted frames re-request
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [thumbnailEpoch]
-  );
-  const cancelThumbnail = useCallback(
-    (pageNumber: number) => thumbnailQueueRef.current?.cancel(pageNumber),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [thumbnailEpoch]
-  );
 
   // Reload modified bytes inside the CURRENT active tab
   const reloadCurrentTabBytes = useCallback(
@@ -468,6 +343,8 @@ export function App() {
     [
       currentPage,
       isAutoFit,
+      setBasePageWidth,
+      setScale,
       populateThumbnailsAndText,
       useVectorFontEngine,
       computeFitScaleForWidth,
@@ -617,9 +494,14 @@ export function App() {
       populateThumbnailsAndText,
       useVectorFontEngine,
       computeFitScaleForWidth,
+      setBasePageWidth,
+      setIsAutoFit,
+      setScale,
       pageViewMode,
       lang,
       refreshRecentFiles,
+      persistedRecentBytesRef,
+      recentIdByTabRef,
     ]
   );
 
@@ -742,9 +624,7 @@ export function App() {
       setFileName('');
       setDesktopFilePath(undefined);
       setFileHandle(undefined);
-      thumbnailTaskGenRef.current++;
-      thumbnailQueueRef.current?.dispose();
-      setThumbnails([]);
+      clearThumbnails();
       setAnnotations([]);
       setFormFields([]);
       setHistory(emptyHistory());
@@ -1009,16 +889,6 @@ export function App() {
     markActiveTabSaved,
   });
 
-  const zoomBy = (delta: number) => {
-    setIsAutoFit(false);
-    setScale((s) => Math.max(0.35, Math.min(2.6, +(s + delta).toFixed(2))));
-  };
-
-  const fitWidth = () => {
-    setIsAutoFit(true);
-    setScale(computeFitScaleForWidth(basePageWidth, pageViewMode));
-  };
-
   const cycleDocumentTab = (direction: 1 | -1) => {
     if (openDocs.length < 2) return;
     const index = openDocs.findIndex((d) => d.id === activeDocId);
@@ -1239,10 +1109,7 @@ export function App() {
           exportPagePng: handleExportCurrentPagePng,
           print: handlePrintPdf,
           openRecent: handleOpenRecentFile,
-          clearRecent: async () => {
-            await clearAllRecentFiles();
-            refreshRecentFiles();
-          },
+          clearRecent,
           closeActiveTab: () => handleCloseDocumentTab(null, activeDocId),
           setViewMode: setPageViewMode,
           startSlideshow: () => setIsPresentationOpen(true),
@@ -1282,14 +1149,8 @@ export function App() {
           onCreateBlankPdf={handleCreateBlankPdf}
           onLoadSample={handleLoadSampleDocument}
           onOpenRecent={handleOpenRecentFile}
-          onRemoveRecent={async (id) => {
-            await removeRecentFileRecord(id);
-            refreshRecentFiles();
-          }}
-          onClearRecent={async () => {
-            await clearAllRecentFiles();
-            refreshRecentFiles();
-          }}
+          onRemoveRecent={removeRecent}
+          onClearRecent={clearRecent}
           onOpenInstall={() => setIsInstallModalOpen(true)}
           onOpenAbout={() => setIsAboutModalOpen(true)}
         />
