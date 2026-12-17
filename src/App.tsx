@@ -13,10 +13,7 @@ import {
   PageViewMode,
   PdfAnnotation,
   PdfFormField,
-  WatermarkSettings,
-  PageNumberSettings,
   PdfDocumentMetadata,
-  SearchMatch,
   OpenPdfDocumentTab,
   RecentPdfFileMeta,
 } from './types/pdf';
@@ -74,6 +71,16 @@ import { UpdateBanner } from './components/UpdateBanner';
 import { ThumbnailQueue } from './services/thumbnailQueue';
 import { getPlatform, type WritableFileHandle } from './platform';
 import { useUiStore, setUi, showToast, type BeforeInstallPromptEvent } from './state/uiStore';
+import {
+  useDocStore,
+  useActiveDoc,
+  setDoc,
+  setView,
+  VIEW_RESET,
+  markActiveTabSaved,
+  DEFAULT_WATERMARK,
+  DEFAULT_PAGE_NUMBERS,
+} from './state/documentStore';
 
 import { editSignature, hasUnsavedChanges } from './services/dirtyState';
 
@@ -88,24 +95,38 @@ const AboutVersionModal = lazyModal(() => import('./components/AboutVersionModal
 const PageOrganizerView = lazy(() => import('./components/PageOrganizerView'));
 const ToolsAndSaveView = lazy(() => import('./components/ToolsAndSaveView'));
 
-const DEFAULT_WATERMARK: WatermarkSettings = {
-  enabled: false,
-  text: '',
-  color: '#2563eb',
-  opacity: 0.16,
-  fontSize: 48,
-  diagonal: true,
-};
-
-const DEFAULT_PAGE_NUMBERS: PageNumberSettings = {
-  enabled: false,
-  position: 'bottom-center',
-  format: 'arabic',
-};
-
 export function App() {
   // Everything that depends on the environment (dialogs, saving, printing, files opened from outside).
   const platform = getPlatform();
+
+  // The open documents and what is shown of the active one live in the document store (src/state/documentStore.ts)
+  const openDocs = useDocStore((s) => s.tabs);
+  const activeDocId = useDocStore((s) => s.activeId);
+  const fileName = useActiveDoc('fileName');
+  const desktopFilePath = useActiveDoc('desktopFilePath');
+  const fileHandle = useActiveDoc('fileHandle');
+  const pdfBytes = useActiveDoc('pdfBytes');
+  const currentPage = useActiveDoc('currentPage');
+  const totalPages = useActiveDoc('totalPages');
+  const annotations = useActiveDoc('annotations');
+  const formFields = useActiveDoc('formFields');
+  const undoStack = useActiveDoc('undoStack');
+  const redoStack = useActiveDoc('redoStack');
+  const watermark = useActiveDoc('watermark');
+  const pageNumbers = useActiveDoc('pageNumbers');
+  const metadata = useActiveDoc('metadata');
+  const pdfDoc = useDocStore((s) => s.pdfDoc);
+  const basePageWidth = useDocStore((s) => s.basePageWidth);
+  const scale = useDocStore((s) => s.scale);
+  const isAutoFit = useDocStore((s) => s.isAutoFit);
+  const thumbnails = useDocStore((s) => s.thumbnails);
+  const thumbnailEpoch = useDocStore((s) => s.thumbnailEpoch);
+  const pagesTextMap = useDocStore((s) => s.pagesTextMap);
+  const searchQuery = useDocStore((s) => s.searchQuery);
+  const searchMatches = useDocStore((s) => s.searchMatches);
+  const selectedAnnotationId = useDocStore((s) => s.selectedAnnotationId);
+  const pageInputText = useDocStore((s) => s.pageInputText);
+  const scrollToPageSignal = useDocStore((s) => s.scrollToPageSignal);
 
   // What the screen shows and how it is set up lives in the UI store (src/state/uiStore.ts)
   const lang = useUiStore((s) => s.lang);
@@ -133,11 +154,6 @@ export function App() {
   const toastMessage = useUiStore((s) => s.toastMessage);
 
   // Programmatic scroll signal for continuous mode
-  const [scrollToPageSignal, setScrollToPageSignal] = useState<{
-    page: number;
-    seq: number;
-  } | null>(null);
-  const [pageInputText, setPageInputText] = useState<string>('1');
 
   // Recent Files History from IndexedDB
   const [recentFiles, setRecentFiles] = useState<RecentPdfFileMeta[]>([]);
@@ -153,24 +169,9 @@ export function App() {
   // Presentation / Slideshow & Fullscreen & About Modal state
 
   // Multi-Document Tabs State
-  const [openDocs, setOpenDocs] = useState<OpenPdfDocumentTab[]>([]);
-  const [activeDocId, setActiveDocId] = useState<string>('');
 
   // Active Document Live State
-  const [fileName, setFileName] = useState<string>('');
-  const [desktopFilePath, setDesktopFilePath] = useState<string | undefined>(undefined);
-  const [fileHandle, setFileHandle] = useState<WritableFileHandle | undefined>(undefined);
-  const [pdfBytes, setPdfBytes] = useState<Uint8Array | null>(null);
-  const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
-  const [currentPage, setCurrentPage] = useState<number>(1);
-  const [totalPages, setTotalPages] = useState<number>(1);
-  const [basePageWidth, setBasePageWidth] = useState<number>(595.28);
-  const [scale, setScale] = useState<number>(1);
-  const [isAutoFit, setIsAutoFit] = useState<boolean>(true);
   const [useVectorFontEngine] = useState<boolean>(false);
-  const [thumbnails, setThumbnails] = useState<string[]>([]);
-  const [thumbnailEpoch, setThumbnailEpoch] = useState<number>(0);
-  const [pagesTextMap, setPagesTextMap] = useState<Map<number, string>>(new Map());
 
   // UI & Navigation state
   const [defaultColor] = useState<string>('#1d4ed8');
@@ -178,25 +179,10 @@ export function App() {
   // Modals state
 
   // Search state
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [searchMatches, setSearchMatches] = useState<SearchMatch[]>([]);
 
   // Native Interactive Form Fields (AcroForm) + Custom Annotations + Undo/Redo History
-  const [formFields, setFormFields] = useState<PdfFormField[]>([]);
-  const [annotations, setAnnotations] = useState<PdfAnnotation[]>([]);
-  const [undoStack, setUndoStack] = useState<PdfAnnotation[][]>([]);
-  const [redoStack, setRedoStack] = useState<PdfAnnotation[][]>([]);
-  const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
 
   // Document-level enhancements for active document
-  const [watermark, setWatermark] = useState<WatermarkSettings>(DEFAULT_WATERMARK);
-  const [pageNumbers, setPageNumbers] = useState<PageNumberSettings>(DEFAULT_PAGE_NUMBERS);
-  const [metadata, setMetadata] = useState<PdfDocumentMetadata>({
-    title: '',
-    author: `${APP_AUTHOR} (${APP_WEBSITE_LABEL})`,
-    subject: '',
-    keywords: 'PDF, UTS Studio',
-  });
 
   const imageUploadInputRef = useRef<HTMLInputElement | null>(null);
   const newTabFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -206,7 +192,7 @@ export function App() {
 
   // Sync pageInputText whenever currentPage changes
   useEffect(() => {
-    setPageInputText(String(currentPage));
+    setView.pageInputText(String(currentPage));
   }, [currentPage]);
 
   // Load Recent Files from IndexedDB on startup
@@ -248,9 +234,9 @@ export function App() {
   const jumpToPage = useCallback(
     (targetPage: number) => {
       const clamped = Math.max(1, Math.min(totalPages, Math.round(targetPage)));
-      setCurrentPage(clamped);
-      setPageInputText(String(clamped));
-      setScrollToPageSignal({ page: clamped, seq: Date.now() + Math.random() });
+      setDoc.currentPage(clamped);
+      setView.pageInputText(String(clamped));
+      setView.scrollToPageSignal({ page: clamped, seq: Date.now() + Math.random() });
     },
     [totalPages]
   );
@@ -318,7 +304,7 @@ export function App() {
   useEffect(() => {
     const updateFit = () => {
       if (isAutoFit) {
-        setScale(computeFitScaleForWidth(basePageWidth, pageViewMode));
+        setView.scale(computeFitScaleForWidth(basePageWidth, pageViewMode));
       }
     };
     updateFit();
@@ -332,55 +318,13 @@ export function App() {
       .getPage(currentPage)
       .then((page) => {
         const vp = page.getViewport({ scale: 1 });
-        setBasePageWidth(vp.width);
+        setView.basePageWidth(vp.width);
         if (isAutoFit) {
-          setScale(computeFitScaleForWidth(vp.width, pageViewMode));
+          setView.scale(computeFitScaleForWidth(vp.width, pageViewMode));
         }
       })
       .catch(() => {});
   }, [pdfDoc, currentPage, isAutoFit, pageViewMode, computeFitScaleForWidth]);
-
-  // Keep active tab synced inside openDocs array whenever active state changes
-  useEffect(() => {
-    if (!activeDocId || !pdfBytes) return;
-    setOpenDocs((prev) =>
-      prev.map((doc) =>
-        doc.id === activeDocId
-          ? {
-              ...doc,
-              fileName,
-              desktopFilePath,
-              fileHandle,
-              pdfBytes,
-              currentPage,
-              totalPages,
-              annotations,
-              formFields,
-              undoStack,
-              redoStack,
-              watermark,
-              pageNumbers,
-              metadata,
-            }
-          : doc
-      )
-    );
-  }, [
-    activeDocId,
-    fileName,
-    desktopFilePath,
-    fileHandle,
-    pdfBytes,
-    currentPage,
-    totalPages,
-    annotations,
-    formFields,
-    undoStack,
-    redoStack,
-    watermark,
-    pageNumbers,
-    metadata,
-  ]);
 
   const firstThumbnail = thumbnails[0];
 
@@ -438,14 +382,14 @@ export function App() {
     const genId = ++thumbnailTaskGenRef.current;
     thumbnailQueueRef.current?.dispose();
 
-    setThumbnails(new Array(doc.numPages).fill(''));
-    setPagesTextMap(new Map());
+    setView.thumbnails(new Array(doc.numPages).fill(''));
+    setView.pagesTextMap(new Map());
 
     const queue = new ThumbnailQueue(
       (pageNumber) => renderPageThumbnail(doc, pageNumber, 180),
       (pageNumber, dataUrl) => {
         if (thumbnailTaskGenRef.current !== genId) return;
-        setThumbnails((prev) => {
+        setView.thumbnails((prev) => {
           if (prev.length !== doc.numPages || prev[pageNumber - 1] === dataUrl) return prev;
           const next = prev.slice();
           next[pageNumber - 1] = dataUrl;
@@ -454,17 +398,17 @@ export function App() {
       }
     );
     thumbnailQueueRef.current = queue;
-    setThumbnailEpoch(genId);
+    setView.thumbnailEpoch(genId);
     queue.request(1); // the first page is always needed (recent files card)
 
     const isStale = () => thumbnailTaskGenRef.current !== genId;
     const textMap = await extractAllPagesText(doc, {
       shouldCancel: isStale,
       onProgress: (partial) => {
-        if (!isStale()) setPagesTextMap(new Map(partial));
+        if (!isStale()) setView.pagesTextMap(new Map(partial));
       },
     });
-    if (!isStale()) setPagesTextMap(textMap);
+    if (!isStale()) setView.pagesTextMap(textMap);
   }, []);
 
   const requestThumbnail = useCallback(
@@ -487,13 +431,13 @@ export function App() {
         const firstPage = await doc.getPage(Math.min(currentPage, doc.numPages));
         const vp = firstPage.getViewport({ scale: 1 });
 
-        setPdfBytes(bytes);
-        setPdfDoc(doc);
-        setTotalPages(doc.numPages);
-        setCurrentPage((prev) => Math.min(Math.max(1, prev), doc.numPages));
-        setBasePageWidth(vp.width);
+        setDoc.pdfBytes(bytes);
+        setView.pdfDoc(doc);
+        setDoc.totalPages(doc.numPages);
+        setDoc.currentPage((prev) => Math.min(Math.max(1, prev), doc.numPages));
+        setView.basePageWidth(vp.width);
         if (isAutoFit) {
-          setScale(computeFitScaleForWidth(vp.width, pageViewMode));
+          setView.scale(computeFitScaleForWidth(vp.width, pageViewMode));
         }
 
         populateThumbnailsAndText(doc);
@@ -585,33 +529,21 @@ export function App() {
           (await makeRecentFileId({ desktopFilePath: options?.fullPath, fileName: name, bytes }));
         recentIdByTabRef.current.set(newTabId, recId);
 
-        setOpenDocs((prev) => [...prev, newTab]);
-        setActiveDocId(newTabId);
-        setFileName(name);
-        setDesktopFilePath(options?.fullPath);
-        setFileHandle(options?.handle);
-        setPdfBytes(bytes);
-        setPdfDoc(doc);
-        setTotalPages(doc.numPages);
-        setCurrentPage(startPage);
-        setPageInputText(String(startPage));
-        setBasePageWidth(vp.width);
-        setScale(computeFitScaleForWidth(vp.width, pageViewMode));
-        setIsAutoFit(true);
-        setAnnotations(initialAnns);
-        setFormFields(extractedFields);
-        setUndoStack([]);
-        setRedoStack([]);
-        setSelectedAnnotationId(null);
-        setWatermark({ ...DEFAULT_WATERMARK });
-        setPageNumbers({ ...DEFAULT_PAGE_NUMBERS });
-        setMetadata(initialMeta);
-        setSearchQuery('');
-        setSearchMatches([]);
+        // One update: the new tab, and everything shown of it, appear together
+        useDocStore.setState((state) => ({
+          tabs: [...state.tabs, newTab],
+          activeId: newTabId,
+          pdfDoc: doc,
+          basePageWidth: vp.width,
+          scale: computeFitScaleForWidth(vp.width, pageViewMode),
+          isAutoFit: true,
+          pageInputText: String(startPage),
+          ...VIEW_RESET,
+        }));
 
         if (startPage > 1) {
           setTimeout(() => {
-            setScrollToPageSignal({ page: startPage, seq: Date.now() });
+            setView.scrollToPageSignal({ page: startPage, seq: Date.now() });
           }, 120);
         }
 
@@ -695,42 +627,34 @@ export function App() {
     });
   };
 
-  // Switch between open Document Tabs
-  const handleSwitchDocumentTab = async (tabId: string) => {
-    if (tabId === activeDocId) return;
-    const target = openDocs.find((d) => d.id === tabId);
-    if (!target) return;
+  // Show another open tab. `closing` is a tab to remove in the same update (closing the one on screen).
+  // Returns false when the other file could not be loaded; then nothing changes.
+  const handleSwitchDocumentTab = async (tabId: string, closing?: string): Promise<boolean> => {
+    if (tabId === activeDocId && !closing) return true;
+    const target = useDocStore.getState().tabs.find((d) => d.id === tabId);
+    if (!target) return false;
 
     try {
       const doc = await loadPdfJsDocument(target.pdfBytes, useVectorFontEngine);
       const page = await doc.getPage(Math.min(target.currentPage, doc.numPages));
       const vp = page.getViewport({ scale: 1 });
 
-      setActiveDocId(target.id);
-      setFileName(target.fileName);
-      setDesktopFilePath(target.desktopFilePath);
-      setFileHandle(target.fileHandle);
-      setPdfBytes(target.pdfBytes);
-      setPdfDoc(doc);
-      setTotalPages(doc.numPages);
-      setCurrentPage(target.currentPage);
-      setPageInputText(String(target.currentPage));
-      setBasePageWidth(vp.width);
-      setScale(computeFitScaleForWidth(vp.width, pageViewMode));
-      setAnnotations(target.annotations);
-      setFormFields(target.formFields || []);
-      setUndoStack(target.undoStack);
-      setRedoStack(target.redoStack);
-      setWatermark(target.watermark);
-      setPageNumbers(target.pageNumbers);
-      setMetadata(target.metadata);
-      setSelectedAnnotationId(null);
-      setSearchQuery('');
-      setSearchMatches([]);
+      // One update: the other tab and everything shown of it appear together
+      useDocStore.setState((state) => ({
+        tabs: closing ? state.tabs.filter((d) => d.id !== closing) : state.tabs,
+        activeId: target.id,
+        pdfDoc: doc,
+        basePageWidth: vp.width,
+        scale: computeFitScaleForWidth(vp.width, pageViewMode),
+        pageInputText: String(target.currentPage),
+        ...VIEW_RESET,
+      }));
 
       populateThumbnailsAndText(doc);
+      return true;
     } catch (err) {
       console.error('Error switching tab:', err);
+      return false;
     }
   };
 
@@ -751,14 +675,6 @@ export function App() {
     return () => window.removeEventListener('beforeunload', warn);
   }, [unsavedTabIds]);
 
-  // Remember that the active tab's current edits are on disk now
-  const markActiveTabSaved = useCallback(
-    (signature: string) => {
-      setOpenDocs((prev) => prev.map((d) => (d.id === activeDocId ? { ...d, savedSignature: signature } : d)));
-    },
-    [activeDocId]
-  );
-
   // Close an open Document Tab
   const handleCloseDocumentTab = async (e: React.MouseEvent | null, tabId: string) => {
     e?.stopPropagation();
@@ -772,32 +688,24 @@ export function App() {
       if (!ok) return;
     }
     const remaining = openDocs.filter((d) => d.id !== tabId);
-    recentIdByTabRef.current.delete(tabId);
 
     if (remaining.length === 0) {
-      setOpenDocs([]);
-      setActiveDocId('');
-      setPdfBytes(null);
-      setPdfDoc(null);
-      setFileName('');
-      setDesktopFilePath(undefined);
-      setFileHandle(undefined);
+      recentIdByTabRef.current.delete(tabId);
       thumbnailTaskGenRef.current++;
       thumbnailQueueRef.current?.dispose();
-      setThumbnails([]);
-      setAnnotations([]);
-      setFormFields([]);
-      setUndoStack([]);
-      setRedoStack([]);
-      setSelectedAnnotationId(null);
+      useDocStore.setState({ tabs: [], activeId: '', pdfDoc: null, thumbnails: [], ...VIEW_RESET });
       return;
     }
 
-    setOpenDocs(remaining);
-    if (tabId === activeDocId) {
-      const nextActive = remaining[remaining.length - 1];
-      await handleSwitchDocumentTab(nextActive.id);
+    if (tabId !== activeDocId) {
+      recentIdByTabRef.current.delete(tabId);
+      useDocStore.setState((state) => ({ tabs: state.tabs.filter((d) => d.id !== tabId) }));
+      return;
     }
+
+    // Closing the tab on screen: show the last remaining one, and remove this one in the same update
+    const nextActive = remaining[remaining.length - 1];
+    if (await handleSwitchDocumentTab(nextActive.id, tabId)) recentIdByTabRef.current.delete(tabId);
   };
 
   // Files opened from outside the app (Windows Explorer via the desktop host, or the installed PWA's
@@ -813,7 +721,7 @@ export function App() {
   // Update interactive AcroForm field values
   const handleUpdateFormField = useCallback(
     (fieldId: string, value: string | boolean) => {
-      setFormFields((prev) => {
+      setDoc.formFields((prev) => {
         const target = prev.find((f) => f.id === fieldId);
         if (!target) return prev;
 
@@ -841,7 +749,7 @@ export function App() {
 
   // Reset all interactive form fields to empty/unchecked
   const handleClearAllFormFields = () => {
-    setFormFields((prev) =>
+    setDoc.formFields((prev) =>
       prev.map((f) => ({
         ...f,
         value: f.fieldType === 'checkbox' || f.fieldType === 'radio' ? false : '',
@@ -856,9 +764,9 @@ export function App() {
 
   // Annotation Mutation Helpers with Undo/Redo
   const pushHistory = (nextAnnotations: PdfAnnotation[]) => {
-    setUndoStack((prev) => [...prev.slice(-25), annotations]);
-    setRedoStack([]);
-    setAnnotations(nextAnnotations);
+    setDoc.undoStack((prev) => [...prev.slice(-25), annotations]);
+    setDoc.redoStack([]);
+    setDoc.annotations(nextAnnotations);
   };
 
   const handleAddAnnotation = (ann: PdfAnnotation) => {
@@ -867,14 +775,14 @@ export function App() {
 
   const handleUpdateAnnotation = useCallback(
     (id: string, patch: Partial<PdfAnnotation>) => {
-      setAnnotations((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
+      setDoc.annotations((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
     },
     []
   );
 
   const handleDeleteAnnotation = (id: string) => {
     pushHistory(annotations.filter((a) => a.id !== id));
-    if (selectedAnnotationId === id) setSelectedAnnotationId(null);
+    if (selectedAnnotationId === id) setView.selectedAnnotationId(null);
     showToast(lang === 'ar' ? 'تم حذف العنصر' : 'Item deleted');
   };
 
@@ -893,26 +801,26 @@ export function App() {
       createdAt: Date.now(),
     };
     pushHistory([...annotations, copy]);
-    setSelectedAnnotationId(copy.id);
+    setView.selectedAnnotationId(copy.id);
     showToast(lang === 'ar' ? 'تم تكرار العنصر' : 'Item duplicated');
   };
 
   const handleUndo = () => {
     if (undoStack.length === 0) return;
     const previous = undoStack[undoStack.length - 1];
-    setRedoStack((prev) => [...prev, annotations]);
-    setUndoStack((prev) => prev.slice(0, -1));
-    setAnnotations(previous);
-    setSelectedAnnotationId(null);
+    setDoc.redoStack((prev) => [...prev, annotations]);
+    setDoc.undoStack((prev) => prev.slice(0, -1));
+    setDoc.annotations(previous);
+    setView.selectedAnnotationId(null);
   };
 
   const handleRedo = () => {
     if (redoStack.length === 0) return;
     const next = redoStack[redoStack.length - 1];
-    setUndoStack((prev) => [...prev, annotations]);
-    setRedoStack((prev) => prev.slice(0, -1));
-    setAnnotations(next);
-    setSelectedAnnotationId(null);
+    setDoc.undoStack((prev) => [...prev, annotations]);
+    setDoc.redoStack((prev) => prev.slice(0, -1));
+    setDoc.annotations(next);
+    setView.selectedAnnotationId(null);
   };
 
   // Quick 1-Click Form Fillers (Checkmark ✓, Cross ✗, Today's Date)
@@ -945,7 +853,7 @@ export function App() {
       createdAt: Date.now(),
     };
     handleAddAnnotation(newAnn);
-    setSelectedAnnotationId(newAnn.id);
+    setView.selectedAnnotationId(newAnn.id);
     setUi.activeTool('select');
     showToast(
       lang === 'ar'
@@ -1061,7 +969,7 @@ export function App() {
       const result = await platform.saveOverwrite(finalBytes, { desktopFilePath, fileHandle }, fileName);
       if (result.status === 'cancelled') return;
 
-      if (result.handle) setFileHandle(result.handle);
+      if (result.handle) setDoc.fileHandle(result.handle);
       markActiveTabSaved(signatureAtSave);
       const savedName = result.name || fileName;
       showToast(
@@ -1097,8 +1005,8 @@ export function App() {
       const result = await platform.saveAs(finalBytes, fileName);
       if (result.status === 'cancelled') return;
 
-      if (result.handle) setFileHandle(result.handle);
-      if (result.name) setFileName(result.name);
+      if (result.handle) setDoc.fileHandle(result.handle);
+      if (result.name) setDoc.fileName(result.name);
       markActiveTabSaved(signatureAtSave);
       showToast(
         result.how === 'picker'
@@ -1211,9 +1119,9 @@ export function App() {
     const handleWheel = (e: WheelEvent) => {
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault();
-        setIsAutoFit(false);
+        setView.isAutoFit(false);
         const delta = e.deltaY < 0 ? 0.1 : -0.1;
-        setScale((s) => Math.max(0.35, Math.min(2.6, +(s + delta).toFixed(2))));
+        setView.scale((s) => Math.max(0.35, Math.min(2.6, +(s + delta).toFixed(2))));
       }
     };
 
@@ -1248,7 +1156,7 @@ export function App() {
       createdAt: Date.now(),
     };
     handleAddAnnotation(newAnn);
-    setSelectedAnnotationId(newAnn.id);
+    setView.selectedAnnotationId(newAnn.id);
     setUi.activeTool('select');
     setUi.activeTab('edit');
     showToast(
@@ -1277,9 +1185,9 @@ export function App() {
 
   // Smart Arabic & BiDi Search handler
   const handleRunSearch = (q: string) => {
-    setSearchQuery(q);
+    setView.searchQuery(q);
     const results = findSearchMatches(q, pagesTextMap);
-    setSearchMatches(results);
+    setView.searchMatches(results);
     if (results.length > 0) {
       jumpToPage(results[0].pageNumber);
     }
@@ -1288,7 +1196,7 @@ export function App() {
   // The text index fills in progressively on long documents: keep the visible matches in step with it
   // (without jumping the page again).
   useEffect(() => {
-    setSearchMatches(findSearchMatches(searchQuery, pagesTextMap));
+    setView.searchMatches(findSearchMatches(searchQuery, pagesTextMap));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pagesTextMap]);
 
@@ -1296,8 +1204,8 @@ export function App() {
   const handleRotatePage = async (pageNum: number, delta: 90 | -90) => {
     if (!pdfBytes) return;
     const updated = await rotatePageBytes(pdfBytes, pageNum, delta);
-    setAnnotations((prev) => rotateAnnotationsForPage(prev, pageNum, delta));
-    setFormFields((prev) => rotateFormFieldsForPage(prev, pageNum, delta));
+    setDoc.annotations((prev) => rotateAnnotationsForPage(prev, pageNum, delta));
+    setDoc.formFields((prev) => rotateFormFieldsForPage(prev, pageNum, delta));
     await reloadCurrentTabBytes(updated);
     showToast(lang === 'ar' ? `تم تدوير الصفحة ${pageNum}` : `Rotated page ${pageNum}`);
   };
@@ -1305,14 +1213,14 @@ export function App() {
   const handleRotateAllPages = async (delta: 90 | -90) => {
     if (!pdfBytes) return;
     const updated = await rotateAllPagesBytes(pdfBytes, delta);
-    setAnnotations((prev) => {
+    setDoc.annotations((prev) => {
       let next = prev;
       for (let p = 1; p <= totalPages; p++) {
         next = rotateAnnotationsForPage(next, p, delta);
       }
       return next;
     });
-    setFormFields((prev) => {
+    setDoc.formFields((prev) => {
       let next = prev;
       for (let p = 1; p <= totalPages; p++) {
         next = rotateFormFieldsForPage(next, p, delta);
@@ -1327,12 +1235,12 @@ export function App() {
     if (!pdfBytes) return;
     try {
       const updated = await deletePageBytes(pdfBytes, pageNum);
-      setAnnotations((prev) =>
+      setDoc.annotations((prev) =>
         prev
           .filter((a) => a.pageNumber !== pageNum)
           .map((a) => (a.pageNumber > pageNum ? { ...a, pageNumber: a.pageNumber - 1 } : a))
       );
-      setFormFields((prev) =>
+      setDoc.formFields((prev) =>
         prev
           .filter((f) => f.pageNumber !== pageNum)
           .map((f) => (f.pageNumber > pageNum ? { ...f, pageNumber: f.pageNumber - 1 } : f))
@@ -1347,8 +1255,8 @@ export function App() {
   const handleDuplicatePage = async (pageNum: number) => {
     if (!pdfBytes) return;
     const updated = await duplicatePageBytes(pdfBytes, pageNum);
-    setAnnotations((prev) => remapAnnotationsOnPageDuplicate(prev, pageNum));
-    setFormFields((prev) => remapAnnotationsOnPageDuplicate(prev, pageNum));
+    setDoc.annotations((prev) => remapAnnotationsOnPageDuplicate(prev, pageNum));
+    setDoc.formFields((prev) => remapAnnotationsOnPageDuplicate(prev, pageNum));
     await reloadCurrentTabBytes(updated);
     showToast(lang === 'ar' ? `تم تكرار الصفحة ${pageNum}` : `Duplicated page ${pageNum}`);
   };
@@ -1356,8 +1264,8 @@ export function App() {
   const handleMovePage = async (fromPage: number, toPage: number) => {
     if (!pdfBytes) return;
     const updated = await movePageBytes(pdfBytes, fromPage, toPage);
-    setAnnotations((prev) => remapAnnotationsOnPageMove(prev, fromPage, toPage));
-    setFormFields((prev) => remapAnnotationsOnPageMove(prev, fromPage, toPage));
+    setDoc.annotations((prev) => remapAnnotationsOnPageMove(prev, fromPage, toPage));
+    setDoc.formFields((prev) => remapAnnotationsOnPageMove(prev, fromPage, toPage));
     await reloadCurrentTabBytes(updated);
     jumpToPage(toPage);
     showToast(
@@ -1370,8 +1278,8 @@ export function App() {
   const handleInsertBlankPage = async (afterPage: number) => {
     if (!pdfBytes) return;
     const updated = await insertBlankPageBytes(pdfBytes, afterPage);
-    setAnnotations((prev) => remapAnnotationsOnPageInsert(prev, afterPage));
-    setFormFields((prev) => remapAnnotationsOnPageInsert(prev, afterPage));
+    setDoc.annotations((prev) => remapAnnotationsOnPageInsert(prev, afterPage));
+    setDoc.formFields((prev) => remapAnnotationsOnPageInsert(prev, afterPage));
     await reloadCurrentTabBytes(updated);
     jumpToPage(afterPage + 1);
     showToast(lang === 'ar' ? 'تم إضافة صفحة بيضاء جديدة' : 'Inserted blank page');
@@ -1396,7 +1304,7 @@ export function App() {
         id: `merged_${Date.now().toString(36)}_${f.id}`,
       }));
       if (incoming.length > 0) {
-        setFormFields((prev) => [...prev, ...incoming]);
+        setDoc.formFields((prev) => [...prev, ...incoming]);
       }
     } finally {
       await destroyPdfDocument(mergedDoc);
@@ -1678,7 +1586,7 @@ export function App() {
                 setUi.isViewOnlyLocked(nextLocked);
                 if (nextLocked) {
                   setUi.activeTab('read');
-                  setSelectedAnnotationId(null);
+                  setView.selectedAnnotationId(null);
                 }
               },
               openFile: handleTriggerOpenFilePicker,
@@ -1756,11 +1664,11 @@ export function App() {
               >
                 <ToolsAndSaveView
                   watermark={watermark}
-                  onChangeWatermark={setWatermark}
+                  onChangeWatermark={setDoc.watermark}
                   pageNumbers={pageNumbers}
-                  onChangePageNumbers={setPageNumbers}
+                  onChangePageNumbers={setDoc.pageNumbers}
                   metadata={metadata}
-                  onChangeMetadata={setMetadata}
+                  onChangeMetadata={setDoc.metadata}
                   onSaveOverwrite={handleSaveOverwriteOriginal}
                   onSaveAs={handleSaveAsNewFile}
                   onExportPdf={handleSaveAndDownloadPdf}
@@ -1800,7 +1708,7 @@ export function App() {
                     pageViewMode={pageViewMode}
                     scrollToPageSignal={scrollToPageSignal}
                     onPageVisibleInScroll={(visiblePage) => {
-                      setCurrentPage(visiblePage);
+                      setDoc.currentPage(visiblePage);
                     }}
                     scale={scale}
                     nightPaperMode={nightPaperMode}
@@ -1818,7 +1726,7 @@ export function App() {
                     }
                     onSelectAnnotation={(id) => {
                       if (activeTab !== 'read' && !isViewOnlyLocked) {
-                        setSelectedAnnotationId(id);
+                        setView.selectedAnnotationId(id);
                       }
                     }}
                     onAddAnnotation={handleAddAnnotation}
@@ -1842,7 +1750,7 @@ export function App() {
               currentPage={currentPage}
               totalPages={totalPages}
               pageInputText={pageInputText}
-              onPageInputTextChange={setPageInputText}
+              onPageInputTextChange={setView.pageInputText}
               onJumpToPage={jumpToPage}
               sidebarOpen={showThumbnailsSidebar}
               onToggleSidebar={() => setUi.showThumbnailsSidebar(!showThumbnailsSidebar)}
@@ -1851,16 +1759,16 @@ export function App() {
               scale={scale}
               isAutoFit={isAutoFit}
               onZoomOut={() => {
-                setIsAutoFit(false);
-                setScale((s) => Math.max(0.35, +(s - 0.12).toFixed(2)));
+                setView.isAutoFit(false);
+                setView.scale((s) => Math.max(0.35, +(s - 0.12).toFixed(2)));
               }}
               onZoomIn={() => {
-                setIsAutoFit(false);
-                setScale((s) => Math.min(2.6, +(s + 0.12).toFixed(2)));
+                setView.isAutoFit(false);
+                setView.scale((s) => Math.min(2.6, +(s + 0.12).toFixed(2)));
               }}
               onFitWidth={() => {
-                setIsAutoFit(true);
-                setScale(computeFitScaleForWidth(basePageWidth, pageViewMode));
+                setView.isAutoFit(true);
+                setView.scale(computeFitScaleForWidth(basePageWidth, pageViewMode));
               }}
             />
           )}

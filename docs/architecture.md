@@ -111,8 +111,14 @@ non-zero. e2e tests run against the **built** `dist/` (`npm run build` first) an
   `src/state/uiStore.ts`: read with `useUiStore((s) => s.x)`, change with `setUi.x(value | prev => value)`. The
   setters live outside React, so they never need to be listed as hook dependencies. Language and view mode are
   saved from the store (`startUiPersistence`, started in `main.tsx`).
-- `App.tsx` still owns the open documents (annotations, form fields, undo stacks, watermark…) in ~30 `useState`s
-  and the large handlers (open, save, page operations, annotations). Next: a document store with selectors plus a
-  history manager (undo for page operations, merged history for drags).
+- The open documents live in `src/state/documentStore.ts`: `tabs` + `activeId`, and what is shown of the active one
+  (`pdfDoc`, zoom, thumbnails, search…). "The active document" is just the tab `activeId` points to: read a value
+  with `useActiveDoc('annotations')` (or `useDocStore((s) => s.scale)` for view values), change it with
+  `setDoc.annotations(value | prev => value)` / `setView.scale(...)`. Edits go straight into the tab, so a tab can
+  never be out of date and the unsaved mark follows an edit at once. Opening, switching and closing a tab are each
+  ONE `useDocStore.setState(...)`, so the screen never shows a new tab with the old document.
+- `App.tsx` still holds the large handlers (open, save, page operations, annotations) and passes props down.
+  Next: let the child components read the stores directly, and a history manager (undo for page operations,
+  merged history for drags).
 - Edits are flattened at save time; live, editable PDF annotations are not supported.
 - `window.confirm` is still used for confirmations (a custom dialog is planned).
