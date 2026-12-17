@@ -11,8 +11,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("Umar Ali (umarali.cc)")]
 [assembly: AssemblyProduct("UTS PDF Studio")]
 [assembly: AssemblyCopyright("Copyright © Umar Ali - umarali.cc")]
-[assembly: AssemblyVersion("2.0.0.0")]
-[assembly: AssemblyFileVersion("2.0.0.0")]
+[assembly: AssemblyVersion("2.1.0.0")]
+[assembly: AssemblyFileVersion("2.1.0.0")]
 
 namespace UtsPdfSetup
 {
@@ -93,7 +93,7 @@ namespace UtsPdfSetup
                     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "UTS PDF Studio.lnk"),
                     appExePath,
                     baseDir,
-                    "UTS PDF Studio v2.0.0 - Umar Ali (umarali.cc)",
+                    "UTS PDF Studio v2.1.0 - Umar Ali (umarali.cc)",
                     icoPath
                 );
 
@@ -101,7 +101,7 @@ namespace UtsPdfSetup
                     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "UTS PDF Studio.lnk"),
                     appExePath,
                     baseDir,
-                    "UTS PDF Studio v2.0.0 - Umar Ali (umarali.cc)",
+                    "UTS PDF Studio v2.1.0 - Umar Ali (umarali.cc)",
                     icoPath
                 );
 
@@ -119,12 +119,12 @@ namespace UtsPdfSetup
                 }
 
                 DialogResult dr = MessageBox.Show(
-                    "تم تثبيت برنامج UTS PDF Studio (الإصدار v2.0.0) على جهازك بنجاح! ✓\n\n" +
+                    "تم تثبيت برنامج UTS PDF Studio (الإصدار v2.1.0) على جهازك بنجاح! ✓\n\n" +
                     "• تطوير وحقوق: Umar Ali (umarali.cc)\n" +
                     "• تم تحديث أيقونة البرنامج على سطح المكتب وقائمة ابدأ وملفات الـ PDF.\n" +
                     "• تم تسجيل البرنامج في نظام ويندوز لفتح ملفات الـ PDF (بدون الحاجة لأي سيرفر أو إنترنت).\n\n" +
                     "هل ترغب في تشغيل البرنامج الآن؟",
-                    "تثبيت UTS PDF Studio v2.0.0 بنجاح",
+                    "تثبيت UTS PDF Studio v2.1.0 بنجاح",
                     MessageBoxButtons.YesNo,
                     MessageBoxIcon.Information,
                     MessageBoxDefaultButton.Button1,

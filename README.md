@@ -4,6 +4,9 @@
 
 A bilingual (**Arabic / English**), offline-ready, privacy-first PDF reader, form filler, signer, and presentation studio built with React, TypeScript, Vite, PDF.js, and pdf-lib.
 
+> **⚠️ إشعار أمني | Security notice (Windows, version 2.0.0):** المضيف المكتبي في 2.0.0 كان يسمح لأي موقع مفتوح في المتصفح بقراءة ملفات الجهاز والكتابة فوق ملفات `.pdf` طالما البرنامج شغّال. أُصلح ذلك في **2.1.0**: حدّث نسخة ويندوز (`UTS-PDF-Studio.exe`) إلى 2.1.0، وإلى أن تفعل أغلق البرنامج قبل تصفح مواقع لا تثق بها.
+> The Windows host in 2.0.0 let any website open in your browser read files on the PC and overwrite `.pdf` files while the app was running. Fixed in **2.1.0**: update the Windows app to 2.1.0, and until then close it before browsing sites you do not trust.
+
 ---
 
 ## أبرز المميزات | Key Features

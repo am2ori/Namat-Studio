@@ -1,7 +1,7 @@
 {
   "name": "uts-pdf-studio",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Bilingual (Arabic/English) offline-ready PDF reader, form filler, signer & presenter",
   "author": "Umar Ali <https://umarali.cc>",
   "homepage": "https://umarali.cc",

@@ -25,6 +25,28 @@ export interface ChangelogEntry {
 // Newest first
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.1.0',
+    date: '2026-12-17',
+    ar: [
+      'إصلاح أمني في نسخة ويندوز: لم يعد بإمكان أي موقع مفتوح في المتصفح قراءة ملفاتك أو الكتابة فوقها أثناء تشغيل البرنامج',
+      'الحفظ الآمن: يُتحقق من سلامة الملف الجديد قبل الكتابة، فلا يتلف الأصل أبداً؛ والحفظ المتكرر لم يعد يكرر العلامة المائية ولا يمسح تعديلاتك',
+      'الأسهم تتجه حيث سحبتها، والرسم والتظليل يتحركان ويتكبران كاملين، والنصوص والملاحظات تُحفظ كما تظهر على الشاشة',
+      'الصفحات المدوّرة تحفظ تعديلاتها في مكانها الصحيح، والصفحات المستخرجة ملف جديد بترقيم من 1',
+      'دمج ملف فيه نموذج تفاعلي يحتفظ بحقوله، واستخراج الصفحات يحتفظ بالتعليقات',
+      'أسرع بدءاً وأخف ذاكرة بكثير على الملفات الطويلة (300 صفحة)، وتحديث التطبيق لا يقاطع عملك',
+      'نقطة على التبويب وتأكيد قبل إغلاق ملف فيه تعديلات غير محفوظة، والملفات الأخيرة لا تختلط عند تشابه الأسماء',
+    ],
+    en: [
+      'Windows security fix: a website open in your browser can no longer read or overwrite your files while the app runs',
+      'Safer saving: the new file is checked before it is written, so the original is never damaged; saving repeatedly no longer repeats the watermark or drops your edits',
+      'Arrows point where you dragged, drawings and highlights move and resize whole, and text and notes are saved as they look on screen',
+      'Rotated pages keep their edits in the right place, and extracted pages become a new document numbered from 1',
+      'Merging a file with a form keeps its fields, and extracting pages keeps annotations',
+      'Faster start and far less memory on long files (300 pages); app updates no longer interrupt your work',
+      'A dot on tabs and a confirmation before closing a file with unsaved changes; recent files no longer mix up files with the same name',
+    ],
+  },
+  {
     version: '2.0.0',
     date: '2026-10-23',
     ar: [

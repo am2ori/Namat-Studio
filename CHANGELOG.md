@@ -5,6 +5,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-17
+
 ### Security
 - Windows desktop host: any website open in another browser tab could read any file on the PC and
   overwrite `.pdf` files while the app was running. The host now requires a per-run token, checks

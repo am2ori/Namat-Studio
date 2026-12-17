@@ -1,5 +1,5 @@
 #!/bin/bash
-# UTS PDF Studio v2.0.0 — macOS Launcher
+# UTS PDF Studio v2.1.0 — macOS Launcher
 # Developed by Umar Ali (https://umarali.cc)
 
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
