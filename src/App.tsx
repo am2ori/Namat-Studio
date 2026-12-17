@@ -121,7 +121,7 @@ import { LazyThumbFrame } from './components/LazyThumbFrame';
 import { lazyModal } from './components/lazyModal';
 import { UpdateBanner } from './components/UpdateBanner';
 import { ThumbnailQueue } from './services/thumbnailQueue';
-import { hostFetch, isDesktopHost } from './services/desktopHost';
+import { getPlatform, type WritableFileHandle } from './platform';
 import { editSignature, hasUnsavedChanges } from './services/dirtyState';
 
 // Heavy screens and dialogs are downloaded on first use (they are precached by the service worker,
@@ -151,6 +151,9 @@ const DEFAULT_PAGE_NUMBERS: PageNumberSettings = {
 };
 
 export function App() {
+  // Everything that depends on the environment (dialogs, saving, printing, files opened from outside).
+  const platform = getPlatform();
+
   // Language ('ar' | 'en') persisted in localStorage
   const [lang, setLang] = useState<AppLanguage>(() => {
     const saved = localStorage.getItem('uts_pdf_lang');
@@ -197,7 +200,7 @@ export function App() {
   // Active Document Live State
   const [fileName, setFileName] = useState<string>('');
   const [desktopFilePath, setDesktopFilePath] = useState<string | undefined>(undefined);
-  const [fileHandle, setFileHandle] = useState<any>(undefined);
+  const [fileHandle, setFileHandle] = useState<WritableFileHandle | undefined>(undefined);
   const [pdfBytes, setPdfBytes] = useState<Uint8Array | null>(null);
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -258,7 +261,6 @@ export function App() {
   const imageUploadInputRef = useRef<HTMLInputElement | null>(null);
   const newTabFileInputRef = useRef<HTMLInputElement | null>(null);
   const mainViewportRef = useRef<HTMLElement | null>(null);
-  const loadedDesktopFileIdsRef = useRef<Set<number>>(new Set());
   const thumbnailTaskGenRef = useRef<number>(0);
   const thumbnailQueueRef = useRef<ThumbnailQueue | null>(null);
 
@@ -836,7 +838,7 @@ export function App() {
     e?.stopPropagation();
     if (unsavedTabIds.has(tabId)) {
       const name = openDocs.find((d) => d.id === tabId)?.fileName || '';
-      const ok = window.confirm(
+      const ok = await platform.confirm(
         lang === 'ar'
           ? `في الملف «${name}» تعديلات غير محفوظة. هل تريد إغلاقه وفقدانها؟`
           : `"${name}" has unsaved changes. Close it and lose them?`
@@ -871,68 +873,15 @@ export function App() {
     }
   };
 
-  // Poll desktop host for any PDF files opened via Windows Explorer
-  useEffect(() => {
-    // Only the Windows desktop host provides a token; in a browser / PWA there is nothing to poll.
-    if (!isDesktopHost()) return;
-    let active = true;
-
-    const checkPendingDesktopFiles = async () => {
-      try {
-        const res = await hostFetch(`/api/pending-files?t=${Date.now()}`, {
-          cache: 'no-store',
-        });
-        if (!res.ok) return;
-        const files: Array<{ id: number; fileName: string; fullPath?: string }> = await res.json();
-        if (!Array.isArray(files) || files.length === 0) return;
-
-        for (const item of files) {
-          if (!active) return;
-          if (loadedDesktopFileIdsRef.current.has(item.id)) continue;
-          loadedDesktopFileIdsRef.current.add(item.id);
-
-          const bytesRes = await hostFetch(`/api/file-bytes?id=${item.id}&t=${Date.now()}`, {
-            cache: 'no-store',
-          });
-          if (bytesRes.ok) {
-            const buf = await bytesRes.arrayBuffer();
-            if (active && buf.byteLength > 0) {
-              await openNewDocumentTab(new Uint8Array(buf), item.fileName || 'Document.pdf', {
-                fullPath: item.fullPath,
-              });
-            }
-          }
-        }
-      } catch {
-        // Running in standard browser mode without desktop host
-      }
-    };
-
-    checkPendingDesktopFiles();
-    const interval = setInterval(checkPendingDesktopFiles, 900);
-    return () => {
-      active = false;
-      clearInterval(interval);
-    };
-  }, [openNewDocumentTab]);
-
-  // Also support PWA LaunchQueue (when user opens a .pdf file via installed PWA on Windows/macOS/Android)
-  useEffect(() => {
-    const lq = (window as any).launchQueue;
-    if (!lq || typeof lq.setConsumer !== 'function') return;
-    lq.setConsumer(async (launchParams: any) => {
-      if (!launchParams?.files || !launchParams.files.length) return;
-      for (const handle of launchParams.files) {
-        try {
-          const file: File = await handle.getFile();
-          const buf = await file.arrayBuffer();
-          await openNewDocumentTab(new Uint8Array(buf), file.name, { handle });
-        } catch {
-          // ignore
-        }
-      }
-    });
-  }, [openNewDocumentTab]);
+  // Files opened from outside the app (Windows Explorer via the desktop host, or the installed PWA's
+  // file association) arrive through the platform layer.
+  useEffect(
+    () =>
+      platform.onExternalFileOpen((file) =>
+        openNewDocumentTab(file.bytes, file.name, { fullPath: file.fullPath, handle: file.handle })
+      ),
+    [platform, openNewDocumentTab]
+  );
 
   // Update interactive AcroForm field values
   const handleUpdateFormField = useCallback(
@@ -1074,32 +1023,17 @@ export function App() {
     );
   };
 
-  // Open PDF File using File System Access API when available (enables direct Save Overwrite in browser!) or standard input fallback
+  // Open PDF files with the native dialog when the platform has one (so "save" can write back to them),
+  // otherwise with the standard <input type=file>.
   const handleTriggerOpenFilePicker = async () => {
-    if ('showOpenFilePicker' in window) {
-      try {
-        const handles = await (window as any).showOpenFilePicker({
-          multiple: true,
-          types: [
-            {
-              description: 'PDF Documents',
-              accept: { 'application/pdf': ['.pdf'] },
-            },
-          ],
-        });
-        if (handles && handles.length > 0) {
-          for (const handle of handles) {
-            const file: File = await handle.getFile();
-            const buf = await file.arrayBuffer();
-            await openNewDocumentTab(new Uint8Array(buf), file.name, { handle });
-          }
-          return;
-        }
-      } catch (err: any) {
-        if (err?.name === 'AbortError') return;
-      }
+    const opened = await platform.openFiles();
+    if (opened === 'unsupported') {
+      newTabFileInputRef.current?.click();
+      return;
     }
-    newTabFileInputRef.current?.click();
+    for (const file of opened) {
+      await openNewDocumentTab(file.bytes, file.name, { handle: file.handle });
+    }
   };
 
   // Open 1 or Multiple PDF Files into Tabs from <input type="file"> or Drag-and-Drop
@@ -1175,81 +1109,26 @@ export function App() {
       const finalBytes = await buildFinalPdfBytes();
       if (!finalBytes) return;
 
-      // 1. If opened via Windows Desktop Host with a known disk path, overwrite directly via `/api/save-overwrite`
-      if (desktopFilePath) {
-        const res = await hostFetch(
-          `/api/save-overwrite?path=${encodeURIComponent(desktopFilePath)}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/pdf' },
-            body: finalBytes,
-          }
-        );
-        if (res.ok) {
-          markActiveTabSaved(signatureAtSave);
-          showToast(
-            lang === 'ar'
-              ? `تم الحفظ فوق الملف الأصلي مباشرة (${fileName}) ✓`
-              : `Saved directly over original file (${fileName}) ✓`
-          );
-          return;
-        }
-      }
+      const result = await platform.saveOverwrite(finalBytes, { desktopFilePath, fileHandle }, fileName);
+      if (result.status === 'cancelled') return;
 
-      // 2. If opened via File System Access API (`fileHandle`), write directly in place
-      if (fileHandle && typeof fileHandle.createWritable === 'function') {
-        const writable = await fileHandle.createWritable();
-        await writable.write(finalBytes);
-        await writable.close();
-        markActiveTabSaved(signatureAtSave);
-        showToast(
-          lang === 'ar'
+      if (result.handle) setFileHandle(result.handle);
+      markActiveTabSaved(signatureAtSave);
+      const savedName = result.name || fileName;
+      showToast(
+        result.how === 'overwrite'
+          ? lang === 'ar'
             ? `تم الحفظ فوق الملف الأصلي مباشرة (${fileName}) ✓`
             : `Saved directly over original file (${fileName}) ✓`
-        );
-        return;
-      }
-
-      // 3. Otherwise, open Save As picker (if supported) with exact original filename
-      if ('showSaveFilePicker' in window) {
-        const saveHandle = await (window as any).showSaveFilePicker({
-          suggestedName: fileName || 'document.pdf',
-          types: [
-            {
-              description: 'PDF Document',
-              accept: { 'application/pdf': ['.pdf'] },
-            },
-          ],
-        });
-        const writable = await saveHandle.createWritable();
-        await writable.write(finalBytes);
-        await writable.close();
-        setFileHandle(saveHandle);
-        markActiveTabSaved(signatureAtSave);
-        showToast(
-          lang === 'ar'
-            ? `تم حفظ التعديلات على الملف (${saveHandle.name || fileName}) ✓`
-            : `Saved changes to (${saveHandle.name || fileName}) ✓`
-        );
-        return;
-      }
-
-      // 4. Fallback: download with the exact original filename
-      const blob = new Blob([finalBytes], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName || 'document.pdf';
-      a.click();
-      URL.revokeObjectURL(url);
-      markActiveTabSaved(signatureAtSave);
-      showToast(
-        lang === 'ar'
+          : result.how === 'picker'
+          ? lang === 'ar'
+            ? `تم حفظ التعديلات على الملف (${savedName}) ✓`
+            : `Saved changes to (${savedName}) ✓`
+          : lang === 'ar'
           ? `تم حفظ الملف بنفس الاسم الأصلي (${fileName}) ✓`
           : `Saved file as (${fileName}) ✓`
       );
-    } catch (err: any) {
-      if (err?.name === 'AbortError') return;
+    } catch (err) {
       console.error('Save overwrite error:', err);
       showToast(lang === 'ar' ? 'حدث خطأ أثناء حفظ الملف' : 'Error saving PDF file');
     } finally {
@@ -1266,41 +1145,23 @@ export function App() {
       const finalBytes = await buildFinalPdfBytes();
       if (!finalBytes) return;
 
-      if ('showSaveFilePicker' in window) {
-        const saveHandle = await (window as any).showSaveFilePicker({
-          suggestedName: fileName || 'document.pdf',
-          types: [
-            {
-              description: 'PDF Document',
-              accept: { 'application/pdf': ['.pdf'] },
-            },
-          ],
-        });
-        const writable = await saveHandle.createWritable();
-        await writable.write(finalBytes);
-        await writable.close();
-        setFileHandle(saveHandle);
-        if (saveHandle.name) setFileName(saveHandle.name);
-        markActiveTabSaved(signatureAtSave);
-        showToast(
-          lang === 'ar'
-            ? `تم حفظ الملف باسم "${saveHandle.name}" بنجاح ✓`
-            : `Saved file as "${saveHandle.name}" ✓`
-        );
-        return;
-      }
+      const result = await platform.saveAs(finalBytes, fileName);
+      if (result.status === 'cancelled') return;
 
-      const blob = new Blob([finalBytes], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName || 'document.pdf';
-      a.click();
-      URL.revokeObjectURL(url);
+      if (result.handle) setFileHandle(result.handle);
+      if (result.name) setFileName(result.name);
       markActiveTabSaved(signatureAtSave);
-      showToast(lang === 'ar' ? 'تم حفظ الملف بنجاح ✓' : 'File saved successfully ✓');
-    } catch (err: any) {
-      if (err?.name === 'AbortError') return;
+      showToast(
+        result.how === 'picker'
+          ? lang === 'ar'
+            ? `تم حفظ الملف باسم "${result.name}" بنجاح ✓`
+            : `Saved file as "${result.name}" ✓`
+          : lang === 'ar'
+          ? 'تم حفظ الملف بنجاح ✓'
+          : 'File saved successfully ✓'
+      );
+    } catch (err) {
+      console.error('Save as error:', err);
       showToast(lang === 'ar' ? 'حدث خطأ أثناء الحفظ باسم' : 'Error during Save As');
     } finally {
       setIsExporting(false);
@@ -1314,15 +1175,9 @@ export function App() {
     try {
       const finalBytes = await buildFinalPdfBytes();
       if (!finalBytes) return;
-      const blob = new Blob([finalBytes], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
       const cleanName = (fileName || 'Document').replace(/\.pdf$/i, '');
       const suffix = lang === 'ar' ? '-معدل.pdf' : '-modified.pdf';
-      a.download = `${cleanName}${suffix}`;
-      a.click();
-      URL.revokeObjectURL(url);
+      platform.download(finalBytes, `${cleanName}${suffix}`);
       showToast(
         lang === 'ar'
           ? 'تم تنزيل نسخة PDF معدلة بكامل الحقول والتعديلات ✓'
@@ -1591,13 +1446,7 @@ export function App() {
     if (!pdfBytes) return;
     try {
       const extracted = await extractPagesBytes(pdfBytes, pageNums);
-      const blob = new Blob([extracted], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${(fileName || 'Document').replace(/\.pdf$/i, '')}-extracted.pdf`;
-      a.click();
-      URL.revokeObjectURL(url);
+      platform.download(extracted, `${(fileName || 'Document').replace(/\.pdf$/i, '')}-extracted.pdf`);
       showToast(
         lang === 'ar'
           ? 'تم استخراج وتحميل الصفحات المحددة بنجاح!'
@@ -1611,10 +1460,7 @@ export function App() {
   const handleExportCurrentPagePng = async () => {
     if (!pdfDoc) return;
     const dataUrl = await renderPageThumbnail(pdfDoc, currentPage, 1600);
-    const a = document.createElement('a');
-    a.href = dataUrl;
-    a.download = `${(fileName || 'Document').replace(/\.pdf$/i, '')}-page-${currentPage}.png`;
-    a.click();
+    platform.download(dataUrl, `${(fileName || 'Document').replace(/\.pdf$/i, '')}-page-${currentPage}.png`);
     showToast(
       lang === 'ar'
         ? `تم حفظ الصفحة ${currentPage} كصورة عالية الدقة`
@@ -1628,17 +1474,7 @@ export function App() {
     try {
       const finalBytes = await buildFinalPdfBytes();
       if (!finalBytes) return;
-      const blob = new Blob([finalBytes], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      const printWindow = window.open(url, '_blank');
-      if (printWindow) {
-        printWindow.addEventListener('load', () => {
-          printWindow.print();
-          URL.revokeObjectURL(url); // the document is already loaded in that window
-        });
-      } else {
-        URL.revokeObjectURL(url); // popup blocked: nothing will ever use it
-      }
+      platform.print(finalBytes);
     } finally {
       setIsExporting(false);
     }

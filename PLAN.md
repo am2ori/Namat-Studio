@@ -124,7 +124,7 @@
 ### المرحلة 1: تفكيك الكود وتأسيس البنية النظيفة (Architecture & State Foundation)
 **الهدف:** إنهاء تضخم `src/App.tsx` (3,338 سطراً) وبناء أساس يسهل صيانته وتوسيعه بدون أخطاء جانبية.
 
-- **1.1 إنشاء طبقة النظام الموحّدة (`src/platform/`):**
+- **1.1 إنشاء طبقة النظام الموحّدة (`src/platform/`):** **✅ أُنجز.** `PlatformAdapter` (`types.ts`) بتنفيذين: `BrowserPlatform` (File System Access API، تنزيل، طباعة، `launchQueue`) و`DesktopHostPlatform` (يرث المتصفح ويضيف الحفظ فوق الأصل وتسليم ملفات Explorer عبر المضيف). `App.tsx` لا يستدعي الآن `showSaveFilePicker` ولا `showOpenFilePicker` ولا `launchQueue` ولا واجهة المضيف مباشرة، وأزلنا 10 تحذيرات `any` (37 → 27). 13 اختبار وحدة (مع فحص تخريبي يثبت قدرتها على الفشل) + اختبار شامل بالمضيف الحقيقي (Mono): فتح من Explorer ثم `POST /api/save-overwrite` بالتوكن وتغيّر الملف على القرص. **متبقٍ لاحقاً:** تنفيذ Tauri/Electron يُضاف كصنف ثالث دون لمس الواجهة، ونافذة التأكيد المخصصة بدل `window.confirm` (تُنفَّذ داخل `confirm()` فقط).
   - واجهة موحّدة `PlatformAdapter` للعمليات: `openFiles()`, `saveOverwrite()`, `saveAs()`, `print()`, `onExternalFileOpen()`, `confirmBeforeClose()`.
   - تنفيذين نظيفين: تنفيذ لسطح المكتب الأصلي وتنفيذ للمتصفح/PWA.
 - **1.2 فصل إدارة الحالة في مخازن مستقلة ومنظمة (`src/state/`):**

@@ -1,0 +1,70 @@
+/**
+ * Everything the app needs from the operating system / browser, behind one interface.
+ *
+ * The UI never touches `showSaveFilePicker`, the desktop host's HTTP API, `window.open` and the like
+ * directly; it asks the platform. That keeps the UI free of environment checks, makes each
+ * environment testable on its own, and is where a future native shell (Tauri/Electron) plugs in.
+ */
+
+/** A file the user can write back to (File System Access API). */
+export interface WritableFileHandle {
+  readonly name?: string;
+  getFile?(): Promise<File>;
+  createWritable(): Promise<{
+    write(data: Uint8Array): Promise<void>;
+    close(): Promise<void>;
+  }>;
+}
+
+/** Where an open document came from, so that "save" can write back to it. */
+export interface FileSource {
+  /** Full path on disk, known only to the Windows desktop host. */
+  desktopFilePath?: string;
+  fileHandle?: WritableFileHandle;
+}
+
+export interface OpenedFile {
+  bytes: Uint8Array;
+  name: string;
+  /** Full path on disk (desktop host only). */
+  fullPath?: string;
+  handle?: WritableFileHandle;
+}
+
+export type SaveResult =
+  | { status: 'cancelled' }
+  | {
+      status: 'saved';
+      /** overwrite = wrote back to the original; picker = user chose a file; download = browser download. */
+      how: 'overwrite' | 'picker' | 'download';
+      name?: string;
+      handle?: WritableFileHandle;
+    };
+
+export interface PlatformAdapter {
+  readonly kind: 'browser' | 'desktop-host';
+
+  /**
+   * Shows the native "open" dialog. Resolves to the chosen files (empty when the user cancelled), or
+   * `'unsupported'` when this environment has no such dialog and the caller should use <input type=file>.
+   */
+  openFiles(): Promise<OpenedFile[] | 'unsupported'>;
+
+  /** Writes over the original file when it is known, otherwise asks where to save. */
+  saveOverwrite(bytes: Uint8Array, source: FileSource, fileName: string): Promise<SaveResult>;
+
+  /** Always asks for a new location/name. */
+  saveAs(bytes: Uint8Array, fileName: string): Promise<SaveResult>;
+
+  /** Hands a file to the user as a download. `content` is raw bytes or a data URL. */
+  download(content: Uint8Array | string, fileName: string): void;
+
+  /** Opens the print dialog for a PDF. */
+  print(bytes: Uint8Array): void;
+
+  /** Called for every file opened from outside the app (Explorer, installed-app file association). */
+  onExternalFileOpen(callback: (file: OpenedFile) => void | Promise<void>): () => void;
+
+  /** Asks the user a yes/no question that must not be missed (e.g. discard unsaved changes). */
+  confirm(message: string): Promise<boolean>;
+}

@@ -1,3 +1,5 @@
+import type { WritableFileHandle } from '../platform/types';
+
 export type AppLanguage = 'ar' | 'en';
 
 export type PageViewMode =
@@ -116,7 +118,7 @@ export interface OpenPdfDocumentTab {
   id: string;
   fileName: string;
   desktopFilePath?: string;
-  fileHandle?: any;
+  fileHandle?: WritableFileHandle;
   pdfBytes: Uint8Array;
   currentPage: number;
   totalPages: number;
