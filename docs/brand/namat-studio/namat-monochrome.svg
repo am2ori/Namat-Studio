@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <rect x="48" y="26" width="58" height="10" rx="5" fill="currentColor" fill-opacity="0.9"/>
+  <rect x="22" y="26" width="20" height="10" rx="5" fill="currentColor"/>
+  <rect x="44" y="42" width="62" height="10" rx="5" fill="currentColor" fill-opacity="0.45"/>
+  <text x="64" y="98" text-anchor="middle" font-family="'Thmanyah Serif Display', 'Thmanyah Sans', 'Cairo', sans-serif" font-weight="900" font-size="44" fill="currentColor">نمط</text>
+</svg>

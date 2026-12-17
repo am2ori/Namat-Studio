@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="namat-studio-acc" x1="20" y1="26" x2="48" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+  </defs>
+  <rect id="icon-bg" width="128" height="128" rx="28" fill="#111318"/>
+  <rect id="icon-frame" x="1" y="1" width="126" height="126" rx="27" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="2"/>
+  <!-- Top Pattern Bars (RTL: Right main bar + Left luminous keystone) -->
+  <rect x="48" y="26" width="58" height="10" rx="5" fill="#FFFFFF" fill-opacity="0.88"/>
+  <rect x="22" y="26" width="20" height="10" rx="5" fill="url(#namat-studio-acc)"/>
+  <rect x="44" y="42" width="62" height="10" rx="5" fill="#FFFFFF" fill-opacity="0.38"/>
+  <!-- Anchored Wordmark: نمط in Thmanyah Serif Display -->
+  <text x="64" y="98" text-anchor="middle" font-family="'Thmanyah Serif Display', 'Thmanyah Sans', 'Cairo', sans-serif" font-weight="900" font-size="44" fill="#FFFFFF">نمط</text>
+</svg>
