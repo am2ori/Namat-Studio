@@ -19,6 +19,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - A plain browser no longer polls a non-existent desktop host API every second.
 
 ### Added
+- Unsaved-changes guard: a dot on tabs with unsaved work, a confirmation before closing such a tab,
+  and the browser's "leave site?" warning when closing the window.
+- Arabic fonts (Cairo, Tajawal) are bundled with the app instead of loaded from Google Fonts; the app
+  makes no third-party requests and a strict Content-Security-Policy blocks them.
 - End-to-end tests (Playwright) and a security test for the desktop host, both run in CI.
 - ESLint, Dependabot, CodeQL.
 - `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `THIRD_PARTY_NOTICES.md`, issue and

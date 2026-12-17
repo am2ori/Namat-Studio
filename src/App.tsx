@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import {
   FileUp,
@@ -115,6 +115,7 @@ import { PageTextModal } from './components/PageTextModal';
 import { PresentationModeModal } from './components/PresentationModeModal';
 import { AboutVersionModal } from './components/AboutVersionModal';
 import { hostFetch, isDesktopHost } from './services/desktopHost';
+import { editSignature, hasUnsavedChanges } from './services/dirtyState';
 
 const DEFAULT_WATERMARK: WatermarkSettings = {
   enabled: false,
@@ -556,6 +557,20 @@ export function App() {
           subject: 'PDF Document',
           keywords: 'PDF, UTS Studio',
         };
+        // "Clean" means: the file as it is on disk. Annotations / field values restored from the
+        // Recent Files list are unsaved work, so they count as changes against this baseline.
+        const pristineFields =
+          options?.restoredFormFields && options.restoredFormFields.length > 0
+            ? await extractAllFormFields(doc)
+            : extractedFields;
+        const savedSignature = editSignature({
+          pdfBytes: bytes,
+          annotations: [],
+          formFields: pristineFields,
+          watermark: { ...DEFAULT_WATERMARK },
+          pageNumbers: { ...DEFAULT_PAGE_NUMBERS },
+          metadata: initialMeta,
+        });
 
         const newTab: OpenPdfDocumentTab = {
           id: newTabId,
@@ -572,6 +587,7 @@ export function App() {
           watermark: { ...DEFAULT_WATERMARK },
           pageNumbers: { ...DEFAULT_PAGE_NUMBERS },
           metadata: initialMeta,
+          savedSignature,
         };
 
         setOpenDocs((prev) => [...prev, newTab]);
@@ -710,9 +726,43 @@ export function App() {
     }
   };
 
+  // Tabs holding changes that were not saved yet (shown with a dot, guarded on close / leave)
+  const unsavedTabIds = useMemo(
+    () => new Set(openDocs.filter((d) => hasUnsavedChanges(d)).map((d) => d.id)),
+    [openDocs]
+  );
+
+  // The browser / app window must ask before it is closed or reloaded with unsaved work
+  useEffect(() => {
+    if (unsavedTabIds.size === 0) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [unsavedTabIds]);
+
+  // Remember that the active tab's current edits are on disk now
+  const markActiveTabSaved = useCallback(
+    (signature: string) => {
+      setOpenDocs((prev) => prev.map((d) => (d.id === activeDocId ? { ...d, savedSignature: signature } : d)));
+    },
+    [activeDocId]
+  );
+
   // Close an open Document Tab
   const handleCloseDocumentTab = async (e: React.MouseEvent | null, tabId: string) => {
     e?.stopPropagation();
+    if (unsavedTabIds.has(tabId)) {
+      const name = openDocs.find((d) => d.id === tabId)?.fileName || '';
+      const ok = window.confirm(
+        lang === 'ar'
+          ? `في الملف «${name}» تعديلات غير محفوظة. هل تريد إغلاقه وفقدانها؟`
+          : `"${name}" has unsaved changes. Close it and lose them?`
+      );
+      if (!ok) return;
+    }
     const remaining = openDocs.filter((d) => d.id !== tabId);
 
     if (remaining.length === 0) {
@@ -1037,6 +1087,7 @@ export function App() {
   // away the user's ability to keep editing or undo.
   const handleSaveOverwriteOriginal = async () => {
     if (!pdfBytes) return;
+    const signatureAtSave = editSignature({ pdfBytes, annotations, formFields, watermark, pageNumbers, metadata });
     setIsExporting(true);
     try {
       const finalBytes = await buildFinalPdfBytes();
@@ -1053,6 +1104,7 @@ export function App() {
           }
         );
         if (res.ok) {
+          markActiveTabSaved(signatureAtSave);
           showToast(
             lang === 'ar'
               ? `تم الحفظ فوق الملف الأصلي مباشرة (${fileName}) ✓`
@@ -1067,6 +1119,7 @@ export function App() {
         const writable = await fileHandle.createWritable();
         await writable.write(finalBytes);
         await writable.close();
+        markActiveTabSaved(signatureAtSave);
         showToast(
           lang === 'ar'
             ? `تم الحفظ فوق الملف الأصلي مباشرة (${fileName}) ✓`
@@ -1090,6 +1143,7 @@ export function App() {
         await writable.write(finalBytes);
         await writable.close();
         setFileHandle(saveHandle);
+        markActiveTabSaved(signatureAtSave);
         showToast(
           lang === 'ar'
             ? `تم حفظ التعديلات على الملف (${saveHandle.name || fileName}) ✓`
@@ -1106,6 +1160,7 @@ export function App() {
       a.download = fileName || 'document.pdf';
       a.click();
       URL.revokeObjectURL(url);
+      markActiveTabSaved(signatureAtSave);
       showToast(
         lang === 'ar'
           ? `تم حفظ الملف بنفس الاسم الأصلي (${fileName}) ✓`
@@ -1123,6 +1178,7 @@ export function App() {
   // Option 2: Save As (Choose new location / filename)
   const handleSaveAsNewFile = async () => {
     if (!pdfBytes) return;
+    const signatureAtSave = editSignature({ pdfBytes, annotations, formFields, watermark, pageNumbers, metadata });
     setIsExporting(true);
     try {
       const finalBytes = await buildFinalPdfBytes();
@@ -1143,6 +1199,7 @@ export function App() {
         await writable.close();
         setFileHandle(saveHandle);
         if (saveHandle.name) setFileName(saveHandle.name);
+        markActiveTabSaved(signatureAtSave);
         showToast(
           lang === 'ar'
             ? `تم حفظ الملف باسم "${saveHandle.name}" بنجاح ✓`
@@ -1158,6 +1215,7 @@ export function App() {
       a.download = fileName || 'document.pdf';
       a.click();
       URL.revokeObjectURL(url);
+      markActiveTabSaved(signatureAtSave);
       showToast(lang === 'ar' ? 'تم حفظ الملف بنجاح ✓' : 'File saved successfully ✓');
     } catch (err: any) {
       if (err?.name === 'AbortError') return;
@@ -2132,6 +2190,17 @@ export function App() {
               >
                 <img src="/icon.svg" alt="" className="w-3.5 h-3.5 rounded-sm shrink-0" />
                 <span className="truncate">{doc.fileName}</span>
+                {unsavedTabIds.has(doc.id) && (
+                  <span
+                    data-testid="unsaved-dot"
+                    role="img"
+                    aria-label={lang === 'ar' ? 'تعديلات غير محفوظة' : 'Unsaved changes'}
+                    title={lang === 'ar' ? 'تعديلات غير محفوظة' : 'Unsaved changes'}
+                    className="text-amber-500 leading-none"
+                  >
+                    ●
+                  </span>
+                )}
                 {modCount > 0 && (
                   <span className="px-1.5 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 text-[10px]">
                     {modCount}

@@ -1,0 +1,75 @@
+import { test, expect } from '@playwright/test';
+import { installFakeSavePicker, makeSamplePdf, openPdf, readSaves } from './helpers';
+
+const WATERMARK_INPUT = 'مثال: نسخة أصلية - سري للغاية';
+
+async function makeAnEdit(page: import('@playwright/test').Page) {
+  await page.getByRole('button', { name: 'أدوات وحفظ' }).first().click();
+  await page.locator('input[type=checkbox]').nth(0).check(); // watermark on
+  await page.getByPlaceholder(WATERMARK_INPUT).fill('DRAFT');
+}
+
+test.describe('unsaved changes are never lost silently', () => {
+  test('a fresh file is clean, an edit marks the tab, saving clears the mark', async ({ page }) => {
+    await installFakeSavePicker(page);
+    await openPdf(page, await makeSamplePdf(3));
+    const dot = page.getByTestId('unsaved-dot');
+    await expect(dot).toHaveCount(0);
+
+    await makeAnEdit(page);
+    await expect(dot).toHaveCount(1);
+
+    await page.getByRole('button', { name: 'حفظ فوق الملف الأصلي (Ctrl+S)' }).click();
+    await expect.poll(async () => (await readSaves(page)).length).toBe(1);
+    await expect(dot).toHaveCount(0);
+
+    await page.getByPlaceholder(WATERMARK_INPUT).fill('DRAFT 2');
+    await expect(dot).toHaveCount(1);
+  });
+
+  test('closing a tab with unsaved changes asks first, and cancelling keeps the tab', async ({ page }) => {
+    await openPdf(page, await makeSamplePdf(3));
+    await makeAnEdit(page);
+
+    const messages: string[] = [];
+    page.once('dialog', (d) => {
+      messages.push(d.message());
+      void d.dismiss();
+    });
+    await page.getByTitle('إغلاق التبويب الحالي').first().click();
+    await expect.poll(() => messages.length).toBe(1);
+    await expect(page.getByTestId('unsaved-dot')).toHaveCount(1); // still open
+
+    page.once('dialog', (d) => void d.accept());
+    await page.getByTitle('إغلاق التبويب الحالي').first().click();
+    await expect(page.getByTitle('إغلاق التبويب الحالي')).toHaveCount(0); // the tab is gone
+  });
+
+  test('closing a clean tab does not ask', async ({ page }) => {
+    await openPdf(page, await makeSamplePdf(3));
+    let asked = false;
+    page.on('dialog', (d) => {
+      asked = true;
+      void d.dismiss();
+    });
+    await page.getByTitle('إغلاق التبويب الحالي').first().click();
+    await expect(page.getByTitle('إغلاق التبويب الحالي')).toHaveCount(0);
+    expect(asked).toBe(false);
+  });
+
+  test('leaving the page asks for confirmation only while there are unsaved changes', async ({ page }) => {
+    // Headless Chromium does not show the real "Leave site?" dialog, so check what the browser checks:
+    // whether the page cancels a `beforeunload` event.
+    const cancelsUnload = () =>
+      page.evaluate(() => {
+        const event = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(event);
+        return event.defaultPrevented;
+      });
+
+    await openPdf(page, await makeSamplePdf(3));
+    expect(await cancelsUnload()).toBe(false);
+    await makeAnEdit(page);
+    expect(await cancelsUnload()).toBe(true);
+  });
+});

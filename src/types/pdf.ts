@@ -127,6 +127,8 @@ export interface OpenPdfDocumentTab {
   watermark: WatermarkSettings;
   pageNumbers: PageNumberSettings;
   metadata: PdfDocumentMetadata;
+  /** `editSignature()` of the state when the tab was opened or last saved; differs => unsaved changes. */
+  savedSignature?: string;
 }
 
 export interface RecentPdfFileRecord {
