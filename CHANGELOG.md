@@ -64,6 +64,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
   from its edge when it overflows.
 
 ### Added
+- Release automation: pushing a version tag builds, tests and checks the web version and prepares a draft
+  release with a zip, SHA-256 sums, a software bill of materials (SBOM) and a signed build-provenance
+  attestation, using the notes from this file (see `docs/releasing.md`).
 - Safer saving: before anything is written, the new PDF is re-opened and checked (valid header, end
   marker, same page count). If it is not sound, nothing is saved and the original is left alone. After
   writing in place the file size is read back, and a mismatch is reported as an error instead of

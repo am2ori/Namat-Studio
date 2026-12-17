@@ -1,0 +1,94 @@
+name: Release
+
+# Pushing a tag such as v2.1.0 builds the web version, checks it, and prepares a DRAFT GitHub release with:
+#   - the web build as a zip, its SHA-256 sums, and a software bill of materials (CycloneDX SBOM)
+#   - a signed build-provenance attestation for each file (who built it, from which commit)
+#   - the release notes taken from CHANGELOG.md
+# It stays a draft until a maintainer reads it and presses "Publish release".
+# Desktop installers (signed .msi / .dmg) are added here in phase 5 of PLAN.md.
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and draft the release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write      # create the draft release
+      id-token: write      # sign the provenance attestation
+      attestations: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Check the tag, package.json, CHANGELOG and in-app changelog agree
+        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" --notes release-notes.md
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint and unit tests
+        run: |
+          npm run lint
+          npm test
+
+      - name: Build and check the JavaScript budget
+        run: |
+          npm run build
+          npm run check:bundle
+
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: End-to-end tests against the build that will be released
+        run: npm run test:e2e
+
+      - name: Package the web build, SBOM and checksums
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir release
+          (cd dist && zip -r -X "../release/uts-pdf-studio-web-${VERSION}.zip" .)
+          npm sbom --sbom-format cyclonedx --omit dev > "release/uts-pdf-studio-${VERSION}.sbom.cdx.json"
+          (cd release && sha256sum -- * > SHA256SUMS.txt)
+          cat release/SHA256SUMS.txt
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: 'release/*'
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          FLAGS=""
+          case "$GITHUB_REF_NAME" in *-*) FLAGS="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" release/* \
+            --draft $FLAGS \
+            --title "UTS PDF Studio ${GITHUB_REF_NAME}" \
+            --notes-file release-notes.md \
+            --verify-tag
+
+      - name: Upload failure report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: test-results/
