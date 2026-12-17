@@ -8,13 +8,7 @@ import React, {
   useMemo,
 } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
-import {
-  FileUp,
-  Search,
-  CheckCircle2,
-  RotateCcw,
-  X,
-} from 'lucide-react';
+import { FileUp, CheckCircle2 } from 'lucide-react';
 import {
   AppLanguage,
   AppWorkspaceTab,
@@ -61,7 +55,6 @@ import {
   removeRecentFileRecord,
   clearAllRecentFiles,
 } from './services/recentFilesDb';
-import { getTranslations } from './i18n/translations';
 import { APP_AUTHOR, APP_WEBSITE_LABEL } from './version';
 import { PdfPageWorkspace } from './components/PdfPageWorkspace';
 import { ThumbnailsSidebar } from './components/ThumbnailsSidebar';
@@ -70,6 +63,9 @@ import { WelcomeScreen } from './components/WelcomeScreen';
 import { StatusBar } from './components/StatusBar';
 import { AppMenuBar, type MenuId } from './components/AppMenuBar';
 import { WorkspaceToolbar } from './components/WorkspaceToolbar';
+import { FormFieldsBanner } from './components/FormFieldsBanner';
+import { HelperBanner } from './components/HelperBanner';
+import { SearchBar } from './components/SearchBar';
 import { lazyModal } from './components/lazyModal';
 import { UpdateBanner } from './components/UpdateBanner';
 import { ThumbnailQueue } from './services/thumbnailQueue';
@@ -111,7 +107,6 @@ export function App() {
     const saved = localStorage.getItem('uts_pdf_lang');
     return saved === 'en' ? 'en' : 'ar';
   });
-  const t = getTranslations(lang);
 
   // Page View Mode ('continuous' | 'single' | 'two-page') — continuous by default for smooth scrolling!
   const [pageViewMode, setPageViewMode] = useState<PageViewMode>(() => {
@@ -1660,103 +1655,33 @@ export function App() {
 
           {/* ==================== INTERACTIVE ACROFORM FIELDS BANNER ==================== */}
           {formFields.length > 0 && (activeTab === 'read' || activeTab === 'edit') && (
-            <div className="bg-indigo-50 dark:bg-indigo-950/80 border-b border-indigo-200 dark:border-indigo-800 px-3 py-1 flex items-center justify-between gap-2 text-xs font-extrabold text-indigo-900 dark:text-indigo-200 z-20 shrink-0 overflow-x-auto no-scrollbar">
-              <div className="flex items-center gap-2 whitespace-nowrap">
-                <span className="px-2 py-0.5 rounded-lg bg-indigo-600 text-white text-[11px]">
-                  {t.interactiveFormBadge} ({formFields.length})
-                </span>
-                <span>
-                  {currentPageFormFieldsCount > 0
-                    ? `${t.interactiveFormHint} (${currentPageFormFieldsCount})`
-                    : t.interactiveFormHint}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setHighlightFormFields(!highlightFormFields)}
-                  className={`px-2 py-0.5 rounded-lg text-[11px] font-extrabold border whitespace-nowrap transition ${
-                    highlightFormFields
-                      ? 'bg-blue-600 text-white border-blue-600'
-                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
-                  }`}
-                >
-                  {highlightFormFields ? t.highlightFieldsOn : t.highlightFieldsOff}
-                </button>
-
-                {!isViewOnlyLocked && (
-                  <button
-                    type="button"
-                    onClick={handleClearAllFormFields}
-                    className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-red-50 text-red-600 border border-slate-300 dark:border-slate-700 text-[11px] font-bold whitespace-nowrap transition"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>{t.clearFields}</span>
-                  </button>
-                )}
-              </div>
-            </div>
+            <FormFieldsBanner
+              lang={lang}
+              fieldCount={formFields.length}
+              currentPageFieldCount={currentPageFormFieldsCount}
+              highlightFields={highlightFormFields}
+              onToggleHighlight={() => setHighlightFormFields(!highlightFormFields)}
+              canClear={!isViewOnlyLocked}
+              onClearAll={handleClearAllFormFields}
+            />
           )}
 
           {/* ==================== HELPER INSTRUCTION BAR ==================== */}
           {helperBannerText && (
-            <div className="bg-blue-600 text-white px-3 py-1 text-xs font-bold flex items-center justify-center gap-2 z-20 shadow-sm shrink-0">
-              <span className="truncate">💡 {helperBannerText}</span>
-              <button
-                type="button"
-                onClick={() => setActiveTool('select')}
-                className="px-2 py-0.5 rounded-lg bg-white/20 hover:bg-white/30 text-[11px] font-extrabold transition shrink-0"
-              >
-                {lang === 'ar' ? 'إلغاء' : 'Cancel'}
-              </button>
-            </div>
+            <HelperBanner lang={lang} text={helperBannerText} onCancel={() => setActiveTool('select')} />
           )}
 
           {/* ==================== SEARCH BAR DROPDOWN ==================== */}
           {showSearchBar && (
-            <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 py-1.5 flex flex-wrap items-center justify-center gap-2 z-20 shrink-0">
-              <div className="relative flex-1 min-w-[200px] max-w-md">
-                <Search className="w-4 h-4 text-slate-400 absolute end-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => handleRunSearch(e.target.value)}
-                  placeholder={
-                    lang === 'ar'
-                      ? 'ابحث عن أي كلمة داخل المستند...'
-                      : 'Search text across all pages...'
-                  }
-                  className="w-full pe-9 ps-3 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              {searchQuery.trim() && (
-                <div className="flex items-center gap-1 text-xs font-bold overflow-x-auto no-scrollbar max-w-full">
-                  <span className="text-slate-500 shrink-0">({searchMatches.length}):</span>
-                  {searchMatches.map((m, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => jumpToPage(m.pageNumber)}
-                      className={`px-2 py-0.5 rounded-lg border transition shrink-0 ${
-                        currentPage === m.pageNumber
-                          ? 'bg-blue-600 text-white border-blue-600'
-                          : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700'
-                      }`}
-                    >
-                      {t.pageLabel} {m.pageNumber}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={() => setShowSearchBar(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+            <SearchBar
+              lang={lang}
+              query={searchQuery}
+              matches={searchMatches}
+              currentPage={currentPage}
+              onQueryChange={handleRunSearch}
+              onJumpToPage={jumpToPage}
+              onClose={() => setShowSearchBar(false)}
+            />
           )}
 
           {/* ==================== MAIN WORKSPACE AREA ==================== */}
