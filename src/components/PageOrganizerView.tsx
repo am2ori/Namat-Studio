@@ -14,9 +14,12 @@ import {
   Eye,
 } from 'lucide-react';
 import { AppLanguage } from '../types/pdf';
+import { LazyThumbFrame } from './LazyThumbFrame';
 
 interface PageOrganizerViewProps {
   thumbnails: string[];
+  requestThumbnail?: (pageNumber: number) => void;
+  cancelThumbnail?: (pageNumber: number) => void;
   currentPage: number;
   onSelectPageToView: (pageNumber: number) => void;
   onRotatePage: (pageNumber: number, delta: 90 | -90) => void;
@@ -71,6 +74,8 @@ const TEXT = {
 
 export const PageOrganizerView: React.FC<PageOrganizerViewProps> = ({
   thumbnails,
+  requestThumbnail,
+  cancelThumbnail,
   currentPage,
   onSelectPageToView,
   onRotatePage,
@@ -221,7 +226,11 @@ export const PageOrganizerView: React.FC<PageOrganizerViewProps> = ({
                 </div>
 
                 {/* Page Thumbnail Preview */}
-                <div
+                <LazyThumbFrame
+                  pageNumber={pageNum}
+                  hasThumb={!!thumb}
+                  requestThumbnail={requestThumbnail}
+                  cancelThumbnail={cancelThumbnail}
                   onClick={() => onSelectPageToView(pageNum)}
                   className="relative flex-1 bg-slate-100 dark:bg-slate-950 rounded-xl overflow-hidden flex items-center justify-center min-h-[150px] sm:min-h-[210px] p-1.5 sm:p-2 cursor-pointer border border-slate-200/70 dark:border-slate-800"
                 >
@@ -234,7 +243,7 @@ export const PageOrganizerView: React.FC<PageOrganizerViewProps> = ({
                   ) : (
                     <span className="text-[11px] text-slate-400">{tx.loadingPreview}</span>
                   )}
-                </div>
+                </LazyThumbFrame>
 
                 {/* Easy 1-Click Page Actions */}
                 <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 grid grid-cols-6 gap-0.5 sm:gap-1">

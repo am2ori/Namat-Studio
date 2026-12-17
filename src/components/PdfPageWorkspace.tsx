@@ -20,7 +20,7 @@ import {
   PageNumberSettings,
   NormalizedPoint,
 } from '../types/pdf';
-import { renderPageToCanvas } from '../services/pdfEngine';
+import { releasePageCanvas, renderPageToCanvas } from '../services/pdfEngine';
 
 interface PdfPageWorkspaceProps {
   pdfDoc: pdfjsLib.PDFDocumentProxy;
@@ -227,13 +227,13 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
     const el = sheetContainerRef.current;
     if (!el) return;
 
+    // Windowed rendering: a page is drawn only while it is within ~1000px of the viewport and its
+    // pixels are freed when it leaves, so memory stays flat however long the document is.
     const obs = new IntersectionObserver(
       (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setIsNearViewport(true);
-          }
-        }
+        // Only the last entry reflects the current state of this single observed element.
+        const last = entries[entries.length - 1];
+        if (last) setIsNearViewport(last.isIntersecting);
       },
       { rootMargin: '1000px 0px' }
     );
@@ -241,34 +241,48 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
     return () => obs.disconnect();
   }, [isLazyContinuous]);
 
-  // Render PDF page when near viewport
+  // Render the page while it is near the viewport; free its canvas when it is not.
   useEffect(() => {
-    if (!isNearViewport || !pdfCanvasRef.current) return;
-    let cancelled = false;
+    const canvas = pdfCanvasRef.current;
+    if (!canvas) return;
+    if (!isNearViewport) {
+      releasePageCanvas(canvas);
+      setIsRendering(false);
+      return;
+    }
+    const controller = new AbortController();
     const render = async () => {
-      if (!pdfCanvasRef.current) return;
       setIsRendering(true);
       try {
         const dims = await renderPageToCanvas(
           pdfDoc,
           pageNumber,
-          pdfCanvasRef.current,
-          scale
+          canvas,
+          scale,
+          controller.signal
         );
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setPageSize(dims);
         }
       } catch (err) {
         console.error('Error rendering PDF page:', err);
       } finally {
-        if (!cancelled) setIsRendering(false);
+        if (!controller.signal.aborted) setIsRendering(false);
       }
     };
     render();
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [pdfDoc, pageNumber, scale, isNearViewport]);
+
+  // Release the canvas when the page component goes away (tab closed, document reloaded).
+  useEffect(() => {
+    const canvas = pdfCanvasRef.current;
+    return () => {
+      if (canvas) releasePageCanvas(canvas);
+    };
+  }, []);
 
   // Handle global pointer move/up for moving or resizing annotations smoothly
   useEffect(() => {

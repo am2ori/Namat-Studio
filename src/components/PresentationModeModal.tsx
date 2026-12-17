@@ -23,6 +23,7 @@ import {
   PdfFormField,
 } from '../types/pdf';
 import { renderPageToCanvas } from '../services/pdfEngine';
+import { LazyThumbFrame } from './LazyThumbFrame';
 import { getTranslations } from '../i18n/translations';
 
 interface PresentationModeModalProps {
@@ -35,6 +36,8 @@ interface PresentationModeModalProps {
   annotations: PdfAnnotation[];
   formFields: PdfFormField[];
   thumbnails: string[];
+  requestThumbnail?: (pageNumber: number) => void;
+  cancelThumbnail?: (pageNumber: number) => void;
   lang: AppLanguage;
 }
 
@@ -48,6 +51,8 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
   annotations,
   formFields,
   thumbnails,
+  requestThumbnail,
+  cancelThumbnail,
   lang,
 }) => {
   const t = getTranslations(lang);
@@ -484,13 +489,19 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                     : 'border-transparent hover:border-slate-600 bg-slate-800/70'
                 }`}
               >
-                <div className="w-20 h-28 bg-white rounded overflow-hidden flex items-center justify-center">
+                <LazyThumbFrame
+                  pageNumber={pNum}
+                  hasThumb={!!thumb}
+                  requestThumbnail={requestThumbnail}
+                  cancelThumbnail={cancelThumbnail}
+                  className="w-20 h-28 bg-white rounded overflow-hidden flex items-center justify-center"
+                >
                   {thumb ? (
                     <img src={thumb} alt={`Slide ${pNum}`} className="w-full h-full object-contain" />
                   ) : (
                     <span className="text-slate-400 text-xs">{pNum}</span>
                   )}
-                </div>
+                </LazyThumbFrame>
                 <span className="text-[11px] font-extrabold mt-1">
                   {t.slideWord} {pNum}
                 </span>

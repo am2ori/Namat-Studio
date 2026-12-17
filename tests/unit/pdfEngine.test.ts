@@ -5,6 +5,7 @@ import {
   duplicatePageBytes,
   exportFlattenedPdfBytes,
   extractPagesBytes,
+  findSearchMatches,
   insertBlankPageBytes,
   mergePdfFilesBytes,
   movePageBytes,
@@ -204,5 +205,37 @@ describe('Arabic search normalisation', () => {
     expect(normalizeArabicText('على')).toBe(normalizeArabicText('علي'));
     expect(normalizeArabicText('مـــداد')).toBe('مداد');
     expect(normalizeArabicText('')).toBe('');
+  });
+});
+
+describe('findSearchMatches', () => {
+  const pages = new Map<number, string>([
+    [1, 'Hello World'],
+    [2, 'مرحبا بكم في المستند'],
+    [3, 'nothing here'],
+    [4, 'say hello again'],
+  ]);
+
+  it('returns matching pages in page order, case-insensitively', () => {
+    expect(findSearchMatches('HELLO', pages).map((m) => m.pageNumber)).toEqual([1, 4]);
+  });
+
+  it('ignores blank queries', () => {
+    expect(findSearchMatches('   ', pages)).toEqual([]);
+  });
+
+  it('finds Arabic text and builds a snippet around the match', () => {
+    const [match] = findSearchMatches('المستند', pages);
+    expect(match.pageNumber).toBe(2);
+    expect(match.snippet).toContain('المستند');
+  });
+
+  it('matches visual-order (reversed) Arabic text too', () => {
+    const reversed = new Map([[1, [...'المستند'].reverse().join('')]]);
+    expect(findSearchMatches('المستند', reversed).map((m) => m.pageNumber)).toEqual([1]);
+  });
+
+  it('returns nothing when the index is still empty', () => {
+    expect(findSearchMatches('hello', new Map())).toEqual([]);
   });
 });

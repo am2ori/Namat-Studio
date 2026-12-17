@@ -8,6 +8,7 @@ import {
   PageNumberSettings,
   PdfDocumentMetadata,
   NormalizedPoint,
+  SearchMatch,
 } from '../types/pdf';
 import { ensureArabicFontsLoaded } from './fonts';
 
@@ -231,10 +232,19 @@ export function normalizeArabicText(input: string): string {
  * Extract readable text from all pages for instant full-text search & copy
  */
 export async function extractAllPagesText(
-  pdfDoc: pdfjsLib.PDFDocumentProxy
+  pdfDoc: pdfjsLib.PDFDocumentProxy,
+  options: {
+    /** Polled between pages; return true to stop (document closed or replaced). */
+    shouldCancel?: () => boolean;
+    /** Called every `progressEvery` pages with the text collected so far. */
+    onProgress?: (partial: Map<number, string>) => void;
+    progressEvery?: number;
+  } = {}
 ): Promise<Map<number, string>> {
+  const { shouldCancel, onProgress, progressEvery = 25 } = options;
   const map = new Map<number, string>();
   for (let i = 1; i <= pdfDoc.numPages; i++) {
+    if (shouldCancel?.()) return map;
     try {
       const page = await pdfDoc.getPage(i);
       const textContent = await page.getTextContent();
@@ -257,8 +267,40 @@ export async function extractAllPagesText(
     } catch {
       map.set(i, '');
     }
+    if (onProgress && i % progressEvery === 0 && i < pdfDoc.numPages) onProgress(map);
   }
   return map;
+}
+
+/**
+ * Finds the pages whose text contains `query` (Arabic-normalised, case-insensitive; also tries the
+ * reversed query because some PDFs store Arabic in visual order). Pure: used by search and unit tests.
+ */
+export function findSearchMatches(
+  query: string,
+  pagesText: Map<number, string>
+): SearchMatch[] {
+  if (!query.trim()) return [];
+  const results: SearchMatch[] = [];
+  const normQuery = normalizeArabicText(query.trim()).toLowerCase();
+  const reversedQuery = normQuery.split('').reverse().join('');
+
+  pagesText.forEach((rawText, pageNumber) => {
+    const normPageText = normalizeArabicText(rawText).toLowerCase();
+    let idx = normPageText.indexOf(normQuery);
+    if (idx === -1 && reversedQuery.length > 1) {
+      idx = normPageText.indexOf(reversedQuery);
+    }
+    if (idx !== -1) {
+      const start = Math.max(0, idx - 25);
+      const end = Math.min(rawText.length, idx + normQuery.length + 35);
+      results.push({
+        pageNumber,
+        snippet: '...' + rawText.slice(start, end) + '...',
+      });
+    }
+  });
+  return results;
 }
 
 /**
@@ -271,7 +313,8 @@ export async function renderPageToCanvas(
   pdfDoc: pdfjsLib.PDFDocumentProxy,
   pageNumber: number,
   targetCanvas: HTMLCanvasElement,
-  scale: number
+  scale: number,
+  signal?: AbortSignal
 ): Promise<{ width: number; height: number }> {
   // 1. Cancel any previous render task running for this targetCanvas
   const existingTask = activeCanvasRenderTasks.get(targetCanvas);
@@ -292,6 +335,9 @@ export async function renderPageToCanvas(
   const pixelHeight = Math.max(1, Math.floor(viewport.height * dpr));
   const cssWidth = Math.max(1, Math.floor(viewport.width));
   const cssHeight = Math.max(1, Math.floor(viewport.height));
+
+  // The caller may have scrolled away (or unmounted) while the page was loading.
+  if (signal?.aborted) return { width: cssWidth, height: cssHeight };
 
   // 2. Render to a completely isolated offscreen canvas first
   const offscreenCanvas = document.createElement('canvas');
@@ -326,6 +372,8 @@ export async function renderPageToCanvas(
   }
 
   // 3. Atomically copy the finished crisp render onto the visible targetCanvas
+  // (unless the caller gave up in the meantime: that would resurrect a freed canvas).
+  if (signal?.aborted) return { width: cssWidth, height: cssHeight };
   targetCanvas.width = pixelWidth;
   targetCanvas.height = pixelHeight;
   targetCanvas.style.width = `${cssWidth}px`;
@@ -339,6 +387,26 @@ export async function renderPageToCanvas(
   }
 
   return { width: cssWidth, height: cssHeight };
+}
+
+/**
+ * Frees the pixel memory of a page canvas that has left the viewport (windowed rendering).
+ * Cancels any in-flight render for it and shrinks the backing store to 0x0; the page frame
+ * keeps its CSS size, so the scroll height does not change. A later call to
+ * `renderPageToCanvas` brings the canvas back.
+ */
+export function releasePageCanvas(canvas: HTMLCanvasElement): void {
+  const task = activeCanvasRenderTasks.get(canvas);
+  if (task) {
+    try {
+      task.cancel();
+    } catch {
+      // ignore cancel errors
+    }
+    activeCanvasRenderTasks.delete(canvas);
+  }
+  canvas.width = 0;
+  canvas.height = 0;
 }
 
 /**

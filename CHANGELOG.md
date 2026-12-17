@@ -14,6 +14,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Updated Vite to a patched version.
 
 ### Changed
+- Long documents stay light: only pages near the viewport are drawn and the others free their memory
+  (a 300-page file used ~1 GB after scrolling through it, now a few MB). Sidebar thumbnails are drawn
+  when they come into view instead of all at once, and the text index for search is built in the
+  background in small steps.
 - "Recent files" no longer reads every stored PDF when the start screen opens, and turning pages no
   longer rewrites the whole PDF in the browser database (existing recent files are migrated
   automatically).

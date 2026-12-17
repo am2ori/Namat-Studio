@@ -79,7 +79,7 @@ import {
   extractAllFormFields,
   renderPageThumbnail,
   extractAllPagesText,
-  normalizeArabicText,
+  findSearchMatches,
   exportFlattenedPdfBytes,
   rotatePageBytes,
   rotateAllPagesBytes,
@@ -111,6 +111,8 @@ import { PdfPageWorkspace } from './components/PdfPageWorkspace';
 import { SignatureModal } from './components/SignatureModal';
 import { StampModal } from './components/StampModal';
 import { PageOrganizerView } from './components/PageOrganizerView';
+import { LazyThumbFrame } from './components/LazyThumbFrame';
+import { ThumbnailQueue } from './services/thumbnailQueue';
 import { ToolsAndSaveView } from './components/ToolsAndSaveView';
 import { InstallAppModal } from './components/InstallAppModal';
 import { PageTextModal } from './components/PageTextModal';
@@ -191,6 +193,7 @@ export function App() {
   const [isAutoFit, setIsAutoFit] = useState<boolean>(true);
   const [useVectorFontEngine] = useState<boolean>(false);
   const [thumbnails, setThumbnails] = useState<string[]>([]);
+  const [thumbnailEpoch, setThumbnailEpoch] = useState<number>(0);
   const [pagesTextMap, setPagesTextMap] = useState<Map<number, string>>(new Map());
 
   // UI & Navigation state
@@ -243,6 +246,7 @@ export function App() {
   const mainViewportRef = useRef<HTMLElement | null>(null);
   const loadedDesktopFileIdsRef = useRef<Set<number>>(new Set());
   const thumbnailTaskGenRef = useRef<number>(0);
+  const thumbnailQueueRef = useRef<ThumbnailQueue | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -442,6 +446,8 @@ export function App() {
     metadata,
   ]);
 
+  const firstThumbnail = thumbnails[0];
+
   // Update recent file entry when user navigates pages or edits annotations/fields
   useEffect(() => {
     if (!activeDocId || !pdfBytes || !fileName) return;
@@ -455,7 +461,7 @@ export function App() {
         lastPage: currentPage,
         lastOpenedAt: Date.now(),
         fileSize: pdfBytes.byteLength,
-        thumbnailDataUrl: thumbnails[0] || undefined,
+        thumbnailDataUrl: firstThumbnail || undefined,
         annotations,
         formFields,
       };
@@ -475,31 +481,58 @@ export function App() {
     pdfBytes,
     totalPages,
     currentPage,
-    thumbnails,
+    firstThumbnail,
     annotations,
     formFields,
     refreshRecentFiles,
   ]);
 
-  // Populate thumbnails and searchable text in background for a loaded PDFDocumentProxy
+  // Prepare lazy thumbnails and incremental text indexing for a loaded PDFDocumentProxy.
+  // Thumbnails are rendered only when a list asks for them (see LazyThumbFrame).
   const populateThumbnailsAndText = useCallback(async (doc: pdfjsLib.PDFDocumentProxy) => {
     const genId = ++thumbnailTaskGenRef.current;
-    const thumbs: string[] = new Array(doc.numPages).fill('');
-    setThumbnails([...thumbs]);
+    thumbnailQueueRef.current?.dispose();
 
-    for (let i = 1; i <= doc.numPages; i++) {
-      if (thumbnailTaskGenRef.current !== genId) return;
-      const dataUrl = await renderPageThumbnail(doc, i, 180);
-      if (thumbnailTaskGenRef.current !== genId) return;
-      thumbs[i - 1] = dataUrl;
-      setThumbnails([...thumbs]);
-    }
+    setThumbnails(new Array(doc.numPages).fill(''));
+    setPagesTextMap(new Map());
 
-    const textMap = await extractAllPagesText(doc);
-    if (thumbnailTaskGenRef.current === genId) {
-      setPagesTextMap(textMap);
-    }
+    const queue = new ThumbnailQueue(
+      (pageNumber) => renderPageThumbnail(doc, pageNumber, 180),
+      (pageNumber, dataUrl) => {
+        if (thumbnailTaskGenRef.current !== genId) return;
+        setThumbnails((prev) => {
+          if (prev.length !== doc.numPages || prev[pageNumber - 1] === dataUrl) return prev;
+          const next = prev.slice();
+          next[pageNumber - 1] = dataUrl;
+          return next;
+        });
+      }
+    );
+    thumbnailQueueRef.current = queue;
+    setThumbnailEpoch(genId);
+    queue.request(1); // the first page is always needed (recent files card)
+
+    const isStale = () => thumbnailTaskGenRef.current !== genId;
+    const textMap = await extractAllPagesText(doc, {
+      shouldCancel: isStale,
+      onProgress: (partial) => {
+        if (!isStale()) setPagesTextMap(new Map(partial));
+      },
+    });
+    if (!isStale()) setPagesTextMap(textMap);
   }, []);
+
+  const requestThumbnail = useCallback(
+    (pageNumber: number) => thumbnailQueueRef.current?.request(pageNumber),
+    // a new epoch means a new queue: hand out new callbacks so mounted frames re-request
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [thumbnailEpoch]
+  );
+  const cancelThumbnail = useCallback(
+    (pageNumber: number) => thumbnailQueueRef.current?.cancel(pageNumber),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [thumbnailEpoch]
+  );
 
   // Reload modified bytes inside the CURRENT active tab
   const reloadCurrentTabBytes = useCallback(
@@ -797,6 +830,8 @@ export function App() {
       setFileName('');
       setDesktopFilePath(undefined);
       setFileHandle(undefined);
+      thumbnailTaskGenRef.current++;
+      thumbnailQueueRef.current?.dispose();
       setThumbnails([]);
       setAnnotations([]);
       setFormFields([]);
@@ -1416,34 +1451,19 @@ export function App() {
   // Smart Arabic & BiDi Search handler
   const handleRunSearch = (q: string) => {
     setSearchQuery(q);
-    if (!q.trim()) {
-      setSearchMatches([]);
-      return;
-    }
-    const results: SearchMatch[] = [];
-    const normQuery = normalizeArabicText(q.trim()).toLowerCase();
-    const reversedQuery = normQuery.split('').reverse().join('');
-
-    pagesTextMap.forEach((rawText, pageNum) => {
-      const normPageText = normalizeArabicText(rawText).toLowerCase();
-      let idx = normPageText.indexOf(normQuery);
-      if (idx === -1 && reversedQuery.length > 1) {
-        idx = normPageText.indexOf(reversedQuery);
-      }
-      if (idx !== -1) {
-        const start = Math.max(0, idx - 25);
-        const end = Math.min(rawText.length, idx + normQuery.length + 35);
-        results.push({
-          pageNumber: pageNum,
-          snippet: '...' + rawText.slice(start, end) + '...',
-        });
-      }
-    });
+    const results = findSearchMatches(q, pagesTextMap);
     setSearchMatches(results);
     if (results.length > 0) {
       jumpToPage(results[0].pageNumber);
     }
   };
+
+  // The text index fills in progressively on long documents: keep the visible matches in step with it
+  // (without jumping the page again).
+  useEffect(() => {
+    setSearchMatches(findSearchMatches(searchQuery, pagesTextMap));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pagesTextMap]);
 
   // Page Organization Operations
   const handleRotatePage = async (pageNum: number, delta: 90 | -90) => {
@@ -3000,6 +3020,8 @@ export function App() {
             {activeTab === 'pages' && !isViewOnlyLocked ? (
               <PageOrganizerView
                 thumbnails={thumbnails}
+                requestThumbnail={requestThumbnail}
+                cancelThumbnail={cancelThumbnail}
                 currentPage={currentPage}
                 onSelectPageToView={(page) => {
                   jumpToPage(page);
@@ -3078,7 +3100,13 @@ export function App() {
                                 : 'border-transparent hover:border-slate-300 dark:hover:border-slate-700 bg-slate-50 dark:bg-slate-800/50'
                             }`}
                           >
-                            <div className="relative bg-white rounded-lg overflow-hidden shadow-sm flex items-center justify-center min-h-[96px]">
+                            <LazyThumbFrame
+                              pageNumber={pNum}
+                              hasThumb={!!thumb}
+                              requestThumbnail={requestThumbnail}
+                              cancelThumbnail={cancelThumbnail}
+                              className="relative bg-white rounded-lg overflow-hidden shadow-sm flex items-center justify-center min-h-[96px]"
+                            >
                               {thumb ? (
                                 <img
                                   src={thumb}
@@ -3093,7 +3121,7 @@ export function App() {
                                   {pageAnnsCount}
                                 </span>
                               )}
-                            </div>
+                            </LazyThumbFrame>
                             <div className="mt-1 flex items-center justify-between px-1">
                               <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
                                 {t.pageLabel} {pNum}
@@ -3382,6 +3410,8 @@ export function App() {
           annotations={annotations}
           formFields={formFields}
           thumbnails={thumbnails}
+          requestThumbnail={requestThumbnail}
+          cancelThumbnail={cancelThumbnail}
           lang={lang}
         />
       )}
