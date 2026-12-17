@@ -11,6 +11,10 @@ on:
 jobs:
   analyze:
     name: Analyze (javascript-typescript)
+    # GitHub's code scanning is free only for public repositories. While this repository is private the
+    # results cannot be uploaded ("Code scanning is not enabled") and the job would fail on every push, so
+    # it is skipped. It starts running by itself the moment the repository is made public.
+    if: github.event.repository.private == false
     runs-on: ubuntu-latest
     permissions:
       security-events: write

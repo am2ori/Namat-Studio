@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { PDFDocument, StandardFonts, degrees } from 'pdf-lib';
+import { PDFDocument, StandardFonts, degrees, grayscale } from 'pdf-lib';
 import { installFakeSavePicker, openPdf, readSaves } from './helpers';
 
 // A page with /Rotate 90, 180 or 270 is shown turned. What the user draws on it must land in the same
@@ -10,8 +10,14 @@ async function makeRotatedPdf(angle: 0 | 90 | 180 | 270): Promise<Buffer> {
   const font = await doc.embedFont(StandardFonts.Helvetica);
   for (let i = 1; i <= 2; i++) {
     const page = doc.addPage([400, 300]);
-    page.drawText(`Rotated page ${i}`, { x: 50, y: 150, size: 24, font });
-    if (i === 1) page.setRotation(degrees(angle));
+    if (i === 1) {
+      // Page 1 carries no text on purpose: the check below looks for coloured pixels, and on machines that
+      // anti-alias text with LCD sub-pixels (the CI runners) the edges of letters are coloured too.
+      page.drawRectangle({ x: 50, y: 140, width: 60, height: 20, color: grayscale(0.5) });
+      page.setRotation(degrees(angle));
+    } else {
+      page.drawText(`Rotated page ${i}`, { x: 50, y: 150, size: 24, font });
+    }
   }
   return Buffer.from(await doc.save());
 }

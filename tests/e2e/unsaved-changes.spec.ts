@@ -70,6 +70,7 @@ test.describe('unsaved changes are never lost silently', () => {
     await openPdf(page, await makeSamplePdf(3));
     expect(await cancelsUnload()).toBe(false);
     await makeAnEdit(page);
-    expect(await cancelsUnload()).toBe(true);
+    // the page starts guarding a moment after the edit (React commits it in a later pass), so wait for it
+    await expect.poll(cancelsUnload).toBe(true);
   });
 });
