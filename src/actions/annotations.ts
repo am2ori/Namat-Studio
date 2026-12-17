@@ -129,3 +129,52 @@ export function clearAllFormFields(): void {
   );
   showToast(say('تم تفريغ جميع الحقول التفاعلية', 'All interactive form fields cleared'));
 }
+
+/** Puts a signature, stamp or picture on the page being read, selects it and goes to the edit tab. */
+export function insertGraphic(
+  type: 'signature' | 'stamp' | 'image',
+  dataUrl: string,
+  width = 0.3,
+  height = 0.11
+): void {
+  const tab = activeTab();
+  if (!tab) return;
+  const annotation: PdfAnnotation = {
+    id: `ann_${Date.now()}`,
+    pageNumber: tab.currentPage,
+    type,
+    x: 0.5 - width / 2,
+    y: type === 'signature' || type === 'stamp' ? 0.72 : 0.4,
+    width,
+    height,
+    color: '#000000',
+    opacity: 1,
+    strokeWidth: 1,
+    fontSize: 16,
+    imageDataUrl: dataUrl,
+    createdAt: Date.now(),
+  };
+  addAnnotation(annotation);
+  setView.selectedAnnotationId(annotation.id);
+  setUi.activeTool('select');
+  setUi.activeTab('edit');
+  showToast(
+    say(
+      type === 'signature'
+        ? 'تم وضع التوقيع! اسحبه للمكان المناسب'
+        : type === 'stamp'
+        ? 'تم وضع الختم! اسحبه للمكان المناسب'
+        : 'تم إدراج الصورة! اسحبها أو كبرها كما تريد',
+      'Added to page! Drag or resize as needed'
+    )
+  );
+}
+
+/** Reads a picture file the user chose and places it on the current page. */
+export function insertImageFile(file: File): void {
+  const reader = new FileReader();
+  reader.onload = () => {
+    if (typeof reader.result === 'string') insertGraphic('image', reader.result, 0.32, 0.2);
+  };
+  reader.readAsDataURL(file);
+}

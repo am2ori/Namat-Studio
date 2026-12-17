@@ -9,8 +9,7 @@ import React, {
 } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import { FileUp, CheckCircle2 } from 'lucide-react';
-import { PdfAnnotation } from './types/pdf';
-import { destroyPdfDocument, findSearchMatches } from './services/pdfEngine';
+import { destroyPdfDocument } from './services/pdfEngine';
 import { saveRecentFileRecord, updateRecentFileMeta } from './services/recentFilesDb';
 import { PdfPageWorkspace } from './components/PdfPageWorkspace';
 import { ThumbnailsSidebar } from './components/ThumbnailsSidebar';
@@ -34,7 +33,10 @@ import {
   openRecentFile,
   switchToTab,
 } from './actions/documents';
+import { installApp, toggleFullscreen } from './actions/app';
 import { jumpToPage } from './actions/navigation';
+import { refreshSearchMatches, runSearch } from './actions/search';
+import { handleKeyDown, handleWheel } from './actions/shortcuts';
 import {
   exportCurrentPagePng,
   printPdf,
@@ -52,6 +54,8 @@ import {
   quickInsert,
   updateFormField,
   clearAllFormFields,
+  insertGraphic,
+  insertImageFile,
 } from './actions/annotations';
 import {
   rotatePage,
@@ -206,14 +210,6 @@ export function App() {
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  const handleToggleFullscreen = useCallback(() => {
-    if (document.fullscreenElement) {
-      document.exitFullscreen?.().catch(() => {});
-    } else {
-      document.documentElement.requestFullscreen?.().catch(() => {});
-    }
-  }, []);
-
   // Toggle dark class on <html>
   useEffect(() => {
     if (darkMode) {
@@ -248,17 +244,6 @@ export function App() {
       window.removeEventListener('offline', handleOffline);
     };
   }, [lang]);
-
-  const handleTriggerNativeInstall = async () => {
-    if (!deferredInstallPrompt) return;
-    deferredInstallPrompt.prompt();
-    const choice = await deferredInstallPrompt.userChoice;
-    if (choice?.outcome === 'accepted') {
-      setUi.deferredInstallPrompt(null);
-      setUi.isInstallModalOpen(false);
-      showToast(lang === 'ar' ? 'تم تثبيت التطبيق بنجاح!' : 'App installed successfully!');
-    }
-  };
 
   useEffect(() => {
     const updateFit = () => {
@@ -379,156 +364,27 @@ export function App() {
     []
   );
 
-  // Keyboard shortcuts
+  // Keyboard shortcuts and Ctrl + wheel zoom (the handlers read the stores when they run, so the
+  // listeners are added once)
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (isPresentationOpen) return;
-
-      if (e.key === 'F5') {
-        if (pdfDoc) {
-          e.preventDefault();
-          if (e.shiftKey) jumpToPage(1);
-          setUi.isPresentationOpen(true);
-        }
-        return;
-      }
-
-      if (e.key === 'F11') {
-        e.preventDefault();
-        handleToggleFullscreen();
-        return;
-      }
-
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-        e.preventDefault();
-        if (!pdfDoc) return;
-        if (e.shiftKey) {
-          saveAsNewFile();
-        } else {
-          saveOverwriteOriginal();
-        }
-        return;
-      }
-
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
-        e.preventDefault();
-        handleTriggerOpenFilePicker();
-        return;
-      }
-
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-
-      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedAnnotationId) {
-        e.preventDefault();
-        deleteAnnotation(selectedAnnotationId);
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-        e.preventDefault();
-        undoEdit();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
-        e.preventDefault();
-        redoEdit();
-      } else if (e.key === 'PageDown' || (e.key === 'ArrowLeft' && !selectedAnnotationId)) {
-        if (pdfDoc && currentPage < totalPages) {
-          e.preventDefault();
-          jumpToPage(currentPage + 1);
-        }
-      } else if (e.key === 'PageUp' || (e.key === 'ArrowRight' && !selectedAnnotationId)) {
-        if (pdfDoc && currentPage > 1) {
-          e.preventDefault();
-          jumpToPage(currentPage - 1);
-        }
-      } else if (e.key === 'Home' && pdfDoc) {
-        e.preventDefault();
-        jumpToPage(1);
-      } else if (e.key === 'End' && pdfDoc) {
-        e.preventDefault();
-        jumpToPage(totalPages);
-      }
-    };
-
-    const handleWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.metaKey) {
-        e.preventDefault();
-        setView.isAutoFit(false);
-        const delta = e.deltaY < 0 ? 0.1 : -0.1;
-        setView.scale((s) => Math.max(0.35, Math.min(2.6, +(s + delta).toFixed(2))));
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
+    const onKeyDown = (e: KeyboardEvent) => handleKeyDown(e, handleTriggerOpenFilePicker);
+    window.addEventListener('keydown', onKeyDown);
     window.addEventListener('wheel', handleWheel, { passive: false });
     return () => {
-      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('wheel', handleWheel);
     };
-  });
-
-  // Insert Signature / Stamp / Uploaded Image directly onto center of current page
-  const insertGraphicOnCurrentPage = (
-    type: 'signature' | 'stamp' | 'image',
-    dataUrl: string,
-    defaultW = 0.3,
-    defaultH = 0.11
-  ) => {
-    const newAnn: PdfAnnotation = {
-      id: `ann_${Date.now()}`,
-      pageNumber: currentPage,
-      type,
-      x: 0.5 - defaultW / 2,
-      y: type === 'signature' || type === 'stamp' ? 0.72 : 0.4,
-      width: defaultW,
-      height: defaultH,
-      color: '#000000',
-      opacity: 1,
-      strokeWidth: 1,
-      fontSize: 16,
-      imageDataUrl: dataUrl,
-      createdAt: Date.now(),
-    };
-    addAnnotation(newAnn);
-    setView.selectedAnnotationId(newAnn.id);
-    setUi.activeTool('select');
-    setUi.activeTab('edit');
-    showToast(
-      lang === 'ar'
-        ? type === 'signature'
-          ? 'تم وضع التوقيع! اسحبه للمكان المناسب'
-          : type === 'stamp'
-          ? 'تم وضع الختم! اسحبه للمكان المناسب'
-          : 'تم إدراج الصورة! اسحبها أو كبرها كما تريد'
-        : 'Added to page! Drag or resize as needed'
-    );
-  };
+  }, []);
 
   const handleUploadImageAnnotation = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        insertGraphicOnCurrentPage('image', reader.result, 0.32, 0.2);
-      }
-    };
-    reader.readAsDataURL(file);
+    if (file) insertImageFile(file);
     e.target.value = '';
   };
 
-  // Smart Arabic & BiDi Search handler
-  const handleRunSearch = (q: string) => {
-    setView.searchQuery(q);
-    const results = findSearchMatches(q, pagesTextMap);
-    setView.searchMatches(results);
-    if (results.length > 0) {
-      jumpToPage(results[0].pageNumber);
-    }
-  };
-
   // The text index fills in progressively on long documents: keep the visible matches in step with it
-  // (without jumping the page again).
   useEffect(() => {
-    setView.searchMatches(findSearchMatches(searchQuery, pagesTextMap));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    refreshSearchMatches();
   }, [pagesTextMap]);
 
   const getToolHelperText = (): string | null => {
@@ -660,7 +516,7 @@ export function App() {
           closeActiveTab: () => handleCloseDocumentTab(null, activeDocId),
           setViewMode: setUi.pageViewMode,
           startSlideshow: () => setUi.isPresentationOpen(true),
-          toggleFullscreen: handleToggleFullscreen,
+          toggleFullscreen: toggleFullscreen,
           toggleSidebar: () => setUi.showThumbnailsSidebar((s) => !s),
           toggleNightPaper: () => setUi.nightPaperMode((n) => !n),
           useTool: (tool) => {
@@ -775,7 +631,7 @@ export function App() {
               query={searchQuery}
               matches={searchMatches}
               currentPage={currentPage}
-              onQueryChange={handleRunSearch}
+              onQueryChange={runSearch}
               onJumpToPage={jumpToPage}
               onClose={() => setUi.showSearchBar(false)}
             />
@@ -952,7 +808,7 @@ export function App() {
         isOpen={isSignatureModalOpen}
         onClose={() => setUi.isSignatureModalOpen(false)}
         onSelectSignature={(dataUrl) =>
-          insertGraphicOnCurrentPage('signature', dataUrl, 0.3, 0.11)
+          insertGraphic('signature', dataUrl, 0.3, 0.11)
         }
         lang={lang}
       />
@@ -960,7 +816,7 @@ export function App() {
       <StampModal
         isOpen={isStampModalOpen}
         onClose={() => setUi.isStampModalOpen(false)}
-        onSelectStamp={(dataUrl) => insertGraphicOnCurrentPage('stamp', dataUrl, 0.3, 0.11)}
+        onSelectStamp={(dataUrl) => insertGraphic('stamp', dataUrl, 0.3, 0.11)}
         lang={lang}
       />
 
@@ -968,7 +824,7 @@ export function App() {
         isOpen={isInstallModalOpen}
         onClose={() => setUi.isInstallModalOpen(false)}
         canInstallNatively={Boolean(deferredInstallPrompt)}
-        onTriggerNativeInstall={handleTriggerNativeInstall}
+        onTriggerNativeInstall={installApp}
         isOffline={isOffline}
         lang={lang}
       />
