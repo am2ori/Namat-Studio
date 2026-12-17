@@ -6,23 +6,38 @@ name: Release
 #   - the release notes taken from CHANGELOG.md
 # It stays a draft until a maintainer reads it and presses "Publish release".
 # Desktop installers (signed .msi / .dmg) are added here in phase 5 of PLAN.md.
+#
+# The attestation needs a public repository (GitHub does not offer it for private ones), so that step is
+# skipped while this repository is private and runs by itself once it is public.
+#
+# To build the release of a tag that already exists (for example after fixing this file) without moving
+# the tag: Actions > Release > Run workflow, and type the tag. The workflow file comes from the branch you
+# pick; the code that is built and tested is the tag's.
 
 on:
   push:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to build the release for, e.g. v2.1.0'
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref_name }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   release:
     name: Build and draft the release
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     permissions:
       contents: write      # create the draft release
       id-token: write      # sign the provenance attestation
@@ -31,6 +46,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -39,7 +56,7 @@ jobs:
           cache: npm
 
       - name: Check the tag, package.json, CHANGELOG and in-app changelog agree
-        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" --notes release-notes.md
+        run: node scripts/release-notes.mjs "$TAG" --notes release-notes.md
 
       - name: Install dependencies
         run: npm ci
@@ -62,7 +79,7 @@ jobs:
 
       - name: Package the web build, SBOM and checksums
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${TAG#v}"
           mkdir release
           (cd dist && zip -r -X "../release/uts-pdf-studio-web-${VERSION}.zip" .)
           npm sbom --sbom-format cyclonedx --omit dev > "release/uts-pdf-studio-${VERSION}.sbom.cdx.json"
@@ -70,6 +87,7 @@ jobs:
           cat release/SHA256SUMS.txt
 
       - name: Attest build provenance
+        if: github.event.repository.private == false
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: 'release/*'
@@ -79,10 +97,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           FLAGS=""
-          case "$GITHUB_REF_NAME" in *-*) FLAGS="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" release/* \
+          case "$TAG" in *-*) FLAGS="--prerelease" ;; esac
+          gh release create "$TAG" release/* \
             --draft $FLAGS \
-            --title "UTS PDF Studio ${GITHUB_REF_NAME}" \
+            --title "UTS PDF Studio ${TAG}" \
             --notes-file release-notes.md \
             --verify-tag
 

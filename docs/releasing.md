@@ -15,16 +15,21 @@ publishes.
 6. The workflow re-runs lint, unit tests, the build, the bundle budget and the end-to-end tests, then creates a
    draft release containing the web build (`.zip`), `SHA256SUMS.txt`, a CycloneDX SBOM and signed build-provenance
    attestations, with the CHANGELOG section as notes. A tag containing `-` (for example `v3.0.0-rc.1`) is marked as a pre-release.
+   The attestations need a public repository: while it is private that step is skipped and the release has no attestations.
 7. Read the draft, then press **Publish release**.
 
 If the workflow stops at its first step, the message says which of tag / `package.json` / `CHANGELOG.md` /
 `src/version.ts` disagree. Fix it, delete the tag (`git push origin :refs/tags/vX.Y.Z`) and tag again.
 
+To build the release of a tag that already exists without moving it (for example after fixing the workflow):
+GitHub > Actions > Release > **Run workflow**, and type the tag. The workflow file comes from the branch you pick
+(it must be in `main`); the code that is built and tested is the tag's.
+
 ## Verifying a download
 
 ```bash
 sha256sum -c SHA256SUMS.txt
-gh attestation verify uts-pdf-studio-web-X.Y.Z.zip --repo am2ori/UTS-Studio
+gh attestation verify uts-pdf-studio-web-X.Y.Z.zip --repo am2ori/UTS-Studio   # only for releases built while the repository was public
 ```
 
 ## Not here yet
