@@ -46,13 +46,23 @@ import { WelcomeScreen } from './components/WelcomeScreen';
 import { StatusBar } from './components/StatusBar';
 import { AppMenuBar } from './components/AppMenuBar';
 import { WorkspaceToolbar } from './components/WorkspaceToolbar';
-import { moveAnnotationPatch } from './services/annotationGeometry';
 import { FormFieldsBanner } from './components/FormFieldsBanner';
 import { HelperBanner } from './components/HelperBanner';
 import { SearchBar } from './components/SearchBar';
 import { lazyModal } from './components/lazyModal';
 import { UpdateBanner } from './components/UpdateBanner';
 import { jumpToPage } from './actions/navigation';
+import {
+  addAnnotation,
+  updateAnnotation,
+  deleteAnnotation,
+  duplicateAnnotation,
+  undo as undoEdit,
+  redo as redoEdit,
+  quickInsert,
+  updateFormField,
+  clearAllFormFields,
+} from './actions/annotations';
 import {
   rotatePage,
   rotateAllPages,
@@ -625,150 +635,6 @@ export function App() {
     [platform, openNewDocumentTab]
   );
 
-  // Update interactive AcroForm field values
-  const handleUpdateFormField = useCallback(
-    (fieldId: string, value: string | boolean) => {
-      setDoc.formFields((prev) => {
-        const target = prev.find((f) => f.id === fieldId);
-        if (!target) return prev;
-
-        if (target.fieldType === 'radio' && value === true) {
-          return prev.map((f) => {
-            if (f.id === fieldId) return { ...f, value: true };
-            if (f.fieldType === 'radio' && f.fieldName === target.fieldName) {
-              return { ...f, value: false };
-            }
-            return f;
-          });
-        }
-
-        return prev.map((f) => (f.id === fieldId ? { ...f, value } : f));
-      });
-
-      try {
-        pdfDoc?.annotationStorage?.setValue(fieldId, { value });
-      } catch {
-        // ignore annotationStorage errors
-      }
-    },
-    [pdfDoc]
-  );
-
-  // Reset all interactive form fields to empty/unchecked
-  const handleClearAllFormFields = () => {
-    setDoc.formFields((prev) =>
-      prev.map((f) => ({
-        ...f,
-        value: f.fieldType === 'checkbox' || f.fieldType === 'radio' ? false : '',
-      }))
-    );
-    showToast(
-      lang === 'ar'
-        ? 'تم تفريغ جميع الحقول التفاعلية'
-        : 'All interactive form fields cleared'
-    );
-  };
-
-  // Annotation Mutation Helpers with Undo/Redo
-  const pushHistory = (nextAnnotations: PdfAnnotation[]) => {
-    setDoc.undoStack((prev) => [...prev.slice(-25), annotations]);
-    setDoc.redoStack([]);
-    setDoc.annotations(nextAnnotations);
-  };
-
-  const handleAddAnnotation = (ann: PdfAnnotation) => {
-    pushHistory([...annotations, ann]);
-  };
-
-  const handleUpdateAnnotation = useCallback(
-    (id: string, patch: Partial<PdfAnnotation>) => {
-      setDoc.annotations((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
-    },
-    []
-  );
-
-  const handleDeleteAnnotation = (id: string) => {
-    pushHistory(annotations.filter((a) => a.id !== id));
-    if (selectedAnnotationId === id) setView.selectedAnnotationId(null);
-    showToast(lang === 'ar' ? 'تم حذف العنصر' : 'Item deleted');
-  };
-
-  const handleDuplicateAnnotation = (id: string) => {
-    const target = annotations.find((a) => a.id === id);
-    if (!target) return;
-    const copy: PdfAnnotation = {
-      ...target,
-      id: `ann_${Date.now()}`,
-      // drawings made of points move with their box, otherwise the copy would sit on the original
-      ...moveAnnotationPatch(
-        target,
-        Math.min(1 - target.width, target.x + 0.03),
-        Math.min(1 - target.height, target.y + 0.03)
-      ),
-      createdAt: Date.now(),
-    };
-    pushHistory([...annotations, copy]);
-    setView.selectedAnnotationId(copy.id);
-    showToast(lang === 'ar' ? 'تم تكرار العنصر' : 'Item duplicated');
-  };
-
-  const handleUndo = () => {
-    if (undoStack.length === 0) return;
-    const previous = undoStack[undoStack.length - 1];
-    setDoc.redoStack((prev) => [...prev, annotations]);
-    setDoc.undoStack((prev) => prev.slice(0, -1));
-    setDoc.annotations(previous);
-    setView.selectedAnnotationId(null);
-  };
-
-  const handleRedo = () => {
-    if (redoStack.length === 0) return;
-    const next = redoStack[redoStack.length - 1];
-    setDoc.undoStack((prev) => [...prev, annotations]);
-    setDoc.redoStack((prev) => prev.slice(0, -1));
-    setDoc.annotations(next);
-    setView.selectedAnnotationId(null);
-  };
-
-  // Quick 1-Click Form Fillers (Checkmark ✓, Cross ✗, Today's Date)
-  const handleQuickInsertSymbolOrDate = (kind: 'check' | 'cross' | 'date') => {
-    const todayStr = new Date().toLocaleDateString(lang === 'ar' ? 'ar-SA' : 'en-US', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    });
-    const textVal = kind === 'check' ? '✓' : kind === 'cross' ? '✗' : todayStr;
-    const colorVal =
-      kind === 'check' ? '#16a34a' : kind === 'cross' ? '#dc2626' : '#0f172a';
-    const w = kind === 'date' ? 0.22 : 0.06;
-    const h = 0.055;
-
-    const newAnn: PdfAnnotation = {
-      id: `ann_${Date.now()}`,
-      pageNumber: currentPage,
-      type: 'text',
-      x: 0.5 - w / 2,
-      y: 0.5 - h / 2,
-      width: w,
-      height: h,
-      color: colorVal,
-      backgroundColor: 'transparent',
-      opacity: 1,
-      strokeWidth: 2,
-      fontSize: kind === 'date' ? 16 : 26,
-      text: textVal,
-      createdAt: Date.now(),
-    };
-    handleAddAnnotation(newAnn);
-    setView.selectedAnnotationId(newAnn.id);
-    setUi.activeTool('select');
-    showToast(
-      lang === 'ar'
-        ? 'تمت الإضافة! اسحب العنصر للمكان المطلوب على الورقة'
-        : 'Added! Drag the item to position it on the page'
-    );
-  };
-
   // Open PDF files with the native dialog when the platform has one (so "save" can write back to them),
   // otherwise with the standard <input type=file>.
   const handleTriggerOpenFilePicker = async () => {
@@ -997,13 +863,13 @@ export function App() {
 
       if ((e.key === 'Delete' || e.key === 'Backspace') && selectedAnnotationId) {
         e.preventDefault();
-        handleDeleteAnnotation(selectedAnnotationId);
+        deleteAnnotation(selectedAnnotationId);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
-        handleUndo();
+        undoEdit();
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
         e.preventDefault();
-        handleRedo();
+        redoEdit();
       } else if (e.key === 'PageDown' || (e.key === 'ArrowLeft' && !selectedAnnotationId)) {
         if (pdfDoc && currentPage < totalPages) {
           e.preventDefault();
@@ -1062,7 +928,7 @@ export function App() {
       imageDataUrl: dataUrl,
       createdAt: Date.now(),
     };
-    handleAddAnnotation(newAnn);
+    addAnnotation(newAnn);
     setView.selectedAnnotationId(newAnn.id);
     setUi.activeTool('select');
     setUi.activeTab('edit');
@@ -1337,10 +1203,10 @@ export function App() {
               print: handlePrintPdf,
               openSignature: () => setUi.isSignatureModalOpen(true),
               openStamp: () => setUi.isStampModalOpen(true),
-              quickInsert: handleQuickInsertSymbolOrDate,
+              quickInsert: quickInsert,
               pickImage: () => imageUploadInputRef.current?.click(),
-              undo: handleUndo,
-              redo: handleRedo,
+              undo: undoEdit,
+              redo: redoEdit,
               startSlideshow: () => setUi.isPresentationOpen(true),
               toggleViewOnlyLock: () => {
                 const nextLocked = !isViewOnlyLocked;
@@ -1367,7 +1233,7 @@ export function App() {
               highlightFields={highlightFormFields}
               onToggleHighlight={() => setUi.highlightFormFields(!highlightFormFields)}
               canClear={!isViewOnlyLocked}
-              onClearAll={handleClearAllFormFields}
+              onClearAll={clearAllFormFields}
             />
           )}
 
@@ -1481,7 +1347,7 @@ export function App() {
                     formFields={formFields}
                     highlightFormFields={highlightFormFields}
                     isViewOnlyLocked={isViewOnlyLocked}
-                    onUpdateFormField={handleUpdateFormField}
+                    onUpdateFormField={updateFormField}
                     selectedAnnotationId={
                       activeTab === 'read' || isViewOnlyLocked ? null : selectedAnnotationId
                     }
@@ -1490,10 +1356,10 @@ export function App() {
                         setView.selectedAnnotationId(id);
                       }
                     }}
-                    onAddAnnotation={handleAddAnnotation}
-                    onUpdateAnnotation={handleUpdateAnnotation}
-                    onDeleteAnnotation={handleDeleteAnnotation}
-                    onDuplicateAnnotation={handleDuplicateAnnotation}
+                    onAddAnnotation={addAnnotation}
+                    onUpdateAnnotation={updateAnnotation}
+                    onDeleteAnnotation={deleteAnnotation}
+                    onDuplicateAnnotation={duplicateAnnotation}
                     watermark={watermark}
                     pageNumbers={pageNumbers}
                     defaultColor={defaultColor}
