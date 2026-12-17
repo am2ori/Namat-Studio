@@ -75,6 +75,12 @@ import { lazyModal } from './components/lazyModal';
 import { UpdateBanner } from './components/UpdateBanner';
 import { ThumbnailQueue } from './services/thumbnailQueue';
 import { getPlatform, type WritableFileHandle } from './platform';
+
+/** Chrome's "install this app" event: not part of the standard DOM typings. */
+interface BeforeInstallPromptEvent extends Event {
+  prompt(): Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 import { editSignature, hasUnsavedChanges } from './services/dirtyState';
 
 // Heavy screens and dialogs are downloaded on first use (they are precached by the service worker,
@@ -185,7 +191,7 @@ export function App() {
   const [isStampModalOpen, setIsStampModalOpen] = useState<boolean>(false);
   const [isInstallModalOpen, setIsInstallModalOpen] = useState<boolean>(false);
   const [isPageTextModalOpen, setIsPageTextModalOpen] = useState<boolean>(false);
-  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<any>(null);
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isOffline, setIsOffline] = useState<boolean>(() => !navigator.onLine);
 
   // Search state
@@ -301,7 +307,7 @@ export function App() {
   useEffect(() => {
     const handleBeforeInstall = (e: Event) => {
       e.preventDefault();
-      setDeferredInstallPrompt(e);
+      setDeferredInstallPrompt(e as BeforeInstallPromptEvent);
     };
     const handleOnline = () => setIsOffline(false);
     const handleOffline = () => {
@@ -554,7 +560,7 @@ export function App() {
       name: string,
       options?: {
         fullPath?: string;
-        handle?: any;
+        handle?: WritableFileHandle;
         initialPage?: number;
         restoredAnnotations?: PdfAnnotation[];
         restoredFormFields?: PdfFormField[];
@@ -1374,8 +1380,8 @@ export function App() {
       );
       await reloadCurrentTabBytes(updated);
       showToast(lang === 'ar' ? `تم حذف الصفحة ${pageNum}` : `Deleted page ${pageNum}`);
-    } catch (err: any) {
-      showToast(err.message || 'Error');
+    } catch (err) {
+      showToast(err instanceof Error && err.message ? err.message : 'Error');
     }
   };
 
@@ -1457,8 +1463,8 @@ export function App() {
           ? 'تم استخراج وتحميل الصفحات المحددة بنجاح!'
           : 'Extracted selected pages successfully!'
       );
-    } catch (err: any) {
-      showToast(err.message || 'Error');
+    } catch (err) {
+      showToast(err instanceof Error && err.message ? err.message : 'Error');
     } finally {
       setIsExporting(false);
     }

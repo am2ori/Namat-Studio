@@ -560,7 +560,7 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
       const newAnn: PdfAnnotation = {
         id: `ann_${Date.now()}`,
         pageNumber,
-        type: activeTool as any,
+        type: activeTool as PdfAnnotation['type'],
         x: Math.min(1 - w, minX),
         y: Math.min(1 - h, minY),
         width: w,

@@ -6,6 +6,7 @@ import pdfjsWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
  * opening and viewing a file does not pay for it (see the bundle budget in `scripts/check-bundle-size.mjs`).
  */
 const loadPdfLib = () => import('pdf-lib');
+import type { PDFObject } from 'pdf-lib';
 import {
   PdfAnnotation,
   PdfFormField,
@@ -93,7 +94,7 @@ export async function extractAllFormFields(
       const rawAnnotations = await page.getAnnotations({ intent: 'display' });
       const pageFields: PdfFormField[] = [];
 
-      for (const ann of rawAnnotations as any[]) {
+      for (const ann of rawAnnotations) {
         if (!ann || ann.subtype !== 'Widget') continue;
         if (ann.hidden || ann.pushButton || ann.isTooltipOnly) continue;
         if (!Array.isArray(ann.rect) || ann.rect.length < 4) continue;
@@ -194,7 +195,7 @@ export async function extractAllFormFields(
           }
         } else if (ann.fieldType === 'Ch') {
           const options = Array.isArray(ann.options)
-            ? ann.options.map((o: any) => ({
+            ? ann.options.map((o: { exportValue?: unknown; displayValue?: unknown } | null) => ({
                 exportValue: cleanFormUnicodeString(o?.exportValue ?? o?.displayValue ?? ''),
                 displayValue: cleanFormUnicodeString(o?.displayValue ?? o?.exportValue ?? ''),
               }))
@@ -272,8 +273,8 @@ export async function extractAllPagesText(
       const parts: string[] = [];
       let lastY: number | null = null;
 
-      for (const item of textContent.items as any[]) {
-        if (!item || typeof item.str !== 'string') continue;
+      for (const item of textContent.items) {
+        if (!item || !('str' in item) || typeof item.str !== 'string') continue;
         const y = item.transform ? item.transform[5] : null;
         if (lastY !== null && y !== null && Math.abs(y - lastY) > 6) {
           parts.push('\n');
@@ -381,8 +382,8 @@ export async function renderPageToCanvas(
 
   try {
     await renderTask.promise;
-  } catch (err: any) {
-    if (err?.name === 'RenderingCancelledException') {
+  } catch (err: unknown) {
+    if ((err as { name?: string } | null)?.name === 'RenderingCancelledException') {
       return { width: cssWidth, height: cssHeight };
     }
     throw err;
@@ -1088,7 +1089,7 @@ export async function exportFlattenedPdfBytes(
         const annotsRef = page.node.get(PDFName.of('Annots'));
         const annotsArray = pdfDoc.context.lookupMaybe(annotsRef, PDFArray);
         if (annotsArray) {
-          const kept: any[] = [];
+          const kept: PDFObject[] = [];
           for (let idx = 0; idx < annotsArray.size(); idx++) {
             const itemRef = annotsArray.get(idx);
             const dict = pdfDoc.context.lookupMaybe(itemRef, PDFDict);

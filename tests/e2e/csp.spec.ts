@@ -1,12 +1,13 @@
 import { test, expect } from '@playwright/test';
-import { makeSamplePdf, openPdf } from './helpers';
+import { makeSamplePdf, openPdf, type TestWindow } from './helpers';
 
 test('the production build ships a strict CSP and the app still works under it', async ({ page }) => {
   const violations: string[] = [];
   await page.addInitScript(() => {
-    (window as any).__csp = [] as string[];
+    const w = window as unknown as TestWindow;
+    w.__csp = [];
     document.addEventListener('securitypolicyviolation', (e) => {
-      (window as any).__csp.push(`${e.violatedDirective} blocked ${e.blockedURI}`);
+      w.__csp.push(`${e.violatedDirective} blocked ${e.blockedURI}`);
     });
   });
 
@@ -23,7 +24,7 @@ test('the production build ships a strict CSP and the app still works under it',
   await page.getByRole('button', { name: 'تعديل وتوقيع' }).last().click();
   await page.waitForTimeout(800);
 
-  violations.push(...(await page.evaluate(() => (window as any).__csp as string[])));
+  violations.push(...(await page.evaluate(() => (window as unknown as TestWindow).__csp)));
   expect(violations).toEqual([]);
 
   // Control: the policy really blocks an injected inline script (and the listener above really sees it).
@@ -31,10 +32,10 @@ test('the production build ships a strict CSP and the app still works under it',
     const s = document.createElement('script');
     s.textContent = 'window.__injected = true';
     document.head.appendChild(s);
-    return (window as any).__injected === true;
+    return (window as unknown as TestWindow).__injected === true;
   });
   expect(ran).toBe(false);
-  expect(await page.evaluate(() => (window as any).__csp as string[])).toEqual([
+  expect(await page.evaluate(() => (window as unknown as TestWindow).__csp)).toEqual([
     expect.stringContaining('script-src'),
   ]);
 });

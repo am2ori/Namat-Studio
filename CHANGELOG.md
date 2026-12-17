@@ -14,6 +14,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Updated Vite to a patched version.
 
 ### Changed
+- The README now says honestly where each platform stands (Windows host, desktop Chrome/Edge, macOS launcher, other browsers as a PWA that downloads the edited copy) and how to run the tests. Every `any` in the code and tests was replaced with a real type, and ESLint now rejects new ones.
 - App updates no longer switch the open page underneath you: a banner offers "Update now" (disabled
   while there are unsaved changes) and only that page reloads. The previous version's files are kept
   so other open windows keep working until they are reloaded.

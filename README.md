@@ -1,6 +1,6 @@
 # UTS PDF Studio
 
-قارئ ومحرر وموقّع ملفات PDF ثنائي اللغة (**العربية / English**)، يعمل بالكامل محلياً بدون إنترنت (100% Offline & Privacy-First) على **Windows و macOS و Android و iOS**.
+قارئ ومحرر وموقّع ملفات PDF ثنائي اللغة (**العربية / English**)، يعمل بالكامل محلياً بدون إنترنت (100% Offline & Privacy-First) من المتصفح كتطبيق PWA على أي نظام، مع مضيف مكتبي لـ **Windows** ومُشغّل لـ **macOS** (التفاصيل في [المنصات](#المنصات--platforms)).
 
 A bilingual (**Arabic / English**), offline-ready, privacy-first PDF reader, form filler, signer, and presentation studio built with React, TypeScript, Vite, PDF.js, and pdf-lib.
 
@@ -18,12 +18,26 @@ A bilingual (**Arabic / English**), offline-ready, privacy-first PDF reader, for
 
 ---
 
+## المنصات | Platforms
+
+| المنصة / Platform | كيف يعمل / How it runs | الحفظ فوق الملف الأصلي / Save over the original |
+|---|---|---|
+| **Windows** | المضيف `desktop-host/` (C#) يقدّم التطبيق على `127.0.0.1` ويربط ملفات `.pdf` به | ✓ عبر المضيف (ملفات فتحها المضيف فقط) |
+| **Chrome / Edge على الحاسوب** (Windows وmacOS وLinux) | تطبيق PWA قابل للتثبيت، أو فتح الموقع مباشرة | ✓ عبر File System Access API |
+| **macOS** | `UTS-PDF-Studio-Mac.command` يقدّم مجلد `dist/` المبني على `127.0.0.1` في نافذة Chrome/Edge (يتطلب `npm run build` أولاً و`python3`) | ✓ إن فُتح في Chrome/Edge |
+| **Safari وFirefox وAndroid وiOS** | تطبيق PWA (التثبيت على الشاشة الرئيسية) | تنزيل نسخة معدلة بدلاً من الحفظ فوق الأصل، لأن هذه المتصفحات لا توفّر File System Access API للحفظ |
+
+الملفات لا تغادر جهازك في أي منصة. / Files never leave your device on any platform.
+
+---
+
 ## التقنيات المستخدمة | Tech Stack
 
 - **Frontend:** React 18, TypeScript, Tailwind CSS, Lucide Icons
 - **PDF Engines:** `pdfjs-dist` (rendering, text, forms) & `pdf-lib` (editing, merging, signing, saving)
 - **Build & PWA:** Vite 6 + custom Service Worker precache generator (`vite.config.ts`)
 - **Desktop Host (Windows):** C# / .NET Framework (`desktop-host/UtsPdfStudioHost.cs` & `desktop-host/SetupUtsPdf.cs`)
+- **Tests:** Vitest (unit), Playwright (end-to-end in a real browser), a security test for the desktop host, ESLint, a bundle-size budget
 
 ---
 
@@ -51,6 +65,21 @@ npm run preview
 npm run dev:lan
 ```
 
+### الاختبارات والجودة | Tests & quality
+
+```bash
+npm run lint          # ESLint
+npm test              # unit tests (Vitest)
+npm run build && npm run check:bundle   # build + initial JavaScript budget
+npx playwright install chromium         # once
+npm run build && npm run test:e2e       # end-to-end tests (serve dist/ with vite preview)
+bash desktop-host/tests/host-security.sh  # Windows host security test (needs mono: mcs, mono, curl)
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) before sending changes, [SECURITY.md](SECURITY.md) to report a
+vulnerability, [CHANGELOG.md](CHANGELOG.md) for what changed, and [docs/adr](docs/adr) for why technical
+choices were made.
+
 ### توليد الأيقونات | Regenerating App Icons
 لتحديث جميع أيقونات المنصات (PWA, Windows `.ico`, Apple Touch) من الأيقونة الرئيسية `public/icon.svg`:
 
@@ -66,14 +95,18 @@ npm run icons
 ├── src/
 │   ├── components/       # UI views, modals, PDF workspace, presenter, organizer
 │   ├── i18n/             # Bilingual Arabic / English translations
-│   ├── services/         # PDF engine (pdfjs-dist + pdf-lib) & IndexedDB recent files
+│   ├── platform/         # Where a file comes from / goes to: browser, Windows host
+│   ├── services/         # PDF engine (pdfjs-dist + pdf-lib), recent files (IndexedDB), geometry, text layout
 │   ├── types/            # TypeScript interfaces
 │   ├── App.tsx           # Main application shell
 │   └── version.ts        # Version metadata & changelog
+├── tests/                # unit/ (Vitest) and e2e/ (Playwright)
+├── docs/adr/             # Architecture decision records
 ├── public/               # PWA manifest, Service Worker template, icons
-├── desktop-host/         # Windows native launcher & PDF file association installer (C#)
-├── scripts/              # Icon generator & PDF.js asset sync scripts
-└── .github/workflows/    # GitHub Actions CI (typecheck & build)
+├── desktop-host/         # Windows native launcher & PDF file association installer (C#) + its security test
+├── UTS-PDF-Studio-Mac.command   # macOS launcher (serves the built dist/ locally)
+├── scripts/              # Icon generator, PDF.js asset sync, bundle-size check
+└── .github/workflows/    # GitHub Actions: lint, tests, build, e2e, host security, CodeQL
 ```
 
 ---

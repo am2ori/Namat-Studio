@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFArray, PDFRawStream, PDFStream } from 'pdf-lib';
 import { installFakeSavePicker, makeSamplePdf, openPdf, readSaves } from './helpers';
 
 async function contentStreamBytes(pdf: Buffer): Promise<number> {
@@ -7,10 +7,10 @@ async function contentStreamBytes(pdf: Buffer): Promise<number> {
   let total = 0;
   for (const page of doc.getPages()) {
     const contents = page.node.Contents();
-    const refs = contents && 'asArray' in contents ? (contents as any).asArray() : contents ? [contents] : [];
+    const refs = contents instanceof PDFArray ? contents.asArray() : contents ? [contents] : [];
     for (const ref of refs) {
-      const stream: any = doc.context.lookup(ref);
-      total += stream?.getContents?.().length ?? 0;
+      const stream = doc.context.lookup(ref);
+      if (stream instanceof PDFRawStream || stream instanceof PDFStream) total += stream.getContents().length;
     }
   }
   return total;
@@ -35,6 +35,7 @@ test.describe('saving over the original more than once', () => {
 
     const saves = await readSaves(page);
     const sizes = await Promise.all(saves.map(contentStreamBytes));
+    expect(sizes[0]).toBeGreaterThan(0); // we really measured something
     // Saving the same state again must produce the same page content, not an ever-growing pile of stamps.
     expect(sizes[1]).toBe(sizes[0]);
     expect(sizes[2]).toBe(sizes[0]);

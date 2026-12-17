@@ -12,9 +12,8 @@ export default tseslint.config(
     plugins: { 'react-hooks': reactHooks },
     rules: {
       ...reactHooks.configs.recommended.rules,
-      // ~28 existing `any` usages: reported as warnings so new code is nudged away from them
-      // without blocking CI. Tighten to 'error' once they are cleaned up (phase 1).
-      '@typescript-eslint/no-explicit-any': 'warn',
+      // No `any`: use `unknown` and narrow it, or a small interface for untyped browser / library data.
+      '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
     },
   },
