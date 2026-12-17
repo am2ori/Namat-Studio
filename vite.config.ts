@@ -47,8 +47,44 @@ function serviceWorkerPrecachePlugin(): Plugin {
   };
 }
 
+// Content-Security-Policy for the production build (not injected in `vite dev`, whose HMR needs inline scripts).
+// Nothing but the app's own files may run, and nothing may call out except to load the two fonts below.
+//  - 'wasm-unsafe-eval' lets PDF.js compile WebAssembly image decoders; it does NOT allow JavaScript eval().
+//  - style-src 'unsafe-inline' is needed for React inline styles; no inline *scripts* are allowed.
+//  - fonts.googleapis.com / fonts.gstatic.com are temporary: remove them when the Arabic fonts are bundled (PLAN.md 1.4).
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: blob: https://fonts.gstatic.com",
+  "img-src 'self' data: blob:",
+  "connect-src 'self'",
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "frame-src 'none'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'none'",
+].join('; ');
+
+function contentSecurityPolicyPlugin(): Plugin {
+  return {
+    name: 'uts-csp',
+    apply: 'build',
+    transformIndexHtml() {
+      return [
+        {
+          tag: 'meta',
+          attrs: { 'http-equiv': 'Content-Security-Policy', content: CONTENT_SECURITY_POLICY },
+          injectTo: 'head-prepend',
+        },
+      ];
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), serviceWorkerPrecachePlugin()],
+  plugins: [react(), contentSecurityPolicyPlugin(), serviceWorkerPrecachePlugin()],
   define: {
     __APP_VERSION__: JSON.stringify(APP_VERSION),
     __BUILD_DATE__: JSON.stringify(BUILD_DATE),
@@ -61,6 +97,10 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    host: true,
+    // Local only by default. Use `npm run dev:lan` to test on a phone over the local network.
+    host: '127.0.0.1',
+  },
+  preview: {
+    host: '127.0.0.1',
   },
 });

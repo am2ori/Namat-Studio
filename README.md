@@ -46,6 +46,9 @@ npm run build
 
 # 4. Preview production build
 npm run preview
+
+# Test on a phone over your local network (exposes the dev server to the LAN)
+npm run dev:lan
 ```
 
 ### توليد الأيقونات | Regenerating App Icons
