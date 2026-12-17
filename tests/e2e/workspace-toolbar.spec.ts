@@ -122,3 +122,25 @@ test('slideshow button opens the presentation and Escape closes it', async ({ pa
   await page.keyboard.press('Escape');
   await expect(page.getByTitle('Fit Slide')).toHaveCount(0);
 });
+
+// Regression: with many tools (edit mode) the middle strip overflows on laptop-sized windows.
+// Centering an overflowing flex row makes its first buttons unreachable (they are cut off on the
+// side where scrolling cannot go), so every tool must stay clickable at these widths.
+for (const width of [1100, 1280, 1366, 1440]) {
+  test(`every edit tool can be clicked at ${width}px wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await openPdf(page, await makeSamplePdf(2), 'two.pdf', 2);
+    const bar = toolbarOf(page);
+    await bar.getByRole('button', { name: 'تعديل وتوقيع' }).click();
+
+    const tools = bar.locator('div.overflow-x-auto button:not([disabled])');
+    const count = await tools.count();
+    expect(count).toBeGreaterThan(15);
+    for (let i = 0; i < count; i++) {
+      const tool = tools.nth(i);
+      await tool.scrollIntoViewIfNeeded();
+      // a trial click runs every actionability check (including "is something else on top of it")
+      await tool.click({ trial: true, timeout: 2000 });
+    }
+  });
+}

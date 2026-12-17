@@ -17,6 +17,7 @@ import {
 } from '../types/pdf';
 import { ensureArabicFontsLoaded } from './fonts';
 import { computeArrowGeometry, getArrowEndpoints } from './annotationGeometry';
+import { detectTextDirection, wrapTextLines } from './textLayout';
 
 // Configure PDF.js worker using Vite bundled asset URL
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl;
@@ -685,27 +686,40 @@ function wrapCanvasTextLines(
   text: string,
   maxWidth: number
 ): string[] {
-  const rawLines = text.split('\n');
-  const wrapped: string[] = [];
-  for (const rawLine of rawLines) {
-    if (!rawLine.trim()) {
-      wrapped.push('');
-      continue;
-    }
-    const words = rawLine.split(' ');
-    let currentLine = words[0] || '';
-    for (let i = 1; i < words.length; i++) {
-      const testLine = `${currentLine} ${words[i]}`;
-      if (ctx.measureText(testLine).width <= maxWidth) {
-        currentLine = testLine;
-      } else {
-        wrapped.push(currentLine);
-        currentLine = words[i];
-      }
-    }
-    wrapped.push(currentLine);
-  }
-  return wrapped;
+  return wrapTextLines(text, maxWidth, (line) => ctx.measureText(line).width);
+}
+
+/**
+ * Draws text wrapped inside a box, like the text boxes and notes on screen: lines break at the
+ * box width, the block runs right-to-left or left-to-right by its first letter, and whatever does
+ * not fit is cut off at the box edge (the screen clips it the same way).
+ * The caller sets font, colour and baseline.
+ */
+function drawWrappedTextBlock(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  box: { x: number; y: number; w: number; h: number },
+  padding: number,
+  fontSize: number,
+  lineHeightFactor = 1.375
+): void {
+  const direction = detectTextDirection(text);
+  const isRtl = direction === 'rtl';
+  ctx.direction = direction;
+  ctx.textAlign = isRtl ? 'right' : 'left';
+  ctx.textBaseline = 'top';
+
+  const lines = wrapCanvasTextLines(ctx, text, Math.max(10, box.w - padding * 2));
+  const textX = isRtl ? box.x + box.w - padding : box.x + padding;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(box.x, box.y, box.w, box.h);
+  ctx.clip();
+  lines.forEach((line, idx) => {
+    ctx.fillText(line, textX, box.y + padding + idx * fontSize * lineHeightFactor);
+  });
+  ctx.restore();
 }
 
 /**
@@ -952,17 +966,7 @@ async function renderAnnotationsOverlayToPng(
       ctx.fillStyle = ann.color || '#0f172a';
       const fontSize = ann.fontSize || 18;
       ctx.font = `700 ${fontSize}px "Tajawal", "Cairo", sans-serif`;
-      ctx.textBaseline = 'top';
-
-      const textLines = (ann.text || '').split('\n');
-      const isRtl = /[\u0600-\u06FF]/.test(ann.text || '');
-      ctx.direction = isRtl ? 'rtl' : 'ltr';
-      ctx.textAlign = isRtl ? 'right' : 'left';
-      const textX = isRtl ? x + w - 6 : x + 6;
-
-      textLines.forEach((line, idx) => {
-        ctx.fillText(line, textX, y + 4 + idx * (fontSize * 1.35));
-      });
+      drawWrappedTextBlock(ctx, ann.text || '', { x, y, w, h }, 4, fontSize);
     } else if (ann.type === 'note') {
       ctx.fillStyle = '#fef08a';
       ctx.strokeStyle = '#eab308';
@@ -986,12 +990,8 @@ async function renderAnnotationsOverlayToPng(
 
       ctx.fillStyle = '#1e293b';
       const fontSize = ann.fontSize || 13;
-      ctx.font = `600 ${fontSize}px "Tajawal", sans-serif`;
-      ctx.textBaseline = 'top';
-      const lines = (ann.text || '').split('\n');
-      lines.forEach((line, idx) => {
-        ctx.fillText(line, x + w - 8, y + 30 + idx * (fontSize * 1.35));
-      });
+      ctx.font = `700 ${fontSize}px "Tajawal", sans-serif`;
+      drawWrappedTextBlock(ctx, ann.text || '', { x, y: y + 24, w, h: Math.max(0, h - 24) }, 6, fontSize);
     } else if (
       (ann.type === 'signature' || ann.type === 'stamp' || ann.type === 'image') &&
       ann.imageDataUrl

@@ -43,6 +43,12 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Moving, resizing or duplicating a pen stroke, highlighter stroke or arrow moves the drawing itself;
   before, only its selection box moved and the drawing stayed where it was (a duplicate sat exactly on
   top of the original). Rotating a page also turns arrows saved by older versions correctly.
+- Text boxes and sticky notes now wrap, align and clip in the saved PDF exactly as on screen: long text
+  used to run out of its box as a single line, English notes were always right-aligned, and Arabic
+  text direction was decided by any Arabic letter instead of the first letter.
+- On laptop-sized windows (up to ~1,450 px wide) the first editing tools (Select, Pan, Text…) were
+  cut off by the mode buttons and could not be clicked or scrolled to; the tool strip now scrolls
+  from its edge when it overflows.
 
 ### Added
 - Unsaved-changes guard: a dot on tabs with unsaved work, a confirmation before closing such a tab,
