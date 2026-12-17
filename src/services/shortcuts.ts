@@ -78,7 +78,8 @@ export function resolveShortcut(e: ShortcutKeyEvent, ctx: ShortcutContext): Shor
 
   if (mod && key === 'z') return { type: e.shiftKey ? 'redo' : 'undo' };
   if (mod && key === 'y') return { type: 'redo' };
-  if ((e.key === 'Delete' || e.key === 'Backspace') && ctx.hasSelectedAnnotation) return { type: 'deleteSelected' };
+  if ((e.key === 'Delete' || e.key === 'Backspace') && ctx.hasSelectedAnnotation)
+    return { type: 'deleteSelected' };
 
   if (!ctx.hasDocument) return null;
 

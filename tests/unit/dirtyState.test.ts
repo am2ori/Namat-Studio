@@ -15,18 +15,40 @@ describe('unsaved changes detection', () => {
   it('is clean when nothing changed, even for a structurally identical copy', () => {
     const state = base();
     const saved = editSignature(state);
-    expect(hasUnsavedChanges({ ...state, annotations: [...state.annotations], savedSignature: saved })).toBe(false);
+    expect(hasUnsavedChanges({ ...state, annotations: [...state.annotations], savedSignature: saved })).toBe(
+      false
+    );
   });
 
   it('notices a changed watermark, page numbers, metadata or annotation', () => {
     const state = base();
     const saved = editSignature(state);
-    expect(hasUnsavedChanges({ ...state, watermark: { ...state.watermark, enabled: true }, savedSignature: saved })).toBe(true);
-    expect(hasUnsavedChanges({ ...state, pageNumbers: { ...state.pageNumbers, enabled: true }, savedSignature: saved })).toBe(true);
-    expect(hasUnsavedChanges({ ...state, metadata: { ...state.metadata, title: 'x' }, savedSignature: saved })).toBe(true);
+    expect(
+      hasUnsavedChanges({ ...state, watermark: { ...state.watermark, enabled: true }, savedSignature: saved })
+    ).toBe(true);
+    expect(
+      hasUnsavedChanges({
+        ...state,
+        pageNumbers: { ...state.pageNumbers, enabled: true },
+        savedSignature: saved,
+      })
+    ).toBe(true);
+    expect(
+      hasUnsavedChanges({ ...state, metadata: { ...state.metadata, title: 'x' }, savedSignature: saved })
+    ).toBe(true);
     const annotation = {
-      id: 'a', pageNumber: 1, type: 'rect', x: 0, y: 0, width: 0.1, height: 0.1, color: '#000',
-      opacity: 1, strokeWidth: 1, fontSize: 12, createdAt: 0,
+      id: 'a',
+      pageNumber: 1,
+      type: 'rect',
+      x: 0,
+      y: 0,
+      width: 0.1,
+      height: 0.1,
+      color: '#000',
+      opacity: 1,
+      strokeWidth: 1,
+      fontSize: 12,
+      createdAt: 0,
     } as const;
     expect(hasUnsavedChanges({ ...state, annotations: [annotation], savedSignature: saved })).toBe(true);
   });
@@ -34,7 +56,9 @@ describe('unsaved changes detection', () => {
   it('notices page operations, which replace the PDF bytes', () => {
     const state = base();
     const saved = editSignature(state);
-    expect(hasUnsavedChanges({ ...state, pdfBytes: new Uint8Array([1, 2, 3]), savedSignature: saved })).toBe(true);
+    expect(hasUnsavedChanges({ ...state, pdfBytes: new Uint8Array([1, 2, 3]), savedSignature: saved })).toBe(
+      true
+    );
   });
 
   it('returns to clean once the new state is recorded as saved', () => {
@@ -46,8 +70,19 @@ describe('unsaved changes detection', () => {
     const state = base();
     const image = 'data:image/png;base64,' + 'A'.repeat(500_000);
     const annotation = {
-      id: 's', pageNumber: 1, type: 'signature', x: 0, y: 0, width: 0.1, height: 0.1, color: '#000',
-      opacity: 1, strokeWidth: 1, fontSize: 12, createdAt: 0, imageDataUrl: image,
+      id: 's',
+      pageNumber: 1,
+      type: 'signature',
+      x: 0,
+      y: 0,
+      width: 0.1,
+      height: 0.1,
+      color: '#000',
+      opacity: 1,
+      strokeWidth: 1,
+      fontSize: 12,
+      createdAt: 0,
+      imageDataUrl: image,
     } as const;
     expect(editSignature({ ...state, annotations: [annotation] }).length).toBeLessThan(2000);
   });

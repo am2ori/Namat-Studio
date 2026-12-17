@@ -217,12 +217,8 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
               <PenTool className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-base sm:text-lg text-slate-900 dark:text-white">
-                {tx.title}
-              </h3>
-              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
-                {tx.subtitle}
-              </p>
+              <h3 className="font-bold text-base sm:text-lg text-slate-900 dark:text-white">{tx.title}</h3>
+              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">{tx.subtitle}</p>
             </div>
           </div>
           <button
@@ -251,11 +247,7 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
                       onClose();
                     }}
                   >
-                    <img
-                      src={sig}
-                      alt="Saved signature"
-                      className="max-h-full max-w-full object-contain"
-                    />
+                    <img src={sig} alt="Saved signature" className="max-h-full max-w-full object-contain" />
                     <button
                       type="button"
                       onClick={(e) => {
@@ -316,9 +308,7 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
           {/* Color Picker */}
           {mode !== 'upload' && (
             <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 dark:bg-slate-900/50 px-3 py-2 rounded-xl">
-              <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                {tx.inkColor}
-              </span>
+              <span className="text-xs font-bold text-slate-600 dark:text-slate-300">{tx.inkColor}</span>
               <div className="flex flex-wrap items-center gap-1.5">
                 {penColors.map((c) => (
                   <button
@@ -416,9 +406,7 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
           {mode === 'upload' && (
             <label className="flex flex-col items-center justify-center h-40 border-2 border-dashed border-blue-400 bg-blue-50/40 dark:bg-slate-900/50 rounded-2xl cursor-pointer hover:bg-blue-50 transition p-4 text-center">
               <Upload className="w-8 h-8 text-blue-600 mb-2" />
-              <span className="font-bold text-sm text-slate-800 dark:text-slate-200">
-                {tx.uploadTitle}
-              </span>
+              <span className="font-bold text-sm text-slate-800 dark:text-slate-200">{tx.uploadTitle}</span>
               <span className="text-xs text-slate-500 mt-1">{tx.uploadHint}</span>
               <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
             </label>

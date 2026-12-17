@@ -20,7 +20,11 @@ test('Arabic fonts are self-hosted: no third-party requests and the fonts really
       tajawal700: document.fonts.check('700 16px Tajawal', probe),
       tajawal800: document.fonts.check('800 16px Tajawal', probe),
       cairo800: document.fonts.check('800 16px Cairo', probe),
-      families: [...new Set([...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/"/g, '')))],
+      families: [
+        ...new Set(
+          [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/"/g, ''))
+        ),
+      ],
     };
   });
 

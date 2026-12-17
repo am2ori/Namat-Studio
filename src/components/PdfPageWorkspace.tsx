@@ -1,15 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
-import {
-  Trash2,
-  Copy,
-  Plus,
-  Minus,
-  Move,
-  MessageSquare,
-  Edit3,
-  Check,
-} from 'lucide-react';
+import { Trash2, Copy, Plus, Minus, Move, MessageSquare, Edit3, Check } from 'lucide-react';
 import {
   AppLanguage,
   PageViewMode,
@@ -215,9 +206,7 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
     width: Math.round(595 * scale),
     height: Math.round(842 * scale),
   });
-  const [isNearViewport, setIsNearViewport] = useState<boolean>(
-    !isLazyContinuous || pageNumber <= 2
-  );
+  const [isNearViewport, setIsNearViewport] = useState<boolean>(!isLazyContinuous || pageNumber <= 2);
   const [isRendering, setIsRendering] = useState<boolean>(false);
 
   // Freehand / Drag creation state
@@ -297,13 +286,7 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
     const render = async () => {
       setIsRendering(true);
       try {
-        const dims = await renderPageToCanvas(
-          pdfDoc,
-          pageNumber,
-          canvas,
-          scale,
-          controller.signal
-        );
+        const dims = await renderPageToCanvas(pdfDoc, pageNumber, canvas, scale, controller.signal);
         if (!controller.signal.aborted) {
           setPageSize(dims);
         }
@@ -565,12 +548,7 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
         y: Math.min(1 - h, minY),
         width: w,
         height: h,
-        color:
-          activeTool === 'whiteout'
-            ? '#ffffff'
-            : activeTool === 'arrow'
-            ? '#dc2626'
-            : defaultColor,
+        color: activeTool === 'whiteout' ? '#ffffff' : activeTool === 'arrow' ? '#dc2626' : defaultColor,
         backgroundColor: activeTool === 'whiteout' ? '#ffffff' : 'transparent',
         opacity: 1,
         strokeWidth: 3,
@@ -657,10 +635,10 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
             pageNumbers.position === 'bottom-center'
               ? 'bottom-1 inset-x-0 text-center'
               : pageNumbers.position === 'bottom-right'
-              ? 'bottom-1 right-2 text-right'
-              : pageNumbers.position === 'bottom-left'
-              ? 'bottom-1 left-2 text-left'
-              : 'top-1 inset-x-0 text-center'
+                ? 'bottom-1 right-2 text-right'
+                : pageNumbers.position === 'bottom-left'
+                  ? 'bottom-1 left-2 text-left'
+                  : 'top-1 inset-x-0 text-center'
           }`}
           style={{ fontSize: `${Math.max(9, 12 * scale)}px` }}
         >
@@ -677,15 +655,10 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
         preserveAspectRatio="none"
       >
         {pageAnnotations
-          .filter(
-            (a) =>
-              (a.type === 'pen' || a.type === 'highlight') &&
-              a.points &&
-              a.points.length > 1
-          )
+          .filter((a) => (a.type === 'pen' || a.type === 'highlight') && a.points && a.points.length > 1)
           .map((ann) => {
-            const pathData = ann.points!
-              .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x * 1000} ${p.y * 1000}`)
+            const pathData = ann
+              .points!.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x * 1000} ${p.y * 1000}`)
               .join(' ');
             return (
               <path
@@ -703,9 +676,7 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
 
         {drawingPoints.length > 1 && (
           <path
-            d={drawingPoints
-              .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x * 1000} ${p.y * 1000}`)
-              .join(' ')}
+            d={drawingPoints.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x * 1000} ${p.y * 1000}`).join(' ')}
             fill="none"
             stroke={activeTool === 'highlight' ? '#facc15' : defaultColor}
             strokeWidth={activeTool === 'highlight' ? 28 : 6}
@@ -769,8 +740,8 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
             field.fontSize && field.fontSize > 0
               ? Math.max(9, Math.min(field.fontSize * scale, pixelHeight * 0.72))
               : field.multiline
-              ? Math.max(10, 12 * scale)
-              : Math.max(9, Math.min(15 * scale, pixelHeight * 0.58));
+                ? Math.max(10, 12 * scale)
+                : Math.max(9, Math.min(15 * scale, pixelHeight * 0.58));
 
           const baseHighlightClasses = highlightFormFields
             ? 'bg-blue-500/[0.11] hover:bg-blue-500/[0.18] focus:bg-white/95 border border-blue-600/45 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/35'
@@ -780,10 +751,10 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
             field.textAlignment === 'center'
               ? 'text-center'
               : field.textAlignment === 'left'
-              ? 'text-left'
-              : field.textAlignment === 'right'
-              ? 'text-right'
-              : '';
+                ? 'text-left'
+                : field.textAlignment === 'right'
+                  ? 'text-right'
+                  : '';
 
           return (
             <div
@@ -805,8 +776,8 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
                 field.label
                   ? `${tx.fieldTitlePrefix} ${field.label}`
                   : isDisabled
-                  ? tx.fieldReadOnlyTitle
-                  : tx.fieldClickToFill
+                    ? tx.fieldReadOnlyTitle
+                    : tx.fieldClickToFill
               }
             >
               {field.fieldType === 'text' && field.multiline && (
@@ -834,9 +805,7 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
                   maxLength={field.maxLen}
                   onChange={(e) => onUpdateFormField(field.id, e.target.value)}
                   placeholder={
-                    highlightFormFields && !isDisabled && pixelWidth > 55
-                      ? tx.typeHerePlaceholder
-                      : ''
+                    highlightFormFields && !isDisabled && pixelWidth > 55 ? tx.typeHerePlaceholder : ''
                   }
                   style={{
                     fontSize: `${computedFontSize}px`,
@@ -882,9 +851,7 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
                     }
                   }}
                   className={`w-full h-full flex items-center justify-center rounded-full transition ${
-                    field.value
-                      ? 'bg-blue-600/15 border border-blue-600'
-                      : baseHighlightClasses
+                    field.value ? 'bg-blue-600/15 border border-blue-600' : baseHighlightClasses
                   } ${isDisabled ? 'cursor-default' : 'cursor-pointer'}`}
                 >
                   {field.value && (
@@ -978,9 +945,7 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
               {isSelected && (
                 <div
                   onPointerDown={(e) => e.stopPropagation()}
-                  className={`absolute ${
-                    placeToolbarBelow ? '-bottom-12' : '-top-12'
-                  } ${
+                  className={`absolute ${placeToolbarBelow ? '-bottom-12' : '-top-12'} ${
                     alignToolbarLeft ? 'left-0' : 'right-0'
                   } flex items-center gap-1 bg-slate-900/95 backdrop-blur text-white px-2 py-1.5 rounded-xl shadow-2xl whitespace-nowrap z-50 border border-slate-700`}
                 >
@@ -1391,12 +1356,10 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
     pagesToDisplay = Array.from({ length: totalPages }, (_, idx) => idx + 1);
   } else if (pageViewMode === 'two-page') {
     const startPage = currentPage % 2 === 0 ? Math.max(1, currentPage - 1) : currentPage;
-    pagesToDisplay =
-      startPage + 1 <= totalPages ? [startPage, startPage + 1] : [startPage];
+    pagesToDisplay = startPage + 1 <= totalPages ? [startPage, startPage + 1] : [startPage];
   }
 
-  const effectiveScale =
-    pageViewMode === 'two-page' ? Math.max(0.32, +(scale * 0.78).toFixed(2)) : scale;
+  const effectiveScale = pageViewMode === 'two-page' ? Math.max(0.32, +(scale * 0.78).toFixed(2)) : scale;
 
   return (
     <div
@@ -1404,8 +1367,8 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
         pageViewMode === 'continuous'
           ? 'flex-col items-center gap-5'
           : pageViewMode === 'two-page'
-          ? 'flex-row flex-wrap items-start justify-center gap-4'
-          : 'items-start justify-center'
+            ? 'flex-row flex-wrap items-start justify-center gap-4'
+            : 'items-start justify-center'
       } min-h-full py-4 px-2 sm:p-6 select-none`}
     >
       {pagesToDisplay.map((pNum) => (

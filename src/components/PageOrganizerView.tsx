@@ -128,9 +128,7 @@ export const PageOrganizerView: React.FC<PageOrganizerViewProps> = ({
                 type="file"
                 accept="application/pdf"
                 multiple
-                onChange={(e) =>
-                  e.target.files && e.target.files.length > 0 && onMergeFiles(e.target.files)
-                }
+                onChange={(e) => e.target.files && e.target.files.length > 0 && onMergeFiles(e.target.files)}
                 className="hidden"
               />
             </label>
@@ -196,8 +194,8 @@ export const PageOrganizerView: React.FC<PageOrganizerViewProps> = ({
                   isSelected
                     ? 'border-emerald-500 ring-2 ring-emerald-500/20'
                     : isCurrent
-                    ? 'border-blue-600'
-                    : 'border-slate-200 dark:border-slate-800'
+                      ? 'border-blue-600'
+                      : 'border-slate-200 dark:border-slate-800'
                 }`}
               >
                 {/* Card Top Header */}

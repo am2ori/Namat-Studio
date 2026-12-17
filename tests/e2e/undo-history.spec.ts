@@ -31,7 +31,9 @@ test('undo and redo bring a deleted page back and remove it again', async ({ pag
   await expect(page.getByText('/ 2').first()).toBeVisible();
 });
 
-test('Ctrl+Z also undoes a page operation, and undoing everything clears the unsaved dot', async ({ page }) => {
+test('Ctrl+Z also undoes a page operation, and undoing everything clears the unsaved dot', async ({
+  page,
+}) => {
   await openPdf(page, await makeSamplePdf(3));
   await toolbarOf(page).getByRole('button', { name: 'الصفحات' }).first().click();
   await page.getByTitle('تكرار الصفحة').first().click();

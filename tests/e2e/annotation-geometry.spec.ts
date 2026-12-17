@@ -29,7 +29,9 @@ const center = (b: { x: number; y: number; width: number; height: number }) => (
   y: b.y + b.height / 2,
 });
 
-test('a pen stroke stays inside its selection box after moving, resizing and duplicating', async ({ page }) => {
+test('a pen stroke stays inside its selection box after moving, resizing and duplicating', async ({
+  page,
+}) => {
   await startEditing(page);
   await toolbarOf(page).getByRole('button', { name: 'قلم حر' }).click();
   await dragOnPage(page, [60, 80], [200, 160]);

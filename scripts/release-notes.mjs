@@ -24,7 +24,10 @@ export function extractChangelogSection(markdown, version) {
   if (start === -1) return null;
   let end = lines.findIndex((l, i) => i > start && /^##\s/.test(l));
   if (end === -1) end = lines.length;
-  const body = lines.slice(start + 1, end).join('\n').trim();
+  const body = lines
+    .slice(start + 1, end)
+    .join('\n')
+    .trim();
   return body === '' ? null : body;
 }
 
@@ -41,7 +44,9 @@ export function checkRelease({ tag, packageVersion, changelog, versionTs }) {
     problems.push(`Tag ${tag} does not match package.json version ${packageVersion}`);
   }
   if (extractChangelogSection(changelog, version) === null) {
-    problems.push(`CHANGELOG.md has no filled-in "## [${version}]" section (rename "Unreleased" when releasing)`);
+    problems.push(
+      `CHANGELOG.md has no filled-in "## [${version}]" section (rename "Unreleased" when releasing)`
+    );
   }
   if (!new RegExp(`version:\\s*['"]${version.replace(/\./g, '\\.')}['"]`).test(versionTs)) {
     problems.push(`src/version.ts (the in-app changelog) has no entry for ${version}`);

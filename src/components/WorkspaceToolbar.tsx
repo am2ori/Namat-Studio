@@ -416,7 +416,6 @@ export function WorkspaceToolbar({
                   <ArrowLeft className="w-3.5 h-3.5" />
                 </button>
               </div>
-
             </>
           )}
 
@@ -498,9 +497,7 @@ export function WorkspaceToolbar({
           </button>
           <button
             type="button"
-            onClick={() =>
-              setOpenMenuId((prev) => (prev === 'saveDropdown' ? null : 'saveDropdown'))
-            }
+            onClick={() => setOpenMenuId((prev) => (prev === 'saveDropdown' ? null : 'saveDropdown'))}
             className="px-1.5 py-1.5 rounded-e-xl bg-emerald-700 hover:bg-emerald-800 text-white border-s border-emerald-500 transition"
             title={t.btnSaveOptions}
           >

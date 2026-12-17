@@ -68,7 +68,12 @@ describe('checkRelease', () => {
   });
 
   it('lists every problem: wrong package.json version, empty changelog section, missing in-app entry', () => {
-    const problems = checkRelease({ tag: 'v2.2.0', packageVersion: '2.1.0', changelog: CHANGELOG, versionTs: VERSION_TS });
+    const problems = checkRelease({
+      tag: 'v2.2.0',
+      packageVersion: '2.1.0',
+      changelog: CHANGELOG,
+      versionTs: VERSION_TS,
+    });
     expect(problems).toHaveLength(3);
     expect(problems.join('\n')).toMatch(/package\.json/);
     expect(problems.join('\n')).toMatch(/CHANGELOG\.md/);

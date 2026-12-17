@@ -25,8 +25,17 @@ export interface ActiveDocumentForRecents {
  * thumbnail and unsaved edits are written a moment after they change.
  */
 export function useRecentFiles(active: ActiveDocumentForRecents) {
-  const { activeDocId, pdfBytes, fileName, desktopFilePath, totalPages, currentPage, firstThumbnail, annotations, formFields } =
-    active;
+  const {
+    activeDocId,
+    pdfBytes,
+    fileName,
+    desktopFilePath,
+    totalPages,
+    currentPage,
+    firstThumbnail,
+    annotations,
+    formFields,
+  } = active;
   const [recentFiles, setRecentFiles] = useState<RecentPdfFileMeta[]>([]);
   // Which exact PDF bytes are already stored in IndexedDB per recent file, so moving between pages
   // only rewrites the small record instead of the whole PDF.
@@ -95,5 +104,12 @@ export function useRecentFiles(active: ActiveDocumentForRecents) {
     await refreshRecentFiles();
   }, [refreshRecentFiles]);
 
-  return { recentFiles, refreshRecentFiles, persistedRecentBytesRef, recentIdByTabRef, removeRecent, clearRecent };
+  return {
+    recentFiles,
+    refreshRecentFiles,
+    persistedRecentBytesRef,
+    recentIdByTabRef,
+    removeRecent,
+    clearRecent,
+  };
 }

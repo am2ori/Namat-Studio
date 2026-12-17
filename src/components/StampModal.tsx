@@ -90,12 +90,7 @@ const TEXT = {
   },
 };
 
-export const StampModal: React.FC<StampModalProps> = ({
-  isOpen,
-  onClose,
-  onSelectStamp,
-  lang,
-}) => {
+export const StampModal: React.FC<StampModalProps> = ({ isOpen, onClose, onSelectStamp, lang }) => {
   const tx = TEXT[lang];
   const [customTitle, setCustomTitle] = useState(tx.defaultCustomTitle);
   const [customSubtitle, setCustomSubtitle] = useState('NAMAT STUDIO');
@@ -144,12 +139,8 @@ export const StampModal: React.FC<StampModalProps> = ({
               <Stamp className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-base sm:text-lg text-slate-900 dark:text-white">
-                {tx.title}
-              </h3>
-              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
-                {tx.subtitle}
-              </p>
+              <h3 className="font-bold text-base sm:text-lg text-slate-900 dark:text-white">{tx.title}</h3>
+              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">{tx.subtitle}</p>
             </div>
           </div>
           <button
@@ -191,9 +182,7 @@ export const StampModal: React.FC<StampModalProps> = ({
                 <span className="font-extrabold text-sm sm:text-base">
                   {lang === 'ar' ? preset.titleAr : preset.titleEn}
                 </span>
-                <span className="text-[10px] font-bold opacity-80 mt-0.5">
-                  {preset.subtitleText}
-                </span>
+                <span className="text-[10px] font-bold opacity-80 mt-0.5">{preset.subtitleText}</span>
               </button>
             ))}
           </div>

@@ -40,7 +40,10 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(ctrl('-'), ctx())).toEqual({ type: 'zoom', direction: -1 });
     expect(resolveShortcut(ctrl('w'), ctx())).toEqual({ type: 'closeTab' });
     expect(resolveShortcut(ctrl('Tab'), ctx())).toEqual({ type: 'cycleTab', direction: 1 });
-    expect(resolveShortcut(ctrl('Tab', { shiftKey: true }), ctx())).toEqual({ type: 'cycleTab', direction: -1 });
+    expect(resolveShortcut(ctrl('Tab', { shiftKey: true }), ctx())).toEqual({
+      type: 'cycleTab',
+      direction: -1,
+    });
     for (const k of ['f', 'p', '0', '=', '-', 'w', 'Tab']) {
       expect(resolveShortcut(ctrl(k), ctx({ hasDocument: false }))).toBeNull();
     }
@@ -48,7 +51,10 @@ describe('resolveShortcut', () => {
 
   it('F5 starts the slideshow (Shift+F5 from the first page); F11 toggles fullscreen', () => {
     expect(resolveShortcut(key('F5'), ctx())).toEqual({ type: 'present', fromStart: false });
-    expect(resolveShortcut(key('F5', { shiftKey: true }), ctx())).toEqual({ type: 'present', fromStart: true });
+    expect(resolveShortcut(key('F5', { shiftKey: true }), ctx())).toEqual({
+      type: 'present',
+      fromStart: true,
+    });
     expect(resolveShortcut(key('F5'), ctx({ hasDocument: false }))).toBeNull();
     expect(resolveShortcut(key('F11'), ctx({ hasDocument: false }))).toEqual({ type: 'fullscreen' });
   });
@@ -81,7 +87,9 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(ctrl('z'), ctx())).toEqual({ type: 'undo' });
     expect(resolveShortcut(ctrl('y'), ctx())).toEqual({ type: 'redo' });
     expect(resolveShortcut(ctrl('z', { shiftKey: true }), ctx())).toEqual({ type: 'redo' });
-    expect(resolveShortcut(key('Delete'), ctx({ hasSelectedAnnotation: true }))).toEqual({ type: 'deleteSelected' });
+    expect(resolveShortcut(key('Delete'), ctx({ hasSelectedAnnotation: true }))).toEqual({
+      type: 'deleteSelected',
+    });
     expect(resolveShortcut(key('Delete'), ctx())).toBeNull();
 
     const typing = ctx({ inTextField: true, hasSelectedAnnotation: true });

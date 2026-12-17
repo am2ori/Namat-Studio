@@ -28,7 +28,14 @@ interface WorkspaceMainProps {
  * The main area under the toolbars: the page organizer, the tools / save screen, or the reader
  * (thumbnails sidebar + pages), depending on the active tab.
  */
-export function WorkspaceMain({ pdfDoc, session, pageOps, saveOps, annotationOps, defaultColor }: WorkspaceMainProps) {
+export function WorkspaceMain({
+  pdfDoc,
+  session,
+  pageOps,
+  saveOps,
+  annotationOps,
+  defaultColor,
+}: WorkspaceMainProps) {
   const lang = useUiStore((s) => s.lang);
   const activeTab = useUiStore((s) => s.activeTab);
   const activeTool = useUiStore((s) => s.activeTool);

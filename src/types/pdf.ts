@@ -4,30 +4,30 @@ import type { History } from '../state/history';
 export type AppLanguage = 'ar' | 'en';
 
 export type PageViewMode =
-  | 'continuous'  // التمرير المستمر لجميع الصفحات تحت بعضها
-  | 'single'      // عرض صفحة واحدة
-  | 'two-page';   // عرض صفحتين متقابلتين كالكتاب
+  | 'continuous' // التمرير المستمر لجميع الصفحات تحت بعضها
+  | 'single' // عرض صفحة واحدة
+  | 'two-page'; // عرض صفحتين متقابلتين كالكتاب
 
 export type ToolType =
-  | 'hand'        // تصفح وتحريك الورقة
-  | 'select'      // تحديد وتحريك العناصر
-  | 'text'        // إضافة نص
-  | 'highlight'   // تظليل نص
-  | 'pen'         // قلم رسم حر
-  | 'whiteout'    // مبيض / طمس وتغطية نص قديم
-  | 'rect'        // مستطيل / إطار
-  | 'circle'      // دائرة
-  | 'arrow'       // سهم إشارة
-  | 'note'        // ملاحظة لاصقة
-  | 'signature'   // توقيع إلكتروني
-  | 'stamp'       // ختم رسمي
-  | 'image';      // إدراج صورة
+  | 'hand' // تصفح وتحريك الورقة
+  | 'select' // تحديد وتحريك العناصر
+  | 'text' // إضافة نص
+  | 'highlight' // تظليل نص
+  | 'pen' // قلم رسم حر
+  | 'whiteout' // مبيض / طمس وتغطية نص قديم
+  | 'rect' // مستطيل / إطار
+  | 'circle' // دائرة
+  | 'arrow' // سهم إشارة
+  | 'note' // ملاحظة لاصقة
+  | 'signature' // توقيع إلكتروني
+  | 'stamp' // ختم رسمي
+  | 'image'; // إدراج صورة
 
 export type AppWorkspaceTab =
-  | 'read'        // قراءة وتعبئة النماذج
-  | 'edit'        // تعديل وتوقيع
-  | 'pages'       // ترتيب ودمج الصفحات
-  | 'tools';      // أدوات ذكية وحفظ
+  | 'read' // قراءة وتعبئة النماذج
+  | 'edit' // تعديل وتوقيع
+  | 'pages' // ترتيب ودمج الصفحات
+  | 'tools'; // أدوات ذكية وحفظ
 
 export interface NormalizedPoint {
   x: number; // 0 to 1 relative to page width

@@ -27,11 +27,7 @@ export function detectTextDirection(text: string): TextDirection {
  * empty line), breaks between words, and splits a single word that is wider than the line by
  * characters (like `overflow-wrap: break-word` on screen).
  */
-export function wrapTextLines(
-  text: string,
-  maxWidth: number,
-  measure: (s: string) => number
-): string[] {
+export function wrapTextLines(text: string, maxWidth: number, measure: (s: string) => number): string[] {
   const out: string[] = [];
 
   const pushLongWord = (word: string): string => {

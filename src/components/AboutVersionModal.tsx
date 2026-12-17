@@ -17,22 +17,15 @@ interface AboutVersionModalProps {
   lang: AppLanguage;
 }
 
-export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({
-  isOpen,
-  onClose,
-  lang,
-}) => {
+export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({ isOpen, onClose, lang }) => {
   if (!isOpen) return null;
 
   const appName = getAppName(lang);
-  const formattedBuildDate = new Date(BUILD_DATE).toLocaleDateString(
-    lang === 'ar' ? 'ar-SA' : 'en-US',
-    {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    }
-  );
+  const formattedBuildDate = new Date(BUILD_DATE).toLocaleDateString(lang === 'ar' ? 'ar-SA' : 'en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm p-0 sm:p-4">
@@ -80,9 +73,7 @@ export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({
               </div>
               <div>
                 <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                  {lang === 'ar'
-                    ? 'تصميم وتطوير وحقوق الملكية'
-                    : 'Designed, Developed & Copyrighted by'}
+                  {lang === 'ar' ? 'تصميم وتطوير وحقوق الملكية' : 'Designed, Developed & Copyrighted by'}
                 </div>
                 <div className="font-black text-sm sm:text-base text-[#111216] dark:text-white">
                   {APP_AUTHOR}
@@ -154,8 +145,7 @@ export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({
           {/* Footer Copyright */}
           <div className="pt-2 border-t border-stone-200 dark:border-white/10 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-bold">
             <span className="flex items-center gap-1">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#059669]" />
-              © {new Date().getFullYear()} {APP_AUTHOR}
+              <ShieldCheck className="w-3.5 h-3.5 text-[#059669]" />© {new Date().getFullYear()} {APP_AUTHOR}
             </span>
             <a
               href={APP_WEBSITE}

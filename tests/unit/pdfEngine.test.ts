@@ -162,7 +162,11 @@ describe('annotation bookkeeping when pages change', () => {
   });
 
   it('rotating swaps width and height and keeps the box inside the page', () => {
-    const [rotated] = rotateAnnotationsForPage([ann('a', 1, { x: 0.7, y: 0.85, width: 0.3, height: 0.15 })], 1, 90);
+    const [rotated] = rotateAnnotationsForPage(
+      [ann('a', 1, { x: 0.7, y: 0.85, width: 0.3, height: 0.15 })],
+      1,
+      90
+    );
     expect(rotated.width).toBeCloseTo(0.15);
     expect(rotated.height).toBeCloseTo(0.3);
     expect(rotated.x).toBeGreaterThanOrEqual(0);
@@ -171,7 +175,15 @@ describe('annotation bookkeeping when pages change', () => {
   });
 
   it('rotates form fields the same way', () => {
-    const field = { id: 'f', fieldName: 'f', pageNumber: 1, x: 0.1, y: 0.2, width: 0.3, height: 0.1 } as PdfFormField;
+    const field = {
+      id: 'f',
+      fieldName: 'f',
+      pageNumber: 1,
+      x: 0.1,
+      y: 0.2,
+      width: 0.3,
+      height: 0.1,
+    } as PdfFormField;
     const [back] = rotateFormFieldsForPage(rotateFormFieldsForPage([field], 1, 90), 1, -90);
     expect(back.x).toBeCloseTo(0.1);
     expect(back.y).toBeCloseTo(0.2);

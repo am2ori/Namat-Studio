@@ -65,14 +65,7 @@ export function useSaveActions({
   // ==================== MULTIPLE SAVE OPTIONS (OVERWRITE, SAVE AS, SAVE COPY) ====================
   const buildFinalPdfBytes = async (): Promise<Uint8Array | null> => {
     if (!pdfBytes) return null;
-    return await exportFlattenedPdfBytes(
-      pdfBytes,
-      annotations,
-      formFields,
-      watermark,
-      pageNumbers,
-      metadata
-    );
+    return await exportFlattenedPdfBytes(pdfBytes, annotations, formFields, watermark, pageNumbers, metadata);
   };
 
   // Builds the final bytes and re-opens them before anything is written: if the result is not a
@@ -101,7 +94,14 @@ export function useSaveActions({
   // away the user's ability to keep editing or undo.
   const handleSaveOverwriteOriginal = async () => {
     if (!pdfBytes) return;
-    const signatureAtSave = editSignature({ pdfBytes, annotations, formFields, watermark, pageNumbers, metadata });
+    const signatureAtSave = editSignature({
+      pdfBytes,
+      annotations,
+      formFields,
+      watermark,
+      pageNumbers,
+      metadata,
+    });
     setIsExporting(true);
     try {
       const finalBytes = await buildVerifiedPdfBytes();
@@ -119,12 +119,12 @@ export function useSaveActions({
             ? `تم الحفظ فوق الملف الأصلي مباشرة (${fileName}) ✓`
             : `Saved directly over original file (${fileName}) ✓`
           : result.how === 'picker'
-          ? lang === 'ar'
-            ? `تم حفظ التعديلات على الملف (${savedName}) ✓`
-            : `Saved changes to (${savedName}) ✓`
-          : lang === 'ar'
-          ? `تم حفظ الملف بنفس الاسم الأصلي (${fileName}) ✓`
-          : `Saved file as (${fileName}) ✓`
+            ? lang === 'ar'
+              ? `تم حفظ التعديلات على الملف (${savedName}) ✓`
+              : `Saved changes to (${savedName}) ✓`
+            : lang === 'ar'
+              ? `تم حفظ الملف بنفس الاسم الأصلي (${fileName}) ✓`
+              : `Saved file as (${fileName}) ✓`
       );
     } catch (err) {
       console.error('Save overwrite error:', err);
@@ -137,7 +137,14 @@ export function useSaveActions({
   // Option 2: Save As (Choose new location / filename)
   const handleSaveAsNewFile = async () => {
     if (!pdfBytes) return;
-    const signatureAtSave = editSignature({ pdfBytes, annotations, formFields, watermark, pageNumbers, metadata });
+    const signatureAtSave = editSignature({
+      pdfBytes,
+      annotations,
+      formFields,
+      watermark,
+      pageNumbers,
+      metadata,
+    });
     setIsExporting(true);
     try {
       const finalBytes = await buildVerifiedPdfBytes();
@@ -155,8 +162,8 @@ export function useSaveActions({
             ? `تم حفظ الملف باسم "${result.name}" بنجاح ✓`
             : `Saved file as "${result.name}" ✓`
           : lang === 'ar'
-          ? 'تم حفظ الملف بنجاح ✓'
-          : 'File saved successfully ✓'
+            ? 'تم حفظ الملف بنجاح ✓'
+            : 'File saved successfully ✓'
       );
     } catch (err) {
       console.error('Save as error:', err);
@@ -209,9 +216,7 @@ export function useSaveActions({
       await verifyPdfOutput(extracted, valid.length);
       platform.download(extracted, `${(fileName || 'Document').replace(/\.pdf$/i, '')}-extracted.pdf`);
       showToast(
-        lang === 'ar'
-          ? 'تم استخراج وتحميل الصفحات المحددة بنجاح!'
-          : 'Extracted selected pages successfully!'
+        lang === 'ar' ? 'تم استخراج وتحميل الصفحات المحددة بنجاح!' : 'Extracted selected pages successfully!'
       );
     } catch (err) {
       showToast(err instanceof Error && err.message ? err.message : 'Error');

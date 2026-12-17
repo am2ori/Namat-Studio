@@ -62,7 +62,9 @@ test('hint banner: shows while a tool is selected and Cancel returns to select',
   await expect(hint).toHaveCount(0);
 });
 
-test('form banner: appears only for forms, highlight toggle, clear fields, lock hides clear', async ({ page }) => {
+test('form banner: appears only for forms, highlight toggle, clear fields, lock hides clear', async ({
+  page,
+}) => {
   // a document without a form shows no banner
   await openPdf(page, await makeSamplePdf(2), 'plain.pdf', 2);
   await expect(page.getByText('نموذج تفاعلي')).toHaveCount(0);

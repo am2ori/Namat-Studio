@@ -13,7 +13,16 @@ test('read mode: reading tools are shown, editing tools are not', async ({ page 
   await openPdf(page, await makeSamplePdf(3));
   const bar = toolbarOf(page);
 
-  for (const name of ['تمرير مستمر', 'صفحة 1', 'صفحتان', 'بحث', 'نسخ النص', 'تدوير', 'طباعة', 'كتابة بأي مكان']) {
+  for (const name of [
+    'تمرير مستمر',
+    'صفحة 1',
+    'صفحتان',
+    'بحث',
+    'نسخ النص',
+    'تدوير',
+    'طباعة',
+    'كتابة بأي مكان',
+  ]) {
     await expect(bar.getByRole('button', { name })).toBeVisible();
   }
   await expect(bar.getByRole('button', { name: 'تحديد' })).toHaveCount(0);

@@ -46,10 +46,7 @@ export const ThumbnailsSidebar: React.FC<ThumbnailsSidebarProps> = ({
 
   return (
     <>
-      <div
-        onClick={onClose}
-        className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-30 lg:hidden"
-      />
+      <div onClick={onClose} className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-30 lg:hidden" />
 
       <aside className="fixed lg:static top-0 start-0 bottom-0 w-60 sm:w-52 bg-white dark:bg-[#14161D] border-e border-stone-200 dark:border-white/10 flex flex-col z-40 lg:z-20 shadow-2xl lg:shadow-none shrink-0">
         <div className="p-2.5 border-b border-stone-200 dark:border-white/10 flex items-center justify-between">
@@ -134,9 +131,7 @@ export const ThumbnailsSidebar: React.FC<ThumbnailsSidebarProps> = ({
                 type="file"
                 accept="application/pdf"
                 multiple
-                onChange={(e) =>
-                  e.target.files && e.target.files.length > 0 && onMergeFiles(e.target.files)
-                }
+                onChange={(e) => e.target.files && e.target.files.length > 0 && onMergeFiles(e.target.files)}
                 className="hidden"
               />
             </label>

@@ -194,18 +194,24 @@ export function useDocumentSession() {
     metadata,
   ]);
 
-  const { recentFiles, refreshRecentFiles, persistedRecentBytesRef, recentIdByTabRef, removeRecent, clearRecent } =
-    useRecentFiles({
-      activeDocId,
-      pdfBytes,
-      fileName,
-      desktopFilePath,
-      totalPages,
-      currentPage,
-      firstThumbnail: thumbnails[0],
-      annotations,
-      formFields,
-    });
+  const {
+    recentFiles,
+    refreshRecentFiles,
+    persistedRecentBytesRef,
+    recentIdByTabRef,
+    removeRecent,
+    clearRecent,
+  } = useRecentFiles({
+    activeDocId,
+    pdfBytes,
+    fileName,
+    desktopFilePath,
+    totalPages,
+    currentPage,
+    firstThumbnail: thumbnails[0],
+    annotations,
+    formFields,
+  });
 
   // Free the previous PDF.js document whenever it is replaced (page edit, tab switch) or closed.
   // Every page component has already aborted its render by the time this effect runs.
@@ -493,7 +499,9 @@ export function useDocumentSession() {
   // Remember that the active tab's current edits are on disk now
   const markActiveTabSaved = useCallback(
     (signature: string) => {
-      setOpenDocs((prev) => prev.map((d) => (d.id === activeDocId ? { ...d, savedSignature: signature } : d)));
+      setOpenDocs((prev) =>
+        prev.map((d) => (d.id === activeDocId ? { ...d, savedSignature: signature } : d))
+      );
     },
     [activeDocId]
   );

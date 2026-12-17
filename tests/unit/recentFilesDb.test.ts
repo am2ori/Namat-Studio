@@ -94,7 +94,9 @@ describe('recent files storage', () => {
       req.onupgradeneeded = () => {
         const store = req.result.createObjectStore('recent_files', { keyPath: 'id' });
         store.createIndex('lastOpenedAt', 'lastOpenedAt', { unique: false });
-        store.put(record('legacy-1', { lastOpenedAt: 10, lastPage: 4, pdfBytes: new Uint8Array([5, 6, 7, 8]) }));
+        store.put(
+          record('legacy-1', { lastOpenedAt: 10, lastPage: 4, pdfBytes: new Uint8Array([5, 6, 7, 8]) })
+        );
         store.put(record('legacy-2', { lastOpenedAt: 20, annotations: [], formFields: [] }));
       };
       req.onsuccess = () => {

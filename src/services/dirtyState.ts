@@ -24,7 +24,14 @@ function bytesId(bytes: object): number {
  */
 export function editSignature(state: EditState): string {
   return JSON.stringify(
-    [bytesId(state.pdfBytes), state.annotations, state.formFields, state.watermark, state.pageNumbers, state.metadata],
+    [
+      bytesId(state.pdfBytes),
+      state.annotations,
+      state.formFields,
+      state.watermark,
+      state.pageNumbers,
+      state.metadata,
+    ],
     (_key, value) =>
       typeof value === 'string' && value.length > 200
         ? `#${value.length}:${value.slice(0, 40)}:${value.slice(-40)}`

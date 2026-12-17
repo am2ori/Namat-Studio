@@ -37,7 +37,7 @@ describe('wrapTextLines', () => {
     expect(wrapTextLines('aa bb cc dd', 50, measure)).toEqual(['aa bb', 'cc dd']);
   });
 
-  it('keeps the user\'s own line breaks and empty lines', () => {
+  it("keeps the user's own line breaks and empty lines", () => {
     expect(wrapTextLines('one\n\ntwo', 200, measure)).toEqual(['one', '', 'two']);
   });
 

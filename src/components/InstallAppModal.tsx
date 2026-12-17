@@ -95,9 +95,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
               <h3 className="font-extrabold text-base sm:text-lg text-[#111216] dark:text-white">
                 {tx.title}
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {tx.subtitle}
-              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">{tx.subtitle}</p>
             </div>
           </div>
           <button
@@ -146,7 +144,9 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
                 <span>{tx.desktopTitle}</span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                {tx.desktopPre}<strong>{tx.desktopStrong}</strong>{tx.desktopPost}
+                {tx.desktopPre}
+                <strong>{tx.desktopStrong}</strong>
+                {tx.desktopPost}
               </p>
             </div>
 
@@ -157,7 +157,11 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
                 <span>{tx.androidTitle}</span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                {tx.androidPre}<strong>{tx.androidStrong1}</strong>{tx.androidMid}<strong>{tx.androidStrong2}</strong>{tx.androidPost}
+                {tx.androidPre}
+                <strong>{tx.androidStrong1}</strong>
+                {tx.androidMid}
+                <strong>{tx.androidStrong2}</strong>
+                {tx.androidPost}
               </p>
             </div>
 
@@ -168,7 +172,11 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
                 <span>{tx.iosTitle}</span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                {tx.iosPre}<strong>{tx.iosStrong1}</strong>{tx.iosMid}<strong>{tx.iosStrong2}</strong>{tx.iosPost}
+                {tx.iosPre}
+                <strong>{tx.iosStrong1}</strong>
+                {tx.iosMid}
+                <strong>{tx.iosStrong2}</strong>
+                {tx.iosPost}
               </p>
             </div>
           </div>

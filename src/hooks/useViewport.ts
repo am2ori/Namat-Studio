@@ -32,7 +32,13 @@ export interface ViewportDeps {
 }
 
 /** Zoom: the page scale, automatic "fit width", and the width of the current page. */
-export function useViewport({ pdfDoc, currentPage, pageViewMode, showThumbnailsSidebar, activeTab }: ViewportDeps) {
+export function useViewport({
+  pdfDoc,
+  currentPage,
+  pageViewMode,
+  showThumbnailsSidebar,
+  activeTab,
+}: ViewportDeps) {
   const mainViewportRef = useRef<HTMLElement | null>(null);
   const [basePageWidth, setBasePageWidth] = useState<number>(595.28);
   const [scale, setScale] = useState<number>(1);
@@ -40,7 +46,12 @@ export function useViewport({ pdfDoc, currentPage, pageViewMode, showThumbnailsS
 
   const computeFitScaleForWidth = useCallback(
     (pageWidthPt: number, mode: PageViewMode = pageViewMode) =>
-      fitScaleForWidth(pageWidthPt, mode, mainViewportRef.current?.clientWidth ?? window.innerWidth, window.innerWidth),
+      fitScaleForWidth(
+        pageWidthPt,
+        mode,
+        mainViewportRef.current?.clientWidth ?? window.innerWidth,
+        window.innerWidth
+      ),
     [pageViewMode]
   );
 

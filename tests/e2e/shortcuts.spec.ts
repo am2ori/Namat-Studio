@@ -8,7 +8,9 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
 });
 
-test('Ctrl+F opens the search bar with the cursor in it, and pressing it again selects the text', async ({ page }) => {
+test('Ctrl+F opens the search bar with the cursor in it, and pressing it again selects the text', async ({
+  page,
+}) => {
   await openPdf(page, await makeSamplePdf(3));
   const search = page.getByPlaceholder('ابحث عن أي كلمة داخل المستند...');
   await expect(search).toHaveCount(0);
@@ -25,7 +27,9 @@ test('Ctrl+F opens the search bar with the cursor in it, and pressing it again s
   await expect(search).toBeFocused();
 });
 
-test('arrow keys follow the reading direction: Arabic left = next, English right = next', async ({ page }) => {
+test('arrow keys follow the reading direction: Arabic left = next, English right = next', async ({
+  page,
+}) => {
   await openPdf(page, await makeSamplePdf(3));
   const pageBox = page.locator('footer input[inputmode="numeric"]');
   await expect(pageBox).toHaveValue('1');

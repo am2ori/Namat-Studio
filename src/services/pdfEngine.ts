@@ -99,9 +99,7 @@ export async function extractAllFormFields(
         if (ann.hidden || ann.pushButton || ann.isTooltipOnly) continue;
         if (!Array.isArray(ann.rect) || ann.rect.length < 4) continue;
 
-        const vpRect = pdfjsLib.Util.normalizeRect(
-          viewport.convertToViewportRectangle(ann.rect)
-        );
+        const vpRect = pdfjsLib.Util.normalizeRect(viewport.convertToViewportRectangle(ann.rect));
         const rawX = vpRect[0] / Math.max(1, viewport.width);
         const rawY = vpRect[1] / Math.max(1, viewport.height);
         const rawW = (vpRect[2] - vpRect[0]) / Math.max(1, viewport.width);
@@ -123,10 +121,10 @@ export async function extractAllFormFields(
             ann.textAlignment === 1
               ? 'center'
               : ann.textAlignment === 2
-              ? 'right'
-              : ann.textAlignment === 0
-              ? 'left'
-              : undefined;
+                ? 'right'
+                : ann.textAlignment === 0
+                  ? 'left'
+                  : undefined;
           const rawFontSize = ann.defaultAppearanceData?.fontSize;
 
           pageFields.push({
@@ -154,9 +152,9 @@ export async function extractAllFormFields(
             const rawVal = ann.fieldValue;
             const isChecked = Boolean(
               rawVal &&
-                rawVal !== 'Off' &&
-                rawVal !== false &&
-                (ann.exportValue ? rawVal === ann.exportValue : true)
+              rawVal !== 'Off' &&
+              rawVal !== false &&
+              (ann.exportValue ? rawVal === ann.exportValue : true)
             );
             pageFields.push({
               id: String(ann.id || `${pageNumber}_${fieldName}_${pageFields.length}`),
@@ -285,7 +283,13 @@ export async function extractAllPagesText(
         if (y !== null) lastY = y;
       }
 
-      map.set(i, parts.join('').replace(/[ \t]+/g, ' ').trim());
+      map.set(
+        i,
+        parts
+          .join('')
+          .replace(/[ \t]+/g, ' ')
+          .trim()
+      );
     } catch {
       map.set(i, '');
     }
@@ -298,10 +302,7 @@ export async function extractAllPagesText(
  * Finds the pages whose text contains `query` (Arabic-normalised, case-insensitive; also tries the
  * reversed query because some PDFs store Arabic in visual order). Pure: used by search and unit tests.
  */
-export function findSearchMatches(
-  query: string,
-  pagesText: Map<number, string>
-): SearchMatch[] {
+export function findSearchMatches(query: string, pagesText: Map<number, string>): SearchMatch[] {
   if (!query.trim()) return [];
   const results: SearchMatch[] = [];
   const normQuery = normalizeArabicText(query.trim()).toLowerCase();
@@ -577,9 +578,7 @@ export function remapAnnotationsOnPageDuplicate<T extends { id: string; pageNumb
   duplicatedPageNumber: number
 ): T[] {
   const shifted = items.map((item) =>
-    item.pageNumber > duplicatedPageNumber
-      ? { ...item, pageNumber: item.pageNumber + 1 }
-      : item
+    item.pageNumber > duplicatedPageNumber ? { ...item, pageNumber: item.pageNumber + 1 } : item
   );
   const cloned = items
     .filter((item) => item.pageNumber === duplicatedPageNumber)
@@ -619,9 +618,7 @@ export function remapAnnotationsOnPageInsert<T extends { pageNumber: number }>(
   afterPageNumber: number
 ): T[] {
   return items.map((item) =>
-    item.pageNumber > afterPageNumber
-      ? { ...item, pageNumber: item.pageNumber + 1 }
-      : item
+    item.pageNumber > afterPageNumber ? { ...item, pageNumber: item.pageNumber + 1 } : item
   );
 }
 
@@ -680,9 +677,7 @@ export function generateStampDataUrl(options: {
     month: '2-digit',
     day: '2-digit',
   });
-  const sub = options.includeDate
-    ? `${options.subtitleText} • ${dateStr}`
-    : options.subtitleText;
+  const sub = options.includeDate ? `${options.subtitleText} • ${dateStr}` : options.subtitleText;
 
   ctx.font = '700 22px "Tajawal", "Cairo", sans-serif';
   ctx.fillText(sub, canvas.width / 2, 148);
@@ -704,11 +699,7 @@ function dataUrlToUint8Array(dataUrl: string): Uint8Array {
 /**
  * Helper to wrap multiline text to fit inside a given width on a 2D canvas
  */
-function wrapCanvasTextLines(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number
-): string[] {
+function wrapCanvasTextLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
   return wrapTextLines(text, maxWidth, (line) => ctx.measureText(line).width);
 }
 
@@ -829,9 +820,7 @@ async function renderAnnotationsOverlayToPng(
     } else if (field.fieldType === 'text' || field.fieldType === 'select') {
       let textVal = String(field.value ?? '');
       if (field.fieldType === 'select' && field.options && field.options.length > 0) {
-        const found = field.options.find(
-          (o) => o.exportValue === textVal || o.displayValue === textVal
-        );
+        const found = field.options.find((o) => o.exportValue === textVal || o.displayValue === textVal);
         if (found) textVal = found.displayValue;
       }
 
@@ -848,8 +837,8 @@ async function renderAnnotationsOverlayToPng(
           field.fontSize && field.fontSize > 0
             ? Math.min(field.fontSize, fh * 0.78)
             : field.multiline
-            ? 12
-            : Math.max(8.5, Math.min(15, fh * 0.6));
+              ? 12
+              : Math.max(8.5, Math.min(15, fh * 0.6));
 
         ctx.font = `700 ${computedFontSize}px "Tajawal", "Cairo", "Arial", sans-serif`;
 
@@ -866,23 +855,13 @@ async function renderAnnotationsOverlayToPng(
           const align = field.textAlignment || (isRtl ? 'right' : 'left');
           ctx.textAlign = align;
           ctx.textBaseline = 'middle';
-          const textX =
-            align === 'center'
-              ? fx + fw / 2
-              : align === 'right'
-              ? fx + fw - 4
-              : fx + 4;
+          const textX = align === 'center' ? fx + fw / 2 : align === 'right' ? fx + fw - 4 : fx + 4;
           ctx.fillText(textVal, textX, fy + fh / 2);
         } else {
           const align = field.textAlignment || (isRtl ? 'right' : 'left');
           ctx.textAlign = align;
           ctx.textBaseline = 'top';
-          const textX =
-            align === 'center'
-              ? fx + fw / 2
-              : align === 'right'
-              ? fx + fw - 4
-              : fx + 4;
+          const textX = align === 'center' ? fx + fw / 2 : align === 'right' ? fx + fw - 4 : fx + 4;
           const wrappedLines = wrapCanvasTextLines(ctx, textVal, Math.max(20, fw - 8));
           const lineHeight = computedFontSize * 1.32;
           wrappedLines.forEach((line, idx) => {
@@ -1265,10 +1244,7 @@ export async function rotatePageBytes(
   return await doc.save();
 }
 
-export async function rotateAllPagesBytes(
-  pdfBytes: Uint8Array,
-  deltaDegrees: 90 | -90
-): Promise<Uint8Array> {
+export async function rotateAllPagesBytes(pdfBytes: Uint8Array, deltaDegrees: 90 | -90): Promise<Uint8Array> {
   const { PDFDocument, degrees } = await loadPdfLib();
   const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
   for (const page of doc.getPages()) {
@@ -1278,10 +1254,7 @@ export async function rotateAllPagesBytes(
   return await doc.save();
 }
 
-export async function deletePageBytes(
-  pdfBytes: Uint8Array,
-  pageNumber: number
-): Promise<Uint8Array> {
+export async function deletePageBytes(pdfBytes: Uint8Array, pageNumber: number): Promise<Uint8Array> {
   const { PDFDocument } = await loadPdfLib();
   const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
   if (doc.getPageCount() <= 1) {
@@ -1291,10 +1264,7 @@ export async function deletePageBytes(
   return await doc.save();
 }
 
-export async function duplicatePageBytes(
-  pdfBytes: Uint8Array,
-  pageNumber: number
-): Promise<Uint8Array> {
+export async function duplicatePageBytes(pdfBytes: Uint8Array, pageNumber: number): Promise<Uint8Array> {
   const { PDFDocument } = await loadPdfLib();
   const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
   const [copiedPage] = await doc.copyPages(doc, [pageNumber - 1]);
@@ -1357,19 +1327,16 @@ export async function mergePdfFilesBytes(
   return await mergedDoc.save();
 }
 
-export async function extractPagesBytes(
-  pdfBytes: Uint8Array,
-  pageNumbers: number[]
-): Promise<Uint8Array> {
+export async function extractPagesBytes(pdfBytes: Uint8Array, pageNumbers: number[]): Promise<Uint8Array> {
   const { PDFDocument } = await loadPdfLib();
   const srcDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
   const newDoc = await PDFDocument.create();
-  const validIndices = pageNumbers
-    .map((n) => n - 1)
-    .filter((idx) => idx >= 0 && idx < srcDoc.getPageCount());
+  const validIndices = pageNumbers.map((n) => n - 1).filter((idx) => idx >= 0 && idx < srcDoc.getPageCount());
 
   if (validIndices.length === 0) {
-    throw new Error('الرجاء اختيار صفحة واحدة على الأقل للاستخراج / Please select at least one page to extract');
+    throw new Error(
+      'الرجاء اختيار صفحة واحدة على الأقل للاستخراج / Please select at least one page to extract'
+    );
   }
 
   const copied = await newDoc.copyPages(srcDoc, validIndices);
@@ -1422,7 +1389,11 @@ export async function createSamplePdfBytes(): Promise<Uint8Array> {
   ctx.textAlign = 'right';
   ctx.fillText('نموذج استمارة تفاعلية قابلة للتعبئة المباشرة (AcroForm)', pageWidth - 36, 48);
   ctx.font = '600 12px "Tajawal", sans-serif';
-  ctx.fillText('اضغط داخل أي حقل أزرق للكتابة المباشرة أو اختيار الإجابة تماماً مثل أدوبي أكروبات', pageWidth - 36, 74);
+  ctx.fillText(
+    'اضغط داخل أي حقل أزرق للكتابة المباشرة أو اختيار الإجابة تماماً مثل أدوبي أكروبات',
+    pageWidth - 36,
+    74
+  );
 
   // Draw form labels on background
   ctx.fillStyle = '#0f172a';

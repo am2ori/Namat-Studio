@@ -63,7 +63,9 @@ async function deployNewBuild(page: import('@playwright/test').Page, id: number)
   });
 }
 
-test('a new version waits for the user, then updates this page only, keeping the previous cache', async ({ page }) => {
+test('a new version waits for the user, then updates this page only, keeping the previous cache', async ({
+  page,
+}) => {
   buildId = 100;
   await page.goto(origin);
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
@@ -93,12 +95,12 @@ test('a new version waits for the user, then updates this page only, keeping the
   const reloadedAgain = page.waitForEvent('load');
   await page.getByRole('button', { name: 'تحديث الآن' }).click();
   await reloadedAgain;
-  await expect.poll(async () => (await cacheNames(page)).join()).toBe(
-    'namat-studio-200,namat-studio-300'
-  );
+  await expect.poll(async () => (await cacheNames(page)).join()).toBe('namat-studio-200,namat-studio-300');
 });
 
-test('updating is blocked while a document has unsaved changes, and "later" hides the banner', async ({ page }) => {
+test('updating is blocked while a document has unsaved changes, and "later" hides the banner', async ({
+  page,
+}) => {
   buildId = 400;
   await page.goto(origin);
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);

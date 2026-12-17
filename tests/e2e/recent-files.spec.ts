@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { makeSamplePdf, openPdf, type TestWindow } from './helpers';
 
-const PAGE_INPUT = 'input[title="اكتب رقم الصفحة واضغط Enter"], input[aria-label="اكتب رقم الصفحة واضغط Enter"], input[placeholder="اكتب رقم الصفحة واضغط Enter"]';
+const PAGE_INPUT =
+  'input[title="اكتب رقم الصفحة واضغط Enter"], input[aria-label="اكتب رقم الصفحة واضغط Enter"], input[placeholder="اكتب رقم الصفحة واضغط Enter"]';
 
 async function goToPage(page: import('@playwright/test').Page, n: number) {
   const input = page.locator(PAGE_INPUT).first();
@@ -36,7 +37,9 @@ test.describe('recent files', () => {
     expect(afterPaging.recent_blobs).toBe(afterOpen.recent_blobs); // ...without re-writing the PDF
   });
 
-  test('a file can be reopened from the start screen after a reload, on the page where it stopped', async ({ page }) => {
+  test('a file can be reopened from the start screen after a reload, on the page where it stopped', async ({
+    page,
+  }) => {
     await openPdf(page, await makeSamplePdf(3));
     await goToPage(page, 3);
     await page.waitForTimeout(1800);
@@ -46,7 +49,9 @@ test.describe('recent files', () => {
     await expect(page.locator('canvas').first()).toBeVisible();
     await expect(page.getByText('3 / 3').first()).toBeVisible();
   });
-  test('two different files with the same name keep separate entries; the same file does not duplicate', async ({ page }) => {
+  test('two different files with the same name keep separate entries; the same file does not duplicate', async ({
+    page,
+  }) => {
     const twoPages = await makeSamplePdf(2);
     const fourPages = await makeSamplePdf(4);
 

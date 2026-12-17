@@ -126,9 +126,7 @@ export function usePageOperations({
     await reloadCurrentTabBytes(updated);
     jumpToPage(toPage);
     showToast(
-      lang === 'ar'
-        ? `تم نقل الصفحة ${fromPage} إلى موضع ${toPage}`
-        : `Moved page ${fromPage} to ${toPage}`
+      lang === 'ar' ? `تم نقل الصفحة ${fromPage} إلى موضع ${toPage}` : `Moved page ${fromPage} to ${toPage}`
     );
   };
 
@@ -169,9 +167,7 @@ export function usePageOperations({
       await destroyPdfDocument(mergedDoc);
     }
     await reloadCurrentTabBytes(merged);
-    showToast(
-      lang === 'ar' ? `تم دمج ${files.length} ملف بنجاح!` : `Merged ${files.length} PDF files!`
-    );
+    showToast(lang === 'ar' ? `تم دمج ${files.length} ملف بنجاح!` : `Merged ${files.length} PDF files!`);
   };
 
   return {

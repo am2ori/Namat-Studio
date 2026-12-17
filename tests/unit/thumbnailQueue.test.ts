@@ -33,7 +33,10 @@ describe('ThumbnailQueue', () => {
     await tick();
     queue.request(1); // already done
     expect(started).toEqual([3, 1]);
-    expect(results).toEqual([[3, 'img3'], [1, 'img1']]);
+    expect(results).toEqual([
+      [3, 'img3'],
+      [1, 'img1'],
+    ]);
   });
 
   it('respects the concurrency limit', () => {

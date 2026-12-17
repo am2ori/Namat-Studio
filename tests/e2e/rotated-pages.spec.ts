@@ -32,12 +32,17 @@ async function inkBounds(page: Page, ignoreMarginPx = 0) {
       const ctx = canvas.getContext('2d')!;
       const { width, height } = canvas;
       const data = ctx.getImageData(0, 0, width, height).data;
-      let minX = width, minY = height, maxX = -1, maxY = -1;
+      let minX = width,
+        minY = height,
+        maxX = -1,
+        maxY = -1;
       for (let y = ignoreMarginPx; y < height - ignoreMarginPx; y++) {
         for (let x = ignoreMarginPx; x < width - ignoreMarginPx; x++) {
           const i = (y * width + x) * 4;
           // the rectangle is drawn in the default annotation colour: look for strongly coloured pixels
-          const r = data[i], g = data[i + 1], b = data[i + 2];
+          const r = data[i],
+            g = data[i + 1],
+            b = data[i + 2];
           const colourful = Math.max(r, g, b) - Math.min(r, g, b) > 60;
           if (colourful) {
             if (x < minX) minX = x;
@@ -57,8 +62,17 @@ for (const angle of [0, 90, 180, 270] as const) {
   test(`a rectangle drawn on a page rotated ${angle}° is saved in the same place`, async ({ page }) => {
     await installFakeSavePicker(page);
     await openPdf(page, await makeRotatedPdf(angle), 'rot.pdf', 2);
-    await page.locator('div.z-30.shadow-sm.shrink-0.border-b').first().getByRole('button', { name: 'تعديل وتوقيع' }).click();
-    await page.locator('div.z-30.shadow-sm.shrink-0.border-b').first().locator('button:has(svg.lucide-square)').first().click();
+    await page
+      .locator('div.z-30.shadow-sm.shrink-0.border-b')
+      .first()
+      .getByRole('button', { name: 'تعديل وتوقيع' })
+      .click();
+    await page
+      .locator('div.z-30.shadow-sm.shrink-0.border-b')
+      .first()
+      .locator('button:has(svg.lucide-square)')
+      .first()
+      .click();
 
     // drag a rectangle in the top-left area of the page as the user sees it
     const box = (await frame(page).boundingBox())!;

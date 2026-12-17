@@ -22,7 +22,8 @@ const TEXT = {
     fullDocText: (n: number) => `نص المستند بالكامل (${n} صفحات)`,
     copied: 'تم النسخ بنجاح ✓',
     copyAll: 'نسخ النص بالكامل',
-    noText: 'لا يوجد نص قابل للاستخراج في هذه الصفحة (قد تكون الصفحة عبارة عن صورة ممسوحة ضوئياً Scanned Image).',
+    noText:
+      'لا يوجد نص قابل للاستخراج في هذه الصفحة (قد تكون الصفحة عبارة عن صورة ممسوحة ضوئياً Scanned Image).',
   },
   en: {
     title: 'Extract & Copy Text from the File',
@@ -86,12 +87,8 @@ export const PageTextModal: React.FC<PageTextModalProps> = ({
               <FileText className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-extrabold text-base text-slate-900 dark:text-white">
-                {tx.title}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {tx.subtitle}
-              </p>
+              <h3 className="font-extrabold text-base text-slate-900 dark:text-white">{tx.title}</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">{tx.subtitle}</p>
             </div>
           </div>
           <button
@@ -145,11 +142,7 @@ export const PageTextModal: React.FC<PageTextModalProps> = ({
           <textarea
             readOnly
             dir="auto"
-            value={
-              displayedText.trim()
-                ? displayedText
-                : tx.noText
-            }
+            value={displayedText.trim() ? displayedText : tx.noText}
             className="flex-1 w-full min-h-[260px] p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-sm font-medium leading-relaxed resize-none focus:outline-none select-text"
           />
         </div>

@@ -54,12 +54,14 @@ export function useAnnotationActions({
    * Remembers `before` so the change about to happen can be undone. Changes with the same `key` that
    * follow each other quickly (typing, dragging) become one undo step.
    */
-  const recordHistory = useCallback((before: DocSnapshot | null, key?: string) => {
-    if (!before) return;
-    const now = Date.now();
-    setHistory((h) => recordChange(h, before, { key, now, bytesOf: historyBytesOf }));
-  }, [setHistory]);
-
+  const recordHistory = useCallback(
+    (before: DocSnapshot | null, key?: string) => {
+      if (!before) return;
+      const now = Date.now();
+      setHistory((h) => recordChange(h, before, { key, now, bytesOf: historyBytesOf }));
+    },
+    [setHistory]
+  );
 
   // Update interactive AcroForm field values
   const handleUpdateFormField = useCallback(
@@ -100,11 +102,7 @@ export function useAnnotationActions({
         value: f.fieldType === 'checkbox' || f.fieldType === 'radio' ? false : '',
       }))
     );
-    showToast(
-      lang === 'ar'
-        ? 'تم تفريغ جميع الحقول التفاعلية'
-        : 'All interactive form fields cleared'
-    );
+    showToast(lang === 'ar' ? 'تم تفريغ جميع الحقول التفاعلية' : 'All interactive form fields cleared');
   };
 
   // Annotation Mutation Helpers with Undo/Redo
@@ -184,8 +182,7 @@ export function useAnnotationActions({
       day: '2-digit',
     });
     const textVal = kind === 'check' ? '✓' : kind === 'cross' ? '✗' : todayStr;
-    const colorVal =
-      kind === 'check' ? '#16a34a' : kind === 'cross' ? '#dc2626' : '#0f172a';
+    const colorVal = kind === 'check' ? '#16a34a' : kind === 'cross' ? '#dc2626' : '#0f172a';
     const w = kind === 'date' ? 0.22 : 0.06;
     const h = 0.055;
 
@@ -246,8 +243,8 @@ export function useAnnotationActions({
         ? type === 'signature'
           ? 'تم وضع التوقيع! اسحبه للمكان المناسب'
           : type === 'stamp'
-          ? 'تم وضع الختم! اسحبه للمكان المناسب'
-          : 'تم إدراج الصورة! اسحبها أو كبرها كما تريد'
+            ? 'تم وضع الختم! اسحبه للمكان المناسب'
+            : 'تم إدراج الصورة! اسحبها أو كبرها كما تريد'
         : 'Added to page! Drag or resize as needed'
     );
   };

@@ -32,7 +32,13 @@ function stubBrowser(extra: Record<string, unknown> = {}) {
   vi.stubGlobal('window', { confirm: vi.fn(() => true), open: vi.fn(), ...extra });
   vi.stubGlobal('document', {
     createElement: () => {
-      const a = { href: '', download: '', click() { clicks.push({ href: a.href, download: a.download }); } };
+      const a = {
+        href: '',
+        download: '',
+        click() {
+          clicks.push({ href: a.href, download: a.download });
+        },
+      };
       return a;
     },
   });
@@ -77,7 +83,10 @@ describe('BrowserPlatform', () => {
 
   it('still saves when the handle cannot be read back (no getFile, or getFile fails)', async () => {
     stubBrowser();
-    const base = { name: 'a.pdf', createWritable: async () => ({ write: async () => {}, close: async () => {} }) };
+    const base = {
+      name: 'a.pdf',
+      createWritable: async () => ({ write: async () => {}, close: async () => {} }),
+    };
     const noGetFile: WritableFileHandle = base;
     const failingGetFile: WritableFileHandle = {
       ...base,
@@ -104,12 +113,20 @@ describe('BrowserPlatform', () => {
   });
 
   it('reports a cancelled picker as cancelled, not as an error', async () => {
-    stubBrowser({ showSaveFilePicker: vi.fn(async () => { throw abort(); }) });
+    stubBrowser({
+      showSaveFilePicker: vi.fn(async () => {
+        throw abort();
+      }),
+    });
     expect(await new BrowserPlatform().saveAs(BYTES, 'a.pdf')).toEqual({ status: 'cancelled' });
   });
 
   it('lets real write errors reach the caller', async () => {
-    stubBrowser({ showSaveFilePicker: vi.fn(async () => { throw new Error('disk full'); }) });
+    stubBrowser({
+      showSaveFilePicker: vi.fn(async () => {
+        throw new Error('disk full');
+      }),
+    });
     await expect(new BrowserPlatform().saveAs(BYTES, 'a.pdf')).rejects.toThrow('disk full');
   });
 
@@ -138,7 +155,11 @@ describe('BrowserPlatform', () => {
   it('says "unsupported" without a native dialog, and [] when the user cancels', async () => {
     stubBrowser();
     expect(await new BrowserPlatform().openFiles()).toBe('unsupported');
-    stubBrowser({ showOpenFilePicker: vi.fn(async () => { throw abort(); }) });
+    stubBrowser({
+      showOpenFilePicker: vi.fn(async () => {
+        throw abort();
+      }),
+    });
     expect(await new BrowserPlatform().openFiles()).toEqual([]);
   });
 
@@ -155,13 +176,21 @@ describe('BrowserPlatform', () => {
 
 describe('DesktopHostPlatform', () => {
   const ok = (body: unknown = {}) =>
-    ({ ok: true, json: async () => body, arrayBuffer: async () => new Uint8Array([9, 9]).buffer }) as Response;
+    ({
+      ok: true,
+      json: async () => body,
+      arrayBuffer: async () => new Uint8Array([9, 9]).buffer,
+    }) as Response;
 
   beforeEach(() => stubBrowser());
 
   it('overwrites the original through the host using its disk path', async () => {
     vi.mocked(hostFetch).mockResolvedValue(ok());
-    const result = await new DesktopHostPlatform().saveOverwrite(BYTES, { desktopFilePath: 'C:\\docs\\a b.pdf' }, 'a b.pdf');
+    const result = await new DesktopHostPlatform().saveOverwrite(
+      BYTES,
+      { desktopFilePath: 'C:\\docs\\a b.pdf' },
+      'a b.pdf'
+    );
     expect(result).toEqual({ status: 'saved', how: 'overwrite' });
     const [url, init] = vi.mocked(hostFetch).mock.calls[0];
     expect(url).toBe('/api/save-overwrite?path=C%3A%5Cdocs%5Ca%20b.pdf');

@@ -16,12 +16,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import {
-  AppLanguage,
-  NormalizedPoint,
-  PdfAnnotation,
-  PdfFormField,
-} from '../types/pdf';
+import { AppLanguage, NormalizedPoint, PdfAnnotation, PdfFormField } from '../types/pdf';
 import { renderPageToCanvas } from '../services/pdfEngine';
 import { LazyThumbFrame } from './LazyThumbFrame';
 import { getTranslations } from '../i18n/translations';
@@ -185,12 +180,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
         setIsBlackScreen(false);
         return;
       }
-      if (
-        e.key === 'ArrowLeft' ||
-        e.key === 'PageDown' ||
-        e.key === ' ' ||
-        e.key === 'Enter'
-      ) {
+      if (e.key === 'ArrowLeft' || e.key === 'PageDown' || e.key === ' ' || e.key === 'Enter') {
         e.preventDefault();
         if (lang === 'ar') goNextSlide();
         else if (e.key === 'ArrowLeft') goPrevSlide();
@@ -332,8 +322,8 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             interactionTool === 'laser'
               ? 'cursor-none'
               : interactionTool === 'pen'
-              ? 'cursor-crosshair touch-none'
-              : 'cursor-pointer'
+                ? 'cursor-crosshair touch-none'
+                : 'cursor-pointer'
           }`}
         >
           {/* Slide PDF Canvas */}
@@ -404,11 +394,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
               )}
               {(ann.type === 'signature' || ann.type === 'stamp' || ann.type === 'image') &&
                 ann.imageDataUrl && (
-                  <img
-                    src={ann.imageDataUrl}
-                    alt=""
-                    className="w-full h-full object-contain"
-                  />
+                  <img src={ann.imageDataUrl} alt="" className="w-full h-full object-contain" />
                 )}
             </div>
           ))}
@@ -432,9 +418,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             ))}
             {activeStroke.length > 1 && (
               <path
-                d={activeStroke
-                  .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x * 1000} ${p.y * 1000}`)
-                  .join(' ')}
+                d={activeStroke.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x * 1000} ${p.y * 1000}`).join(' ')}
                 fill="none"
                 stroke="#ef4444"
                 strokeWidth="5"
@@ -452,7 +436,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                 style={{
                   left: `${pt.x}%`,
                   top: `${pt.y}%`,
-                  opacity: (i + 1) / laserTrail.length * 0.45,
+                  opacity: ((i + 1) / laserTrail.length) * 0.45,
                 }}
                 className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-red-500 blur-[1px]"
               />
@@ -526,11 +510,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             className="p-1.5 rounded-lg hover:bg-slate-700 disabled:opacity-30 transition"
             title={t.prevPage}
           >
-            {lang === 'ar' ? (
-              <ChevronRight className="w-4 h-4" />
-            ) : (
-              <ChevronLeft className="w-4 h-4" />
-            )}
+            {lang === 'ar' ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
           </button>
 
           <button
@@ -551,11 +531,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             className="p-1.5 rounded-lg hover:bg-slate-700 disabled:opacity-30 transition"
             title={t.nextPage}
           >
-            {lang === 'ar' ? (
-              <ChevronLeft className="w-4 h-4" />
-            ) : (
-              <ChevronRight className="w-4 h-4" />
-            )}
+            {lang === 'ar' ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
           </button>
         </div>
 
@@ -564,9 +540,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
         {/* Laser Pointer Toggle */}
         <button
           type="button"
-          onClick={() =>
-            setInteractionTool((prev) => (prev === 'laser' ? 'none' : 'laser'))
-          }
+          onClick={() => setInteractionTool((prev) => (prev === 'laser' ? 'none' : 'laser'))}
           className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition shrink-0 ${
             interactionTool === 'laser'
               ? 'bg-red-600 text-white shadow-sm'
@@ -580,9 +554,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
         {/* Live Slide Pen Toggle */}
         <button
           type="button"
-          onClick={() =>
-            setInteractionTool((prev) => (prev === 'pen' ? 'none' : 'pen'))
-          }
+          onClick={() => setInteractionTool((prev) => (prev === 'pen' ? 'none' : 'pen'))}
           className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition shrink-0 ${
             interactionTool === 'pen'
               ? 'bg-amber-500 text-slate-950 shadow-sm'
@@ -615,9 +587,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             type="button"
             onClick={() => setIsAutoPlaying((prev) => !prev)}
             className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-extrabold whitespace-nowrap transition ${
-              isAutoPlaying
-                ? 'bg-emerald-600 text-white'
-                : 'hover:bg-slate-700 text-slate-300'
+              isAutoPlaying ? 'bg-emerald-600 text-white' : 'hover:bg-slate-700 text-slate-300'
             }`}
           >
             {isAutoPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
@@ -687,11 +657,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
           className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition shrink-0"
           title={t.toggleFullscreen}
         >
-          {document.fullscreenElement ? (
-            <Minimize2 className="w-4 h-4" />
-          ) : (
-            <Maximize2 className="w-4 h-4" />
-          )}
+          {document.fullscreenElement ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
         </button>
 
         {/* Elapsed Timer */}

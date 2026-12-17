@@ -11,7 +11,9 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
 });
 
-test('Arabic AcroForm: fields are found, Arabic text round-trips exactly, saving draws it', async ({ page }) => {
+test('Arabic AcroForm: fields are found, Arabic text round-trips exactly, saving draws it', async ({
+  page,
+}) => {
   await installFakeSavePicker(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'فتح نموذج تفاعلي تجريبي' }).click();
@@ -30,7 +32,12 @@ test('Arabic AcroForm: fields are found, Arabic text round-trips exactly, saving
 
   // Arabic options in the dropdown
   const dept = main.locator('select');
-  await expect(dept.locator('option')).toContainText(['الإدارة العامة', 'الموارد البشرية', 'الشؤون المالية', 'تقنية المعلومات']);
+  await expect(dept.locator('option')).toContainText([
+    'الإدارة العامة',
+    'الموارد البشرية',
+    'الشؤون المالية',
+    'تقنية المعلومات',
+  ]);
   await dept.selectOption({ label: 'الموارد البشرية' });
   await expect(dept.locator('option:checked')).toHaveText('الموارد البشرية');
 
@@ -38,7 +45,10 @@ test('Arabic AcroForm: fields are found, Arabic text round-trips exactly, saving
   // (the values are drawn onto the page).
   const saveAs = async () => {
     await page.locator('div.z-30.shadow-sm.shrink-0.border-b').first().getByTitle('خيارات الحفظ').click();
-    await page.getByRole('button', { name: /حفظ باسم في مكان جديد/ }).last().click();
+    await page
+      .getByRole('button', { name: /حفظ باسم في مكان جديد/ })
+      .last()
+      .click();
   };
   await page.getByRole('button', { name: 'تفريغ الحقول' }).click();
   await expect(textInputs.nth(0)).toHaveValue('');

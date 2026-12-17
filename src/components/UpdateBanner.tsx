@@ -1,9 +1,6 @@
 import React, { useState } from 'react';
 import { AppLanguage } from '../types/pdf';
-import {
-  applyServiceWorkerUpdate,
-  useServiceWorkerUpdateReady,
-} from '../services/serviceWorkerUpdate';
+import { applyServiceWorkerUpdate, useServiceWorkerUpdateReady } from '../services/serviceWorkerUpdate';
 
 const TEXT = {
   ar: {

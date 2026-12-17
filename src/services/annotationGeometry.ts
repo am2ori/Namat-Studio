@@ -84,9 +84,7 @@ export function boundsOfPoints(
  * Older ones (saved in recent files) had none and always ran left to right across the middle of
  * their box, which is what we fall back to.
  */
-export function getArrowEndpoints(
-  ann: AnnotationBox
-): { start: NormalizedPoint; end: NormalizedPoint } {
+export function getArrowEndpoints(ann: AnnotationBox): { start: NormalizedPoint; end: NormalizedPoint } {
   if (ann.points && ann.points.length >= 2) {
     return { start: ann.points[0], end: ann.points[ann.points.length - 1] };
   }

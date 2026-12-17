@@ -178,7 +178,8 @@ export const UI_TEXT = {
     brandShort: 'Namat Studio',
     productBadge: 'Namat PDF',
     welcomeTitle: 'Namat Studio',
-    welcomeSub: 'Professional desktop suite for reading PDFs, filling interactive forms, signing, and presenting slides',
+    welcomeSub:
+      'Professional desktop suite for reading PDFs, filling interactive forms, signing, and presenting slides',
     choosePdfBtn: 'Open PDF File from Computer',
     recentSectionHeader: 'Recent Files (Click to Open Instantly)',
     pagesUnit: 'pages',

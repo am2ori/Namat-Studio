@@ -108,11 +108,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           title={t.prevPage}
           aria-label={t.prevPage}
         >
-          {lang === 'ar' ? (
-            <ChevronRight className="w-4 h-4" />
-          ) : (
-            <ChevronLeft className="w-4 h-4" />
-          )}
+          {lang === 'ar' ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
         </button>
 
         {/* Direct Page Jump Input */}
@@ -151,11 +147,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           title={t.nextPage}
           aria-label={t.nextPage}
         >
-          {lang === 'ar' ? (
-            <ChevronLeft className="w-4 h-4" />
-          ) : (
-            <ChevronRight className="w-4 h-4" />
-          )}
+          {lang === 'ar' ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
         </button>
 
         {/* Last Page */}

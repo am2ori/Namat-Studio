@@ -43,9 +43,7 @@ export function SearchBar({
           type="text"
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
-          placeholder={
-            lang === 'ar' ? 'ابحث عن أي كلمة داخل المستند...' : 'Search text across all pages...'
-          }
+          placeholder={lang === 'ar' ? 'ابحث عن أي كلمة داخل المستند...' : 'Search text across all pages...'}
           className="w-full pe-9 ps-3 py-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
       </div>
@@ -68,11 +66,7 @@ export function SearchBar({
           ))}
         </div>
       )}
-      <button
-        type="button"
-        onClick={onClose}
-        className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
-      >
+      <button type="button" onClick={onClose} className="p-1 rounded-lg text-slate-400 hover:text-slate-700">
         <X className="w-4 h-4" />
       </button>
     </div>

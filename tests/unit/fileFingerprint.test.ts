@@ -34,9 +34,9 @@ describe('fingerprintBytes', () => {
 
 describe('makeRecentFileId', () => {
   it('uses the path on disk when there is one', async () => {
-    expect(await makeRecentFileId({ desktopFilePath: 'C:\\docs\\a.pdf', fileName: 'a.pdf', bytes: bytesOf(1) })).toBe(
-      'C:\\docs\\a.pdf'
-    );
+    expect(
+      await makeRecentFileId({ desktopFilePath: 'C:\\docs\\a.pdf', fileName: 'a.pdf', bytes: bytesOf(1) })
+    ).toBe('C:\\docs\\a.pdf');
   });
 
   it('gives two different files with the same name different ids, and the same file the same id', async () => {
