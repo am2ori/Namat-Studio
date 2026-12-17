@@ -95,3 +95,13 @@ test('closing a tab that is not on screen leaves the one on screen alone', async
   await expect(pageBox(page)).toHaveValue('4');
   await expect(page.locator('footer')).toContainText('5');
 });
+
+test('adding a blank page at the end takes you to that new page', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await openPdf(page, await makeSamplePdf(3), 'three.pdf', 3);
+  await toolbar(page).getByRole('button', { name: 'الصفحات' }).click();
+  await page.getByRole('button', { name: 'صفحة فارغة' }).click();
+  await goRead(page);
+  await expect(page.locator('footer')).toContainText('4');
+  await expect(pageBox(page)).toHaveValue('4');
+});

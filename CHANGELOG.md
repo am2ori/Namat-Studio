@@ -7,6 +7,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - Going back to another tab opened it on page 1 instead of the page you had left it on.
+- Adding a blank page at the end of the document took you to the last old page instead of the new blank one.
 
 ## [2.1.0] - 2026-12-17
 
