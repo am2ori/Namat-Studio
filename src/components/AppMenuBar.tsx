@@ -31,8 +31,9 @@ import {
 import { getTranslations } from '../i18n/translations';
 import { AppLanguage, PageViewMode, RecentPdfFileMeta } from '../types/pdf';
 import { APP_VERSION, APP_AUTHOR, APP_WEBSITE, APP_WEBSITE_LABEL } from '../version';
+import type { MenuId } from '../state/uiStore';
 
-export type MenuId = 'file' | 'view' | 'edit' | 'saveDropdown';
+export type { MenuId };
 
 /** Everything the menus can do. The menu bar only calls these; it knows nothing about how they work. */
 export interface AppMenuActions {

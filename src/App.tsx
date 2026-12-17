@@ -10,12 +10,9 @@ import React, {
 import * as pdfjsLib from 'pdfjs-dist';
 import { FileUp, CheckCircle2 } from 'lucide-react';
 import {
-  AppLanguage,
-  AppWorkspaceTab,
   PageViewMode,
   PdfAnnotation,
   PdfFormField,
-  ToolType,
   WatermarkSettings,
   PageNumberSettings,
   PdfDocumentMetadata,
@@ -66,7 +63,7 @@ import { ThumbnailsSidebar } from './components/ThumbnailsSidebar';
 import { DocumentTabsBar } from './components/DocumentTabsBar';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { StatusBar } from './components/StatusBar';
-import { AppMenuBar, type MenuId } from './components/AppMenuBar';
+import { AppMenuBar } from './components/AppMenuBar';
 import { WorkspaceToolbar } from './components/WorkspaceToolbar';
 import { moveAnnotationPatch } from './services/annotationGeometry';
 import { FormFieldsBanner } from './components/FormFieldsBanner';
@@ -76,12 +73,8 @@ import { lazyModal } from './components/lazyModal';
 import { UpdateBanner } from './components/UpdateBanner';
 import { ThumbnailQueue } from './services/thumbnailQueue';
 import { getPlatform, type WritableFileHandle } from './platform';
+import { useUiStore, setUi, showToast, type BeforeInstallPromptEvent } from './state/uiStore';
 
-/** Chrome's "install this app" event: not part of the standard DOM typings. */
-interface BeforeInstallPromptEvent extends Event {
-  prompt(): Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
-}
 import { editSignature, hasUnsavedChanges } from './services/dirtyState';
 
 // Heavy screens and dialogs are downloaded on first use (they are precached by the service worker,
@@ -114,20 +107,30 @@ export function App() {
   // Everything that depends on the environment (dialogs, saving, printing, files opened from outside).
   const platform = getPlatform();
 
-  // Language ('ar' | 'en') persisted in localStorage
-  const [lang, setLang] = useState<AppLanguage>(() => {
-    const saved = localStorage.getItem('uts_pdf_lang');
-    return saved === 'en' ? 'en' : 'ar';
-  });
-
-  // Page View Mode ('continuous' | 'single' | 'two-page') — continuous by default for smooth scrolling!
-  const [pageViewMode, setPageViewMode] = useState<PageViewMode>(() => {
-    const saved = localStorage.getItem('uts_pdf_view_mode');
-    if (saved === 'single' || saved === 'two-page' || saved === 'continuous') {
-      return saved;
-    }
-    return 'continuous';
-  });
+  // What the screen shows and how it is set up lives in the UI store (src/state/uiStore.ts)
+  const lang = useUiStore((s) => s.lang);
+  const pageViewMode = useUiStore((s) => s.pageViewMode);
+  const openMenuId = useUiStore((s) => s.openMenuId);
+  const activeTab = useUiStore((s) => s.activeTab);
+  const activeTool = useUiStore((s) => s.activeTool);
+  const isViewOnlyLocked = useUiStore((s) => s.isViewOnlyLocked);
+  const showThumbnailsSidebar = useUiStore((s) => s.showThumbnailsSidebar);
+  const showSearchBar = useUiStore((s) => s.showSearchBar);
+  const highlightFormFields = useUiStore((s) => s.highlightFormFields);
+  const darkMode = useUiStore((s) => s.darkMode);
+  const nightPaperMode = useUiStore((s) => s.nightPaperMode);
+  const isPresentationOpen = useUiStore((s) => s.isPresentationOpen);
+  const isFullscreen = useUiStore((s) => s.isFullscreen);
+  const isAboutModalOpen = useUiStore((s) => s.isAboutModalOpen);
+  const isSignatureModalOpen = useUiStore((s) => s.isSignatureModalOpen);
+  const isStampModalOpen = useUiStore((s) => s.isStampModalOpen);
+  const isInstallModalOpen = useUiStore((s) => s.isInstallModalOpen);
+  const isPageTextModalOpen = useUiStore((s) => s.isPageTextModalOpen);
+  const isDraggingFileOver = useUiStore((s) => s.isDraggingFileOver);
+  const isExporting = useUiStore((s) => s.isExporting);
+  const isOffline = useUiStore((s) => s.isOffline);
+  const deferredInstallPrompt = useUiStore((s) => s.deferredInstallPrompt);
+  const toastMessage = useUiStore((s) => s.toastMessage);
 
   // Programmatic scroll signal for continuous mode
   const [scrollToPageSignal, setScrollToPageSignal] = useState<{
@@ -146,12 +149,8 @@ export function App() {
   const recentIdByTabRef = useRef<Map<string, string>>(new Map());
 
   // Native Desktop Menus & Save Options Dropdowns
-  const [openMenuId, setOpenMenuId] = useState<MenuId | null>(null);
 
   // Presentation / Slideshow & Fullscreen & About Modal state
-  const [isPresentationOpen, setIsPresentationOpen] = useState<boolean>(false);
-  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-  const [isAboutModalOpen, setIsAboutModalOpen] = useState<boolean>(false);
 
   // Multi-Document Tabs State
   const [openDocs, setOpenDocs] = useState<OpenPdfDocumentTab[]>([]);
@@ -174,35 +173,16 @@ export function App() {
   const [pagesTextMap, setPagesTextMap] = useState<Map<number, string>>(new Map());
 
   // UI & Navigation state
-  const [activeTab, setActiveTab] = useState<AppWorkspaceTab>('read');
-  const [isViewOnlyLocked, setIsViewOnlyLocked] = useState<boolean>(false);
-  const [activeTool, setActiveTool] = useState<ToolType>('select');
   const [defaultColor] = useState<string>('#1d4ed8');
-  const [showThumbnailsSidebar, setShowThumbnailsSidebar] = useState<boolean>(
-    () => window.innerWidth >= 1150
-  );
-  const [darkMode, setDarkMode] = useState<boolean>(false);
-  const [nightPaperMode, setNightPaperMode] = useState<boolean>(false);
-  const [isDraggingFileOver, setIsDraggingFileOver] = useState<boolean>(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [isExporting, setIsExporting] = useState<boolean>(false);
 
   // Modals state
-  const [isSignatureModalOpen, setIsSignatureModalOpen] = useState<boolean>(false);
-  const [isStampModalOpen, setIsStampModalOpen] = useState<boolean>(false);
-  const [isInstallModalOpen, setIsInstallModalOpen] = useState<boolean>(false);
-  const [isPageTextModalOpen, setIsPageTextModalOpen] = useState<boolean>(false);
-  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isOffline, setIsOffline] = useState<boolean>(() => !navigator.onLine);
 
   // Search state
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [searchMatches, setSearchMatches] = useState<SearchMatch[]>([]);
-  const [showSearchBar, setShowSearchBar] = useState<boolean>(false);
 
   // Native Interactive Form Fields (AcroForm) + Custom Annotations + Undo/Redo History
   const [formFields, setFormFields] = useState<PdfFormField[]>([]);
-  const [highlightFormFields, setHighlightFormFields] = useState<boolean>(true);
   const [annotations, setAnnotations] = useState<PdfAnnotation[]>([]);
   const [undoStack, setUndoStack] = useState<PdfAnnotation[][]>([]);
   const [redoStack, setRedoStack] = useState<PdfAnnotation[][]>([]);
@@ -224,26 +204,6 @@ export function App() {
   const thumbnailTaskGenRef = useRef<number>(0);
   const thumbnailQueueRef = useRef<ThumbnailQueue | null>(null);
 
-  const showToast = useCallback((msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => {
-      setToastMessage((prev) => (prev === msg ? null : prev));
-    }, 3400);
-  }, []);
-
-  // Sync language direction & attribute on <html> without triggering browser translate popup
-  useEffect(() => {
-    localStorage.setItem('uts_pdf_lang', lang);
-    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-    document.documentElement.lang = lang;
-    document.documentElement.setAttribute('translate', 'no');
-  }, [lang]);
-
-  // Persist pageViewMode
-  useEffect(() => {
-    localStorage.setItem('uts_pdf_view_mode', pageViewMode);
-  }, [pageViewMode]);
-
   // Sync pageInputText whenever currentPage changes
   useEffect(() => {
     setPageInputText(String(currentPage));
@@ -262,7 +222,7 @@ export function App() {
   // Close top menus when clicking outside
   useEffect(() => {
     if (!openMenuId) return;
-    const closeMenu = () => setOpenMenuId(null);
+    const closeMenu = () => setUi.openMenuId(null);
     window.addEventListener('click', closeMenu);
     return () => window.removeEventListener('click', closeMenu);
   }, [openMenuId]);
@@ -270,7 +230,7 @@ export function App() {
   // Track Fullscreen changes
   useEffect(() => {
     const onFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      setUi.isFullscreen(Boolean(document.fullscreenElement));
     };
     document.addEventListener('fullscreenchange', onFsChange);
     return () => document.removeEventListener('fullscreenchange', onFsChange);
@@ -308,11 +268,11 @@ export function App() {
   useEffect(() => {
     const handleBeforeInstall = (e: Event) => {
       e.preventDefault();
-      setDeferredInstallPrompt(e as BeforeInstallPromptEvent);
+      setUi.deferredInstallPrompt(e as BeforeInstallPromptEvent);
     };
-    const handleOnline = () => setIsOffline(false);
+    const handleOnline = () => setUi.isOffline(false);
     const handleOffline = () => {
-      setIsOffline(true);
+      setUi.isOffline(true);
       showToast(
         lang === 'ar'
           ? 'أنت الآن في وضع عدم الاتصال — البرنامج يعمل بكامل مميزاته بدون إنترنت ✓'
@@ -328,15 +288,15 @@ export function App() {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [showToast, lang]);
+  }, [lang]);
 
   const handleTriggerNativeInstall = async () => {
     if (!deferredInstallPrompt) return;
     deferredInstallPrompt.prompt();
     const choice = await deferredInstallPrompt.userChoice;
     if (choice?.outcome === 'accepted') {
-      setDeferredInstallPrompt(null);
-      setIsInstallModalOpen(false);
+      setUi.deferredInstallPrompt(null);
+      setUi.isInstallModalOpen(false);
       showToast(lang === 'ar' ? 'تم تثبيت التطبيق بنجاح!' : 'App installed successfully!');
     }
   };
@@ -546,7 +506,6 @@ export function App() {
       currentPage,
       isAutoFit,
       populateThumbnailsAndText,
-      showToast,
       useVectorFontEngine,
       computeFitScaleForWidth,
       pageViewMode,
@@ -695,7 +654,6 @@ export function App() {
     },
     [
       populateThumbnailsAndText,
-      showToast,
       useVectorFontEngine,
       computeFitScaleForWidth,
       pageViewMode,
@@ -988,7 +946,7 @@ export function App() {
     };
     handleAddAnnotation(newAnn);
     setSelectedAnnotationId(newAnn.id);
-    setActiveTool('select');
+    setUi.activeTool('select');
     showToast(
       lang === 'ar'
         ? 'تمت الإضافة! اسحب العنصر للمكان المطلوب على الورقة'
@@ -1041,7 +999,7 @@ export function App() {
       bytes,
       lang === 'ar' ? 'مستند-جديد-فارغ.pdf' : 'New-Blank-Document.pdf'
     );
-    setActiveTab('edit');
+    setUi.activeTab('edit');
     showToast(
       lang === 'ar' ? 'تم إنشاء صفحة PDF بيضاء جديدة' : 'Created new blank PDF document'
     );
@@ -1095,7 +1053,7 @@ export function App() {
   const handleSaveOverwriteOriginal = async () => {
     if (!pdfBytes) return;
     const signatureAtSave = editSignature({ pdfBytes, annotations, formFields, watermark, pageNumbers, metadata });
-    setIsExporting(true);
+    setUi.isExporting(true);
     try {
       const finalBytes = await buildVerifiedPdfBytes();
       if (!finalBytes) return;
@@ -1123,7 +1081,7 @@ export function App() {
       console.error('Save overwrite error:', err);
       showToast(saveErrorMessage(err, 'حدث خطأ أثناء حفظ الملف', 'Error saving PDF file'));
     } finally {
-      setIsExporting(false);
+      setUi.isExporting(false);
     }
   };
 
@@ -1131,7 +1089,7 @@ export function App() {
   const handleSaveAsNewFile = async () => {
     if (!pdfBytes) return;
     const signatureAtSave = editSignature({ pdfBytes, annotations, formFields, watermark, pageNumbers, metadata });
-    setIsExporting(true);
+    setUi.isExporting(true);
     try {
       const finalBytes = await buildVerifiedPdfBytes();
       if (!finalBytes) return;
@@ -1155,14 +1113,14 @@ export function App() {
       console.error('Save as error:', err);
       showToast(saveErrorMessage(err, 'حدث خطأ أثناء الحفظ باسم', 'Error during Save As'));
     } finally {
-      setIsExporting(false);
+      setUi.isExporting(false);
     }
   };
 
   // Option 3: Save Modified Copy (-معدل.pdf / -modified.pdf)
   const handleSaveAndDownloadPdf = async () => {
     if (!pdfBytes) return;
-    setIsExporting(true);
+    setUi.isExporting(true);
     try {
       const finalBytes = await buildVerifiedPdfBytes();
       if (!finalBytes) return;
@@ -1178,7 +1136,7 @@ export function App() {
       console.error('Export error:', err);
       showToast(saveErrorMessage(err, 'حدث خطأ أثناء تصدير الملف', 'Error exporting PDF'));
     } finally {
-      setIsExporting(false);
+      setUi.isExporting(false);
     }
   };
 
@@ -1191,7 +1149,7 @@ export function App() {
         if (pdfDoc) {
           e.preventDefault();
           if (e.shiftKey) jumpToPage(1);
-          setIsPresentationOpen(true);
+          setUi.isPresentationOpen(true);
         }
         return;
       }
@@ -1291,8 +1249,8 @@ export function App() {
     };
     handleAddAnnotation(newAnn);
     setSelectedAnnotationId(newAnn.id);
-    setActiveTool('select');
-    setActiveTab('edit');
+    setUi.activeTool('select');
+    setUi.activeTab('edit');
     showToast(
       lang === 'ar'
         ? type === 'signature'
@@ -1451,7 +1409,7 @@ export function App() {
 
   const handleExtractPages = async (pageNums: number[]) => {
     if (!pdfBytes) return;
-    setIsExporting(true);
+    setUi.isExporting(true);
     try {
       // The extracted pages are a new document: build it from those pages of the original, carry over the
       // edits that sit on them (renumbered to their new position), then export it like any other document.
@@ -1476,7 +1434,7 @@ export function App() {
     } catch (err) {
       showToast(err instanceof Error && err.message ? err.message : 'Error');
     } finally {
-      setIsExporting(false);
+      setUi.isExporting(false);
     }
   };
 
@@ -1493,13 +1451,13 @@ export function App() {
 
   const handlePrintPdf = async () => {
     if (!pdfBytes) return;
-    setIsExporting(true);
+    setUi.isExporting(true);
     try {
       const finalBytes = await buildFinalPdfBytes();
       if (!finalBytes) return;
       platform.print(finalBytes);
     } finally {
-      setIsExporting(false);
+      setUi.isExporting(false);
     }
   };
 
@@ -1554,12 +1512,12 @@ export function App() {
       translate="no"
       onDragOver={(e) => {
         e.preventDefault();
-        setIsDraggingFileOver(true);
+        setUi.isDraggingFileOver(true);
       }}
-      onDragLeave={() => setIsDraggingFileOver(false)}
+      onDragLeave={() => setUi.isDraggingFileOver(false)}
       onDrop={(e) => {
         e.preventDefault();
-        setIsDraggingFileOver(false);
+        setUi.isDraggingFileOver(false);
         if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
           handleOpenFilesIntoTabs(e.dataTransfer.files);
         }
@@ -1617,7 +1575,7 @@ export function App() {
         isFullscreen={isFullscreen}
         darkMode={darkMode}
         openMenuId={openMenuId}
-        setOpenMenuId={setOpenMenuId}
+        setOpenMenuId={setUi.openMenuId}
         actions={{
           openFile: handleTriggerOpenFilePicker,
           createBlank: handleCreateBlankPdf,
@@ -1633,21 +1591,21 @@ export function App() {
             refreshRecentFiles();
           },
           closeActiveTab: () => handleCloseDocumentTab(null, activeDocId),
-          setViewMode: setPageViewMode,
-          startSlideshow: () => setIsPresentationOpen(true),
+          setViewMode: setUi.pageViewMode,
+          startSlideshow: () => setUi.isPresentationOpen(true),
           toggleFullscreen: handleToggleFullscreen,
-          toggleSidebar: () => setShowThumbnailsSidebar((s) => !s),
-          toggleNightPaper: () => setNightPaperMode((n) => !n),
+          toggleSidebar: () => setUi.showThumbnailsSidebar((s) => !s),
+          toggleNightPaper: () => setUi.nightPaperMode((n) => !n),
           useTool: (tool) => {
-            setActiveTab('edit');
-            setActiveTool(tool);
+            setUi.activeTab('edit');
+            setUi.activeTool(tool);
           },
-          openSignature: () => setIsSignatureModalOpen(true),
-          openStamp: () => setIsStampModalOpen(true),
-          openAbout: () => setIsAboutModalOpen(true),
-          openInstall: () => setIsInstallModalOpen(true),
-          toggleLanguage: () => setLang((prev) => (prev === 'ar' ? 'en' : 'ar')),
-          toggleDarkMode: () => setDarkMode((d) => !d),
+          openSignature: () => setUi.isSignatureModalOpen(true),
+          openStamp: () => setUi.isStampModalOpen(true),
+          openAbout: () => setUi.isAboutModalOpen(true),
+          openInstall: () => setUi.isInstallModalOpen(true),
+          toggleLanguage: () => setUi.lang((prev) => (prev === 'ar' ? 'en' : 'ar')),
+          toggleDarkMode: () => setUi.darkMode((d) => !d),
         }}
       />
 
@@ -1679,8 +1637,8 @@ export function App() {
             await clearAllRecentFiles();
             refreshRecentFiles();
           }}
-          onOpenInstall={() => setIsInstallModalOpen(true)}
-          onOpenAbout={() => setIsAboutModalOpen(true)}
+          onOpenInstall={() => setUi.isInstallModalOpen(true)}
+          onOpenAbout={() => setUi.isAboutModalOpen(true)}
         />
       ) : (
         <>
@@ -1695,31 +1653,31 @@ export function App() {
             canRedo={redoStack.length > 0}
             isExporting={isExporting}
             openMenuId={openMenuId}
-            setOpenMenuId={setOpenMenuId}
+            setOpenMenuId={setUi.openMenuId}
             actions={{
-              setActiveTab,
-              setActiveTool,
-              setViewMode: setPageViewMode,
+              setActiveTab: setUi.activeTab,
+              setActiveTool: setUi.activeTool,
+              setViewMode: setUi.pageViewMode,
               fillAnywhere: () => {
-                setActiveTab('edit');
-                setActiveTool('text');
+                setUi.activeTab('edit');
+                setUi.activeTool('text');
               },
-              toggleSearch: () => setShowSearchBar((s) => !s),
-              openPageText: () => setIsPageTextModalOpen(true),
+              toggleSearch: () => setUi.showSearchBar((s) => !s),
+              openPageText: () => setUi.isPageTextModalOpen(true),
               rotateCurrentPage: () => handleRotatePage(currentPage, 90),
               print: handlePrintPdf,
-              openSignature: () => setIsSignatureModalOpen(true),
-              openStamp: () => setIsStampModalOpen(true),
+              openSignature: () => setUi.isSignatureModalOpen(true),
+              openStamp: () => setUi.isStampModalOpen(true),
               quickInsert: handleQuickInsertSymbolOrDate,
               pickImage: () => imageUploadInputRef.current?.click(),
               undo: handleUndo,
               redo: handleRedo,
-              startSlideshow: () => setIsPresentationOpen(true),
+              startSlideshow: () => setUi.isPresentationOpen(true),
               toggleViewOnlyLock: () => {
                 const nextLocked = !isViewOnlyLocked;
-                setIsViewOnlyLocked(nextLocked);
+                setUi.isViewOnlyLocked(nextLocked);
                 if (nextLocked) {
-                  setActiveTab('read');
+                  setUi.activeTab('read');
                   setSelectedAnnotationId(null);
                 }
               },
@@ -1738,7 +1696,7 @@ export function App() {
               fieldCount={formFields.length}
               currentPageFieldCount={currentPageFormFieldsCount}
               highlightFields={highlightFormFields}
-              onToggleHighlight={() => setHighlightFormFields(!highlightFormFields)}
+              onToggleHighlight={() => setUi.highlightFormFields(!highlightFormFields)}
               canClear={!isViewOnlyLocked}
               onClearAll={handleClearAllFormFields}
             />
@@ -1746,7 +1704,7 @@ export function App() {
 
           {/* ==================== HELPER INSTRUCTION BAR ==================== */}
           {helperBannerText && (
-            <HelperBanner lang={lang} text={helperBannerText} onCancel={() => setActiveTool('select')} />
+            <HelperBanner lang={lang} text={helperBannerText} onCancel={() => setUi.activeTool('select')} />
           )}
 
           {/* ==================== SEARCH BAR DROPDOWN ==================== */}
@@ -1758,7 +1716,7 @@ export function App() {
               currentPage={currentPage}
               onQueryChange={handleRunSearch}
               onJumpToPage={jumpToPage}
-              onClose={() => setShowSearchBar(false)}
+              onClose={() => setUi.showSearchBar(false)}
             />
           )}
 
@@ -1777,7 +1735,7 @@ export function App() {
                   currentPage={currentPage}
                   onSelectPageToView={(page) => {
                     jumpToPage(page);
-                    setActiveTab('read');
+                    setUi.activeTab('read');
                   }}
                   onRotatePage={handleRotatePage}
                   onRotateAll={handleRotateAllPages}
@@ -1827,7 +1785,7 @@ export function App() {
                     onJumpToPage={jumpToPage}
                     onRotatePage={handleRotatePage}
                     onMergeFiles={handleMergeFiles}
-                    onClose={() => setShowThumbnailsSidebar(false)}
+                    onClose={() => setUi.showThumbnailsSidebar(false)}
                   />
                 )}
 
@@ -1849,7 +1807,7 @@ export function App() {
                     activeTool={
                       activeTab === 'read' || isViewOnlyLocked ? 'hand' : activeTool
                     }
-                    onResetToolToSelect={() => setActiveTool('select')}
+                    onResetToolToSelect={() => setUi.activeTool('select')}
                     annotations={annotations}
                     formFields={formFields}
                     highlightFormFields={highlightFormFields}
@@ -1887,9 +1845,9 @@ export function App() {
               onPageInputTextChange={setPageInputText}
               onJumpToPage={jumpToPage}
               sidebarOpen={showThumbnailsSidebar}
-              onToggleSidebar={() => setShowThumbnailsSidebar(!showThumbnailsSidebar)}
-              onOpenAbout={() => setIsAboutModalOpen(true)}
-              onStartPresentation={() => setIsPresentationOpen(true)}
+              onToggleSidebar={() => setUi.showThumbnailsSidebar(!showThumbnailsSidebar)}
+              onOpenAbout={() => setUi.isAboutModalOpen(true)}
+              onStartPresentation={() => setUi.isPresentationOpen(true)}
               scale={scale}
               isAutoFit={isAutoFit}
               onZoomOut={() => {
@@ -1915,7 +1873,7 @@ export function App() {
       {pdfDoc && (
         <PresentationModeModal
           isOpen={isPresentationOpen}
-          onClose={() => setIsPresentationOpen(false)}
+          onClose={() => setUi.isPresentationOpen(false)}
           pdfDoc={pdfDoc}
           currentPage={currentPage}
           totalPages={totalPages}
@@ -1931,7 +1889,7 @@ export function App() {
 
       <SignatureModal
         isOpen={isSignatureModalOpen}
-        onClose={() => setIsSignatureModalOpen(false)}
+        onClose={() => setUi.isSignatureModalOpen(false)}
         onSelectSignature={(dataUrl) =>
           insertGraphicOnCurrentPage('signature', dataUrl, 0.3, 0.11)
         }
@@ -1940,14 +1898,14 @@ export function App() {
 
       <StampModal
         isOpen={isStampModalOpen}
-        onClose={() => setIsStampModalOpen(false)}
+        onClose={() => setUi.isStampModalOpen(false)}
         onSelectStamp={(dataUrl) => insertGraphicOnCurrentPage('stamp', dataUrl, 0.3, 0.11)}
         lang={lang}
       />
 
       <InstallAppModal
         isOpen={isInstallModalOpen}
-        onClose={() => setIsInstallModalOpen(false)}
+        onClose={() => setUi.isInstallModalOpen(false)}
         canInstallNatively={Boolean(deferredInstallPrompt)}
         onTriggerNativeInstall={handleTriggerNativeInstall}
         isOffline={isOffline}
@@ -1956,7 +1914,7 @@ export function App() {
 
       <PageTextModal
         isOpen={isPageTextModalOpen}
-        onClose={() => setIsPageTextModalOpen(false)}
+        onClose={() => setUi.isPageTextModalOpen(false)}
         currentPage={currentPage}
         totalPages={totalPages}
         currentPageText={pagesTextMap.get(currentPage) || ''}
@@ -1966,7 +1924,7 @@ export function App() {
 
       <AboutVersionModal
         isOpen={isAboutModalOpen}
-        onClose={() => setIsAboutModalOpen(false)}
+        onClose={() => setUi.isAboutModalOpen(false)}
         lang={lang}
       />
     </div>

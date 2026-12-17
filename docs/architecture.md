@@ -107,8 +107,12 @@ non-zero. e2e tests run against the **built** `dist/` (`npm run build` first) an
 
 ## Known debts (tracked in `PLAN.md`)
 
-- `App.tsx` still owns ~50 `useState`s and the large handlers (open, save, page operations, annotations). The plan
-  is a small store in `src/state/` with selectors plus a history manager (undo for page operations, merged
-  history for drags).
+- Screen state (language, view mode, menus, dialogs, active tool and tab, toast…) now lives in a Zustand store,
+  `src/state/uiStore.ts`: read with `useUiStore((s) => s.x)`, change with `setUi.x(value | prev => value)`. The
+  setters live outside React, so they never need to be listed as hook dependencies. Language and view mode are
+  saved from the store (`startUiPersistence`, started in `main.tsx`).
+- `App.tsx` still owns the open documents (annotations, form fields, undo stacks, watermark…) in ~30 `useState`s
+  and the large handlers (open, save, page operations, annotations). Next: a document store with selectors plus a
+  history manager (undo for page operations, merged history for drags).
 - Edits are flattened at save time; live, editable PDF annotations are not supported.
 - `window.confirm` is still used for confirmations (a custom dialog is planned).
