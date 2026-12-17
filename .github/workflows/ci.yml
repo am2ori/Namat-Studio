@@ -26,3 +26,19 @@ jobs:
 
       - name: Typecheck & Production Build
         run: npm run build
+
+  host-security:
+    name: Desktop host security test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install mono compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mono-mcs mono-devel curl
+
+      - name: Attack the host like a hostile website would
+        run: bash desktop-host/tests/host-security.sh

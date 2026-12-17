@@ -35,7 +35,7 @@ export async function loadPdfJsDocument(
     standardFontDataUrl: '/pdfjs/standard_fonts/',
     useSystemFonts: !disableFontFace,
     enableXfa: true,
-    isEvalSupported: true,
+    isEvalSupported: false,
     disableFontFace,
     fontExtraProperties: true,
   });

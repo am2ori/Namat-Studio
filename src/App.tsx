@@ -114,6 +114,7 @@ import { InstallAppModal } from './components/InstallAppModal';
 import { PageTextModal } from './components/PageTextModal';
 import { PresentationModeModal } from './components/PresentationModeModal';
 import { AboutVersionModal } from './components/AboutVersionModal';
+import { hostFetch, isDesktopHost } from './services/desktopHost';
 
 const DEFAULT_WATERMARK: WatermarkSettings = {
   enabled: false,
@@ -740,11 +741,13 @@ export function App() {
 
   // Poll desktop host for any PDF files opened via Windows Explorer
   useEffect(() => {
+    // Only the Windows desktop host provides a token; in a browser / PWA there is nothing to poll.
+    if (!isDesktopHost()) return;
     let active = true;
 
     const checkPendingDesktopFiles = async () => {
       try {
-        const res = await fetch(`/api/pending-files?t=${Date.now()}`, {
+        const res = await hostFetch(`/api/pending-files?t=${Date.now()}`, {
           cache: 'no-store',
         });
         if (!res.ok) return;
@@ -756,7 +759,7 @@ export function App() {
           if (loadedDesktopFileIdsRef.current.has(item.id)) continue;
           loadedDesktopFileIdsRef.current.add(item.id);
 
-          const bytesRes = await fetch(`/api/file-bytes?id=${item.id}&t=${Date.now()}`, {
+          const bytesRes = await hostFetch(`/api/file-bytes?id=${item.id}&t=${Date.now()}`, {
             cache: 'no-store',
           });
           if (bytesRes.ok) {
@@ -1036,7 +1039,7 @@ export function App() {
 
       // 1. If opened via Windows Desktop Host with a known disk path, overwrite directly via `/api/save-overwrite`
       if (desktopFilePath) {
-        const res = await fetch(
+        const res = await hostFetch(
           `/api/save-overwrite?path=${encodeURIComponent(desktopFilePath)}`,
           {
             method: 'POST',
