@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="b-bg" x1="16" y1="8" x2="112" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#132033"/>
+      <stop offset="55%" stop-color="#0A121E"/>
+      <stop offset="100%" stop-color="#050910"/>
+    </linearGradient>
+    <linearGradient id="b-left" x1="28" y1="48" x2="64" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E2E8F0"/>
+    </linearGradient>
+    <linearGradient id="b-right" x1="64" y1="48" x2="100" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#94A3B8"/>
+    </linearGradient>
+    <linearGradient id="b-diamond" x1="32" y1="22" x2="96" y2="57" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="52%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+  </defs>
+  <rect id="icon-bg" width="128" height="128" rx="28" fill="url(#b-bg)"/>
+  <rect id="icon-frame" x="1" y="1" width="126" height="126" rx="27" stroke="#7DD3FC" stroke-opacity="0.16" stroke-width="2"/>
+  <path d="M61.4 22.5Q64 21 66.6 22.5L94.4 38.2Q97 39.7 94.4 41.2L66.6 56.9Q64 58.4 61.4 56.9L33.6 41.2Q31 39.7 33.6 38.2Z" fill="url(#b-diamond)"/>
+  <path d="M28 47.5L45 57.1V75.5L64 86.2V106C63.1 106 62.2 105.8 61.3 105.3L30.7 88.1C29 87.1 28 85.4 28 83.5V47.5Z" fill="url(#b-left)"/>
+  <path d="M100 47.5L83 57.1V75.5L64 86.2V106C64.9 106 65.8 105.8 66.7 105.3L97.3 88.1C99 87.1 100 85.4 100 83.5V47.5Z" fill="url(#b-right)"/>
+</svg>
