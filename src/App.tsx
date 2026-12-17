@@ -651,6 +651,12 @@ export function App() {
       }));
 
       populateThumbnailsAndText(doc);
+
+      // Back to the page the user left (the view starts at the top, as it does when a file is opened)
+      const resumePage = target.currentPage;
+      if (resumePage > 1) {
+        setTimeout(() => setView.scrollToPageSignal({ page: resumePage, seq: Date.now() }), 120);
+      }
       return true;
     } catch (err) {
       console.error('Error switching tab:', err);

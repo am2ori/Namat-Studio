@@ -57,8 +57,9 @@ test('each tab keeps its own page, edits and unsaved mark', async ({ page }) => 
   await expect(page.getByPlaceholder(WATERMARK_INPUT)).toHaveValue('ALPHA');
   await goRead(page);
 
-  // and beta has an empty watermark field
+  // beta is back on the page it was left on, with an empty watermark field
   await tabLabel(page, 'beta.pdf').click();
+  await expect(pageBox(page)).toHaveValue('3');
   await goTools(page);
   await expect(page.getByPlaceholder(WATERMARK_INPUT)).toHaveValue('');
   await goRead(page);

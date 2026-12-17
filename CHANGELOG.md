@@ -5,6 +5,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- Going back to another tab opened it on page 1 instead of the page you had left it on.
+
 ## [2.1.0] - 2026-12-17
 
 ### Security
