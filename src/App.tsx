@@ -1,4 +1,12 @@
-import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
+import React, {
+  Suspense,
+  lazy,
+  useEffect,
+  useState,
+  useRef,
+  useCallback,
+  useMemo,
+} from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import {
   FileUp,
@@ -109,18 +117,22 @@ import {
 import { getTranslations } from './i18n/translations';
 import { APP_VERSION, APP_AUTHOR, APP_WEBSITE, APP_WEBSITE_LABEL } from './version';
 import { PdfPageWorkspace } from './components/PdfPageWorkspace';
-import { SignatureModal } from './components/SignatureModal';
-import { StampModal } from './components/StampModal';
-import { PageOrganizerView } from './components/PageOrganizerView';
 import { LazyThumbFrame } from './components/LazyThumbFrame';
+import { lazyModal } from './components/lazyModal';
 import { ThumbnailQueue } from './services/thumbnailQueue';
-import { ToolsAndSaveView } from './components/ToolsAndSaveView';
-import { InstallAppModal } from './components/InstallAppModal';
-import { PageTextModal } from './components/PageTextModal';
-import { PresentationModeModal } from './components/PresentationModeModal';
-import { AboutVersionModal } from './components/AboutVersionModal';
 import { hostFetch, isDesktopHost } from './services/desktopHost';
 import { editSignature, hasUnsavedChanges } from './services/dirtyState';
+
+// Heavy screens and dialogs are downloaded on first use (they are precached by the service worker,
+// so they also work offline).
+const SignatureModal = lazyModal(() => import('./components/SignatureModal'));
+const StampModal = lazyModal(() => import('./components/StampModal'));
+const InstallAppModal = lazyModal(() => import('./components/InstallAppModal'));
+const PageTextModal = lazyModal(() => import('./components/PageTextModal'));
+const PresentationModeModal = lazyModal(() => import('./components/PresentationModeModal'));
+const AboutVersionModal = lazyModal(() => import('./components/AboutVersionModal'));
+const PageOrganizerView = lazy(() => import('./components/PageOrganizerView'));
+const ToolsAndSaveView = lazy(() => import('./components/ToolsAndSaveView'));
 
 const DEFAULT_WATERMARK: WatermarkSettings = {
   enabled: false,
@@ -3031,41 +3043,53 @@ export function App() {
           {/* ==================== MAIN WORKSPACE AREA ==================== */}
           <div className="flex-1 flex overflow-hidden relative">
             {activeTab === 'pages' && !isViewOnlyLocked ? (
-              <PageOrganizerView
-                thumbnails={thumbnails}
-                requestThumbnail={requestThumbnail}
-                cancelThumbnail={cancelThumbnail}
-                currentPage={currentPage}
-                onSelectPageToView={(page) => {
-                  jumpToPage(page);
-                  setActiveTab('read');
-                }}
-                onRotatePage={handleRotatePage}
-                onRotateAll={handleRotateAllPages}
-                onDeletePage={handleDeletePage}
-                onDuplicatePage={handleDuplicatePage}
-                onMovePage={handleMovePage}
-                onInsertBlankPage={handleInsertBlankPage}
-                onMergeFiles={handleMergeFiles}
-                onExtractSelectedPages={handleExtractPages}
-                lang={lang}
-              />
+              <Suspense
+                fallback={
+                  <div className="flex-1 flex items-center justify-center text-slate-400 text-sm font-bold">…</div>
+                }
+              >
+                <PageOrganizerView
+                  thumbnails={thumbnails}
+                  requestThumbnail={requestThumbnail}
+                  cancelThumbnail={cancelThumbnail}
+                  currentPage={currentPage}
+                  onSelectPageToView={(page) => {
+                    jumpToPage(page);
+                    setActiveTab('read');
+                  }}
+                  onRotatePage={handleRotatePage}
+                  onRotateAll={handleRotateAllPages}
+                  onDeletePage={handleDeletePage}
+                  onDuplicatePage={handleDuplicatePage}
+                  onMovePage={handleMovePage}
+                  onInsertBlankPage={handleInsertBlankPage}
+                  onMergeFiles={handleMergeFiles}
+                  onExtractSelectedPages={handleExtractPages}
+                  lang={lang}
+                />
+              </Suspense>
             ) : activeTab === 'tools' && !isViewOnlyLocked ? (
-              <ToolsAndSaveView
-                watermark={watermark}
-                onChangeWatermark={setWatermark}
-                pageNumbers={pageNumbers}
-                onChangePageNumbers={setPageNumbers}
-                metadata={metadata}
-                onChangeMetadata={setMetadata}
-                onSaveOverwrite={handleSaveOverwriteOriginal}
-                onSaveAs={handleSaveAsNewFile}
-                onExportPdf={handleSaveAndDownloadPdf}
-                onExportCurrentPagePng={handleExportCurrentPagePng}
-                onPrint={handlePrintPdf}
-                isExporting={isExporting}
-                lang={lang}
-              />
+              <Suspense
+                fallback={
+                  <div className="flex-1 flex items-center justify-center text-slate-400 text-sm font-bold">…</div>
+                }
+              >
+                <ToolsAndSaveView
+                  watermark={watermark}
+                  onChangeWatermark={setWatermark}
+                  pageNumbers={pageNumbers}
+                  onChangePageNumbers={setPageNumbers}
+                  metadata={metadata}
+                  onChangeMetadata={setMetadata}
+                  onSaveOverwrite={handleSaveOverwriteOriginal}
+                  onSaveAs={handleSaveAsNewFile}
+                  onExportPdf={handleSaveAndDownloadPdf}
+                  onExportCurrentPagePng={handleExportCurrentPagePng}
+                  onPrint={handlePrintPdf}
+                  isExporting={isExporting}
+                  lang={lang}
+                />
+              </Suspense>
             ) : (
               <>
                 {showThumbnailsSidebar && (

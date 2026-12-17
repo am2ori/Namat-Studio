@@ -14,6 +14,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Updated Vite to a patched version.
 
 ### Changed
+- Faster start-up: the JavaScript needed to open a file is about half the size (388 KB → 191 KB
+  compressed). The PDF editing library and the dialogs (signature, stamp, presentation, page text,
+  page organizer, tools) are downloaded the first time they are used, and still work offline.
 - Long documents stay light: only pages near the viewport are drawn and the others free their memory
   (a 300-page file used ~1 GB after scrolling through it, now a few MB). Sidebar thumbnails are drawn
   when they come into view instead of all at once, and the text index for search is built in the

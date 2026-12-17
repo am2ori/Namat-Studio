@@ -712,3 +712,5 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
     </div>
   );
 };
+
+export default PresentationModeModal;

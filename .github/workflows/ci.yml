@@ -33,6 +33,9 @@ jobs:
       - name: Typecheck & Production Build
         run: npm run build
 
+      - name: Initial JavaScript budget
+        run: npm run check:bundle
+
   host-security:
     name: Desktop host security test
     runs-on: ubuntu-latest

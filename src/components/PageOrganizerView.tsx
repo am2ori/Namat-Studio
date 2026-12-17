@@ -320,3 +320,5 @@ export const PageOrganizerView: React.FC<PageOrganizerViewProps> = ({
     </div>
   );
 };
+
+export default PageOrganizerView;

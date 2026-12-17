@@ -453,3 +453,5 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
     </div>
   );
 };
+
+export default ToolsAndSaveView;

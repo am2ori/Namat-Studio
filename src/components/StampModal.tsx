@@ -233,3 +233,5 @@ export const StampModal: React.FC<StampModalProps> = ({
     </div>
   );
 };
+
+export default StampModal;

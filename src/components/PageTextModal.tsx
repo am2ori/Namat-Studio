@@ -157,3 +157,5 @@ export const PageTextModal: React.FC<PageTextModalProps> = ({
     </div>
   );
 };
+
+export default PageTextModal;

@@ -182,3 +182,5 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
     </div>
   );
 };
+
+export default InstallAppModal;

@@ -427,3 +427,5 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
     </div>
   );
 };
+
+export default SignatureModal;

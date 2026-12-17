@@ -1,6 +1,11 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfjsWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { PDFDocument, PDFName, PDFDict, PDFArray, degrees } from 'pdf-lib';
+
+/**
+ * pdf-lib (~380 KB) is only needed once a document is edited or saved. It is loaded on first use, so
+ * opening and viewing a file does not pay for it (see the bundle budget in `scripts/check-bundle-size.mjs`).
+ */
+const loadPdfLib = () => import('pdf-lib');
 import {
   PdfAnnotation,
   PdfFormField,
@@ -1045,6 +1050,7 @@ export async function exportFlattenedPdfBytes(
   pageNumbers: PageNumberSettings,
   metadata: PdfDocumentMetadata
 ): Promise<Uint8Array> {
+  const { PDFDocument, PDFName, PDFDict, PDFArray, degrees } = await loadPdfLib();
   // Canvas text must use the real Arabic fonts, not a fallback, or the file would differ from the screen.
   await ensureArabicFontsLoaded();
   const pdfDoc = await PDFDocument.load(originalBytes, { ignoreEncryption: true });
@@ -1172,6 +1178,7 @@ export async function rotatePageBytes(
   pageNumber: number,
   deltaDegrees: 90 | -90 | 180
 ): Promise<Uint8Array> {
+  const { PDFDocument, degrees } = await loadPdfLib();
   const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
   const page = doc.getPage(pageNumber - 1);
   const currentRotation = page.getRotation().angle;
@@ -1184,6 +1191,7 @@ export async function rotateAllPagesBytes(
   pdfBytes: Uint8Array,
   deltaDegrees: 90 | -90
 ): Promise<Uint8Array> {
+  const { PDFDocument, degrees } = await loadPdfLib();
   const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
   for (const page of doc.getPages()) {
     const currentRotation = page.getRotation().angle;
@@ -1196,6 +1204,7 @@ export async function deletePageBytes(
   pdfBytes: Uint8Array,
   pageNumber: number
 ): Promise<Uint8Array> {
+  const { PDFDocument } = await loadPdfLib();
   const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
   if (doc.getPageCount() <= 1) {
     throw new Error('لا يمكن حذف الصفحة الوحيدة في المستند / Cannot delete the only page in the document');
@@ -1208,6 +1217,7 @@ export async function duplicatePageBytes(
   pdfBytes: Uint8Array,
   pageNumber: number
 ): Promise<Uint8Array> {
+  const { PDFDocument } = await loadPdfLib();
   const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
   const [copiedPage] = await doc.copyPages(doc, [pageNumber - 1]);
   doc.insertPage(pageNumber, copiedPage);
@@ -1219,6 +1229,7 @@ export async function movePageBytes(
   fromPageNumber: number,
   toPageNumber: number
 ): Promise<Uint8Array> {
+  const { PDFDocument } = await loadPdfLib();
   const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
   const count = doc.getPageCount();
   if (
@@ -1245,6 +1256,7 @@ export async function insertBlankPageBytes(
   pdfBytes: Uint8Array,
   afterPageNumber: number
 ): Promise<Uint8Array> {
+  const { PDFDocument } = await loadPdfLib();
   const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
   const refPage = doc.getPage(Math.max(0, Math.min(doc.getPageCount() - 1, afterPageNumber - 1)));
   const { width, height } = refPage.getSize();
@@ -1256,6 +1268,7 @@ export async function mergePdfFilesBytes(
   baseBytes: Uint8Array,
   additionalFilesBytes: Uint8Array[]
 ): Promise<Uint8Array> {
+  const { PDFDocument } = await loadPdfLib();
   const mergedDoc = await PDFDocument.load(baseBytes, { ignoreEncryption: true });
   for (const fileBytes of additionalFilesBytes) {
     const otherDoc = await PDFDocument.load(fileBytes, { ignoreEncryption: true });
@@ -1270,6 +1283,7 @@ export async function extractPagesBytes(
   pdfBytes: Uint8Array,
   pageNumbers: number[]
 ): Promise<Uint8Array> {
+  const { PDFDocument } = await loadPdfLib();
   const srcDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
   const newDoc = await PDFDocument.create();
   const validIndices = pageNumbers
@@ -1289,6 +1303,7 @@ export async function extractPagesBytes(
  * Create a clean blank 1-page A4 PDF when the user wants to start a blank document from scratch
  */
 export async function createBlankPdfDocumentBytes(): Promise<Uint8Array> {
+  const { PDFDocument } = await loadPdfLib();
   const pdfDoc = await PDFDocument.create();
   pdfDoc.addPage([595.28, 841.89]);
   return await pdfDoc.save();
@@ -1299,6 +1314,7 @@ export async function createBlankPdfDocumentBytes(): Promise<Uint8Array> {
  * so the user can test interactive form filling and signing just like in Adobe Acrobat Reader.
  */
 export async function createSamplePdfBytes(): Promise<Uint8Array> {
+  const { PDFDocument } = await loadPdfLib();
   const pdfDoc = await PDFDocument.create();
   pdfDoc.setTitle('نموذج تفاعلي تجريبي - UTS PDF Studio');
   pdfDoc.setAuthor('UTS PDF Studio');

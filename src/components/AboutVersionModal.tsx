@@ -169,3 +169,5 @@ export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({
     </div>
   );
 };
+
+export default AboutVersionModal;

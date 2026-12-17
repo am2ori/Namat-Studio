@@ -93,7 +93,28 @@ export default defineConfig({
     include: ['pdfjs-dist', 'pdf-lib'],
   },
   build: {
-    chunkSizeWarningLimit: 2000,
+    chunkSizeWarningLimit: 800,
+    rollupOptions: {
+      output: {
+        // Stable, separately cached vendor files: an app update re-downloads only the (small) app chunk.
+        // pdf-lib is imported on demand (see pdfEngine.ts), so its chunk is not loaded at start-up.
+        manualChunks(id: string) {
+          if (id.includes('node_modules/pdfjs-dist')) return 'vendor-pdfjs';
+          if (id.includes('node_modules/pdf-lib') || id.includes('node_modules/@pdf-lib')) {
+            return 'vendor-pdflib';
+          }
+          if (
+            id.includes('node_modules/react-dom') ||
+            id.includes('node_modules/react/') ||
+            id.includes('node_modules/scheduler')
+          ) {
+            return 'vendor-react';
+          }
+          if (id.includes('node_modules/lucide-react')) return 'vendor-icons';
+          return undefined;
+        },
+      },
+    },
   },
   server: {
     port: 5173,

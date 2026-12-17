@@ -27,7 +27,8 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "dev:lan": "vite --host",
-    "preview:lan": "vite preview --host"
+    "preview:lan": "vite preview --host",
+    "check:bundle": "node scripts/check-bundle-size.mjs"
   },
   "dependencies": {
     "@fontsource-variable/cairo": "^5.3.1",
