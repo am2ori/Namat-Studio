@@ -14,6 +14,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
   page (in Arabic it is still the left arrow).
 - Internal: interface state (language, menus, dialogs, view options) moved from `App.tsx` into a small
   Zustand store; no change in behaviour.
+- Internal: annotation, form-field and undo/redo actions moved from `App.tsx` into the
+  `useAnnotationActions` hook (`App.tsx` is now 1,245 lines, down from 3,339); no change in behaviour.
 
 ### Added
 - Undo / redo now covers page operations (rotate, delete, duplicate, move, insert blank, merge), form field
