@@ -25,20 +25,6 @@ import {
   exportFlattenedPdfBytes,
   InvalidPdfOutputError,
   verifyPdfOutput,
-  rotatePageBytes,
-  rotateAllPagesBytes,
-  rotateAnnotationsForPage,
-  rotateFormFieldsForPage,
-  remapAnnotationsOnPageMove,
-  remapAnnotationsOnPageDuplicate,
-  remapAnnotationsOnPageInsert,
-  remapAnnotationsOnPagesExtract,
-  deletePageBytes,
-  duplicatePageBytes,
-  movePageBytes,
-  insertBlankPageBytes,
-  mergePdfFilesBytes,
-  extractPagesBytes,
   createBlankPdfDocumentBytes,
   createSamplePdfBytes,
 } from './services/pdfEngine';
@@ -66,6 +52,17 @@ import { HelperBanner } from './components/HelperBanner';
 import { SearchBar } from './components/SearchBar';
 import { lazyModal } from './components/lazyModal';
 import { UpdateBanner } from './components/UpdateBanner';
+import { jumpToPage } from './actions/navigation';
+import {
+  rotatePage,
+  rotateAllPages,
+  deletePage,
+  duplicatePage,
+  movePage,
+  insertBlankPage,
+  mergeFiles,
+  extractPages,
+} from './actions/pageOperations';
 import { computeFitScale, setViewportElement } from './state/viewport';
 import {
   populateThumbnailsAndText,
@@ -231,17 +228,6 @@ export function App() {
     }
   }, []);
 
-  // Programmatic jump to a specific page (scrolls smoothly in continuous mode)
-  const jumpToPage = useCallback(
-    (targetPage: number) => {
-      const clamped = Math.max(1, Math.min(totalPages, Math.round(targetPage)));
-      setDoc.currentPage(clamped);
-      setView.pageInputText(String(clamped));
-      setView.scrollToPageSignal({ page: clamped, seq: Date.now() + Math.random() });
-    },
-    [totalPages]
-  );
-
   // Toggle dark class on <html>
   useEffect(() => {
     if (darkMode) {
@@ -373,38 +359,6 @@ export function App() {
     (pageNumber: number) => cancelThumbnailNow(pageNumber),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [thumbnailEpoch]
-  );
-
-  // Reload modified bytes inside the CURRENT active tab
-  const reloadCurrentTabBytes = useCallback(
-    async (bytes: Uint8Array, vectorFontMode = useVectorFontEngine) => {
-      try {
-        const doc = await loadPdfJsDocument(bytes, vectorFontMode);
-        const firstPage = await doc.getPage(Math.min(currentPage, doc.numPages));
-        const vp = firstPage.getViewport({ scale: 1 });
-
-        setDoc.pdfBytes(bytes);
-        setView.pdfDoc(doc);
-        setDoc.totalPages(doc.numPages);
-        setDoc.currentPage((prev) => Math.min(Math.max(1, prev), doc.numPages));
-        setView.basePageWidth(vp.width);
-        if (isAutoFit) {
-          setView.scale(computeFitScale(vp.width, pageViewMode));
-        }
-
-        populateThumbnailsAndText(doc);
-      } catch (err) {
-        console.error('Failed to reload PDF bytes:', err);
-        showToast(lang === 'ar' ? 'تعذر تحديث صفحات الملف' : 'Failed to reload PDF pages');
-      }
-    },
-    [
-      currentPage,
-      isAutoFit,
-      useVectorFontEngine,
-      pageViewMode,
-      lang,
-    ]
   );
 
   // Create and activate a brand new Document Tab safely (and save to Recent Files)
@@ -1153,152 +1107,6 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pagesTextMap]);
 
-  // Page Organization Operations
-  const handleRotatePage = async (pageNum: number, delta: 90 | -90) => {
-    if (!pdfBytes) return;
-    const updated = await rotatePageBytes(pdfBytes, pageNum, delta);
-    setDoc.annotations((prev) => rotateAnnotationsForPage(prev, pageNum, delta));
-    setDoc.formFields((prev) => rotateFormFieldsForPage(prev, pageNum, delta));
-    await reloadCurrentTabBytes(updated);
-    showToast(lang === 'ar' ? `تم تدوير الصفحة ${pageNum}` : `Rotated page ${pageNum}`);
-  };
-
-  const handleRotateAllPages = async (delta: 90 | -90) => {
-    if (!pdfBytes) return;
-    const updated = await rotateAllPagesBytes(pdfBytes, delta);
-    setDoc.annotations((prev) => {
-      let next = prev;
-      for (let p = 1; p <= totalPages; p++) {
-        next = rotateAnnotationsForPage(next, p, delta);
-      }
-      return next;
-    });
-    setDoc.formFields((prev) => {
-      let next = prev;
-      for (let p = 1; p <= totalPages; p++) {
-        next = rotateFormFieldsForPage(next, p, delta);
-      }
-      return next;
-    });
-    await reloadCurrentTabBytes(updated);
-    showToast(lang === 'ar' ? 'تم تدوير جميع صفحات المستند' : 'Rotated all pages');
-  };
-
-  const handleDeletePage = async (pageNum: number) => {
-    if (!pdfBytes) return;
-    try {
-      const updated = await deletePageBytes(pdfBytes, pageNum);
-      setDoc.annotations((prev) =>
-        prev
-          .filter((a) => a.pageNumber !== pageNum)
-          .map((a) => (a.pageNumber > pageNum ? { ...a, pageNumber: a.pageNumber - 1 } : a))
-      );
-      setDoc.formFields((prev) =>
-        prev
-          .filter((f) => f.pageNumber !== pageNum)
-          .map((f) => (f.pageNumber > pageNum ? { ...f, pageNumber: f.pageNumber - 1 } : f))
-      );
-      await reloadCurrentTabBytes(updated);
-      showToast(lang === 'ar' ? `تم حذف الصفحة ${pageNum}` : `Deleted page ${pageNum}`);
-    } catch (err) {
-      showToast(err instanceof Error && err.message ? err.message : 'Error');
-    }
-  };
-
-  const handleDuplicatePage = async (pageNum: number) => {
-    if (!pdfBytes) return;
-    const updated = await duplicatePageBytes(pdfBytes, pageNum);
-    setDoc.annotations((prev) => remapAnnotationsOnPageDuplicate(prev, pageNum));
-    setDoc.formFields((prev) => remapAnnotationsOnPageDuplicate(prev, pageNum));
-    await reloadCurrentTabBytes(updated);
-    showToast(lang === 'ar' ? `تم تكرار الصفحة ${pageNum}` : `Duplicated page ${pageNum}`);
-  };
-
-  const handleMovePage = async (fromPage: number, toPage: number) => {
-    if (!pdfBytes) return;
-    const updated = await movePageBytes(pdfBytes, fromPage, toPage);
-    setDoc.annotations((prev) => remapAnnotationsOnPageMove(prev, fromPage, toPage));
-    setDoc.formFields((prev) => remapAnnotationsOnPageMove(prev, fromPage, toPage));
-    await reloadCurrentTabBytes(updated);
-    jumpToPage(toPage);
-    showToast(
-      lang === 'ar'
-        ? `تم نقل الصفحة ${fromPage} إلى موضع ${toPage}`
-        : `Moved page ${fromPage} to ${toPage}`
-    );
-  };
-
-  const handleInsertBlankPage = async (afterPage: number) => {
-    if (!pdfBytes) return;
-    const updated = await insertBlankPageBytes(pdfBytes, afterPage);
-    setDoc.annotations((prev) => remapAnnotationsOnPageInsert(prev, afterPage));
-    setDoc.formFields((prev) => remapAnnotationsOnPageInsert(prev, afterPage));
-    await reloadCurrentTabBytes(updated);
-    jumpToPage(afterPage + 1);
-    showToast(lang === 'ar' ? 'تم إضافة صفحة بيضاء جديدة' : 'Inserted blank page');
-  };
-
-  const handleMergeFiles = async (files: FileList) => {
-    if (!pdfBytes) return;
-    const extraBuffers: Uint8Array[] = [];
-    for (let i = 0; i < files.length; i++) {
-      const buf = await files[i].arrayBuffer();
-      extraBuffers.push(new Uint8Array(buf));
-    }
-    const pagesBefore = totalPages;
-    const merged = await mergePdfFilesBytes(pdfBytes, extraBuffers);
-
-    // The merged-in pages may carry form fields: find them so they can be filled like the rest.
-    // Their ids come from other files and could clash with ours, so they get their own prefix.
-    const mergedDoc = await loadPdfJsDocument(merged, useVectorFontEngine);
-    try {
-      const incoming = (await extractAllFormFields(mergedDoc, pagesBefore + 1)).map((f) => ({
-        ...f,
-        id: `merged_${Date.now().toString(36)}_${f.id}`,
-      }));
-      if (incoming.length > 0) {
-        setDoc.formFields((prev) => [...prev, ...incoming]);
-      }
-    } finally {
-      await destroyPdfDocument(mergedDoc);
-    }
-    await reloadCurrentTabBytes(merged);
-    showToast(
-      lang === 'ar' ? `تم دمج ${files.length} ملف بنجاح!` : `Merged ${files.length} PDF files!`
-    );
-  };
-
-  const handleExtractPages = async (pageNums: number[]) => {
-    if (!pdfBytes) return;
-    setUi.isExporting(true);
-    try {
-      // The extracted pages are a new document: build it from those pages of the original, carry over the
-      // edits that sit on them (renumbered to their new position), then export it like any other document.
-      // So the watermark and page numbers are drawn for the new document ("1 / 3"), not the old one ("5 / 20").
-      const valid = pageNums.filter((n) => n >= 1 && n <= totalPages);
-      const pagesOnly = await extractPagesBytes(pdfBytes, pageNums);
-      const extracted = await exportFlattenedPdfBytes(
-        pagesOnly,
-        remapAnnotationsOnPagesExtract(annotations, pageNums),
-        remapAnnotationsOnPagesExtract(formFields, pageNums),
-        watermark,
-        pageNumbers,
-        metadata
-      );
-      await verifyPdfOutput(extracted, valid.length);
-      platform.download(extracted, `${(fileName || 'Document').replace(/\.pdf$/i, '')}-extracted.pdf`);
-      showToast(
-        lang === 'ar'
-          ? 'تم استخراج وتحميل الصفحات المحددة بنجاح!'
-          : 'Extracted selected pages successfully!'
-      );
-    } catch (err) {
-      showToast(err instanceof Error && err.message ? err.message : 'Error');
-    } finally {
-      setUi.isExporting(false);
-    }
-  };
-
   const handleExportCurrentPagePng = async () => {
     if (!pdfDoc) return;
     const dataUrl = await renderPageThumbnail(pdfDoc, currentPage, 1600);
@@ -1525,7 +1333,7 @@ export function App() {
               },
               toggleSearch: () => setUi.showSearchBar((s) => !s),
               openPageText: () => setUi.isPageTextModalOpen(true),
-              rotateCurrentPage: () => handleRotatePage(currentPage, 90),
+              rotateCurrentPage: () => rotatePage(currentPage, 90),
               print: handlePrintPdf,
               openSignature: () => setUi.isSignatureModalOpen(true),
               openStamp: () => setUi.isStampModalOpen(true),
@@ -1598,14 +1406,14 @@ export function App() {
                     jumpToPage(page);
                     setUi.activeTab('read');
                   }}
-                  onRotatePage={handleRotatePage}
-                  onRotateAll={handleRotateAllPages}
-                  onDeletePage={handleDeletePage}
-                  onDuplicatePage={handleDuplicatePage}
-                  onMovePage={handleMovePage}
-                  onInsertBlankPage={handleInsertBlankPage}
-                  onMergeFiles={handleMergeFiles}
-                  onExtractSelectedPages={handleExtractPages}
+                  onRotatePage={rotatePage}
+                  onRotateAll={rotateAllPages}
+                  onDeletePage={deletePage}
+                  onDuplicatePage={duplicatePage}
+                  onMovePage={movePage}
+                  onInsertBlankPage={insertBlankPage}
+                  onMergeFiles={mergeFiles}
+                  onExtractSelectedPages={extractPages}
                   lang={lang}
                 />
               </Suspense>
@@ -1644,8 +1452,8 @@ export function App() {
                     requestThumbnail={requestThumbnail}
                     cancelThumbnail={cancelThumbnail}
                     onJumpToPage={jumpToPage}
-                    onRotatePage={handleRotatePage}
-                    onMergeFiles={handleMergeFiles}
+                    onRotatePage={rotatePage}
+                    onMergeFiles={mergeFiles}
                     onClose={() => setUi.showThumbnailsSidebar(false)}
                   />
                 )}

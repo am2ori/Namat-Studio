@@ -136,3 +136,8 @@ export function resetUiStore(storage: Pick<Storage, 'getItem'> | undefined = bro
   if (toastTimer) clearTimeout(toastTimer);
   useUiStore.setState(initialUiValues(storage), true);
 }
+
+/** The Arabic or the English text, whichever language the screen is in right now. */
+export function say(arabic: string, english: string): string {
+  return useUiStore.getState().lang === 'ar' ? arabic : english;
+}
