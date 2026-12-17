@@ -17,6 +17,7 @@ interface ThumbnailsSidebarProps {
   onJumpToPage: (pageNumber: number) => void;
   onRotatePage: (pageNumber: number, delta: 90 | -90) => void;
   onMergeFiles: (files: FileList) => void;
+  onThumbnailContextMenu?: (e: React.MouseEvent, pageNumber: number) => void;
   onClose: () => void;
 }
 
@@ -33,6 +34,7 @@ export const ThumbnailsSidebar: React.FC<ThumbnailsSidebarProps> = ({
   onJumpToPage,
   onRotatePage,
   onMergeFiles,
+  onThumbnailContextMenu,
   onClose,
 }) => {
   const t = getTranslations(lang);
@@ -72,9 +74,15 @@ export const ThumbnailsSidebar: React.FC<ThumbnailsSidebarProps> = ({
             return (
               <div
                 key={pNum}
+                data-testid={`thumbnail-page-${pNum}`}
                 onClick={() => {
                   onJumpToPage(pNum);
                   if (window.innerWidth < 1024) onClose();
+                }}
+                onContextMenu={(e) => {
+                  if (!onThumbnailContextMenu) return;
+                  e.preventDefault();
+                  onThumbnailContextMenu(e, pNum);
                 }}
                 className={`group cursor-pointer rounded-xl p-1.5 border-2 transition ${
                   isCurrent

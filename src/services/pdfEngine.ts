@@ -249,8 +249,24 @@ export function normalizeArabicText(input: string): string {
     .replace(/ى/g, 'ي');
 }
 
+function yieldToIdle(): Promise<void> {
+  return new Promise((resolve) => {
+    const ric = (
+      globalThis as unknown as {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      }
+    ).requestIdleCallback;
+    if (typeof ric === 'function') {
+      ric(() => resolve(), { timeout: 120 });
+    } else {
+      setTimeout(resolve, 0);
+    }
+  });
+}
+
 /**
- * Extract readable text from all pages for instant full-text search & copy
+ * Extract readable text from all pages for instant full-text search & copy.
+ * Yields between batches using `requestIdleCallback` so large documents stay responsive.
  */
 export async function extractAllPagesText(
   pdfDoc: pdfjsLib.PDFDocumentProxy,
@@ -262,7 +278,7 @@ export async function extractAllPagesText(
     progressEvery?: number;
   } = {}
 ): Promise<Map<number, string>> {
-  const { shouldCancel, onProgress, progressEvery = 25 } = options;
+  const { shouldCancel, onProgress, progressEvery = 10 } = options;
   const map = new Map<number, string>();
   for (let i = 1; i <= pdfDoc.numPages; i++) {
     if (shouldCancel?.()) return map;
@@ -294,36 +310,60 @@ export async function extractAllPagesText(
     } catch {
       map.set(i, '');
     }
-    if (onProgress && i % progressEvery === 0 && i < pdfDoc.numPages) onProgress(map);
+    if (i % progressEvery === 0 && i < pdfDoc.numPages) {
+      onProgress?.(map);
+      await yieldToIdle();
+    }
   }
   return map;
 }
 
 /**
- * Finds the pages whose text contains `query` (Arabic-normalised, case-insensitive; also tries the
- * reversed query because some PDFs store Arabic in visual order). Pure: used by search and unit tests.
+ * Finds EVERY occurrence of `query` across all pages (Arabic-normalised, case-insensitive; also tries
+ * the reversed query because some PDFs store Arabic in visual order). Pure: used by search and unit tests.
  */
 export function findSearchMatches(query: string, pagesText: Map<number, string>): SearchMatch[] {
   if (!query.trim()) return [];
   const results: SearchMatch[] = [];
   const normQuery = normalizeArabicText(query.trim()).toLowerCase();
   const reversedQuery = normQuery.split('').reverse().join('');
+  if (!normQuery) return [];
 
-  pagesText.forEach((rawText, pageNumber) => {
+  const sortedPages = Array.from(pagesText.keys()).sort((a, b) => a - b);
+  for (const pageNumber of sortedPages) {
+    const rawText = pagesText.get(pageNumber) ?? '';
     const normPageText = normalizeArabicText(rawText).toLowerCase();
-    let idx = normPageText.indexOf(normQuery);
-    if (idx === -1 && reversedQuery.length > 1) {
-      idx = normPageText.indexOf(reversedQuery);
-    }
-    if (idx !== -1) {
+    let occ = 0;
+    let from = 0;
+    while (from <= normPageText.length - normQuery.length) {
+      const idx = normPageText.indexOf(normQuery, from);
+      if (idx === -1) break;
       const start = Math.max(0, idx - 25);
       const end = Math.min(rawText.length, idx + normQuery.length + 35);
       results.push({
         pageNumber,
         snippet: '...' + rawText.slice(start, end) + '...',
+        occurrenceIndexInPage: occ++,
       });
+      from = idx + Math.max(1, normQuery.length);
     }
-  });
+
+    if (occ === 0 && reversedQuery.length > 1 && reversedQuery !== normQuery) {
+      let rFrom = 0;
+      while (rFrom <= normPageText.length - reversedQuery.length) {
+        const idx = normPageText.indexOf(reversedQuery, rFrom);
+        if (idx === -1) break;
+        const start = Math.max(0, idx - 25);
+        const end = Math.min(rawText.length, idx + reversedQuery.length + 35);
+        results.push({
+          pageNumber,
+          snippet: '...' + rawText.slice(start, end) + '...',
+          occurrenceIndexInPage: occ++,
+        });
+        rFrom = idx + Math.max(1, reversedQuery.length);
+      }
+    }
+  }
   return results;
 }
 

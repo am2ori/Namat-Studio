@@ -140,8 +140,19 @@ export function useDocumentSession() {
     setScrollToPageSignal({ page: clamped, seq: Date.now() + Math.random() });
   }, []);
 
-  const { searchQuery, searchMatches, searchFocusRequest, runSearch, resetSearch, requestSearchFocus } =
-    useSearch({ pagesTextMap, jumpToPage });
+  const {
+    searchQuery,
+    searchMatches,
+    activeMatchIndex,
+    activeSearchMatch,
+    searchFocusRequest,
+    runSearch,
+    selectMatch,
+    nextMatch,
+    prevMatch,
+    resetSearch,
+    requestSearchFocus,
+  } = useSearch({ pagesTextMap, jumpToPage });
 
   const {
     mainViewportRef,
@@ -558,6 +569,26 @@ export function useDocumentSession() {
     }
   };
 
+  const handleCloseOtherTabs = async (keepTabId: string) => {
+    const others = openDocs.filter((d) => d.id !== keepTabId);
+    if (others.length === 0) return;
+    const dirtyOthers = others.filter((d) => unsavedTabIds.has(d.id));
+    if (dirtyOthers.length > 0) {
+      const ok = await platform.confirm(
+        lang === 'ar'
+          ? `توجد تعديلات غير محفوظة في ${dirtyOthers.length} تبويب/تبويبات أخرى. هل تريد إغلاقها وفقدان التعديلات؟`
+          : `${dirtyOthers.length} other tab(s) have unsaved changes. Close them and lose those changes?`
+      );
+      if (!ok) return;
+    }
+    for (const d of others) recentIdByTabRef.current.delete(d.id);
+    const kept = openDocs.filter((d) => d.id === keepTabId);
+    setOpenDocs(kept);
+    if (activeDocId !== keepTabId && kept.length === 1) {
+      await handleSwitchDocumentTab(kept[0].id);
+    }
+  };
+
   // Files opened from outside the app (Windows Explorer via the desktop host, or the installed PWA's
   // file association) arrive through the platform layer.
   useEffect(
@@ -633,6 +664,7 @@ export function useDocumentSession() {
     unsavedTabIds,
     handleSwitchDocumentTab,
     handleCloseDocumentTab,
+    handleCloseOtherTabs,
     cycleDocumentTab,
     markActiveTabSaved,
     // opening
@@ -686,8 +718,13 @@ export function useDocumentSession() {
     // search
     searchQuery,
     searchMatches,
+    activeMatchIndex,
+    activeSearchMatch,
     searchFocusRequest,
     runSearch,
+    selectMatch,
+    nextMatch,
+    prevMatch,
     requestSearchFocus,
     // zoom
     mainViewportRef,

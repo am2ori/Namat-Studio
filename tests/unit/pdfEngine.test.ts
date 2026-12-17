@@ -341,4 +341,11 @@ describe('findSearchMatches', () => {
   it('returns nothing when the index is still empty', () => {
     expect(findSearchMatches('hello', new Map())).toEqual([]);
   });
+
+  it('returns every occurrence on the same page with sequential occurrenceIndexInPage', () => {
+    const multi = new Map([[1, 'alpha one alpha two alpha three']]);
+    const hits = findSearchMatches('alpha', multi);
+    expect(hits).toHaveLength(3);
+    expect(hits.map((h) => h.occurrenceIndexInPage)).toEqual([0, 1, 2]);
+  });
 });

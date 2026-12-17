@@ -1,6 +1,6 @@
-import { Suspense, lazy, type ReactNode } from 'react';
+import { Suspense, lazy, type MouseEvent, type ReactNode } from 'react';
 import type * as pdfjsLib from 'pdfjs-dist';
-import { PdfPageWorkspace } from './PdfPageWorkspace';
+import { PdfPageWorkspace, type PageContextMenuPayload } from './PdfPageWorkspace';
 import { ThumbnailsSidebar } from './ThumbnailsSidebar';
 import { uiActions, useUiStore } from '../state/uiStore';
 import type { DocumentSession } from '../hooks/useDocumentSession';
@@ -22,11 +22,13 @@ interface WorkspaceMainProps {
   saveOps: ReturnType<typeof useSaveActions>;
   annotationOps: ReturnType<typeof useAnnotationActions>;
   defaultColor: string;
+  onPageContextMenu?: (payload: PageContextMenuPayload) => void;
+  onThumbnailContextMenu?: (e: MouseEvent, pageNumber: number) => void;
 }
 
 /**
- * The main area under the toolbars: the page organizer, the tools / save screen, or the reader
- * (thumbnails sidebar + pages), depending on the active tab.
+ * The main area under the toolbars: the page organizer, or the reader (thumbnails sidebar + pages)
+ * paired with a live-preview Tools & Save inspector drawer when the tools tab is active.
  */
 export function WorkspaceMain({
   pdfDoc,
@@ -35,6 +37,8 @@ export function WorkspaceMain({
   saveOps,
   annotationOps,
   defaultColor,
+  onPageContextMenu,
+  onThumbnailContextMenu,
 }: WorkspaceMainProps) {
   const lang = useUiStore((s) => s.lang);
   const activeTab = useUiStore((s) => s.activeTab);
@@ -86,28 +90,9 @@ export function WorkspaceMain({
         />
       </Suspense>
     );
-  } else if (activeTab === 'tools' && !isViewOnlyLocked) {
-    content = (
-      <Suspense fallback={<Loading />}>
-        <ToolsAndSaveView
-          watermark={watermark}
-          onChangeWatermark={session.setWatermark}
-          pageNumbers={pageNumbers}
-          onChangePageNumbers={session.setPageNumbers}
-          metadata={metadata}
-          onChangeMetadata={session.setMetadata}
-          onSaveOverwrite={saveOps.handleSaveOverwriteOriginal}
-          onSaveAs={saveOps.handleSaveAsNewFile}
-          onExportPdf={saveOps.handleSaveAndDownloadPdf}
-          onExportCurrentPagePng={saveOps.handleExportCurrentPagePng}
-          onPrint={saveOps.handlePrintPdf}
-          isExporting={saveOps.isExporting}
-          lang={lang}
-        />
-      </Suspense>
-    );
   } else {
-    const reading = activeTab === 'read' || isViewOnlyLocked;
+    const reading = activeTab === 'read' || activeTab === 'tools' || isViewOnlyLocked;
+    const showToolsDrawer = activeTab === 'tools' && !isViewOnlyLocked;
     content = (
       <>
         {showThumbnailsSidebar && (
@@ -123,13 +108,14 @@ export function WorkspaceMain({
             onJumpToPage={jumpToPage}
             onRotatePage={pageOps.handleRotatePage}
             onMergeFiles={pageOps.handleMergeFiles}
+            onThumbnailContextMenu={onThumbnailContextMenu}
             onClose={() => setShowThumbnailsSidebar(false)}
           />
         )}
 
         <main
           ref={session.mainViewportRef}
-          className="flex-1 overflow-auto relative bg-stone-200/75 dark:bg-[#0B0C0F] flex flex-col"
+          className="flex-1 overflow-auto relative bg-stone-200/75 dark:bg-[#0B0C0F] flex flex-col min-w-0"
         >
           <PdfPageWorkspace
             pdfDoc={pdfDoc}
@@ -149,7 +135,7 @@ export function WorkspaceMain({
             onUpdateFormField={annotationOps.handleUpdateFormField}
             selectedAnnotationId={reading ? null : selectedAnnotationId}
             onSelectAnnotation={(id) => {
-              if (activeTab !== 'read' && !isViewOnlyLocked) {
+              if (activeTab === 'edit' && !isViewOnlyLocked) {
                 session.setSelectedAnnotationId(id);
               }
             }}
@@ -160,9 +146,40 @@ export function WorkspaceMain({
             watermark={watermark}
             pageNumbers={pageNumbers}
             defaultColor={defaultColor}
+            searchQuery={session.searchQuery}
+            activeSearchMatch={session.activeSearchMatch}
+            onPageContextMenu={onPageContextMenu}
             lang={lang}
           />
         </main>
+
+        {showToolsDrawer && (
+          <aside
+            data-testid="tools-inspector-drawer"
+            aria-label={lang === 'ar' ? 'أدوات وحفظ' : 'Tools & Save'}
+            className="w-full max-w-sm lg:max-w-[380px] border-s border-stone-200 dark:border-white/10 bg-[#FAF9F6] dark:bg-[#14161D] flex flex-col shrink-0 z-20 shadow-xl"
+          >
+            <Suspense fallback={<Loading />}>
+              <ToolsAndSaveView
+                drawer
+                watermark={watermark}
+                onChangeWatermark={session.setWatermark}
+                pageNumbers={pageNumbers}
+                onChangePageNumbers={session.setPageNumbers}
+                metadata={metadata}
+                onChangeMetadata={session.setMetadata}
+                onSaveOverwrite={saveOps.handleSaveOverwriteOriginal}
+                onSaveAs={saveOps.handleSaveAsNewFile}
+                onExportPdf={saveOps.handleSaveAndDownloadPdf}
+                onExportFlattened={saveOps.handleExportFlattenedPdf}
+                onExportCurrentPagePng={saveOps.handleExportCurrentPagePng}
+                onPrint={saveOps.handlePrintPdf}
+                isExporting={saveOps.isExporting}
+                lang={lang}
+              />
+            </Suspense>
+          </aside>
+        )}
       </>
     );
   }

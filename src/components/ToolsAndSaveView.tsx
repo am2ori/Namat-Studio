@@ -23,9 +23,12 @@ interface ToolsAndSaveViewProps {
   onSaveOverwrite?: () => void;
   onSaveAs?: () => void;
   onExportPdf: () => void;
+  onExportFlattened?: () => void;
   onExportCurrentPagePng: () => void;
   onPrint: () => void;
   isExporting: boolean;
+  /** When true, renders compactly inside the docked live-preview inspector drawer. */
+  drawer?: boolean;
   lang: AppLanguage;
 }
 
@@ -39,6 +42,7 @@ const TEXT = {
     saveOverwriteBtn: 'حفظ فوق الملف الأصلي (Ctrl+S)',
     saveAsBtn: 'حفظ باسم...',
     saveCopyBtn: 'تنزيل نسخة معدلة',
+    exportFlattenedBtn: 'تصدير نسخة مسطّحة نهائية (للطباعة والإرسال)',
     savePngBtn: 'حفظ الصفحة كصورة',
     printBtn: 'طباعة',
     wmTitle: 'العلامة المائية (Watermark)',
@@ -79,6 +83,7 @@ const TEXT = {
     saveOverwriteBtn: 'Save Over Original (Ctrl+S)',
     saveAsBtn: 'Save As...',
     saveCopyBtn: 'Download Modified Copy',
+    exportFlattenedBtn: 'Flatten & Export Final PDF',
     savePngBtn: 'Export Page as PNG',
     printBtn: 'Print',
     wmTitle: 'Document Watermark',
@@ -122,16 +127,25 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
   onSaveOverwrite,
   onSaveAs,
   onExportPdf,
+  onExportFlattened,
   onExportCurrentPagePng,
   onPrint,
   isExporting,
+  drawer = false,
   lang,
 }) => {
   const tx = TEXT[lang];
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#FAF9F6] dark:bg-[#0B0C0F]">
-      <div className="max-w-4xl mx-auto space-y-6">
+    <div
+      data-testid="tools-and-save-view"
+      className={`${
+        drawer
+          ? 'w-full h-full overflow-y-auto p-3.5 bg-[#FAF9F6] dark:bg-[#14161D]'
+          : 'flex-1 overflow-y-auto p-4 sm:p-6 bg-[#FAF9F6] dark:bg-[#0B0C0F]'
+      }`}
+    >
+      <div className={drawer ? 'space-y-4' : 'max-w-4xl mx-auto space-y-6'}>
         {/* Big Hero Save & Export Card */}
         <div className="bg-gradient-to-l from-[#111318] via-[#1B1520] to-[#3B1020] rounded-2xl p-6 text-white shadow-lg border border-white/10 flex flex-col gap-4">
           <div className="space-y-1 text-center sm:text-start">
@@ -178,6 +192,18 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
               {tx.saveCopyBtn}
             </button>
 
+            {onExportFlattened && (
+              <button
+                type="button"
+                disabled={isExporting}
+                onClick={onExportFlattened}
+                className="px-4 py-3 rounded-xl bg-[#E11D48] hover:bg-[#BE123C] text-white font-extrabold text-xs sm:text-sm flex items-center gap-1.5 transition whitespace-nowrap shadow-md"
+              >
+                <FileCheck className="w-4 h-4 shrink-0" />
+                <span className="truncate">{tx.exportFlattenedBtn}</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onExportCurrentPagePng}
@@ -198,7 +224,7 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div className={drawer ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-1 md:grid-cols-2 gap-5'}>
           {/* 1. Watermark Card */}
           <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
             <div className="flex items-center justify-between">
@@ -384,7 +410,7 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className={drawer ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-1 sm:grid-cols-3 gap-3'}>
             <div>
               <label className="text-xs font-bold text-slate-600 dark:text-slate-300 block mb-1">
                 {tx.docTitleLabel}

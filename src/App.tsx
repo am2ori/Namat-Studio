@@ -19,8 +19,11 @@ import { usePageOperations } from './hooks/usePageOperations';
 import { useAnnotationActions } from './hooks/useAnnotationActions';
 import { useDocumentSession } from './hooks/useDocumentSession';
 import { useAppActions } from './hooks/useAppActions';
+import { useContextMenus } from './hooks/useContextMenus';
 import { WorkspaceMain } from './components/WorkspaceMain';
 import { ModalsHost } from './components/ModalsHost';
+import { ConfirmDialogHost } from './components/ConfirmDialog';
+import { ContextMenu } from './components/ContextMenu';
 
 export function App() {
   useUiEffects();
@@ -110,6 +113,15 @@ export function App() {
     imageUploadInputRef,
   });
 
+  const { contextMenu, closeContextMenu, openPageContextMenu, openThumbnailContextMenu, openTabContextMenu } =
+    useContextMenus({
+      lang,
+      isViewOnlyLocked,
+      session,
+      annotationOps,
+      pageOps,
+    });
+
   useKeyboardShortcuts({
     context: {
       lang,
@@ -171,6 +183,8 @@ export function App() {
 
       <DropOverlay />
       <ToastHost />
+      <ConfirmDialogHost />
+      <ContextMenu menu={contextMenu} onClose={closeContextMenu} />
 
       <AppMenuBar
         lang={lang}
@@ -193,6 +207,7 @@ export function App() {
         onSwitch={session.handleSwitchDocumentTab}
         onClose={session.handleCloseDocumentTab}
         onOpenNew={session.handleTriggerOpenFilePicker}
+        onTabContextMenu={openTabContextMenu}
       />
 
       {!session.pdfDoc ? (
@@ -246,9 +261,12 @@ export function App() {
               lang={lang}
               query={session.searchQuery}
               matches={session.searchMatches}
+              activeMatchIndex={session.activeMatchIndex}
               currentPage={session.currentPage}
               onQueryChange={session.runSearch}
               onJumpToPage={session.jumpToPage}
+              onNextMatch={session.nextMatch}
+              onPrevMatch={session.prevMatch}
               onClose={() => setShowSearchBar(false)}
               focusRequest={session.searchFocusRequest}
             />
@@ -261,9 +279,11 @@ export function App() {
             saveOps={saveOps}
             annotationOps={annotationOps}
             defaultColor={defaultColor}
+            onPageContextMenu={openPageContextMenu}
+            onThumbnailContextMenu={openThumbnailContextMenu}
           />
 
-          {(activeTab === 'read' || activeTab === 'edit' || isViewOnlyLocked) && (
+          {(activeTab === 'read' || activeTab === 'edit' || activeTab === 'tools' || isViewOnlyLocked) && (
             <StatusBar
               lang={lang}
               currentPage={session.currentPage}

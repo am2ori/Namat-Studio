@@ -6,6 +6,7 @@ import {
   PageViewMode,
   PdfAnnotation,
   PdfFormField,
+  SearchMatch,
   ToolType,
   WatermarkSettings,
   PageNumberSettings,
@@ -19,6 +20,16 @@ import {
   moveAnnotationPatch,
   resizeAnnotationPatch,
 } from '../services/annotationGeometry';
+import { PdfTextLayer } from './PdfTextLayer';
+
+export interface PageContextMenuPayload {
+  clientX: number;
+  clientY: number;
+  pageNumber: number;
+  normalizedPoint: NormalizedPoint;
+  selectedText: string;
+  selectionRects: Array<{ x: number; y: number; width: number; height: number }>;
+}
 
 interface PdfPageWorkspaceProps {
   pdfDoc: pdfjsLib.PDFDocumentProxy;
@@ -45,6 +56,9 @@ interface PdfPageWorkspaceProps {
   watermark: WatermarkSettings;
   pageNumbers: PageNumberSettings;
   defaultColor: string;
+  searchQuery?: string;
+  activeSearchMatch?: SearchMatch | null;
+  onPageContextMenu?: (payload: PageContextMenuPayload) => void;
   lang: AppLanguage;
 }
 
@@ -166,6 +180,9 @@ interface SinglePageSheetProps {
   watermark: WatermarkSettings;
   pageNumbers: PageNumberSettings;
   defaultColor: string;
+  searchQuery?: string;
+  activeSearchMatch?: SearchMatch | null;
+  onPageContextMenu?: (payload: PageContextMenuPayload) => void;
   registerPageRef?: (pageNumber: number, el: HTMLDivElement | null) => void;
   lang: AppLanguage;
 }
@@ -194,6 +211,9 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
   watermark,
   pageNumbers,
   defaultColor,
+  searchQuery,
+  activeSearchMatch,
+  onPageContextMenu,
   registerPageRef,
   lang,
 }) => {
@@ -583,6 +603,44 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
     return 'touch-pan-x touch-pan-y cursor-default';
   };
 
+  const canSelectText = activeTool === 'hand' || activeTool === 'select';
+
+  const handleSheetContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!onPageContextMenu) return;
+    const sheet = sheetContainerRef.current;
+    if (!sheet) return;
+    e.preventDefault();
+    const rect = sheet.getBoundingClientRect();
+    const normalizedPoint: NormalizedPoint = {
+      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width))),
+      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height))),
+    };
+    const sel = window.getSelection();
+    const selectedText = sel?.toString().trim() ?? '';
+    const selectionRects: Array<{ x: number; y: number; width: number; height: number }> = [];
+    if (selectedText && sel && sel.rangeCount > 0 && rect.width > 0 && rect.height > 0) {
+      const range = sel.getRangeAt(0);
+      for (const r of Array.from(range.getClientRects())) {
+        if (r.width < 2 || r.height < 2) continue;
+        const x = Math.max(0, Math.min(1, (r.left - rect.left) / rect.width));
+        const y = Math.max(0, Math.min(1, (r.top - rect.top) / rect.height));
+        const right = Math.max(0, Math.min(1, (r.right - rect.left) / rect.width));
+        const bottom = Math.max(0, Math.min(1, (r.bottom - rect.top) / rect.height));
+        if (right > x && bottom > y) {
+          selectionRects.push({ x, y, width: right - x, height: bottom - y });
+        }
+      }
+    }
+    onPageContextMenu({
+      clientX: e.clientX,
+      clientY: e.clientY,
+      pageNumber,
+      normalizedPoint,
+      selectedText,
+      selectionRects,
+    });
+  };
+
   return (
     <div
       ref={(el) => {
@@ -590,6 +648,10 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
         registerPageRef?.(pageNumber, el);
       }}
       data-page-number={pageNumber}
+      onPointerDown={() => {
+        if (canSelectText) onSelectAnnotation(null);
+      }}
+      onContextMenu={handleSheetContextMenu}
       className="relative bg-white shadow-xl sm:shadow-2xl rounded-sm transition-shadow duration-200 border border-slate-300 dark:border-slate-700 shrink-0"
       style={{
         width: `${pageSize.width}px`,
@@ -609,6 +671,18 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
         className={`block pointer-events-none transition duration-200 ${
           nightPaperMode ? 'invert hue-rotate-180 contrast-95 brightness-95' : ''
         }`}
+      />
+
+      {/* Interactive Text Selection & Live Search Highlight Layer */}
+      <PdfTextLayer
+        pdfDoc={pdfDoc}
+        pageNumber={pageNumber}
+        scale={scale}
+        isNearViewport={isNearViewport}
+        selectable={canSelectText}
+        searchQuery={searchQuery}
+        isActiveSearchPage={activeSearchMatch?.pageNumber === pageNumber}
+        activeOccurrenceOnPage={activeSearchMatch?.occurrenceIndexInPage ?? 0}
       />
 
       {/* Watermark Live Preview Layer */}
@@ -729,7 +803,7 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
         onPointerDown={handleOverlayPointerDown}
         onPointerMove={handleOverlayPointerMove}
         onPointerUp={handleOverlayPointerUp}
-        className={`absolute inset-0 ${getTouchAndCursorClass()}`}
+        className={`absolute inset-0 ${canSelectText ? 'pointer-events-none' : ''} ${getTouchAndCursorClass()}`}
       >
         {/* ==================== NATIVE INTERACTIVE ACROFORM FIELDS LAYER ==================== */}
         {pageFormFields.map((field) => {
@@ -934,6 +1008,7 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
                 top: `${ann.y * 100}%`,
                 width: `${ann.width * 100}%`,
                 height: `${ann.height * 100}%`,
+                pointerEvents: isDrawingMode ? 'none' : 'auto',
               }}
               className={`group absolute touch-none transition-shadow ${
                 isSelected
@@ -1290,6 +1365,9 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
   watermark,
   pageNumbers,
   defaultColor,
+  searchQuery,
+  activeSearchMatch,
+  onPageContextMenu,
   lang,
 }) => {
   const tx = TEXT[lang];
@@ -1400,6 +1478,9 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
           watermark={watermark}
           pageNumbers={pageNumbers}
           defaultColor={defaultColor}
+          searchQuery={searchQuery}
+          activeSearchMatch={activeSearchMatch}
+          onPageContextMenu={onPageContextMenu}
           registerPageRef={registerPageRef}
           lang={lang}
         />

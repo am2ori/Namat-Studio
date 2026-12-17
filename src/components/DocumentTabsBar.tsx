@@ -12,6 +12,7 @@ interface DocumentTabsBarProps {
   onSwitch: (tabId: string) => void;
   onClose: (event: React.MouseEvent | null, tabId: string) => void;
   onOpenNew: () => void;
+  onTabContextMenu?: (event: React.MouseEvent, tabId: string) => void;
 }
 
 /** One tab per open document, with an unsaved-changes dot, annotation count and a close button. */
@@ -23,19 +24,32 @@ export const DocumentTabsBar: React.FC<DocumentTabsBarProps> = ({
   onSwitch,
   onClose,
   onOpenNew,
+  onTabContextMenu,
 }) => {
   const t = getTranslations(lang);
   if (docs.length === 0) return null;
 
   return (
-    <div className="bg-stone-200/80 dark:bg-[#0B0C0F] border-b border-stone-300/80 dark:border-white/10 px-2 pt-1 flex items-center gap-1 overflow-x-auto no-scrollbar z-30 shrink-0">
+    <div
+      role="tablist"
+      aria-label={lang === 'ar' ? 'المستندات المفتوحة' : 'Open documents'}
+      className="bg-stone-200/80 dark:bg-[#0B0C0F] border-b border-stone-300/80 dark:border-white/10 px-2 pt-1 flex items-center gap-1 overflow-x-auto no-scrollbar z-30 shrink-0"
+    >
       {docs.map((doc) => {
         const isActive = doc.id === activeDocId;
         const modCount = doc.annotations.length;
         return (
           <div
             key={doc.id}
+            role="tab"
+            aria-selected={isActive}
+            data-testid={`doc-tab-${doc.id}`}
             onClick={() => onSwitch(doc.id)}
+            onContextMenu={(e) => {
+              if (!onTabContextMenu) return;
+              e.preventDefault();
+              onTabContextMenu(e, doc.id);
+            }}
             className={`group flex items-center gap-1.5 px-3 py-1 rounded-t-lg text-xs font-extrabold cursor-pointer transition border-t border-x max-w-[210px] shrink-0 whitespace-nowrap ${
               isActive
                 ? 'bg-white dark:bg-[#14161D] text-[#E11D48] dark:text-rose-400 border-stone-300 dark:border-white/10 shadow-sm'

@@ -15,9 +15,18 @@ import {
   MonitorOff,
   ZoomIn,
   ZoomOut,
+  MessageSquare,
 } from 'lucide-react';
-import { AppLanguage, NormalizedPoint, PdfAnnotation, PdfFormField } from '../types/pdf';
+import {
+  AppLanguage,
+  NormalizedPoint,
+  PageNumberSettings,
+  PdfAnnotation,
+  PdfFormField,
+  WatermarkSettings,
+} from '../types/pdf';
 import { renderPageToCanvas } from '../services/pdfEngine';
+import { computeArrowGeometry, getArrowEndpoints } from '../services/annotationGeometry';
 import { LazyThumbFrame } from './LazyThumbFrame';
 import { getTranslations } from '../i18n/translations';
 
@@ -30,6 +39,8 @@ interface PresentationModeModalProps {
   onChangePage: (page: number) => void;
   annotations: PdfAnnotation[];
   formFields: PdfFormField[];
+  watermark?: WatermarkSettings;
+  pageNumbers?: PageNumberSettings;
   thumbnails: string[];
   requestThumbnail?: (pageNumber: number) => void;
   cancelThumbnail?: (pageNumber: number) => void;
@@ -45,6 +56,8 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
   onChangePage,
   annotations,
   formFields,
+  watermark,
+  pageNumbers,
   thumbnails,
   requestThumbnail,
   cancelThumbnail,
@@ -53,6 +66,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
   const t = getTranslations(lang);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const enteredFullscreenRef = useRef<boolean>(false);
 
   const [slideSize, setSlideSize] = useState<{ width: number; height: number }>({
     width: 960,
@@ -92,15 +106,19 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
     }
   }, [currentPage, onChangePage]);
 
-  // Enter native browser Fullscreen when opened
+  // Enter native browser Fullscreen when opened (only if the user wasn't already in fullscreen).
   useEffect(() => {
     if (!isOpen) return;
     setElapsedSeconds(0);
     setZoomOffset(0);
     setIsBlackScreen(false);
 
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen?.().catch(() => {});
+    const wasAlreadyFullscreen = Boolean(document.fullscreenElement);
+    enteredFullscreenRef.current = !wasAlreadyFullscreen;
+    if (!wasAlreadyFullscreen) {
+      document.documentElement.requestFullscreen?.().catch(() => {
+        enteredFullscreenRef.current = false;
+      });
     }
 
     const timer = window.setInterval(() => {
@@ -109,9 +127,10 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
 
     return () => {
       window.clearInterval(timer);
-      if (document.fullscreenElement) {
+      if (enteredFullscreenRef.current && document.fullscreenElement) {
         document.exitFullscreen?.().catch(() => {});
       }
+      enteredFullscreenRef.current = false;
     };
   }, [isOpen]);
 
@@ -368,10 +387,107 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             );
           })}
 
+          {/* Watermark on Slide */}
+          {watermark?.enabled && watermark.text.trim() && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
+              <span
+                className="font-extrabold whitespace-nowrap select-none"
+                style={{
+                  color: watermark.color,
+                  opacity: watermark.opacity,
+                  fontSize: `${watermark.fontSize * slideScale}px`,
+                  transform: watermark.diagonal ? 'rotate(-35deg)' : 'none',
+                }}
+              >
+                {watermark.text}
+              </span>
+            </div>
+          )}
+
+          {/* Page Number on Slide */}
+          {pageNumbers?.enabled && (
+            <div
+              className={`pointer-events-none absolute px-6 py-1.5 text-slate-600 font-bold select-none ${
+                pageNumbers.position === 'bottom-center'
+                  ? 'bottom-1 inset-x-0 text-center'
+                  : pageNumbers.position === 'bottom-right'
+                    ? 'bottom-1 right-2 text-right'
+                    : pageNumbers.position === 'bottom-left'
+                      ? 'bottom-1 left-2 text-left'
+                      : 'top-1 inset-x-0 text-center'
+              }`}
+              style={{ fontSize: `${Math.max(10, 12 * slideScale)}px` }}
+            >
+              {pageNumbers.format === 'arabic'
+                ? `صفحة ${currentPage} من ${totalPages}`
+                : `${currentPage} / ${totalPages}`}
+            </div>
+          )}
+
+          {/* Saved Pen & Highlight Strokes on Slide */}
+          <svg
+            className="pointer-events-none absolute inset-0 w-full h-full"
+            viewBox="0 0 1000 1000"
+            preserveAspectRatio="none"
+          >
+            {slideAnns
+              .filter((a) => (a.type === 'pen' || a.type === 'highlight') && a.points && a.points.length > 1)
+              .map((ann) => (
+                <path
+                  key={ann.id}
+                  data-testid={`slide-ann-${ann.type}`}
+                  d={ann
+                    .points!.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x * 1000} ${p.y * 1000}`)
+                    .join(' ')}
+                  fill="none"
+                  stroke={ann.color}
+                  strokeWidth={(ann.strokeWidth || 4) * 1.6}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  opacity={ann.opacity}
+                />
+              ))}
+          </svg>
+
+          {/* Saved Arrows on Slide (exact point geometry) */}
+          <svg
+            className="pointer-events-none absolute inset-0 w-full h-full"
+            viewBox={`0 0 ${Math.max(1, slideSize.width / slideScale)} ${Math.max(1, slideSize.height / slideScale)}`}
+            preserveAspectRatio="none"
+          >
+            {slideAnns
+              .filter((a) => a.type === 'arrow')
+              .map((ann) => {
+                const { start, end } = getArrowEndpoints(ann);
+                const g = computeArrowGeometry(
+                  start,
+                  end,
+                  Math.max(1, slideSize.width / slideScale),
+                  Math.max(1, slideSize.height / slideScale),
+                  ann.strokeWidth || 3
+                );
+                return (
+                  <g key={ann.id} data-testid="slide-ann-arrow" opacity={ann.opacity}>
+                    <line
+                      x1={g.line.x1}
+                      y1={g.line.y1}
+                      x2={g.line.x2}
+                      y2={g.line.y2}
+                      stroke={ann.color}
+                      strokeWidth={ann.strokeWidth || 3}
+                      strokeLinecap="round"
+                    />
+                    <polygon points={g.head.map(([x, y]) => `${x},${y}`).join(' ')} fill={ann.color} />
+                  </g>
+                );
+              })}
+          </svg>
+
           {/* Saved Annotations on Slide */}
           {slideAnns.map((ann) => (
             <div
               key={ann.id}
+              data-testid={`slide-ann-${ann.type}`}
               style={{
                 left: `${ann.x * 100}%`,
                 top: `${ann.y * 100}%`,
@@ -380,6 +496,36 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
               }}
               className="pointer-events-none absolute"
             >
+              {ann.type === 'whiteout' && (
+                <div
+                  className="w-full h-full"
+                  style={{ backgroundColor: ann.backgroundColor || '#ffffff' }}
+                />
+              )}
+              {ann.type === 'highlight' && (!ann.points || ann.points.length <= 1) && (
+                <div
+                  className="w-full h-full mix-blend-multiply rounded-sm"
+                  style={{ backgroundColor: ann.color || '#facc15', opacity: ann.opacity ?? 0.38 }}
+                />
+              )}
+              {ann.type === 'rect' && (
+                <div
+                  className="w-full h-full rounded-sm"
+                  style={{
+                    border: `${Math.max(2, (ann.strokeWidth || 3) * slideScale)}px solid ${ann.color}`,
+                    backgroundColor: ann.backgroundColor || 'transparent',
+                  }}
+                />
+              )}
+              {ann.type === 'circle' && (
+                <div
+                  className="w-full h-full rounded-full"
+                  style={{
+                    border: `${Math.max(2, (ann.strokeWidth || 3) * slideScale)}px solid ${ann.color}`,
+                    backgroundColor: ann.backgroundColor || 'transparent',
+                  }}
+                />
+              )}
               {ann.type === 'text' && (
                 <div
                   dir="auto"
@@ -390,6 +536,21 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                   className="w-full h-full p-1 font-bold whitespace-pre-wrap"
                 >
                   {ann.text}
+                </div>
+              )}
+              {ann.type === 'note' && (
+                <div className="w-full h-full bg-yellow-200 border-2 border-yellow-400 rounded-xl shadow-md flex flex-col overflow-hidden">
+                  <div className="bg-yellow-300 px-2 py-0.5 flex items-center gap-1 text-yellow-900 text-[10px] font-extrabold">
+                    <MessageSquare className="w-3 h-3" />
+                    <span>{ann.noteTitle || (lang === 'ar' ? 'ملاحظة' : 'Note')}</span>
+                  </div>
+                  <div
+                    dir="auto"
+                    className="flex-1 p-1.5 text-slate-900 font-bold whitespace-pre-wrap overflow-hidden"
+                    style={{ fontSize: `${Math.max(9, (ann.fontSize || 13) * slideScale)}px` }}
+                  >
+                    {ann.text}
+                  </div>
                 </div>
               )}
               {(ann.type === 'signature' || ann.type === 'stamp' || ann.type === 'image') &&

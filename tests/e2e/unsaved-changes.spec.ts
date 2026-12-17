@@ -31,30 +31,23 @@ test.describe('unsaved changes are never lost silently', () => {
     await openPdf(page, await makeSamplePdf(3));
     await makeAnEdit(page);
 
-    const messages: string[] = [];
-    page.once('dialog', (d) => {
-      messages.push(d.message());
-      void d.dismiss();
-    });
     await page.getByTitle('إغلاق التبويب الحالي').first().click();
-    await expect.poll(() => messages.length).toBe(1);
+    await expect(page.getByTestId('confirm-dialog')).toBeVisible();
+    await page.getByTestId('confirm-cancel').click();
+    await expect(page.getByTestId('confirm-dialog')).toHaveCount(0);
     await expect(page.getByTestId('unsaved-dot')).toHaveCount(1); // still open
 
-    page.once('dialog', (d) => void d.accept());
     await page.getByTitle('إغلاق التبويب الحالي').first().click();
+    await expect(page.getByTestId('confirm-dialog')).toBeVisible();
+    await page.getByTestId('confirm-ok').click();
     await expect(page.getByTitle('إغلاق التبويب الحالي')).toHaveCount(0); // the tab is gone
   });
 
   test('closing a clean tab does not ask', async ({ page }) => {
     await openPdf(page, await makeSamplePdf(3));
-    let asked = false;
-    page.on('dialog', (d) => {
-      asked = true;
-      void d.dismiss();
-    });
     await page.getByTitle('إغلاق التبويب الحالي').first().click();
+    await expect(page.getByTestId('confirm-dialog')).toHaveCount(0);
     await expect(page.getByTitle('إغلاق التبويب الحالي')).toHaveCount(0);
-    expect(asked).toBe(false);
   });
 
   test('leaving the page asks for confirmation only while there are unsaved changes', async ({ page }) => {

@@ -1,4 +1,5 @@
 import type { FileSource, OpenedFile, PlatformAdapter, SaveResult, WritableFileHandle } from './types';
+import { requestConfirm } from './confirmHost';
 
 /** The parts of the File System Access API / PWA launch API this file uses (not in every TS lib). */
 interface FsAccessWindow {
@@ -155,6 +156,6 @@ export class BrowserPlatform implements PlatformAdapter {
   }
 
   async confirm(message: string): Promise<boolean> {
-    return window.confirm(message);
+    return requestConfirm(message);
   }
 }

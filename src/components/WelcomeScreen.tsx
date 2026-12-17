@@ -1,8 +1,16 @@
-import React from 'react';
-import { Clock, FileText, FileUp, Plus, Smartphone, Trash2, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Clock, FileText, FileUp, HardDrive, Plus, Smartphone, Trash2, X } from 'lucide-react';
 import { getTranslations } from '../i18n/translations';
 import { AppLanguage, RecentPdfFileMeta } from '../types/pdf';
 import { APP_VERSION, APP_AUTHOR, APP_WEBSITE, APP_WEBSITE_LABEL } from '../version';
+import { getPlatform } from '../platform';
+
+function formatBytesMb(bytes: number): string {
+  const mb = bytes / (1024 * 1024);
+  if (mb < 0.1) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  if (mb < 10) return `${mb.toFixed(1)} MB`;
+  return `${Math.round(mb)} MB`;
+}
 
 interface WelcomeScreenProps {
   lang: AppLanguage;
@@ -31,6 +39,23 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   onOpenAbout,
 }) => {
   const t = getTranslations(lang);
+  const isBrowser = getPlatform().kind === 'browser';
+  const [storageInfo, setStorageInfo] = useState<{ usage: number; quota?: number } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    navigator.storage
+      ?.estimate?.()
+      .then((est) => {
+        if (active && typeof est.usage === 'number') {
+          setStorageInfo({ usage: est.usage, quota: est.quota });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [recentFiles.length]);
 
   return (
     <div className="flex-1 overflow-y-auto p-4 sm:p-8 flex flex-col items-center">
@@ -92,11 +117,22 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
         {/* RECENT FILES SECTION */}
         <div className="bg-white dark:bg-[#14161D] rounded-3xl p-5 sm:p-6 shadow-lg border border-stone-200/90 dark:border-white/10 space-y-4">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <Clock className="w-5 h-5 text-[#E11D48] dark:text-rose-400" />
               <h3 className="font-extrabold text-sm sm:text-base text-[#111216] dark:text-white">
                 {t.recentSectionHeader}
               </h3>
+              {storageInfo && storageInfo.usage > 0 && (
+                <span
+                  data-testid="storage-usage-pill"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-stone-100 dark:bg-white/5 text-[10px] font-bold text-slate-500 dark:text-slate-400"
+                >
+                  <HardDrive className="w-3 h-3" />
+                  <span>
+                    {lang === 'ar' ? 'التخزين المحلي:' : 'Local:'} {formatBytesMb(storageInfo.usage)}
+                  </span>
+                </span>
+              )}
             </div>
             {recentFiles.length > 0 && (
               <button
@@ -177,14 +213,16 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onOpenInstall}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-white/5 dark:hover:bg-white/10 text-[#111216] dark:text-slate-200 text-xs font-extrabold transition"
-            >
-              <Smartphone className="w-3.5 h-3.5 text-[#059669] dark:text-emerald-400" />
-              <span>{t.installOnDevicesBtn}</span>
-            </button>
+            {isBrowser && (
+              <button
+                type="button"
+                onClick={onOpenInstall}
+                className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-white/5 dark:hover:bg-white/10 text-[#111216] dark:text-slate-200 text-xs font-extrabold transition"
+              >
+                <Smartphone className="w-3.5 h-3.5 text-[#059669] dark:text-emerald-400" />
+                <span>{t.installOnDevicesBtn}</span>
+              </button>
+            )}
 
             <button
               type="button"

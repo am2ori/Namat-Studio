@@ -31,6 +31,7 @@ import {
 import { getTranslations } from '../i18n/translations';
 import { AppLanguage, PageViewMode, RecentPdfFileMeta } from '../types/pdf';
 import { APP_VERSION, APP_AUTHOR, APP_WEBSITE, APP_WEBSITE_LABEL } from '../version';
+import { getPlatform } from '../platform';
 
 export type MenuId = 'file' | 'view' | 'edit' | 'saveDropdown';
 
@@ -552,15 +553,18 @@ export const AppMenuBar: React.FC<AppMenuBarProps> = ({
           <span className="text-emerald-400">• {APP_WEBSITE_LABEL}</span>
         </a>
 
-        {/* Multi-device Install Info Button */}
-        <button
-          type="button"
-          onClick={() => actions.openInstall()}
-          className="p-1 rounded hover:bg-white/10 text-slate-300 transition"
-          title={t.installOnDevicesBtn}
-        >
-          <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
-        </button>
+        {/* Multi-device Install Info Button (browser only) */}
+        {getPlatform().kind === 'browser' && (
+          <button
+            type="button"
+            onClick={() => actions.openInstall()}
+            className="p-1 rounded hover:bg-white/10 text-slate-300 transition"
+            title={t.installOnDevicesBtn}
+            aria-label={t.installOnDevicesBtn}
+          >
+            <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
+          </button>
+        )}
 
         {/* Language Toggle (العربية / EN) */}
         <button
@@ -579,6 +583,7 @@ export const AppMenuBar: React.FC<AppMenuBarProps> = ({
           onClick={actions.toggleFullscreen}
           className="p-1 rounded hover:bg-slate-800 text-slate-300 transition"
           title={t.toggleFullscreen}
+          aria-label={t.toggleFullscreen}
         >
           {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
         </button>
@@ -589,6 +594,7 @@ export const AppMenuBar: React.FC<AppMenuBarProps> = ({
           onClick={() => actions.toggleDarkMode()}
           className="p-1 rounded hover:bg-slate-800 text-slate-300 transition"
           title={t.darkMode}
+          aria-label={t.darkMode}
         >
           {darkMode ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5" />}
         </button>

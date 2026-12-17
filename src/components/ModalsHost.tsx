@@ -52,6 +52,8 @@ export function ModalsHost({ pdfDoc, session, insertGraphicOnCurrentPage }: Moda
           onChangePage={(p) => session.jumpToPage(p)}
           annotations={session.annotations}
           formFields={session.formFields}
+          watermark={session.watermark}
+          pageNumbers={session.pageNumbers}
           thumbnails={session.thumbnails}
           requestThumbnail={session.requestThumbnail}
           cancelThumbnail={session.cancelThumbnail}

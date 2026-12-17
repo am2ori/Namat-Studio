@@ -47,3 +47,50 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(100, 116, 139, 0.8);
 }
+
+/* PDF.js interactive TextLayer (Phase 4.1) & search highlights (Phase 4.2) */
+.namat-text-layer {
+  text-align: initial;
+  opacity: 1;
+  line-height: 1;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 2;
+}
+
+.namat-text-layer span,
+.namat-text-layer br {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.namat-text-layer ::selection {
+  background: rgba(225, 29, 72, 0.28);
+  color: transparent;
+}
+
+.namat-text-layer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: -1;
+  cursor: default;
+  user-select: none;
+}
+
+.namat-search-mark {
+  background-color: rgba(250, 204, 21, 0.55);
+  color: transparent;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(202, 138, 4, 0.35);
+}
+
+.namat-search-mark-active {
+  background-color: rgba(225, 29, 72, 0.5);
+  box-shadow: 0 0 0 2px rgba(225, 29, 72, 0.85);
+}

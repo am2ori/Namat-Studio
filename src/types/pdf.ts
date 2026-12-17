@@ -115,6 +115,8 @@ export interface PdfDocumentMetadata {
 export interface SearchMatch {
   pageNumber: number;
   snippet: string;
+  /** 0-based index of this occurrence within `pageNumber` (Phase 4.2). */
+  occurrenceIndexInPage?: number;
 }
 
 /** What undo can restore: the PDF itself (page operations replace it) and the edits drawn on it. */
