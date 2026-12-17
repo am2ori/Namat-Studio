@@ -117,6 +117,6 @@ non-zero. e2e tests run against the **built** `dist/` (`npm run build` first) an
 - `App.tsx` still owns the document state (tabs, bytes, annotations, form fields) and the large handlers (open,
   save, page operations, annotations). Interface state (language, menus, dialogs, view options, toast) already
   lives in `src/state/uiStore.ts` (Zustand); the history manager is done; saving, page operations and keyboard
-  shortcuts, thumbnails, recent files, zoom and annotation / form / undo-redo actions are hooks in `src/hooks/`. Opening files, tabs and the active document's state live in `useDocumentSession` (it also owns the thumbnails, recent files, zoom and search hooks); search is `useSearch`.
+  shortcuts, thumbnails, recent files, zoom and annotation / form / undo-redo actions are hooks in `src/hooks/`. Opening files, tabs and the active document's state live in `useDocumentSession` (it also owns the thumbnails, recent files, zoom and search hooks); search is `useSearch`. `components/WorkspaceMain.tsx` is the main area (page organizer / tools / reader) and `components/ModalsHost.tsx` holds every dialog; both read interface state from the UI store and take the hooks' results as props.
 - Edits are flattened at save time; live, editable PDF annotations are not supported.
 - `window.confirm` is still used for confirmations (a custom dialog is planned).

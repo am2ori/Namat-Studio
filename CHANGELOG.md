@@ -15,8 +15,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Internal: interface state (language, menus, dialogs, view options) moved from `App.tsx` into a small
   Zustand store; no change in behaviour.
 - Internal: annotation, form-field and undo/redo actions moved from `App.tsx` into the
-  `useAnnotationActions` hook, and the open documents / tabs / search into `useDocumentSession` and `useSearch`
-  (`App.tsx` is now 678 lines, down from 3,339); no change in behaviour.
+  `useAnnotationActions` hook, the open documents / tabs / search into `useDocumentSession` and `useSearch`, and the
+  main work area and all dialogs into the `WorkspaceMain` and `ModalsHost` components
+  (`App.tsx` is now 478 lines, down from 3,339); no change in behaviour.
 
 ### Added
 - Undo / redo now covers page operations (rotate, delete, duplicate, move, insert blank, merge), form field

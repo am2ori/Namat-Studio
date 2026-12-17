@@ -665,3 +665,4 @@ export function useDocumentSession() {
     fitWidth,
   };
 }
+export type DocumentSession = ReturnType<typeof useDocumentSession>;

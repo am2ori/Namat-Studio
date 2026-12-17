@@ -1,6 +1,4 @@
-import React, { Suspense, lazy, useState, useRef } from 'react';
-import { PdfPageWorkspace } from './components/PdfPageWorkspace';
-import { ThumbnailsSidebar } from './components/ThumbnailsSidebar';
+import React, { useState, useRef } from 'react';
 import { DocumentTabsBar } from './components/DocumentTabsBar';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { StatusBar } from './components/StatusBar';
@@ -9,11 +7,10 @@ import { WorkspaceToolbar } from './components/WorkspaceToolbar';
 import { FormFieldsBanner } from './components/FormFieldsBanner';
 import { HelperBanner } from './components/HelperBanner';
 import { SearchBar } from './components/SearchBar';
-import { lazyModal } from './components/lazyModal';
 import { UpdateBanner } from './components/UpdateBanner';
 import { canRedo, canUndo } from './state/history';
 import { ToastHost, DropOverlay } from './components/ToastHost';
-import { toggleFullscreen, triggerNativeInstall, uiActions, useUiStore } from './state/uiStore';
+import { toggleFullscreen, uiActions, useUiStore } from './state/uiStore';
 import { useUiEffects } from './state/useUiEffects';
 import { toolHintText } from './services/toolHints';
 import { useSaveActions } from './hooks/useSaveActions';
@@ -21,17 +18,8 @@ import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { usePageOperations } from './hooks/usePageOperations';
 import { useAnnotationActions } from './hooks/useAnnotationActions';
 import { useDocumentSession } from './hooks/useDocumentSession';
-
-// Heavy screens and dialogs are downloaded on first use (they are precached by the service worker,
-// so they also work offline).
-const SignatureModal = lazyModal(() => import('./components/SignatureModal'));
-const StampModal = lazyModal(() => import('./components/StampModal'));
-const InstallAppModal = lazyModal(() => import('./components/InstallAppModal'));
-const PageTextModal = lazyModal(() => import('./components/PageTextModal'));
-const PresentationModeModal = lazyModal(() => import('./components/PresentationModeModal'));
-const AboutVersionModal = lazyModal(() => import('./components/AboutVersionModal'));
-const PageOrganizerView = lazy(() => import('./components/PageOrganizerView'));
-const ToolsAndSaveView = lazy(() => import('./components/ToolsAndSaveView'));
+import { WorkspaceMain } from './components/WorkspaceMain';
+import { ModalsHost } from './components/ModalsHost';
 
 export function App() {
   useUiEffects();
@@ -42,13 +30,6 @@ export function App() {
   const openMenuId = useUiStore((s) => s.openMenuId);
   const isPresentationOpen = useUiStore((s) => s.isPresentationOpen);
   const isFullscreen = useUiStore((s) => s.isFullscreen);
-  const isAboutModalOpen = useUiStore((s) => s.isAboutModalOpen);
-  const isSignatureModalOpen = useUiStore((s) => s.isSignatureModalOpen);
-  const isStampModalOpen = useUiStore((s) => s.isStampModalOpen);
-  const isInstallModalOpen = useUiStore((s) => s.isInstallModalOpen);
-  const isPageTextModalOpen = useUiStore((s) => s.isPageTextModalOpen);
-  const deferredInstallPrompt = useUiStore((s) => s.deferredInstallPrompt);
-  const isOffline = useUiStore((s) => s.isOffline);
   const activeTab = useUiStore((s) => s.activeTab);
   const activeTool = useUiStore((s) => s.activeTool);
   const isViewOnlyLocked = useUiStore((s) => s.isViewOnlyLocked);
@@ -56,7 +37,6 @@ export function App() {
   const showSearchBar = useUiStore((s) => s.showSearchBar);
   const highlightFormFields = useUiStore((s) => s.highlightFormFields);
   const darkMode = useUiStore((s) => s.darkMode);
-  const nightPaperMode = useUiStore((s) => s.nightPaperMode);
   const {
     setLang,
     setPageViewMode,
@@ -78,6 +58,7 @@ export function App() {
     setIsDraggingFileOver,
   } = uiActions;
 
+  const session = useDocumentSession();
   const {
     openDocs,
     activeDocId,
@@ -101,12 +82,10 @@ export function App() {
     pdfBytes,
     pdfDoc,
     currentPage,
-    setCurrentPage,
     totalPages,
     useVectorFontEngine,
     pageInputText,
     setPageInputText,
-    scrollToPageSignal,
     jumpToPage,
     formFields,
     setFormFields,
@@ -117,15 +96,8 @@ export function App() {
     selectedAnnotationId,
     setSelectedAnnotationId,
     watermark,
-    setWatermark,
     pageNumbers,
-    setPageNumbers,
     metadata,
-    setMetadata,
-    thumbnails,
-    pagesTextMap,
-    requestThumbnail,
-    cancelThumbnail,
     recentFiles,
     removeRecent,
     clearRecent,
@@ -134,30 +106,16 @@ export function App() {
     searchFocusRequest,
     runSearch,
     requestSearchFocus,
-    mainViewportRef,
     scale,
     isAutoFit,
     zoomBy,
     fitWidth,
-  } = useDocumentSession();
+  } = session;
 
   const [defaultColor] = useState<string>('#1d4ed8');
   const imageUploadInputRef = useRef<HTMLInputElement | null>(null);
 
-  const {
-    recordHistory,
-    handleUpdateFormField,
-    handleClearAllFormFields,
-    handleAddAnnotation,
-    handleUpdateAnnotation,
-    handleDeleteAnnotation,
-    handleDuplicateAnnotation,
-    handleUndo,
-    handleRedo,
-    handleQuickInsertSymbolOrDate,
-    insertGraphicOnCurrentPage,
-    handleUploadImageAnnotation,
-  } = useAnnotationActions({
+  const annotationOps = useAnnotationActions({
     pdfBytes,
     pdfDoc,
     annotations,
@@ -172,16 +130,18 @@ export function App() {
     setSelectedAnnotationId,
     reloadCurrentTabBytes,
   });
-
   const {
-    isExporting,
-    handleSaveOverwriteOriginal,
-    handleSaveAsNewFile,
-    handleSaveAndDownloadPdf,
-    handleExtractPages,
-    handleExportCurrentPagePng,
-    handlePrintPdf,
-  } = useSaveActions({
+    recordHistory,
+    handleClearAllFormFields,
+    handleDeleteAnnotation,
+    handleUndo,
+    handleRedo,
+    handleQuickInsertSymbolOrDate,
+    insertGraphicOnCurrentPage,
+    handleUploadImageAnnotation,
+  } = annotationOps;
+
+  const saveOps = useSaveActions({
     pdfBytes,
     pdfDoc,
     annotations,
@@ -199,6 +159,14 @@ export function App() {
     setFileHandle,
     markActiveTabSaved,
   });
+  const {
+    isExporting,
+    handleSaveOverwriteOriginal,
+    handleSaveAsNewFile,
+    handleSaveAndDownloadPdf,
+    handleExportCurrentPagePng,
+    handlePrintPdf,
+  } = saveOps;
 
   useKeyboardShortcuts({
     context: { lang, hasDocument: !!pdfDoc, currentPage, totalPages, hasSelectedAnnotation: !!selectedAnnotationId },
@@ -257,15 +225,7 @@ export function App() {
     },
   });
 
-  const {
-    handleRotatePage,
-    handleRotateAllPages,
-    handleDeletePage,
-    handleDuplicatePage,
-    handleMovePage,
-    handleInsertBlankPage,
-    handleMergeFiles,
-  } = usePageOperations({
+  const pageOps = usePageOperations({
     pdfBytes,
     annotations,
     formFields,
@@ -278,6 +238,9 @@ export function App() {
     recordHistory,
     jumpToPage,
   });
+  const {
+    handleRotatePage,
+  } = pageOps;
 
   const helperBannerText =
     !pdfDoc || isViewOnlyLocked || (activeTab !== 'edit' && activeTool === 'hand')
@@ -473,120 +436,14 @@ export function App() {
             />
           )}
 
-          {/* ==================== MAIN WORKSPACE AREA ==================== */}
-          <div className="flex-1 flex overflow-hidden relative">
-            {activeTab === 'pages' && !isViewOnlyLocked ? (
-              <Suspense
-                fallback={
-                  <div className="flex-1 flex items-center justify-center text-slate-400 text-sm font-bold">…</div>
-                }
-              >
-                <PageOrganizerView
-                  thumbnails={thumbnails}
-                  requestThumbnail={requestThumbnail}
-                  cancelThumbnail={cancelThumbnail}
-                  currentPage={currentPage}
-                  onSelectPageToView={(page) => {
-                    jumpToPage(page);
-                    setActiveTab('read');
-                  }}
-                  onRotatePage={handleRotatePage}
-                  onRotateAll={handleRotateAllPages}
-                  onDeletePage={handleDeletePage}
-                  onDuplicatePage={handleDuplicatePage}
-                  onMovePage={handleMovePage}
-                  onInsertBlankPage={handleInsertBlankPage}
-                  onMergeFiles={handleMergeFiles}
-                  onExtractSelectedPages={handleExtractPages}
-                  lang={lang}
-                />
-              </Suspense>
-            ) : activeTab === 'tools' && !isViewOnlyLocked ? (
-              <Suspense
-                fallback={
-                  <div className="flex-1 flex items-center justify-center text-slate-400 text-sm font-bold">…</div>
-                }
-              >
-                <ToolsAndSaveView
-                  watermark={watermark}
-                  onChangeWatermark={setWatermark}
-                  pageNumbers={pageNumbers}
-                  onChangePageNumbers={setPageNumbers}
-                  metadata={metadata}
-                  onChangeMetadata={setMetadata}
-                  onSaveOverwrite={handleSaveOverwriteOriginal}
-                  onSaveAs={handleSaveAsNewFile}
-                  onExportPdf={handleSaveAndDownloadPdf}
-                  onExportCurrentPagePng={handleExportCurrentPagePng}
-                  onPrint={handlePrintPdf}
-                  isExporting={isExporting}
-                  lang={lang}
-                />
-              </Suspense>
-            ) : (
-              <>
-                {showThumbnailsSidebar && (
-                  <ThumbnailsSidebar
-                    lang={lang}
-                    thumbnails={thumbnails}
-                    currentPage={currentPage}
-                    totalPages={totalPages}
-                    annotations={annotations}
-                    canMerge={!isViewOnlyLocked}
-                    requestThumbnail={requestThumbnail}
-                    cancelThumbnail={cancelThumbnail}
-                    onJumpToPage={jumpToPage}
-                    onRotatePage={handleRotatePage}
-                    onMergeFiles={handleMergeFiles}
-                    onClose={() => setShowThumbnailsSidebar(false)}
-                  />
-                )}
-
-                <main
-                  ref={mainViewportRef}
-                  className="flex-1 overflow-auto relative bg-slate-200/80 dark:bg-slate-950 flex flex-col"
-                >
-                  <PdfPageWorkspace
-                    pdfDoc={pdfDoc}
-                    currentPage={currentPage}
-                    totalPages={totalPages}
-                    pageViewMode={pageViewMode}
-                    scrollToPageSignal={scrollToPageSignal}
-                    onPageVisibleInScroll={(visiblePage) => {
-                      setCurrentPage(visiblePage);
-                    }}
-                    scale={scale}
-                    nightPaperMode={nightPaperMode}
-                    activeTool={
-                      activeTab === 'read' || isViewOnlyLocked ? 'hand' : activeTool
-                    }
-                    onResetToolToSelect={() => setActiveTool('select')}
-                    annotations={annotations}
-                    formFields={formFields}
-                    highlightFormFields={highlightFormFields}
-                    isViewOnlyLocked={isViewOnlyLocked}
-                    onUpdateFormField={handleUpdateFormField}
-                    selectedAnnotationId={
-                      activeTab === 'read' || isViewOnlyLocked ? null : selectedAnnotationId
-                    }
-                    onSelectAnnotation={(id) => {
-                      if (activeTab !== 'read' && !isViewOnlyLocked) {
-                        setSelectedAnnotationId(id);
-                      }
-                    }}
-                    onAddAnnotation={handleAddAnnotation}
-                    onUpdateAnnotation={handleUpdateAnnotation}
-                    onDeleteAnnotation={handleDeleteAnnotation}
-                    onDuplicateAnnotation={handleDuplicateAnnotation}
-                    watermark={watermark}
-                    pageNumbers={pageNumbers}
-                    defaultColor={defaultColor}
-                    lang={lang}
-                  />
-                </main>
-              </>
-            )}
-          </div>
+          <WorkspaceMain
+            pdfDoc={pdfDoc}
+            session={session}
+            pageOps={pageOps}
+            saveOps={saveOps}
+            annotationOps={annotationOps}
+            defaultColor={defaultColor}
+          />
 
           {/* ==================== 5. FLEXIBLE BOTTOM NAVIGATION, PAGE JUMPER, SLIDER & ZOOM BAR ==================== */}
           {(activeTab === 'read' || activeTab === 'edit' || isViewOnlyLocked) && (
@@ -613,64 +470,7 @@ export function App() {
 
       <UpdateBanner lang={lang} hasUnsavedChanges={unsavedTabIds.size > 0} />
 
-      {/* ==================== 6. MODALS ==================== */}
-      {pdfDoc && (
-        <PresentationModeModal
-          isOpen={isPresentationOpen}
-          onClose={() => setIsPresentationOpen(false)}
-          pdfDoc={pdfDoc}
-          currentPage={currentPage}
-          totalPages={totalPages}
-          onChangePage={(p) => jumpToPage(p)}
-          annotations={annotations}
-          formFields={formFields}
-          thumbnails={thumbnails}
-          requestThumbnail={requestThumbnail}
-          cancelThumbnail={cancelThumbnail}
-          lang={lang}
-        />
-      )}
-
-      <SignatureModal
-        isOpen={isSignatureModalOpen}
-        onClose={() => setIsSignatureModalOpen(false)}
-        onSelectSignature={(dataUrl) =>
-          insertGraphicOnCurrentPage('signature', dataUrl, 0.3, 0.11)
-        }
-        lang={lang}
-      />
-
-      <StampModal
-        isOpen={isStampModalOpen}
-        onClose={() => setIsStampModalOpen(false)}
-        onSelectStamp={(dataUrl) => insertGraphicOnCurrentPage('stamp', dataUrl, 0.3, 0.11)}
-        lang={lang}
-      />
-
-      <InstallAppModal
-        isOpen={isInstallModalOpen}
-        onClose={() => setIsInstallModalOpen(false)}
-        canInstallNatively={Boolean(deferredInstallPrompt)}
-        onTriggerNativeInstall={triggerNativeInstall}
-        isOffline={isOffline}
-        lang={lang}
-      />
-
-      <PageTextModal
-        isOpen={isPageTextModalOpen}
-        onClose={() => setIsPageTextModalOpen(false)}
-        currentPage={currentPage}
-        totalPages={totalPages}
-        currentPageText={pagesTextMap.get(currentPage) || ''}
-        allPagesTextMap={pagesTextMap}
-        lang={lang}
-      />
-
-      <AboutVersionModal
-        isOpen={isAboutModalOpen}
-        onClose={() => setIsAboutModalOpen(false)}
-        lang={lang}
-      />
+      <ModalsHost pdfDoc={pdfDoc} session={session} insertGraphicOnCurrentPage={insertGraphicOnCurrentPage} />
     </div>
   );
 }
