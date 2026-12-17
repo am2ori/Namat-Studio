@@ -1029,7 +1029,12 @@ export function App() {
     );
   };
 
-  // Option 1: Save Overwrite directly over the original file
+  // Option 1: Save Overwrite directly over the original file.
+  // The in-memory document (`pdfBytes`) and its edit state (annotations, form fields, watermark,
+  // page numbers, undo history) stay exactly as they are: every save is rebuilt from the clean
+  // original plus the current edits. Replacing `pdfBytes` with the saved (flattened) bytes would
+  // stamp the watermark / page numbers / field values a second time on the next save and throw
+  // away the user's ability to keep editing or undo.
   const handleSaveOverwriteOriginal = async () => {
     if (!pdfBytes) return;
     setIsExporting(true);
@@ -1048,8 +1053,6 @@ export function App() {
           }
         );
         if (res.ok) {
-          setAnnotations([]);
-          await reloadCurrentTabBytes(finalBytes);
           showToast(
             lang === 'ar'
               ? `تم الحفظ فوق الملف الأصلي مباشرة (${fileName}) ✓`
@@ -1064,8 +1067,6 @@ export function App() {
         const writable = await fileHandle.createWritable();
         await writable.write(finalBytes);
         await writable.close();
-        setAnnotations([]);
-        await reloadCurrentTabBytes(finalBytes);
         showToast(
           lang === 'ar'
             ? `تم الحفظ فوق الملف الأصلي مباشرة (${fileName}) ✓`
@@ -1089,8 +1090,6 @@ export function App() {
         await writable.write(finalBytes);
         await writable.close();
         setFileHandle(saveHandle);
-        setAnnotations([]);
-        await reloadCurrentTabBytes(finalBytes);
         showToast(
           lang === 'ar'
             ? `تم حفظ التعديلات على الملف (${saveHandle.name || fileName}) ✓`

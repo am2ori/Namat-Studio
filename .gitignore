@@ -36,3 +36,7 @@ desktop.ini
 .idea/
 *.suo
 *.sw?
+
+# Test output
+test-results/
+playwright-report/
