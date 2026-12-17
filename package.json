@@ -4,6 +4,7 @@
   "version": "2.1.0",
   "description": "Bilingual (Arabic/English) offline-ready PDF reader, form filler, signer & presenter",
   "author": "Umar Ali <https://umarali.cc>",
+  "license": "Apache-2.0",
   "homepage": "https://umarali.cc",
   "repository": {
     "type": "git",

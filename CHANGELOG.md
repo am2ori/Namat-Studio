@@ -5,6 +5,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `LICENSE` (Apache-2.0) and the `license` field in `package.json`: the source is now legally open source.
+
 ## [2.1.0] - 2026-12-17
 
 ### Security

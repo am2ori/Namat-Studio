@@ -124,3 +124,11 @@ npm run icons
 ## المطور والحقوق | Author
 
 Designed & developed by **Umar Ali** ([umarali.cc](https://umarali.cc)).
+
+---
+
+## الترخيص | License
+
+مرخّص بموجب **Apache License 2.0** (راجع ملف [`LICENSE`](LICENSE)). تراخيص المكتبات والخطوط المضمّنة في [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+Licensed under the **Apache License, Version 2.0** (see [`LICENSE`](LICENSE)). Licenses of bundled libraries and fonts are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
