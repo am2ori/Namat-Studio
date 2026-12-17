@@ -10,43 +10,10 @@ import React, {
 import * as pdfjsLib from 'pdfjs-dist';
 import {
   FileUp,
-  Download,
-  BookOpen,
-  Edit3,
-  Layers,
-  Sparkles,
-  ChevronDown,
-  RotateCw,
-  Undo2,
-  Redo2,
-  Type,
-  Highlighter,
-  PenTool,
-  Eraser,
-  Square,
-  Circle,
-  ArrowLeft,
-  MessageSquare,
-  Feather,
-  Stamp,
-  Image as ImageIcon,
   Search,
-  Printer,
   CheckCircle2,
-  MousePointer,
-  Hand,
-  Lock,
-  Unlock,
-  FileText,
-  Copy,
-  Calendar,
   RotateCcw,
   X,
-  Presentation,
-  Save,
-  ScrollText,
-  Columns,
-  FileCheck,
 } from 'lucide-react';
 import {
   AppLanguage,
@@ -102,6 +69,7 @@ import { DocumentTabsBar } from './components/DocumentTabsBar';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { StatusBar } from './components/StatusBar';
 import { AppMenuBar, type MenuId } from './components/AppMenuBar';
+import { WorkspaceToolbar } from './components/WorkspaceToolbar';
 import { lazyModal } from './components/lazyModal';
 import { UpdateBanner } from './components/UpdateBanner';
 import { ThumbnailQueue } from './services/thumbnailQueue';
@@ -1643,471 +1611,52 @@ export function App() {
         />
       ) : (
         <>
-          {/* ==================== 4. UNIFIED RESPONSIVE TOOLBAR (NO WRAPPING OR OVERLAP AT ANY WINDOW WIDTH) ==================== */}
-          <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-2.5 py-1.5 flex items-center justify-between gap-2 z-30 shadow-sm shrink-0">
-            {/* Left/Start: Compact Mode Switcher Pills */}
-            {!isViewOnlyLocked ? (
-              <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl border border-slate-200/80 dark:border-slate-700 shrink-0">
-                {[
-                  { id: 'read', label: t.tabRead, icon: BookOpen },
-                  { id: 'edit', label: t.tabEdit, icon: Edit3 },
-                  { id: 'pages', label: t.tabPages, icon: Layers },
-                  { id: 'tools', label: t.tabTools, icon: Sparkles },
-                ].map((tab) => {
-                  const Icon = tab.icon;
-                  const active = activeTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setActiveTab(tab.id as AppWorkspaceTab)}
-                      className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-extrabold whitespace-nowrap shrink-0 transition ${
-                        active
-                          ? 'bg-blue-600 text-white shadow-sm'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                      }`}
-                    >
-                      <Icon className="w-3.5 h-3.5 shrink-0" />
-                      <span>{tab.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs font-extrabold whitespace-nowrap shrink-0">
-                <Lock className="w-3.5 h-3.5 shrink-0" />
-                <span>{t.btnLockView}</span>
-              </div>
-            )}
-
-            {/* Center: Horizontally Scrollable Contextual Tools */}
-            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5 min-w-0 flex-1 justify-start md:justify-center">
-              {(activeTab === 'read' || isViewOnlyLocked) && (
-                <>
-                  {/* Page Layout Switcher Pills (Continuous Scroll / Single / Two-Page) */}
-                  <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setPageViewMode('continuous')}
-                      className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-extrabold whitespace-nowrap transition ${
-                        pageViewMode === 'continuous'
-                          ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm'
-                          : 'text-slate-600 dark:text-slate-400'
-                      }`}
-                      title={t.continuousScroll}
-                    >
-                      <ScrollText className="w-3.5 h-3.5" />
-                      <span>{lang === 'ar' ? 'تمرير مستمر' : 'Continuous'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPageViewMode('single')}
-                      className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-extrabold whitespace-nowrap transition ${
-                        pageViewMode === 'single'
-                          ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm'
-                          : 'text-slate-600 dark:text-slate-400'
-                      }`}
-                      title={t.singlePageView}
-                    >
-                      <FileText className="w-3.5 h-3.5" />
-                      <span>{lang === 'ar' ? 'صفحة 1' : 'Single'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPageViewMode('two-page')}
-                      className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-extrabold whitespace-nowrap transition ${
-                        pageViewMode === 'two-page'
-                          ? 'bg-white dark:bg-slate-900 text-blue-600 shadow-sm'
-                          : 'text-slate-600 dark:text-slate-400'
-                      }`}
-                      title={t.twoPageView}
-                    >
-                      <Columns className="w-3.5 h-3.5" />
-                      <span>{lang === 'ar' ? 'صفحتان' : '2-Page'}</span>
-                    </button>
-                  </div>
-
-                  {!isViewOnlyLocked && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveTab('edit');
-                        setActiveTool('text');
-                      }}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold whitespace-nowrap shrink-0 transition"
-                    >
-                      <Type className="w-3.5 h-3.5" />
-                      <span>{t.btnFillAnywhere}</span>
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => setShowSearchBar((s) => !s)}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition ${
-                      showSearchBar
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                    }`}
-                  >
-                    <Search className="w-3.5 h-3.5" />
-                    <span>{t.btnSearch}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setIsPageTextModalOpen(true)}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold hover:bg-slate-200 whitespace-nowrap shrink-0 transition"
-                  >
-                    <Copy className="w-3.5 h-3.5 text-blue-600" />
-                    <span>{t.btnCopyText}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleRotatePage(currentPage, 90)}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold hover:bg-slate-200 whitespace-nowrap shrink-0 transition"
-                  >
-                    <RotateCw className="w-3.5 h-3.5" />
-                    <span>{t.btnRotate}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handlePrintPdf}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold hover:bg-slate-200 whitespace-nowrap shrink-0 transition"
-                  >
-                    <Printer className="w-3.5 h-3.5" />
-                    <span>{t.btnPrint}</span>
-                  </button>
-                </>
-              )}
-
-              {activeTab === 'edit' && !isViewOnlyLocked && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTool('select')}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 transition ${
-                      activeTool === 'select'
-                        ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                    }`}
-                  >
-                    <MousePointer className="w-3.5 h-3.5" />
-                    <span>{t.toolSelect}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveTool('hand')}
-                    className={`flex items-center gap-1 px-2 py-1 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition ${
-                      activeTool === 'hand'
-                        ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                    }`}
-                    title={t.toolHand}
-                  >
-                    <Hand className="w-3.5 h-3.5" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveTool('text')}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 transition ${
-                      activeTool === 'text'
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300'
-                    }`}
-                  >
-                    <Type className="w-3.5 h-3.5" />
-                    <span>{t.toolText}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setIsSignatureModalOpen(true)}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-extrabold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 whitespace-nowrap shrink-0 transition"
-                  >
-                    <Feather className="w-3.5 h-3.5" />
-                    <span>{t.toolSignature}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setIsStampModalOpen(true)}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-extrabold bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 whitespace-nowrap shrink-0 transition"
-                  >
-                    <Stamp className="w-3.5 h-3.5" />
-                    <span>{t.toolStamp}</span>
-                  </button>
-
-                  <div className="flex items-center gap-0.5 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleQuickInsertSymbolOrDate('check')}
-                      className="px-2 py-0.5 rounded-lg hover:bg-emerald-100 text-emerald-600 font-black text-xs whitespace-nowrap"
-                    >
-                      ✓
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleQuickInsertSymbolOrDate('cross')}
-                      className="px-2 py-0.5 rounded-lg hover:bg-red-100 text-red-600 font-black text-xs whitespace-nowrap"
-                    >
-                      ✗
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleQuickInsertSymbolOrDate('date')}
-                      className="px-2 py-0.5 rounded-lg hover:bg-blue-100 text-blue-600 font-bold text-xs flex items-center gap-1 whitespace-nowrap"
-                    >
-                      <Calendar className="w-3 h-3" />
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveTool('highlight')}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 transition ${
-                      activeTool === 'highlight'
-                        ? 'bg-amber-400 text-slate-900'
-                        : 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
-                    }`}
-                  >
-                    <Highlighter className="w-3.5 h-3.5" />
-                    <span>{t.toolHighlight}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveTool('pen')}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 transition ${
-                      activeTool === 'pen'
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                    }`}
-                  >
-                    <PenTool className="w-3.5 h-3.5" />
-                    <span>{t.toolPen}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveTool('whiteout')}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 transition ${
-                      activeTool === 'whiteout'
-                        ? 'bg-slate-900 text-white'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                    }`}
-                  >
-                    <Eraser className="w-3.5 h-3.5" />
-                    <span>{t.toolWhiteout}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveTool('note')}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 transition ${
-                      activeTool === 'note'
-                        ? 'bg-yellow-400 text-slate-900'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                    }`}
-                  >
-                    <MessageSquare className="w-3.5 h-3.5" />
-                    <span>{t.toolNote}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => imageUploadInputRef.current?.click()}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-extrabold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 whitespace-nowrap shrink-0 transition"
-                  >
-                    <ImageIcon className="w-3.5 h-3.5" />
-                    <span>{t.toolImage}</span>
-                  </button>
-
-                  <div className="flex items-center gap-0.5 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setActiveTool('rect')}
-                      className={`p-1 rounded-lg ${
-                        activeTool === 'rect' ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      <Square className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTool('circle')}
-                      className={`p-1 rounded-lg ${
-                        activeTool === 'circle' ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      <Circle className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTool('arrow')}
-                      className={`p-1 rounded-lg ${
-                        activeTool === 'arrow' ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-0.5 shrink-0">
-                    <button
-                      type="button"
-                      disabled={undoStack.length === 0}
-                      onClick={handleUndo}
-                      className="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 disabled:opacity-35"
-                    >
-                      <Undo2 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={redoStack.length === 0}
-                      onClick={handleRedo}
-                      className="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 disabled:opacity-35"
-                    >
-                      <Redo2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-
-            {/* Right/End: Primary Actions (Slideshow F5 + Lock View-Only + Open + Multi-Save Split Button) */}
-            <div className="flex items-center gap-1.5 shrink-0">
-              {/* Slideshow Button */}
-              <button
-                type="button"
-                onClick={() => setIsPresentationOpen(true)}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs whitespace-nowrap shadow-sm transition"
-                title={t.startSlideshow}
-              >
-                <Presentation className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">{t.btnSlideshow}</span>
-              </button>
-
-              {/* Lock View-Only */}
-              <button
-                type="button"
-                onClick={() => {
-                  const nextLocked = !isViewOnlyLocked;
-                  setIsViewOnlyLocked(nextLocked);
-                  if (nextLocked) {
-                    setActiveTab('read');
-                    setSelectedAnnotationId(null);
-                  }
-                }}
-                className={`p-1.5 rounded-xl font-extrabold text-xs transition shrink-0 ${
-                  isViewOnlyLocked
-                    ? 'bg-amber-500 text-white'
-                    : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
-                }`}
-                title={isViewOnlyLocked ? t.btnLockView : t.btnUnlocked}
-              >
-                {isViewOnlyLocked ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
-              </button>
-
-              {/* Open File */}
-              <button
-                type="button"
-                onClick={handleTriggerOpenFilePicker}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs whitespace-nowrap shadow-sm transition shrink-0"
-              >
-                <FileUp className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">{t.btnOpen}</span>
-              </button>
-
-              {/* Split Save Button + Save Options Dropdown */}
-              <div className="relative flex items-center shrink-0" onClick={(e) => e.stopPropagation()}>
-                <button
-                  type="button"
-                  disabled={isExporting}
-                  onClick={handleSaveOverwriteOriginal}
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-s-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs whitespace-nowrap shadow-sm transition"
-                  title={t.saveOverwrite}
-                >
-                  <Save className="w-3.5 h-3.5 shrink-0" />
-                  <span>{t.btnSave}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setOpenMenuId((prev) => (prev === 'saveDropdown' ? null : 'saveDropdown'))
-                  }
-                  className="px-1.5 py-1.5 rounded-e-xl bg-emerald-700 hover:bg-emerald-800 text-white border-s border-emerald-500 transition"
-                  title={t.btnSaveOptions}
-                >
-                  <ChevronDown className="w-3.5 h-3.5" />
-                </button>
-
-                {openMenuId === 'saveDropdown' && (
-                  <div className="absolute top-full mt-1 end-0 w-72 sm:w-80 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 py-1.5 z-50">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOpenMenuId(null);
-                        handleSaveOverwriteOriginal();
-                      }}
-                      className="w-full px-3.5 py-2 text-start hover:bg-emerald-50 dark:hover:bg-slate-800 flex items-center justify-between gap-3 font-extrabold text-emerald-700 dark:text-emerald-400 text-xs whitespace-nowrap"
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <Save className="w-4 h-4 shrink-0" />
-                        <span>{t.saveOverwrite}</span>
-                      </span>
-                      <span className="text-[10px] font-mono shrink-0">Ctrl+S</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOpenMenuId(null);
-                        handleSaveAsNewFile();
-                      }}
-                      className="w-full px-3.5 py-2 text-start hover:bg-blue-50 dark:hover:bg-slate-800 flex items-center justify-between gap-3 font-bold text-xs whitespace-nowrap"
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <FileCheck className="w-4 h-4 text-blue-600 shrink-0" />
-                        <span>{t.saveAs}</span>
-                      </span>
-                      <span className="text-[10px] text-slate-400 font-mono shrink-0">Ctrl+Shift+S</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOpenMenuId(null);
-                        handleSaveAndDownloadPdf();
-                      }}
-                      className="w-full px-3.5 py-2 text-start hover:bg-blue-50 dark:hover:bg-slate-800 flex items-center gap-2.5 font-bold text-xs whitespace-nowrap"
-                    >
-                      <Download className="w-4 h-4 text-indigo-600 shrink-0" />
-                      <span>{t.saveCopy}</span>
-                    </button>
-
-                    <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOpenMenuId(null);
-                        handleExportCurrentPagePng();
-                      }}
-                      className="w-full px-3.5 py-2 text-start hover:bg-blue-50 dark:hover:bg-slate-800 flex items-center gap-2.5 font-bold text-xs whitespace-nowrap"
-                    >
-                      <ImageIcon className="w-4 h-4 text-purple-600 shrink-0" />
-                      <span>{t.exportPagePng}</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
+          <WorkspaceToolbar
+            lang={lang}
+            activeTab={activeTab}
+            activeTool={activeTool}
+            pageViewMode={pageViewMode}
+            isViewOnlyLocked={isViewOnlyLocked}
+            showSearchBar={showSearchBar}
+            canUndo={undoStack.length > 0}
+            canRedo={redoStack.length > 0}
+            isExporting={isExporting}
+            openMenuId={openMenuId}
+            setOpenMenuId={setOpenMenuId}
+            actions={{
+              setActiveTab,
+              setActiveTool,
+              setViewMode: setPageViewMode,
+              fillAnywhere: () => {
+                setActiveTab('edit');
+                setActiveTool('text');
+              },
+              toggleSearch: () => setShowSearchBar((s) => !s),
+              openPageText: () => setIsPageTextModalOpen(true),
+              rotateCurrentPage: () => handleRotatePage(currentPage, 90),
+              print: handlePrintPdf,
+              openSignature: () => setIsSignatureModalOpen(true),
+              openStamp: () => setIsStampModalOpen(true),
+              quickInsert: handleQuickInsertSymbolOrDate,
+              pickImage: () => imageUploadInputRef.current?.click(),
+              undo: handleUndo,
+              redo: handleRedo,
+              startSlideshow: () => setIsPresentationOpen(true),
+              toggleViewOnlyLock: () => {
+                const nextLocked = !isViewOnlyLocked;
+                setIsViewOnlyLocked(nextLocked);
+                if (nextLocked) {
+                  setActiveTab('read');
+                  setSelectedAnnotationId(null);
+                }
+              },
+              openFile: handleTriggerOpenFilePicker,
+              saveOverwrite: handleSaveOverwriteOriginal,
+              saveAs: handleSaveAsNewFile,
+              saveCopy: handleSaveAndDownloadPdf,
+              exportPagePng: handleExportCurrentPagePng,
+            }}
+          />
 
           {/* ==================== INTERACTIVE ACROFORM FIELDS BANNER ==================== */}
           {formFields.length > 0 && (activeTab === 'read' || activeTab === 'edit') && (
