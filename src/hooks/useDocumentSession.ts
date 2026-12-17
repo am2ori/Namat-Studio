@@ -18,6 +18,7 @@ import {
   loadPdfJsDocument,
   renderPageThumbnail,
 } from '../services/pdfEngine';
+import { extractEditablePdfState, mergeRestoredFormFields } from '../services/editablePdf';
 import {
   getRecentFileBytes,
   removeRecentFileRecord,
@@ -265,36 +266,49 @@ export function useDocumentSession() {
   const openNewDocumentTab = useCallback(
     async (bytes: Uint8Array, name: string, options?: OpenDocumentOptions) => {
       try {
-        const doc = await loadPdfJsDocument(bytes, useVectorFontEngine);
+        // Fast zero-cost marker check: only loads pdf-lib when the PDF carries embedded Namat edits.
+        const extractedEditable = await extractEditablePdfState(bytes);
+        const workingBytes = extractedEditable ? extractedEditable.basePdfBytes : bytes;
+        const envelope = extractedEditable?.envelope ?? null;
+
+        const doc = await loadPdfJsDocument(workingBytes, useVectorFontEngine);
         const startPage = Math.max(1, Math.min(doc.numPages, options?.initialPage || 1));
         const firstPage = await doc.getPage(startPage);
         const vp = firstPage.getViewport({ scale: 1 });
+        const pristineFields = await extractAllFormFields(doc);
         const extractedFields =
           options?.restoredFormFields && options.restoredFormFields.length > 0
             ? options.restoredFormFields
-            : await extractAllFormFields(doc);
-        const initialAnns = options?.restoredAnnotations || [];
+            : envelope
+              ? mergeRestoredFormFields(pristineFields, envelope.formFields)
+              : pristineFields;
+        const initialAnns =
+          options?.restoredAnnotations && options.restoredAnnotations.length > 0
+            ? options.restoredAnnotations
+            : (envelope?.annotations ?? []);
+        const initialWatermark = envelope?.watermark ? { ...envelope.watermark } : { ...DEFAULT_WATERMARK };
+        const initialPageNumbers = envelope?.pageNumbers
+          ? { ...envelope.pageNumbers }
+          : { ...DEFAULT_PAGE_NUMBERS };
 
         const newTabId = `doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
         const cleanTitle = name.replace(/\.pdf$/i, '');
-        const initialMeta: PdfDocumentMetadata = {
-          title: cleanTitle,
-          author: `${APP_AUTHOR} (${APP_WEBSITE_LABEL})`,
-          subject: 'PDF Document',
-          keywords: 'PDF, Namat Studio, ستوديو نمط',
-        };
-        // "Clean" means: the file as it is on disk. Annotations / field values restored from the
-        // Recent Files list are unsaved work, so they count as changes against this baseline.
-        const pristineFields =
-          options?.restoredFormFields && options.restoredFormFields.length > 0
-            ? await extractAllFormFields(doc)
-            : extractedFields;
+        const initialMeta: PdfDocumentMetadata = envelope?.metadata?.title
+          ? { ...envelope.metadata }
+          : {
+              title: cleanTitle,
+              author: `${APP_AUTHOR} (${APP_WEBSITE_LABEL})`,
+              subject: 'PDF Document',
+              keywords: 'PDF, Namat Studio, ستوديو نمط',
+            };
+        // "Clean" means: the file as it is on disk. Edits restored from inside the PDF itself are already
+        // saved on disk, whereas edits restored only from browser Recent Files count as unsaved work.
         const savedSignature = editSignature({
-          pdfBytes: bytes,
-          annotations: [],
-          formFields: pristineFields,
-          watermark: { ...DEFAULT_WATERMARK },
-          pageNumbers: { ...DEFAULT_PAGE_NUMBERS },
+          pdfBytes: workingBytes,
+          annotations: envelope && !options?.restoredAnnotations?.length ? initialAnns : [],
+          formFields: envelope && !options?.restoredFormFields?.length ? extractedFields : pristineFields,
+          watermark: initialWatermark,
+          pageNumbers: initialPageNumbers,
           metadata: initialMeta,
         });
 
@@ -303,14 +317,14 @@ export function useDocumentSession() {
           fileName: name,
           desktopFilePath: options?.fullPath,
           fileHandle: options?.handle,
-          pdfBytes: bytes,
+          pdfBytes: workingBytes,
           currentPage: startPage,
           totalPages: doc.numPages,
           annotations: initialAnns,
           formFields: extractedFields,
           history: emptyHistory(),
-          watermark: { ...DEFAULT_WATERMARK },
-          pageNumbers: { ...DEFAULT_PAGE_NUMBERS },
+          watermark: initialWatermark,
+          pageNumbers: initialPageNumbers,
           metadata: initialMeta,
           savedSignature,
         };
@@ -325,7 +339,7 @@ export function useDocumentSession() {
         setFileName(name);
         setDesktopFilePath(options?.fullPath);
         setFileHandle(options?.handle);
-        setPdfBytes(bytes);
+        setPdfBytes(workingBytes);
         setPdfDoc(doc);
         totalPagesRef.current = doc.numPages;
         setTotalPages(doc.numPages);
@@ -338,8 +352,8 @@ export function useDocumentSession() {
         setFormFields(extractedFields);
         setHistory(emptyHistory());
         setSelectedAnnotationId(null);
-        setWatermark({ ...DEFAULT_WATERMARK });
-        setPageNumbers({ ...DEFAULT_PAGE_NUMBERS });
+        setWatermark(initialWatermark);
+        setPageNumbers(initialPageNumbers);
         setMetadata(initialMeta);
         resetSearch();
 

@@ -9,6 +9,7 @@ import type {
   WatermarkSettings,
 } from '../types/pdf';
 import {
+  exportEditablePdfBytes,
   exportFlattenedPdfBytes,
   extractPagesBytes,
   InvalidPdfOutputError,
@@ -62,16 +63,25 @@ export function useSaveActions({
   const platform = getPlatform();
   const [isExporting, setIsExporting] = useState<boolean>(false);
 
-  // ==================== MULTIPLE SAVE OPTIONS (OVERWRITE, SAVE AS, SAVE COPY) ====================
-  const buildFinalPdfBytes = async (): Promise<Uint8Array | null> => {
+  const buildPdfBytes = async (mode: 'editable' | 'flattened'): Promise<Uint8Array | null> => {
     if (!pdfBytes) return null;
+    if (mode === 'editable') {
+      return await exportEditablePdfBytes(
+        pdfBytes,
+        annotations,
+        formFields,
+        watermark,
+        pageNumbers,
+        metadata
+      );
+    }
     return await exportFlattenedPdfBytes(pdfBytes, annotations, formFields, watermark, pageNumbers, metadata);
   };
 
   // Builds the final bytes and re-opens them before anything is written: if the result is not a
   // complete PDF with the same page count, we stop here and the original file is never touched.
-  const buildVerifiedPdfBytes = async (): Promise<Uint8Array | null> => {
-    const bytes = await buildFinalPdfBytes();
+  const buildVerifiedPdfBytes = async (mode: 'editable' | 'flattened'): Promise<Uint8Array | null> => {
+    const bytes = await buildPdfBytes(mode);
     if (!bytes) return null;
     await verifyPdfOutput(bytes, pdfDoc?.numPages);
     return bytes;
@@ -86,12 +96,8 @@ export function useSaveActions({
     return lang === 'ar' ? arFallback : enFallback;
   };
 
-  // Option 1: Save Overwrite directly over the original file.
-  // The in-memory document (`pdfBytes`) and its edit state (annotations, form fields, watermark,
-  // page numbers, undo history) stay exactly as they are: every save is rebuilt from the clean
-  // original plus the current edits. Replacing `pdfBytes` with the saved (flattened) bytes would
-  // stamp the watermark / page numbers / field values a second time on the next save and throw
-  // away the user's ability to keep editing or undo.
+  // Option 1: Editable Save Overwrite directly over the original file.
+  // Embeds standard PDF /Annots + Namat edits JSON so the file stays editable on any device.
   const handleSaveOverwriteOriginal = async () => {
     if (!pdfBytes) return;
     const signatureAtSave = editSignature({
@@ -104,7 +110,7 @@ export function useSaveActions({
     });
     setIsExporting(true);
     try {
-      const finalBytes = await buildVerifiedPdfBytes();
+      const finalBytes = await buildVerifiedPdfBytes('editable');
       if (!finalBytes) return;
 
       const result = await platform.saveOverwrite(finalBytes, { desktopFilePath, fileHandle }, fileName);
@@ -134,7 +140,7 @@ export function useSaveActions({
     }
   };
 
-  // Option 2: Save As (Choose new location / filename)
+  // Option 2: Editable Save As (Choose new location / filename)
   const handleSaveAsNewFile = async () => {
     if (!pdfBytes) return;
     const signatureAtSave = editSignature({
@@ -147,7 +153,7 @@ export function useSaveActions({
     });
     setIsExporting(true);
     try {
-      const finalBytes = await buildVerifiedPdfBytes();
+      const finalBytes = await buildVerifiedPdfBytes('editable');
       if (!finalBytes) return;
 
       const result = await platform.saveAs(finalBytes, fileName);
@@ -173,12 +179,12 @@ export function useSaveActions({
     }
   };
 
-  // Option 3: Save Modified Copy (-معدل.pdf / -modified.pdf)
+  // Option 3: Save Flattened Modified Copy (-معدل.pdf / -modified.pdf)
   const handleSaveAndDownloadPdf = async () => {
     if (!pdfBytes) return;
     setIsExporting(true);
     try {
-      const finalBytes = await buildVerifiedPdfBytes();
+      const finalBytes = await buildVerifiedPdfBytes('flattened');
       if (!finalBytes) return;
       const cleanName = (fileName || 'Document').replace(/\.pdf$/i, '');
       const suffix = lang === 'ar' ? '-معدل.pdf' : '-modified.pdf';
@@ -196,13 +202,34 @@ export function useSaveActions({
     }
   };
 
+  // Option 4: Flatten & Export Final PDF (official immutable copy for printing/sharing)
+  const handleExportFlattenedPdf = async () => {
+    if (!pdfBytes) return;
+    setIsExporting(true);
+    try {
+      const finalBytes = await buildVerifiedPdfBytes('flattened');
+      if (!finalBytes) return;
+      const cleanName = (fileName || 'Document').replace(/\.pdf$/i, '');
+      const flattenedName = lang === 'ar' ? `${cleanName}-نهائي.pdf` : `${cleanName}-flattened.pdf`;
+      const result = await platform.saveAs(finalBytes, flattenedName);
+      if (result.status === 'cancelled') return;
+      showToast(
+        lang === 'ar'
+          ? 'تم تصدير النسخة المسطّحة النهائية (غير قابلة للتعديل) بنجاح ✓'
+          : 'Exported final flattened PDF successfully ✓'
+      );
+    } catch (err) {
+      console.error('Flatten export error:', err);
+      showToast(saveErrorMessage(err, 'حدث خطأ أثناء تصدير النسخة المسطّحة', 'Error exporting flattened PDF'));
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const handleExtractPages = async (pageNums: number[]) => {
     if (!pdfBytes) return;
     setIsExporting(true);
     try {
-      // The extracted pages are a new document: build it from those pages of the original, carry over the
-      // edits that sit on them (renumbered to their new position), then export it like any other document.
-      // So the watermark and page numbers are drawn for the new document ("1 / 3"), not the old one ("5 / 20").
       const valid = pageNums.filter((n) => n >= 1 && n <= totalPages);
       const pagesOnly = await extractPagesBytes(pdfBytes, pageNums);
       const extracted = await exportFlattenedPdfBytes(
@@ -240,7 +267,7 @@ export function useSaveActions({
     if (!pdfBytes) return;
     setIsExporting(true);
     try {
-      const finalBytes = await buildFinalPdfBytes();
+      const finalBytes = await buildPdfBytes('flattened');
       if (!finalBytes) return;
       platform.print(finalBytes);
     } finally {
@@ -253,6 +280,7 @@ export function useSaveActions({
     handleSaveOverwriteOriginal,
     handleSaveAsNewFile,
     handleSaveAndDownloadPdf,
+    handleExportFlattenedPdf,
     handleExtractPages,
     handleExportCurrentPagePng,
     handlePrintPdf,

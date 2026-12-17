@@ -63,6 +63,7 @@ export interface WorkspaceToolbarActions {
   saveOverwrite: () => void;
   saveAs: () => void;
   saveCopy: () => void;
+  exportFlattened: () => void;
   exportPagePng: () => void;
 }
 
@@ -546,6 +547,18 @@ export function WorkspaceToolbar({
               >
                 <Download className="w-4 h-4 text-indigo-600 shrink-0" />
                 <span>{t.saveCopy}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenMenuId(null);
+                  actions.exportFlattened();
+                }}
+                className="w-full px-3.5 py-2 text-start hover:bg-rose-50 dark:hover:bg-slate-800 flex items-center gap-2.5 font-bold text-rose-700 dark:text-rose-300 text-xs whitespace-nowrap"
+              >
+                <FileCheck className="w-4 h-4 text-[#E11D48] shrink-0" />
+                <span>{t.exportFlattened}</span>
               </button>
 
               <div className="my-1 border-t border-slate-200 dark:border-slate-800" />

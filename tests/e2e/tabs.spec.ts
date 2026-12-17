@@ -29,7 +29,7 @@ test('adding a blank page at the end opens that new page', async ({ page }) => {
 
   // Switch to the Pages tab and add a blank page at the end
   await page.getByRole('button', { name: 'الصفحات' }).first().click();
-  await page.getByRole('button', { name: /إضافة صفحة بيضاء/ }).click();
+  await page.getByRole('button', { name: 'صفحة فارغة' }).click();
 
   // Return to Read mode and verify the active page is now page 3 of 3
   await page.getByRole('button', { name: 'قراءة وتعبئة' }).click();

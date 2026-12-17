@@ -42,6 +42,7 @@ export interface AppMenuActions {
   saveOverwrite: () => void;
   saveAs: () => void;
   saveCopy: () => void;
+  exportFlattened: () => void;
   exportPagePng: () => void;
   print: () => void;
   openRecent: (rec: RecentPdfFileMeta) => void;
@@ -211,6 +212,18 @@ export const AppMenuBar: React.FC<AppMenuBarProps> = ({
                   >
                     <Download className="w-4 h-4 text-indigo-600 shrink-0" />
                     <span>{t.saveCopy}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenMenuId(null);
+                      actions.exportFlattened();
+                    }}
+                    className="w-full px-3.5 py-2 text-start hover:bg-rose-50 dark:hover:bg-slate-800 flex items-center gap-2.5 font-bold text-rose-700 dark:text-rose-300 whitespace-nowrap"
+                  >
+                    <FileCheck className="w-4 h-4 text-[#E11D48] shrink-0" />
+                    <span>{t.exportFlattened}</span>
                   </button>
 
                   <button

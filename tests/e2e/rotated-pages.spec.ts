@@ -83,7 +83,8 @@ for (const angle of [0, 90, 180, 270] as const) {
     await page.mouse.move(to.x, to.y, { steps: 10 });
     await page.mouse.up();
 
-    await page.keyboard.press('Control+s');
+    await page.locator('div.z-30.shadow-sm.shrink-0.border-b').first().getByTitle('خيارات الحفظ').click();
+    await page.getByRole('button', { name: /تصدير نسخة مسطّحة نهائية/ }).click();
     await expect.poll(async () => (await readSaves(page)).length).toBe(1);
     const saved = (await readSaves(page))[0];
 

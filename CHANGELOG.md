@@ -14,6 +14,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Adding a blank page at the end of a document now opens that newly inserted page instead of clamping to the previous page count.
 
 ### Added
+- **Editable save format vs. Flatten & Export (Phase 2.2):** `Ctrl+S` (Save) and Save As now embed standard PDF `/Annots` (`Square`, `Circle`, `Line` with arrows, `Ink`, `Highlight`, `Text`, `FreeText`) plus a schema-versioned `namat-studio-edits.v1.json` attachment and tagged `/NamatOverlay` streams, so reopening the file on any device restores all annotations, form field values, watermarks, and page numbers without duplicating visuals. A dedicated **Flatten & Export Final PDF** (`تصدير نسخة مسطّحة نهائية`) option burns everything permanently for official sharing and printing.
+- **Visual regression, 300-page benchmark & fixtures (Phase 2.6):** added `tests/e2e/editable-save.spec.ts`, `tests/e2e/visual-regression.spec.ts`, `tests/e2e/performance-300p.spec.ts`, and `scripts/generate-fixtures.mjs` (`tests/fixtures/`).
 - Keyboard: Ctrl+F opens the search bar with the cursor in it; Ctrl+P prints the edited document; Ctrl+= / Ctrl+- /
   Ctrl+0 zoom and fit the width; Ctrl+Tab / Ctrl+W switch and close files; Ctrl+Shift+Z redoes.
 

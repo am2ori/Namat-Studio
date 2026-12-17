@@ -54,6 +54,7 @@ export function useAppActions({
     saveOverwrite: saveOps.handleSaveOverwriteOriginal,
     saveAs: saveOps.handleSaveAsNewFile,
     saveCopy: saveOps.handleSaveAndDownloadPdf,
+    exportFlattened: saveOps.handleExportFlattenedPdf,
     exportPagePng: saveOps.handleExportCurrentPagePng,
     print: saveOps.handlePrintPdf,
     openRecent: session.handleOpenRecentFile,
@@ -107,6 +108,7 @@ export function useAppActions({
     saveOverwrite: saveOps.handleSaveOverwriteOriginal,
     saveAs: saveOps.handleSaveAsNewFile,
     saveCopy: saveOps.handleSaveAndDownloadPdf,
+    exportFlattened: saveOps.handleExportFlattenedPdf,
     exportPagePng: saveOps.handleExportCurrentPagePng,
   };
 

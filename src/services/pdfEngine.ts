@@ -19,6 +19,7 @@ import {
 import { ensureArabicFontsLoaded } from './fonts';
 import { computeArrowGeometry, getArrowEndpoints } from './annotationGeometry';
 import { detectTextDirection, wrapTextLines } from './textLayout';
+import { attachEditableMetadataToPdf, NAMAT_OVERLAY_KEY } from './editablePdf';
 
 // Configure PDF.js worker using Vite bundled asset URL
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl;
@@ -1045,23 +1046,37 @@ async function renderAnnotationsOverlayToPng(
   return dataUrlToUint8Array(dataUrl);
 }
 
+export interface ExportPdfOptions {
+  mode?: 'editable' | 'flattened';
+  password?: string;
+}
+
 /**
- * Export the modified PDF with all interactive form fields, annotations, watermarks, page numbers,
- * and metadata baked in cleanly. Removes old `/Widget` appearance streams so pre-existing garbled
- * `/AP` streams never overlap with the crisp Arabic/English rendered form values.
+ * Builds a PDF containing all annotations, form values, watermarks, page numbers and metadata.
+ * - `flattened`: strips `/Widget` & `/AcroForm` and burns edits permanently into the page content
+ *   (ideal for official submissions and printing).
+ * - `editable`: keeps `/AcroForm` intact, tags each overlay stream with `/NamatOverlay true`,
+ *   writes standard PDF `/Annots` for external readers, and embeds `namat-studio-edits.v1.json`
+ *   so the file remains 100% editable when reopened on any device.
  */
-export async function exportFlattenedPdfBytes(
+export async function exportPdfBytes(
   originalBytes: Uint8Array,
   annotations: PdfAnnotation[],
   formFields: PdfFormField[],
   watermark: WatermarkSettings,
   pageNumbers: PageNumberSettings,
-  metadata: PdfDocumentMetadata
+  metadata: PdfDocumentMetadata,
+  options: ExportPdfOptions = {}
 ): Promise<Uint8Array> {
-  const { PDFDocument, PDFName, PDFDict, PDFArray, degrees } = await loadPdfLib();
+  const mode = options.mode ?? 'flattened';
+  const { PDFDocument, PDFName, PDFDict, PDFArray, PDFBool, PDFStream, PDFRawStream, degrees } =
+    await loadPdfLib();
   // Canvas text must use the real Arabic fonts, not a fallback, or the file would differ from the screen.
   await ensureArabicFontsLoaded();
-  const pdfDoc = await PDFDocument.load(originalBytes, { ignoreEncryption: true });
+  const loadOpts = options.password
+    ? { password: options.password, ignoreEncryption: true }
+    : { ignoreEncryption: true };
+  const pdfDoc = await PDFDocument.load(originalBytes, loadOpts as Parameters<typeof PDFDocument.load>[1]);
 
   if (metadata.title) pdfDoc.setTitle(metadata.title);
   if (metadata.author) pdfDoc.setAuthor(metadata.author);
@@ -1080,9 +1095,9 @@ export async function exportFlattenedPdfBytes(
   const pages = pdfDoc.getPages();
   const totalPages = pages.length;
 
-  // If the document has form fields, strip `/Widget` annotations from pages and `/AcroForm` from catalog
-  // so old/garbled widget appearance streams don't conflict with the newly rendered form values.
-  if (formFields.length > 0) {
+  // In flattened mode, strip `/Widget` annotations and `/AcroForm` so old/garbled widget appearance
+  // streams never conflict with the crisp Arabic/English rendered form values.
+  if (mode === 'flattened' && formFields.length > 0) {
     for (const page of pages) {
       try {
         const annotsRef = page.node.get(PDFName.of('Annots'));
@@ -1176,10 +1191,66 @@ export async function exportFlattenedPdfBytes(
           rotate: degrees(-90),
         });
       }
+
+      // In editable mode, tag the newly appended overlay content stream so reopening in Namat Studio
+      // can strip it cleanly and recover the exact pristine base page without duplicating visuals.
+      if (mode === 'editable') {
+        const contents = page.node.Contents();
+        const lastRef =
+          contents instanceof PDFArray ? contents.get(contents.size() - 1) : contents ? contents : undefined;
+        if (lastRef) {
+          const streamObj = pdfDoc.context.lookup(lastRef);
+          if (streamObj instanceof PDFStream || streamObj instanceof PDFRawStream) {
+            streamObj.dict.set(PDFName.of(NAMAT_OVERLAY_KEY), PDFBool.True);
+          }
+        }
+      }
     }
   }
 
+  if (mode === 'editable') {
+    await attachEditableMetadataToPdf(pdfDoc, annotations, formFields, watermark, pageNumbers, metadata);
+    return await pdfDoc.save({ useObjectStreams: false });
+  }
+
   return await pdfDoc.save();
+}
+
+/**
+ * Export a permanently flattened PDF (no embedded edit metadata, AcroForm baked into the page).
+ */
+export async function exportFlattenedPdfBytes(
+  originalBytes: Uint8Array,
+  annotations: PdfAnnotation[],
+  formFields: PdfFormField[],
+  watermark: WatermarkSettings,
+  pageNumbers: PageNumberSettings,
+  metadata: PdfDocumentMetadata,
+  password?: string
+): Promise<Uint8Array> {
+  return exportPdfBytes(originalBytes, annotations, formFields, watermark, pageNumbers, metadata, {
+    mode: 'flattened',
+    password,
+  });
+}
+
+/**
+ * Save an editable PDF containing standard PDF `/Annots`, crisp visual overlay streams tagged for
+ * clean restoration, and an embedded `namat-studio-edits.v1.json` payload.
+ */
+export async function exportEditablePdfBytes(
+  originalBytes: Uint8Array,
+  annotations: PdfAnnotation[],
+  formFields: PdfFormField[],
+  watermark: WatermarkSettings,
+  pageNumbers: PageNumberSettings,
+  metadata: PdfDocumentMetadata,
+  password?: string
+): Promise<Uint8Array> {
+  return exportPdfBytes(originalBytes, annotations, formFields, watermark, pageNumbers, metadata, {
+    mode: 'editable',
+    password,
+  });
 }
 
 /** Thrown when a freshly built PDF fails the pre-write sanity check: nothing has been written yet. */
