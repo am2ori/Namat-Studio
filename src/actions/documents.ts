@@ -298,3 +298,13 @@ export async function loadSampleDocument(): Promise<void> {
   const bytes = await createSamplePdfBytes();
   await openDocumentTab(bytes, say('نموذج-استمارة-تفاعلية.pdf', 'Sample-Interactive-Form.pdf'));
 }
+
+/**
+ * Files opened from outside the app (Windows Explorer via the desktop host, or the installed PWA's
+ * file association) arrive through the platform layer; each one opens in a new tab.
+ */
+export function listenForExternalFiles(): () => void {
+  return getPlatform().onExternalFileOpen((file) =>
+    openDocumentTab(file.bytes, file.name, { fullPath: file.fullPath, handle: file.handle })
+  );
+}

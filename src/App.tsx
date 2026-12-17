@@ -7,10 +7,8 @@ import React, {
   useCallback,
   useMemo,
 } from 'react';
-import * as pdfjsLib from 'pdfjs-dist';
 import { FileUp, CheckCircle2 } from 'lucide-react';
-import { destroyPdfDocument } from './services/pdfEngine';
-import { saveRecentFileRecord, updateRecentFileMeta } from './services/recentFilesDb';
+import { useFitToWidth, useKeepPageInputInSync, useReleaseReplacedPdfDoc } from './hooks/useViewEffects';
 import { PdfPageWorkspace } from './components/PdfPageWorkspace';
 import { ThumbnailsSidebar } from './components/ThumbnailsSidebar';
 import { DocumentTabsBar } from './components/DocumentTabsBar';
@@ -27,7 +25,6 @@ import {
   closeTab,
   createBlankDocument,
   loadSampleDocument,
-  openDocumentTab,
   openFilePicker,
   openFilesIntoTabs,
   openRecentFile,
@@ -74,14 +71,10 @@ import {
 } from './state/thumbnails';
 import {
   clearRecentFiles,
-  persistedRecentBytes,
-  recentIdByTab,
-  refreshRecentFiles,
   removeRecentFile,
   useRecentFiles,
 } from './state/recentFiles';
-import { getPlatform } from './platform';
-import { useUiStore, setUi, showToast, type BeforeInstallPromptEvent } from './state/uiStore';
+import { useUiStore, setUi } from './state/uiStore';
 import {
   useDocStore,
   useActiveDoc,
@@ -107,9 +100,6 @@ export function App() {
   // The open documents and what is shown of the active one live in the document store (src/state/documentStore.ts)
   const openDocs = useDocStore((s) => s.tabs);
   const activeDocId = useDocStore((s) => s.activeId);
-  const fileName = useActiveDoc('fileName');
-  const desktopFilePath = useActiveDoc('desktopFilePath');
-  const pdfBytes = useActiveDoc('pdfBytes');
   const currentPage = useActiveDoc('currentPage');
   const totalPages = useActiveDoc('totalPages');
   const annotations = useActiveDoc('annotations');
@@ -183,15 +173,9 @@ export function App() {
   const imageUploadInputRef = useRef<HTMLInputElement | null>(null);
   const newTabFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Sync pageInputText whenever currentPage changes
-  useEffect(() => {
-    setView.pageInputText(String(currentPage));
-  }, [currentPage]);
-
-  // Load Recent Files from IndexedDB on startup
-  useEffect(() => {
-    void refreshRecentFiles();
-  }, []);
+  useKeepPageInputInSync();
+  useFitToWidth();
+  useReleaseReplacedPdfDoc();
 
   // Close top menus when clicking outside
   useEffect(() => {
@@ -200,124 +184,6 @@ export function App() {
     window.addEventListener('click', closeMenu);
     return () => window.removeEventListener('click', closeMenu);
   }, [openMenuId]);
-
-  // Track Fullscreen changes
-  useEffect(() => {
-    const onFsChange = () => {
-      setUi.isFullscreen(Boolean(document.fullscreenElement));
-    };
-    document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
-  }, []);
-
-  // Toggle dark class on <html>
-  useEffect(() => {
-    if (darkMode) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-  }, [darkMode]);
-
-  // Listen for PWA install prompt & online/offline status
-  useEffect(() => {
-    const handleBeforeInstall = (e: Event) => {
-      e.preventDefault();
-      setUi.deferredInstallPrompt(e as BeforeInstallPromptEvent);
-    };
-    const handleOnline = () => setUi.isOffline(false);
-    const handleOffline = () => {
-      setUi.isOffline(true);
-      showToast(
-        lang === 'ar'
-          ? 'أنت الآن في وضع عدم الاتصال — البرنامج يعمل بكامل مميزاته بدون إنترنت ✓'
-          : 'Offline mode active — all features work without internet ✓'
-      );
-    };
-
-    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-    return () => {
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
-  }, [lang]);
-
-  useEffect(() => {
-    const updateFit = () => {
-      if (isAutoFit) {
-        setView.scale(computeFitScale(basePageWidth, pageViewMode));
-      }
-    };
-    updateFit();
-    window.addEventListener('resize', updateFit);
-    return () => window.removeEventListener('resize', updateFit);
-  }, [isAutoFit, basePageWidth, showThumbnailsSidebar, activeTab, pageViewMode]);
-
-  useEffect(() => {
-    if (!pdfDoc) return;
-    pdfDoc
-      .getPage(currentPage)
-      .then((page) => {
-        const vp = page.getViewport({ scale: 1 });
-        setView.basePageWidth(vp.width);
-        if (isAutoFit) {
-          setView.scale(computeFitScale(vp.width, pageViewMode));
-        }
-      })
-      .catch(() => {});
-  }, [pdfDoc, currentPage, isAutoFit, pageViewMode]);
-
-  const firstThumbnail = thumbnails[0];
-
-  // Update recent file entry when user navigates pages or edits annotations/fields
-  useEffect(() => {
-    if (!activeDocId || !pdfBytes || !fileName) return;
-    const timer = window.setTimeout(async () => {
-      const recId = recentIdByTab.get(activeDocId) || desktopFilePath || `file_${fileName}`;
-      const meta = {
-        id: recId,
-        fileName,
-        desktopFilePath,
-        totalPages,
-        lastPage: currentPage,
-        lastOpenedAt: Date.now(),
-        fileSize: pdfBytes.byteLength,
-        thumbnailDataUrl: firstThumbnail || undefined,
-        annotations,
-        formFields,
-      };
-      if (persistedRecentBytes.get(recId) === pdfBytes) {
-        await updateRecentFileMeta(recId, meta); // same PDF as before: only the small record changes
-      } else {
-        await saveRecentFileRecord({ ...meta, pdfBytes }); // new or changed PDF (e.g. a page was deleted)
-        persistedRecentBytes.set(recId, pdfBytes);
-      }
-      void refreshRecentFiles();
-    }, 1200);
-    return () => window.clearTimeout(timer);
-  }, [
-    activeDocId,
-    fileName,
-    desktopFilePath,
-    pdfBytes,
-    totalPages,
-    currentPage,
-    firstThumbnail,
-    annotations,
-    formFields,
-  ]);
-
-  // Free the previous PDF.js document whenever it is replaced (page edit, tab switch) or closed.
-  // Every page component has already aborted its render by the time this effect runs.
-  const previousPdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
-  useEffect(() => {
-    const previous = previousPdfDocRef.current;
-    previousPdfDocRef.current = pdfDoc;
-    if (previous && previous !== pdfDoc) void destroyPdfDocument(previous);
-  }, [pdfDoc]);
 
   // a new epoch means a new queue: hand out new callbacks so mounted frames re-request
   const requestThumbnail = useCallback(
@@ -353,16 +219,6 @@ export function App() {
     e?.stopPropagation();
     return closeTab(tabId);
   };
-
-  // Files opened from outside the app (Windows Explorer via the desktop host, or the installed PWA's
-  // file association) arrive through the platform layer.
-  useEffect(
-    () =>
-      getPlatform().onExternalFileOpen((file) =>
-        openDocumentTab(file.bytes, file.name, { fullPath: file.fullPath, handle: file.handle })
-      ),
-    []
-  );
 
   // Keyboard shortcuts and Ctrl + wheel zoom (the handlers read the stores when they run, so the
   // listeners are added once)
