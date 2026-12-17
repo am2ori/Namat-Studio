@@ -10,7 +10,6 @@ import React, {
 import * as pdfjsLib from 'pdfjs-dist';
 import { FileUp, CheckCircle2 } from 'lucide-react';
 import {
-  PageViewMode,
   PdfAnnotation,
   PdfFormField,
   PdfDocumentMetadata,
@@ -21,7 +20,6 @@ import {
   loadPdfJsDocument,
   extractAllFormFields,
   renderPageThumbnail,
-  extractAllPagesText,
   destroyPdfDocument,
   findSearchMatches,
   exportFlattenedPdfBytes,
@@ -68,7 +66,13 @@ import { HelperBanner } from './components/HelperBanner';
 import { SearchBar } from './components/SearchBar';
 import { lazyModal } from './components/lazyModal';
 import { UpdateBanner } from './components/UpdateBanner';
-import { ThumbnailQueue } from './services/thumbnailQueue';
+import { computeFitScale, setViewportElement } from './state/viewport';
+import {
+  populateThumbnailsAndText,
+  requestThumbnail as requestThumbnailNow,
+  cancelThumbnail as cancelThumbnailNow,
+  discardThumbnails,
+} from './state/thumbnails';
 import { getPlatform, type WritableFileHandle } from './platform';
 import { useUiStore, setUi, showToast, type BeforeInstallPromptEvent } from './state/uiStore';
 import {
@@ -186,9 +190,6 @@ export function App() {
 
   const imageUploadInputRef = useRef<HTMLInputElement | null>(null);
   const newTabFileInputRef = useRef<HTMLInputElement | null>(null);
-  const mainViewportRef = useRef<HTMLElement | null>(null);
-  const thumbnailTaskGenRef = useRef<number>(0);
-  const thumbnailQueueRef = useRef<ThumbnailQueue | null>(null);
 
   // Sync pageInputText whenever currentPage changes
   useEffect(() => {
@@ -287,30 +288,16 @@ export function App() {
     }
   };
 
-  // Smart Auto-Fit Scale Calculator
-  const computeFitScaleForWidth = useCallback(
-    (pageWidthPt: number, mode: PageViewMode = pageViewMode) => {
-      const container = mainViewportRef.current;
-      const availableWidth = container ? container.clientWidth : window.innerWidth;
-      const horizontalPadding = window.innerWidth < 640 ? 20 : 52;
-      const divisor = mode === 'two-page' ? pageWidthPt * 2 + 24 : pageWidthPt;
-      const targetWidth = Math.max(260, availableWidth - horizontalPadding);
-      const fitted = targetWidth / Math.max(1, divisor);
-      return Math.max(0.35, Math.min(1.35, +fitted.toFixed(2)));
-    },
-    [pageViewMode]
-  );
-
   useEffect(() => {
     const updateFit = () => {
       if (isAutoFit) {
-        setView.scale(computeFitScaleForWidth(basePageWidth, pageViewMode));
+        setView.scale(computeFitScale(basePageWidth, pageViewMode));
       }
     };
     updateFit();
     window.addEventListener('resize', updateFit);
     return () => window.removeEventListener('resize', updateFit);
-  }, [isAutoFit, basePageWidth, showThumbnailsSidebar, activeTab, pageViewMode, computeFitScaleForWidth]);
+  }, [isAutoFit, basePageWidth, showThumbnailsSidebar, activeTab, pageViewMode]);
 
   useEffect(() => {
     if (!pdfDoc) return;
@@ -320,11 +307,11 @@ export function App() {
         const vp = page.getViewport({ scale: 1 });
         setView.basePageWidth(vp.width);
         if (isAutoFit) {
-          setView.scale(computeFitScaleForWidth(vp.width, pageViewMode));
+          setView.scale(computeFitScale(vp.width, pageViewMode));
         }
       })
       .catch(() => {});
-  }, [pdfDoc, currentPage, isAutoFit, pageViewMode, computeFitScaleForWidth]);
+  }, [pdfDoc, currentPage, isAutoFit, pageViewMode]);
 
   const firstThumbnail = thumbnails[0];
 
@@ -376,49 +363,14 @@ export function App() {
     if (previous && previous !== pdfDoc) void destroyPdfDocument(previous);
   }, [pdfDoc]);
 
-  // Prepare lazy thumbnails and incremental text indexing for a loaded PDFDocumentProxy.
-  // Thumbnails are rendered only when a list asks for them (see LazyThumbFrame).
-  const populateThumbnailsAndText = useCallback(async (doc: pdfjsLib.PDFDocumentProxy) => {
-    const genId = ++thumbnailTaskGenRef.current;
-    thumbnailQueueRef.current?.dispose();
-
-    setView.thumbnails(new Array(doc.numPages).fill(''));
-    setView.pagesTextMap(new Map());
-
-    const queue = new ThumbnailQueue(
-      (pageNumber) => renderPageThumbnail(doc, pageNumber, 180),
-      (pageNumber, dataUrl) => {
-        if (thumbnailTaskGenRef.current !== genId) return;
-        setView.thumbnails((prev) => {
-          if (prev.length !== doc.numPages || prev[pageNumber - 1] === dataUrl) return prev;
-          const next = prev.slice();
-          next[pageNumber - 1] = dataUrl;
-          return next;
-        });
-      }
-    );
-    thumbnailQueueRef.current = queue;
-    setView.thumbnailEpoch(genId);
-    queue.request(1); // the first page is always needed (recent files card)
-
-    const isStale = () => thumbnailTaskGenRef.current !== genId;
-    const textMap = await extractAllPagesText(doc, {
-      shouldCancel: isStale,
-      onProgress: (partial) => {
-        if (!isStale()) setView.pagesTextMap(new Map(partial));
-      },
-    });
-    if (!isStale()) setView.pagesTextMap(textMap);
-  }, []);
-
+  // a new epoch means a new queue: hand out new callbacks so mounted frames re-request
   const requestThumbnail = useCallback(
-    (pageNumber: number) => thumbnailQueueRef.current?.request(pageNumber),
-    // a new epoch means a new queue: hand out new callbacks so mounted frames re-request
+    (pageNumber: number) => requestThumbnailNow(pageNumber),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [thumbnailEpoch]
   );
   const cancelThumbnail = useCallback(
-    (pageNumber: number) => thumbnailQueueRef.current?.cancel(pageNumber),
+    (pageNumber: number) => cancelThumbnailNow(pageNumber),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [thumbnailEpoch]
   );
@@ -437,7 +389,7 @@ export function App() {
         setDoc.currentPage((prev) => Math.min(Math.max(1, prev), doc.numPages));
         setView.basePageWidth(vp.width);
         if (isAutoFit) {
-          setView.scale(computeFitScaleForWidth(vp.width, pageViewMode));
+          setView.scale(computeFitScale(vp.width, pageViewMode));
         }
 
         populateThumbnailsAndText(doc);
@@ -449,9 +401,7 @@ export function App() {
     [
       currentPage,
       isAutoFit,
-      populateThumbnailsAndText,
       useVectorFontEngine,
-      computeFitScaleForWidth,
       pageViewMode,
       lang,
     ]
@@ -535,7 +485,7 @@ export function App() {
           activeId: newTabId,
           pdfDoc: doc,
           basePageWidth: vp.width,
-          scale: computeFitScaleForWidth(vp.width, pageViewMode),
+          scale: computeFitScale(vp.width, pageViewMode),
           isAutoFit: true,
           pageInputText: String(startPage),
           ...VIEW_RESET,
@@ -585,9 +535,7 @@ export function App() {
       }
     },
     [
-      populateThumbnailsAndText,
       useVectorFontEngine,
-      computeFitScaleForWidth,
       pageViewMode,
       lang,
       refreshRecentFiles,
@@ -645,7 +593,7 @@ export function App() {
         activeId: target.id,
         pdfDoc: doc,
         basePageWidth: vp.width,
-        scale: computeFitScaleForWidth(vp.width, pageViewMode),
+        scale: computeFitScale(vp.width, pageViewMode),
         pageInputText: String(target.currentPage),
         ...VIEW_RESET,
       }));
@@ -697,8 +645,7 @@ export function App() {
 
     if (remaining.length === 0) {
       recentIdByTabRef.current.delete(tabId);
-      thumbnailTaskGenRef.current++;
-      thumbnailQueueRef.current?.dispose();
+      discardThumbnails();
       useDocStore.setState({ tabs: [], activeId: '', pdfDoc: null, thumbnails: [], ...VIEW_RESET });
       return;
     }
@@ -1704,7 +1651,7 @@ export function App() {
                 )}
 
                 <main
-                  ref={mainViewportRef}
+                  ref={setViewportElement}
                   className="flex-1 overflow-auto relative bg-slate-200/80 dark:bg-slate-950 flex flex-col"
                 >
                   <PdfPageWorkspace
@@ -1774,7 +1721,7 @@ export function App() {
               }}
               onFitWidth={() => {
                 setView.isAutoFit(true);
-                setView.scale(computeFitScaleForWidth(basePageWidth, pageViewMode));
+                setView.scale(computeFitScale(basePageWidth, pageViewMode));
               }}
             />
           )}
