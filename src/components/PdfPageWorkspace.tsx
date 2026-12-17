@@ -265,7 +265,8 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
           setPageSize(dims);
         }
       } catch (err) {
-        console.error('Error rendering PDF page:', err);
+        // A render that was abandoned (page scrolled away, document replaced) is not an error.
+        if (!controller.signal.aborted) console.error('Error rendering PDF page:', err);
       } finally {
         if (!controller.signal.aborted) setIsRendering(false);
       }

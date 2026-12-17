@@ -12,14 +12,14 @@ export async function makeSamplePdf(pages = 3): Promise<Buffer> {
   return Buffer.from(await doc.save());
 }
 
-export async function openPdf(page: Page, pdf: Buffer, name = 'sample.pdf') {
+export async function openPdf(page: Page, pdf: Buffer, name = 'sample.pdf', pageCount = 3) {
   await page.goto('/');
   await page.setInputFiles('input[type=file][accept="application/pdf"]', {
     name,
     mimeType: 'application/pdf',
     buffer: pdf,
   });
-  await page.getByText('1 / 3').first().waitFor();
+  await page.getByText(`1 / ${pageCount}`).first().waitFor();
 }
 
 /**

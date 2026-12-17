@@ -45,6 +45,18 @@ export async function loadPdfJsDocument(
 }
 
 /**
+ * Releases a PDF.js document: stops its render tasks and frees what the worker holds (the PDF bytes,
+ * decoded fonts, images). Safe to call on an already destroyed document.
+ */
+export async function destroyPdfDocument(doc: pdfjsLib.PDFDocumentProxy): Promise<void> {
+  try {
+    await doc.destroy();
+  } catch {
+    // already destroyed or the worker is gone: nothing left to free
+  }
+}
+
+/**
  * Clean & normalize form field string values (converts Arabic Presentation Forms \uFB50-\uFEFF
  * to standard Unicode Arabic letters while preserving diacritics and punctuation).
  */

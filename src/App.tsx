@@ -79,6 +79,7 @@ import {
   extractAllFormFields,
   renderPageThumbnail,
   extractAllPagesText,
+  destroyPdfDocument,
   findSearchMatches,
   exportFlattenedPdfBytes,
   rotatePageBytes,
@@ -486,6 +487,15 @@ export function App() {
     formFields,
     refreshRecentFiles,
   ]);
+
+  // Free the previous PDF.js document whenever it is replaced (page edit, tab switch) or closed.
+  // Every page component has already aborted its render by the time this effect runs.
+  const previousPdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
+  useEffect(() => {
+    const previous = previousPdfDocRef.current;
+    previousPdfDocRef.current = pdfDoc;
+    if (previous && previous !== pdfDoc) void destroyPdfDocument(previous);
+  }, [pdfDoc]);
 
   // Prepare lazy thumbnails and incremental text indexing for a loaded PDFDocumentProxy.
   // Thumbnails are rendered only when a list asks for them (see LazyThumbFrame).
@@ -1611,7 +1621,10 @@ export function App() {
       if (printWindow) {
         printWindow.addEventListener('load', () => {
           printWindow.print();
+          URL.revokeObjectURL(url); // the document is already loaded in that window
         });
+      } else {
+        URL.revokeObjectURL(url); // popup blocked: nothing will ever use it
       }
     } finally {
       setIsExporting(false);

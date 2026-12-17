@@ -23,6 +23,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
   automatically).
 
 ### Fixed
+- Rotating, deleting or reordering pages, switching tabs and closing a file now release the previous
+  document from memory instead of keeping every old copy alive until the tab is closed; the print
+  preview's temporary link is released too.
 - Saving over the original more than once no longer stamps the watermark, page numbers and form
   values on top of themselves, and no longer discards annotations and undo history.
 - A plain browser no longer polls a non-existent desktop host API every second.
