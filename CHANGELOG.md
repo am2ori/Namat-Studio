@@ -1,0 +1,28 @@
+# Changelog
+
+All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/)
+and the project follows [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Security
+- Windows desktop host: any website open in another browser tab could read any file on the PC and
+  overwrite `.pdf` files while the app was running. The host now requires a per-run token, checks
+  `Host`/`Origin`, sends no CORS headers, serves only files inside `dist/`, accepts only `.pdf`
+  files, and overwrites only files that were opened through it (atomically).
+- PDF.js runs with `isEvalSupported: false`.
+- Updated Vite to a patched version.
+
+### Fixed
+- Saving over the original more than once no longer stamps the watermark, page numbers and form
+  values on top of themselves, and no longer discards annotations and undo history.
+- A plain browser no longer polls a non-existent desktop host API every second.
+
+### Added
+- End-to-end tests (Playwright) and a security test for the desktop host, both run in CI.
+- ESLint, Dependabot, CodeQL.
+- `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `THIRD_PARTY_NOTICES.md`, issue and
+  pull request templates.
+
+## [2.0.0]
+- Initial public release.

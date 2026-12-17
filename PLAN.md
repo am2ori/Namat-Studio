@@ -104,10 +104,12 @@
   - اختبارات توصيفية لدوال `pdfEngine` الحالية (دمج، استخراج، تدوير، حذف، توليد الملف النهائي).
   - **اختبار يُثبت خطأ الحفظ المتكرر** (Ctrl+S مرتين ينتج تكراراً وفقداناً للتعديل): يُكتب الآن ويُعلَّم `todo/failing`، ويصبح شرط نجاح المرحلة 2.
   - اختبار دخان (Smoke Test) بـ `Playwright` يفتح البرنامج المبني ويحمّل ملفاً ويحفظه.
-- **0.3 أدوات الجودة في الـ CI:**
+- **0.3 أدوات الجودة في الـ CI:** **✅ أُنجز جزئياً:** ESLint (`npm run lint`، 0 أخطاء و27 تحذير `any` موروثة)، وDependabot، وCodeQL، وخطوة Lint في الـ CI. **متبقٍ:** Prettier (مؤجل حتى لا يغيّر كل الملفات في دفعة واحدة؛ يُطبَّق بعد تفكيك `App.tsx` في المرحلة 1)، وحماية فرع `main` (إعداد في GitHub يقوم به المالك).
+  - التفاصيل الأصلية:
   - `ESLint` (`typescript-eslint` + `eslint-plugin-react-hooks`) و`Prettier`، و`npm run lint` و`npm test` في `ci.yml`.
   - `Dependabot` للاعتماديات، و`CodeQL` لفحص الكود أمنياً، وحماية فرع `main` (مراجعة + CI أخضر قبل الدمج).
-- **0.4 ملفات المصدر المفتوح الأساسية:**
+- **0.4 ملفات المصدر المفتوح الأساسية:** **✅ أُنجز كله ما عدا `LICENSE`** (بانتظار القرار): `SECURITY.md`، `CONTRIBUTING.md`، `CODE_OF_CONDUCT.md`، `CHANGELOG.md`، `THIRD_PARTY_NOTICES.md`، قوالب Issues وPR. **على المالك:** تفعيل Private vulnerability reporting في إعدادات المستودع (يعتمد عليه `SECURITY.md`).
+  - التفاصيل الأصلية:
   - `LICENSE` (حسب القرار في القسم الأخير) + حقل `license` في `package.json`.
   - `THIRD_PARTY_NOTICES.md`: تراخيص `pdf.js` (Apache-2.0)، `pdf-lib` (MIT)، `lucide` (ISC)، وخرائط CMap من Adobe، وترخيص OFL للخطوط عند تضمينها.
   - `SECURITY.md` (تفعيل الإبلاغ الخاص عن الثغرات في GitHub)، `CONTRIBUTING.md`، `CODE_OF_CONDUCT.md`، قوالب Issues وPull Requests، و`CHANGELOG.md`.

@@ -183,7 +183,7 @@ export function App() {
   const [basePageWidth, setBasePageWidth] = useState<number>(595.28);
   const [scale, setScale] = useState<number>(1);
   const [isAutoFit, setIsAutoFit] = useState<boolean>(true);
-  const [useVectorFontEngine, setUseVectorFontEngine] = useState<boolean>(false);
+  const [useVectorFontEngine] = useState<boolean>(false);
   const [thumbnails, setThumbnails] = useState<string[]>([]);
   const [pagesTextMap, setPagesTextMap] = useState<Map<number, string>>(new Map());
 
