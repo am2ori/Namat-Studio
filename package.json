@@ -37,13 +37,14 @@
     "@fontsource-variable/cairo": "^5.3.1",
     "@fontsource/tajawal": "^5.3.1",
     "lucide-react": "^0.469.0",
-    "pdf-lib": "^1.17.1",
+    "pdf-lib": "npm:@cantoo/pdf-lib@2.11.1",
     "pdfjs-dist": "^4.8.69",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "1.63.0",
     "@resvg/resvg-js": "^2.6.2",
     "@types/react": "^18.3.12",

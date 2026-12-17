@@ -109,7 +109,7 @@ test('save split button: dropdown entries and overwrite', async ({ page }) => {
 
   await bar.getByTitle('خيارات الحفظ').click();
   const dropdown = bar.locator('div.absolute.z-50');
-  await expect(dropdown.getByRole('button')).toHaveCount(4);
+  await expect(dropdown.getByRole('button')).toHaveCount(5);
   await expect(dropdown.getByText('Ctrl+S', { exact: true })).toBeVisible();
   await expect(dropdown.getByText('Ctrl+Shift+S', { exact: true })).toBeVisible();
 

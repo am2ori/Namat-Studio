@@ -120,3 +120,12 @@ non-zero. e2e tests run against the **built** `dist/` (`npm run build` first) an
   shortcuts, thumbnails, recent files, zoom and annotation / form / undo-redo actions are hooks in `src/hooks/`. Opening files, tabs and the active document's state live in `useDocumentSession` (it also owns the thumbnails, recent files, zoom and search hooks); search is `useSearch`. `components/WorkspaceMain.tsx` is the main area (page organizer / tools / reader) and `components/ModalsHost.tsx` holds every dialog; both read interface state from the UI store and take the hooks' results as props.
 - Edits are flattened at save time; live, editable PDF annotations are not supported.
 - `window.confirm` is still used for confirmations (a custom dialog is planned).
+
+## Update — Phases 3–4 (Namat Studio)
+
+- **Dialogs:** all confirmations go through `ConfirmDialogHost` (no `window.confirm`); every modal has `role="dialog"`, `aria-modal`, focus trap and Escape to close.
+- **Text layer:** `PdfTextLayer` renders the PDF.js text layer (selection + live search highlights).
+- **Context menus:** `useContextMenus` + `ContextMenu` replace the browser menu on pages, thumbnails and tabs.
+- **Save formats:** the default save keeps annotations editable (`editablePdf.ts`, `/NamatEdits` catalog marker); "Flatten & Export" burns them in.
+- **Password-protected PDFs:** `PasswordModal` + `useDocumentSession` keep the password in memory only; export always copies pages into a fresh document, so the saved file is unlocked. Uses `@cantoo/pdf-lib` (maintained fork, ADR 0001).
+- **Accessibility:** axe (WCAG 2.1 AA) e2e check on the welcome screen (light/dark) and the workspace.

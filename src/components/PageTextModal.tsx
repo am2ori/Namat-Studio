@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { X, Copy, Check, FileText } from 'lucide-react';
 import type { AppLanguage } from '../types/pdf';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface PageTextModalProps {
   isOpen: boolean;
@@ -48,6 +49,8 @@ export const PageTextModal: React.FC<PageTextModalProps> = ({
   lang,
 }) => {
   const tx = TEXT[lang];
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, isOpen, onClose);
   const [scope, setScope] = useState<'page' | 'all'>('page');
   const [copied, setCopied] = useState(false);
 
@@ -78,8 +81,19 @@ export const PageTextModal: React.FC<PageTextModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4">
-      <div className="bg-white dark:bg-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden border border-slate-200 dark:border-slate-700 animate-in fade-in zoom-in-95 duration-150">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4"
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pagetext-modal-title"
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden border border-slate-200 dark:border-slate-700 animate-in fade-in zoom-in-95 duration-150 focus:outline-none"
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-700">
           <div className="flex items-center gap-2.5">
@@ -87,7 +101,12 @@ export const PageTextModal: React.FC<PageTextModalProps> = ({
               <FileText className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-extrabold text-base text-slate-900 dark:text-white">{tx.title}</h3>
+              <h3
+                id="pagetext-modal-title"
+                className="font-extrabold text-base text-slate-900 dark:text-white"
+              >
+                {tx.title}
+              </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">{tx.subtitle}</p>
             </div>
           </div>

@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { X, Globe, ShieldCheck, CheckCircle2, Sparkles, ExternalLink, Award } from 'lucide-react';
 import { AppLanguage } from '../types/pdf';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import {
   getAppName,
   APP_VERSION,
@@ -18,6 +19,9 @@ interface AboutVersionModalProps {
 }
 
 export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({ isOpen, onClose, lang }) => {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, isOpen, onClose);
+
   if (!isOpen) return null;
 
   const appName = getAppName(lang);
@@ -28,8 +32,19 @@ export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({ isOpen, on
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm p-0 sm:p-4">
-      <div className="bg-white dark:bg-[#14161D] rounded-t-3xl sm:rounded-3xl shadow-2xl w-full max-w-lg max-h-[92dvh] overflow-y-auto border border-stone-200 dark:border-white/10 animate-in fade-in zoom-in-95 duration-150">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm p-0 sm:p-4"
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="about-modal-title"
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-[#14161D] rounded-t-3xl sm:rounded-3xl shadow-2xl w-full max-w-lg max-h-[92dvh] overflow-y-auto border border-stone-200 dark:border-white/10 animate-in fade-in zoom-in-95 duration-150 focus:outline-none"
+      >
         {/* Top Hero Header */}
         <div className="relative bg-gradient-to-br from-[#111318] via-[#171923] to-[#26121A] text-white p-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
@@ -40,7 +55,9 @@ export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({ isOpen, on
             />
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-black text-lg sm:text-xl tracking-tight">{appName}</h3>
+                <h3 id="about-modal-title" className="font-black text-lg sm:text-xl tracking-tight">
+                  {appName}
+                </h3>
                 <span className="px-2.5 py-0.5 rounded-full bg-rose-500/25 border border-rose-400/40 text-rose-200 text-xs font-extrabold">
                   v{APP_VERSION}
                 </span>

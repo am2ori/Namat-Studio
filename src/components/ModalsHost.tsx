@@ -12,6 +12,7 @@ const InstallAppModal = lazyModal(() => import('./InstallAppModal'));
 const PageTextModal = lazyModal(() => import('./PageTextModal'));
 const PresentationModeModal = lazyModal(() => import('./PresentationModeModal'));
 const AboutVersionModal = lazyModal(() => import('./AboutVersionModal'));
+const PasswordModal = lazyModal(() => import('./PasswordModal'));
 
 interface ModalsHostProps {
   pdfDoc: pdfjsLib.PDFDocumentProxy | null;
@@ -38,7 +39,7 @@ export function ModalsHost({ pdfDoc, session, insertGraphicOnCurrentPage }: Moda
     setIsInstallModalOpen,
     setIsPageTextModalOpen,
   } = uiActions;
-  const { currentPage, totalPages, pagesTextMap } = session;
+  const { currentPage, totalPages, pagesTextMap, passwordPrompt } = session;
 
   return (
     <>
@@ -95,6 +96,15 @@ export function ModalsHost({ pdfDoc, session, insertGraphicOnCurrentPage }: Moda
       />
 
       <AboutVersionModal isOpen={isAboutModalOpen} onClose={() => setIsAboutModalOpen(false)} lang={lang} />
+
+      <PasswordModal
+        isOpen={Boolean(passwordPrompt)}
+        fileName={passwordPrompt?.fileName ?? ''}
+        incorrect={Boolean(passwordPrompt?.incorrect)}
+        lang={lang}
+        onSubmit={session.submitPasswordPrompt}
+        onCancel={session.cancelPasswordPrompt}
+      />
     </>
   );
 }

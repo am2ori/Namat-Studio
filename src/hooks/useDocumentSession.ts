@@ -93,10 +93,38 @@ export function useDocumentSession() {
   const [fileHandle, setFileHandle] = useState<WritableFileHandle | undefined>(undefined);
   const [pdfBytes, setPdfBytes] = useState<Uint8Array | null>(null);
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
+  const [activePassword, setActivePassword] = useState<string | undefined>(undefined);
+  const [passwordPrompt, setPasswordPrompt] = useState<{
+    fileName: string;
+    incorrect: boolean;
+    resolve: (password: string | null) => void;
+  } | null>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [totalPages, setTotalPages] = useState<number>(1);
   const totalPagesRef = useRef<number>(1);
   const [useVectorFontEngine] = useState<boolean>(false);
+
+  const promptForPassword = useCallback(
+    (name: string, incorrect: boolean) =>
+      new Promise<string | null>((resolve) => {
+        setPasswordPrompt({ fileName: name, incorrect, resolve });
+      }),
+    []
+  );
+
+  const submitPasswordPrompt = useCallback((password: string) => {
+    setPasswordPrompt((prev) => {
+      prev?.resolve(password);
+      return null;
+    });
+  }, []);
+
+  const cancelPasswordPrompt = useCallback(() => {
+    setPasswordPrompt((prev) => {
+      prev?.resolve(null);
+      return null;
+    });
+  }, []);
   const {
     thumbnails,
     pagesTextMap,
@@ -238,7 +266,7 @@ export function useDocumentSession() {
   const reloadCurrentTabBytes = useCallback(
     async (bytes: Uint8Array, vectorFontMode = useVectorFontEngine): Promise<boolean> => {
       try {
-        const doc = await loadPdfJsDocument(bytes, vectorFontMode);
+        const doc = await loadPdfJsDocument(bytes, vectorFontMode, activePassword);
         const firstPage = await doc.getPage(Math.min(currentPage, doc.numPages));
         const vp = firstPage.getViewport({ scale: 1 });
 
@@ -261,6 +289,7 @@ export function useDocumentSession() {
       }
     },
     [
+      activePassword,
       currentPage,
       isAutoFit,
       setBasePageWidth,
@@ -277,12 +306,34 @@ export function useDocumentSession() {
   const openNewDocumentTab = useCallback(
     async (bytes: Uint8Array, name: string, options?: OpenDocumentOptions) => {
       try {
+        // Open with PDF.js first so password-protected PDFs trigger the bilingual prompt (Phase 4.6)
+        // and normal PDFs never download the lazy pdf-lib chunk.
+        let password: string | undefined;
+        let doc: pdfjsLib.PDFDocumentProxy | null = null;
+        while (!doc) {
+          try {
+            doc = await loadPdfJsDocument(bytes, useVectorFontEngine, password);
+          } catch (loadErr) {
+            const errObj = loadErr as { name?: string; code?: number } | null;
+            if (errObj?.name === 'PasswordException' || errObj?.code === 1 || errObj?.code === 2) {
+              const entered = await promptForPassword(name, errObj.code === 2 || Boolean(password));
+              if (entered === null) return;
+              password = entered;
+              continue;
+            }
+            throw loadErr;
+          }
+        }
+
         // Fast zero-cost marker check: only loads pdf-lib when the PDF carries embedded Namat edits.
-        const extractedEditable = await extractEditablePdfState(bytes);
+        const extractedEditable = await extractEditablePdfState(bytes, password);
         const workingBytes = extractedEditable ? extractedEditable.basePdfBytes : bytes;
         const envelope = extractedEditable?.envelope ?? null;
-
-        const doc = await loadPdfJsDocument(workingBytes, useVectorFontEngine);
+        if (extractedEditable) {
+          const cleanDoc = await loadPdfJsDocument(workingBytes, useVectorFontEngine, password);
+          void destroyPdfDocument(doc);
+          doc = cleanDoc;
+        }
         const startPage = Math.max(1, Math.min(doc.numPages, options?.initialPage || 1));
         const firstPage = await doc.getPage(startPage);
         const vp = firstPage.getViewport({ scale: 1 });
@@ -338,6 +389,7 @@ export function useDocumentSession() {
           pageNumbers: initialPageNumbers,
           metadata: initialMeta,
           savedSignature,
+          password,
         };
 
         const recId =
@@ -352,6 +404,7 @@ export function useDocumentSession() {
         setFileHandle(options?.handle);
         setPdfBytes(workingBytes);
         setPdfDoc(doc);
+        setActivePassword(password);
         totalPagesRef.current = doc.numPages;
         setTotalPages(doc.numPages);
         setCurrentPage(startPage);
@@ -382,7 +435,7 @@ export function useDocumentSession() {
           );
         }
 
-        // Render first page thumbnail immediately for Recent Files DB
+        // Render first page thumbnail immediately for Recent Files DB (never persist password).
         const firstThumb = await renderPageThumbnail(doc, 1, 180);
         await saveRecentFileRecord({
           id: recId,
@@ -424,6 +477,7 @@ export function useDocumentSession() {
       persistedRecentBytesRef,
       recentIdByTabRef,
       resetSearch,
+      promptForPassword,
     ]
   );
 
@@ -434,7 +488,7 @@ export function useDocumentSession() {
     if (!target) return;
 
     try {
-      const doc = await loadPdfJsDocument(target.pdfBytes, useVectorFontEngine);
+      const doc = await loadPdfJsDocument(target.pdfBytes, useVectorFontEngine, target.password);
       const page = await doc.getPage(Math.min(target.currentPage, doc.numPages));
       const vp = page.getViewport({ scale: 1 });
 
@@ -444,6 +498,7 @@ export function useDocumentSession() {
       setFileHandle(target.fileHandle);
       setPdfBytes(target.pdfBytes);
       setPdfDoc(doc);
+      setActivePassword(target.password);
       totalPagesRef.current = doc.numPages;
       setTotalPages(doc.numPages);
       setCurrentPage(target.currentPage);
@@ -551,6 +606,7 @@ export function useDocumentSession() {
       setActiveDocId('');
       setPdfBytes(null);
       setPdfDoc(null);
+      setActivePassword(undefined);
       setFileName('');
       setDesktopFilePath(undefined);
       setFileHandle(undefined);
@@ -684,6 +740,10 @@ export function useDocumentSession() {
     setFileHandle,
     pdfBytes,
     pdfDoc,
+    activePassword,
+    passwordPrompt,
+    submitPasswordPrompt,
+    cancelPasswordPrompt,
     currentPage,
     setCurrentPage,
     totalPages,

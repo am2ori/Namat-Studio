@@ -115,7 +115,9 @@ export function WorkspaceMain({
 
         <main
           ref={session.mainViewportRef}
-          className="flex-1 overflow-auto relative bg-stone-200/75 dark:bg-[#0B0C0F] flex flex-col min-w-0"
+          tabIndex={0}
+          aria-label={lang === 'ar' ? 'منطقة عرض المستند' : 'Document viewport'}
+          className="flex-1 overflow-auto relative bg-stone-200/75 dark:bg-[#0B0C0F] flex flex-col min-w-0 focus:outline-none"
         >
           <PdfPageWorkspace
             pdfDoc={pdfDoc}

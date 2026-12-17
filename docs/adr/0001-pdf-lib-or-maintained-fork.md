@@ -60,3 +60,10 @@ Switch, in a small change that re-runs the whole suite, when **any** of these ha
 
 To reproduce the trial: copy the repo, change the `pdf-lib` entry in `package.json` to
 `"npm:@cantoo/pdf-lib@2.11.1"`, run `npm install`, `npm run build`, `npm test` and `npx playwright test`.
+
+## Addendum (2026-12 — Phase 4.6)
+
+The second revisit trigger above was met when implementing **Phase 4.6 (password-protected PDFs)**.
+`package.json` now uses `"pdf-lib": "npm:@cantoo/pdf-lib@2.11.1"`. `vendor-pdflib` remains lazy-loaded
+so the initial JavaScript bundle size is unaffected; encrypted documents opened with a user password are
+unlocked in memory and written back as decrypted copies via `copyPages` into a fresh `PDFDocument`.

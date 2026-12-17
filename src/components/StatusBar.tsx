@@ -133,7 +133,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             title={lang === 'ar' ? 'اكتب رقم الصفحة واضغط Enter' : 'Type page number & press Enter'}
             aria-label={lang === 'ar' ? 'رقم الصفحة' : 'Page number'}
           />
-          <span className="text-slate-500 dark:text-slate-400">
+          <span className="text-slate-700 dark:text-slate-300">
             {t.ofLabel} {totalPages}
           </span>
         </div>

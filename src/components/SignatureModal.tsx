@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { X, PenTool, Type, Upload, Trash2, Check, Sparkles } from 'lucide-react';
 import { AppLanguage } from '../types/pdf';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface SignatureModalProps {
   isOpen: boolean;
@@ -63,6 +64,8 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
   lang,
 }) => {
   const tx = TEXT[lang];
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, isOpen, onClose);
   const [mode, setMode] = useState<'draw' | 'type' | 'upload'>('draw');
   const [penColor, setPenColor] = useState<string>('#1d4ed8');
   const [typedName, setTypedName] = useState<string>('');
@@ -208,8 +211,19 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4">
-      <div className="bg-white dark:bg-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-lg max-h-[92dvh] overflow-y-auto border border-slate-200 dark:border-slate-700 animate-in fade-in zoom-in-95 duration-150">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4"
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="signature-modal-title"
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-lg max-h-[92dvh] overflow-y-auto border border-slate-200 dark:border-slate-700 animate-in fade-in zoom-in-95 duration-150 focus:outline-none"
+      >
         {/* Header */}
         <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-3.5 bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-700">
           <div className="flex items-center gap-2.5">
@@ -217,12 +231,20 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
               <PenTool className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-base sm:text-lg text-slate-900 dark:text-white">{tx.title}</h3>
+              <h3
+                id="signature-modal-title"
+                className="font-bold text-base sm:text-lg text-slate-900 dark:text-white"
+              >
+                {tx.title}
+              </h3>
               <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">{tx.subtitle}</p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label={lang === 'ar' ? 'إغلاق' : 'Close'}
+            title={lang === 'ar' ? 'إغلاق' : 'Close'}
             className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 dark:hover:bg-slate-700 transition"
           >
             <X className="w-5 h-5" />

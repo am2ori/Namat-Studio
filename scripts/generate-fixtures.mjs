@@ -30,6 +30,18 @@ async function buildMultiPageFixture() {
   return await doc.save();
 }
 
+async function buildPasswordProtectedFixture() {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  doc.addPage([595, 842]).drawText('Secret Namat Page One', { x: 60, y: 760, size: 18, font });
+  doc.addPage([595, 842]).drawText('Secret Namat Page Two', { x: 60, y: 760, size: 18, font });
+  doc.encrypt({ userPassword: 'namat123', ownerPassword: 'owner123' });
+  return await doc.save();
+}
+
 writeFileSync(resolve(outDir, 'rotated-pages.pdf'), await buildRotatedFixture());
 writeFileSync(resolve(outDir, 'multi-page.pdf'), await buildMultiPageFixture());
-console.log('Generated tests/fixtures/rotated-pages.pdf and tests/fixtures/multi-page.pdf');
+writeFileSync(resolve(outDir, 'password-protected.pdf'), await buildPasswordProtectedFixture());
+console.log(
+  'Generated tests/fixtures/rotated-pages.pdf, multi-page.pdf, and password-protected.pdf (password: namat123)'
+);

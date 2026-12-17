@@ -34,6 +34,7 @@ export interface SaveActionsDeps {
   fileHandle: WritableFileHandle | undefined;
   currentPage: number;
   totalPages: number;
+  password?: string;
   lang: AppLanguage;
   setFileName: (name: string) => void;
   setFileHandle: (handle: WritableFileHandle) => void;
@@ -55,6 +56,7 @@ export function useSaveActions({
   fileHandle,
   currentPage,
   totalPages,
+  password,
   lang,
   setFileName,
   setFileHandle,
@@ -72,10 +74,19 @@ export function useSaveActions({
         formFields,
         watermark,
         pageNumbers,
-        metadata
+        metadata,
+        password
       );
     }
-    return await exportFlattenedPdfBytes(pdfBytes, annotations, formFields, watermark, pageNumbers, metadata);
+    return await exportFlattenedPdfBytes(
+      pdfBytes,
+      annotations,
+      formFields,
+      watermark,
+      pageNumbers,
+      metadata,
+      password
+    );
   };
 
   // Builds the final bytes and re-opens them before anything is written: if the result is not a

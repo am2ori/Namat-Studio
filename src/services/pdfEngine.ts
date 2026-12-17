@@ -36,11 +36,13 @@ const activeCanvasRenderTasks = new WeakMap<HTMLCanvasElement, pdfjsLib.RenderTa
  */
 export async function loadPdfJsDocument(
   pdfBytes: Uint8Array,
-  disableFontFace = false
+  disableFontFace = false,
+  password?: string
 ): Promise<pdfjsLib.PDFDocumentProxy> {
   const copy = new Uint8Array(pdfBytes);
   const loadingTask = pdfjsLib.getDocument({
     data: copy,
+    password: password || undefined,
     cMapUrl: '/pdfjs/cmaps/',
     cMapPacked: true,
     standardFontDataUrl: '/pdfjs/standard_fonts/',
@@ -1113,10 +1115,15 @@ export async function exportPdfBytes(
     await loadPdfLib();
   // Canvas text must use the real Arabic fonts, not a fallback, or the file would differ from the screen.
   await ensureArabicFontsLoaded();
-  const loadOpts = options.password
-    ? { password: options.password, ignoreEncryption: true }
-    : { ignoreEncryption: true };
-  const pdfDoc = await PDFDocument.load(originalBytes, loadOpts as Parameters<typeof PDFDocument.load>[1]);
+  const loadOpts = options.password ? { password: options.password } : { ignoreEncryption: true };
+  let pdfDoc = await PDFDocument.load(originalBytes, loadOpts as Parameters<typeof PDFDocument.load>[1]);
+  if (options.password) {
+    // @cantoo/pdf-lib preserves /Encrypt on save() even after decrypting unless pages are copied into a fresh document.
+    const unlocked = await PDFDocument.create();
+    const copied = await unlocked.copyPages(pdfDoc, pdfDoc.getPageIndices());
+    copied.forEach((p) => unlocked.addPage(p));
+    pdfDoc = unlocked;
+  }
 
   if (metadata.title) pdfDoc.setTitle(metadata.title);
   if (metadata.author) pdfDoc.setAuthor(metadata.author);

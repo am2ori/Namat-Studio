@@ -95,8 +95,7 @@ export const AppMenuBar: React.FC<AppMenuBarProps> = ({
   const t = getTranslations(lang);
 
   return (
-    <div
-      role="menubar"
+    <nav
       data-testid="app-menu-bar"
       aria-label={t.brandShort}
       className="bg-[#111318] text-slate-100 border-b border-white/10 px-2.5 py-1 flex items-center justify-between gap-2 text-xs z-40 shrink-0"
@@ -599,7 +598,7 @@ export const AppMenuBar: React.FC<AppMenuBarProps> = ({
           {darkMode ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5" />}
         </button>
       </div>
-    </div>
+    </nav>
   );
 };
 

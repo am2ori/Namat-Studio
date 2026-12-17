@@ -143,6 +143,8 @@ export interface OpenPdfDocumentTab {
   metadata: PdfDocumentMetadata;
   /** `editSignature()` of the state when the tab was opened or last saved; differs => unsaved changes. */
   savedSignature?: string;
+  /** In-memory password for encrypted PDFs opened during this session; never persisted to disk. */
+  password?: string;
 }
 
 export interface RecentPdfFileRecord {

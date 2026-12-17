@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { X, Smartphone, Monitor, WifiOff, Download, CheckCircle2, Share } from 'lucide-react';
 import type { AppLanguage } from '../types/pdf';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface InstallAppModalProps {
   isOpen: boolean;
@@ -79,12 +80,25 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
   lang,
 }) => {
   const tx = TEXT[lang];
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, isOpen, onClose);
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4">
-      <div className="bg-white dark:bg-[#14161D] rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-lg max-h-[92dvh] overflow-y-auto border border-stone-200 dark:border-white/10 animate-in fade-in zoom-in-95 duration-150">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4"
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="install-modal-title"
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-[#14161D] rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-lg max-h-[92dvh] overflow-y-auto border border-stone-200 dark:border-white/10 animate-in fade-in zoom-in-95 duration-150 focus:outline-none"
+      >
         {/* Header */}
         <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-4 bg-[#FAF9F6]/95 dark:bg-[#111318]/95 backdrop-blur border-b border-stone-200 dark:border-white/10">
           <div className="flex items-center gap-2.5">
@@ -92,7 +106,10 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
               <Smartphone className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-extrabold text-base sm:text-lg text-[#111216] dark:text-white">
+              <h3
+                id="install-modal-title"
+                className="font-extrabold text-base sm:text-lg text-[#111216] dark:text-white"
+              >
                 {tx.title}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">{tx.subtitle}</p>

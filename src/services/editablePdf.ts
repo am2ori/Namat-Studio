@@ -315,7 +315,7 @@ export async function extractEditablePdfState(
     decodePDFRawStream,
   } = await import('pdf-lib');
 
-  const loadOpts = password ? { password, ignoreEncryption: true } : { ignoreEncryption: true };
+  const loadOpts = password ? { password } : { ignoreEncryption: true };
   const pdfDoc = await PDFDocument.load(bytes, loadOpts as Parameters<typeof PDFDocument.load>[1]);
 
   const namesDict = pdfDoc.catalog.lookupMaybe(PDFName.of('Names'), PDFDict);

@@ -515,7 +515,9 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
         createdAt: Date.now(),
       };
       onAddAnnotation(newAnn);
+      onSelectAnnotation(newAnn.id);
       setDrawingPoints([]);
+      onResetToolToSelect();
       return;
     }
     setDrawingPoints([]);
@@ -648,8 +650,11 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
         registerPageRef?.(pageNumber, el);
       }}
       data-page-number={pageNumber}
-      onPointerDown={() => {
-        if (canSelectText) onSelectAnnotation(null);
+      onPointerDown={(e) => {
+        if (!canSelectText) return;
+        // Pointer-downs that bubble up from an annotation must not clear its selection.
+        if ((e.target as HTMLElement).closest('[data-annotation-id]')) return;
+        onSelectAnnotation(null);
       }}
       onContextMenu={handleSheetContextMenu}
       className="relative bg-white shadow-xl sm:shadow-2xl rounded-sm transition-shadow duration-200 border border-slate-300 dark:border-slate-700 shrink-0"
@@ -1010,6 +1015,7 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
                 height: `${ann.height * 100}%`,
                 pointerEvents: isDrawingMode ? 'none' : 'auto',
               }}
+              data-annotation-id={ann.id}
               className={`group absolute touch-none transition-shadow ${
                 isSelected
                   ? 'ring-2 ring-blue-600 shadow-lg z-30'

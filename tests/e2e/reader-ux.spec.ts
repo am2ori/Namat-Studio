@@ -78,7 +78,7 @@ test.describe('Phase 4.1–4.4 reader, search, drawer, context menus & presentat
     await expect(menu).toHaveCount(0);
 
     // Right-click on document tab
-    await page.locator('[role="tab"]').first().click({ button: 'right' });
+    await page.locator('[data-testid^="doc-tab-"]').first().click({ button: 'right' });
     await expect(menu).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: 'إغلاق التبويب', exact: true })).toBeVisible();
     await page.keyboard.press('Escape');

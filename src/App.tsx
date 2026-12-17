@@ -85,6 +85,7 @@ export function App() {
     fileHandle: session.fileHandle,
     currentPage: session.currentPage,
     totalPages: session.totalPages,
+    password: session.activePassword,
     lang,
     setFileName: session.setFileName,
     setFileHandle: session.setFileHandle,
