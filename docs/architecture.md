@@ -114,7 +114,8 @@ non-zero. e2e tests run against the **built** `dist/` (`npm run build` first) an
 
 ## Known debts (tracked in `PLAN.md`)
 
-- `App.tsx` still owns ~50 `useState`s and the large handlers (open, save, page operations, annotations). The plan
-  is a small store in `src/state/` with selectors; the history manager is done.
+- `App.tsx` still owns the document state (tabs, bytes, annotations, form fields) and the large handlers (open,
+  save, page operations, annotations). Interface state (language, menus, dialogs, view options, toast) already
+  lives in `src/state/uiStore.ts` (Zustand); the history manager is done. The document handlers are next.
 - Edits are flattened at save time; live, editable PDF annotations are not supported.
 - `window.confirm` is still used for confirmations (a custom dialog is planned).

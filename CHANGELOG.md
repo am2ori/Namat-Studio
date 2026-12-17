@@ -5,6 +5,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Internal: interface state (language, menus, dialogs, view options) moved from `App.tsx` into a small
+  Zustand store; no change in behaviour.
+
 ### Added
 - Undo / redo now covers page operations (rotate, delete, duplicate, move, insert blank, merge), form field
   values, and dragging / resizing / typing in annotations (one step per gesture, not per mouse move). Undo and

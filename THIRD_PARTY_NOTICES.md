@@ -10,6 +10,7 @@ assets that are copied into the app (`public/pdfjs/`), next to the copied files.
 | [pdf-lib](https://github.com/Hopding/pdf-lib) | 1.17.1 | MIT | Editing, merging and saving PDFs |
 | [React](https://react.dev) / React DOM | 18.3.x | MIT | User interface |
 | [Lucide](https://lucide.dev) (`lucide-react`) | 0.469.x | ISC | Icons |
+| [Zustand](https://github.com/pmndrs/zustand) | 5.x | MIT | UI state store |
 
 ## Assets copied from PDF.js into the app
 

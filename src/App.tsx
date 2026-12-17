@@ -8,15 +8,11 @@ import React, {
   useMemo,
 } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
-import { FileUp, CheckCircle2 } from 'lucide-react';
 import {
-  AppLanguage,
-  AppWorkspaceTab,
   PageViewMode,
   PdfAnnotation,
   PdfFormField,
   DocSnapshot,
-  ToolType,
   WatermarkSettings,
   PageNumberSettings,
   PdfDocumentMetadata,
@@ -67,7 +63,7 @@ import { ThumbnailsSidebar } from './components/ThumbnailsSidebar';
 import { DocumentTabsBar } from './components/DocumentTabsBar';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { StatusBar } from './components/StatusBar';
-import { AppMenuBar, type MenuId } from './components/AppMenuBar';
+import { AppMenuBar } from './components/AppMenuBar';
 import { WorkspaceToolbar } from './components/WorkspaceToolbar';
 import { moveAnnotationPatch } from './services/annotationGeometry';
 import { FormFieldsBanner } from './components/FormFieldsBanner';
@@ -87,12 +83,16 @@ import {
   type History,
 } from './state/history';
 
-/** Chrome's "install this app" event: not part of the standard DOM typings. */
-interface BeforeInstallPromptEvent extends Event {
-  prompt(): Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
-}
 import { editSignature, hasUnsavedChanges } from './services/dirtyState';
+import { ToastHost, DropOverlay } from './components/ToastHost';
+import {
+  showToast,
+  toggleFullscreen,
+  triggerNativeInstall,
+  uiActions,
+  useUiStore,
+} from './state/uiStore';
+import { useUiEffects } from './state/useUiEffects';
 
 // Heavy screens and dialogs are downloaded on first use (they are precached by the service worker,
 // so they also work offline).
@@ -127,20 +127,49 @@ export function App() {
   // Everything that depends on the environment (dialogs, saving, printing, files opened from outside).
   const platform = getPlatform();
 
-  // Language ('ar' | 'en') persisted in localStorage
-  const [lang, setLang] = useState<AppLanguage>(() => {
-    const saved = localStorage.getItem('uts_pdf_lang');
-    return saved === 'en' ? 'en' : 'ar';
-  });
+  useUiEffects();
 
-  // Page View Mode ('continuous' | 'single' | 'two-page') — continuous by default for smooth scrolling!
-  const [pageViewMode, setPageViewMode] = useState<PageViewMode>(() => {
-    const saved = localStorage.getItem('uts_pdf_view_mode');
-    if (saved === 'single' || saved === 'two-page' || saved === 'continuous') {
-      return saved;
-    }
-    return 'continuous';
-  });
+  // Interface state lives in the UI store (see src/state/uiStore.ts).
+  const lang = useUiStore((s) => s.lang);
+  const pageViewMode = useUiStore((s) => s.pageViewMode);
+  const openMenuId = useUiStore((s) => s.openMenuId);
+  const isPresentationOpen = useUiStore((s) => s.isPresentationOpen);
+  const isFullscreen = useUiStore((s) => s.isFullscreen);
+  const isAboutModalOpen = useUiStore((s) => s.isAboutModalOpen);
+  const isSignatureModalOpen = useUiStore((s) => s.isSignatureModalOpen);
+  const isStampModalOpen = useUiStore((s) => s.isStampModalOpen);
+  const isInstallModalOpen = useUiStore((s) => s.isInstallModalOpen);
+  const isPageTextModalOpen = useUiStore((s) => s.isPageTextModalOpen);
+  const deferredInstallPrompt = useUiStore((s) => s.deferredInstallPrompt);
+  const isOffline = useUiStore((s) => s.isOffline);
+  const activeTab = useUiStore((s) => s.activeTab);
+  const activeTool = useUiStore((s) => s.activeTool);
+  const isViewOnlyLocked = useUiStore((s) => s.isViewOnlyLocked);
+  const showThumbnailsSidebar = useUiStore((s) => s.showThumbnailsSidebar);
+  const showSearchBar = useUiStore((s) => s.showSearchBar);
+  const highlightFormFields = useUiStore((s) => s.highlightFormFields);
+  const darkMode = useUiStore((s) => s.darkMode);
+  const nightPaperMode = useUiStore((s) => s.nightPaperMode);
+  const {
+    setLang,
+    setPageViewMode,
+    setOpenMenuId,
+    setIsPresentationOpen,
+    setIsAboutModalOpen,
+    setIsSignatureModalOpen,
+    setIsStampModalOpen,
+    setIsInstallModalOpen,
+    setIsPageTextModalOpen,
+    setActiveTab,
+    setActiveTool,
+    setIsViewOnlyLocked,
+    setShowThumbnailsSidebar,
+    setShowSearchBar,
+    setHighlightFormFields,
+    setDarkMode,
+    setNightPaperMode,
+    setIsDraggingFileOver,
+  } = uiActions;
 
   // Programmatic scroll signal for continuous mode
   const [scrollToPageSignal, setScrollToPageSignal] = useState<{
@@ -157,14 +186,6 @@ export function App() {
   // tab id -> key of that file in "Recent files" (path on disk, or name + fingerprint of the opened bytes).
   // Fixed when the tab opens, so renaming ("Save as") or editing the PDF never creates a second entry.
   const recentIdByTabRef = useRef<Map<string, string>>(new Map());
-
-  // Native Desktop Menus & Save Options Dropdowns
-  const [openMenuId, setOpenMenuId] = useState<MenuId | null>(null);
-
-  // Presentation / Slideshow & Fullscreen & About Modal state
-  const [isPresentationOpen, setIsPresentationOpen] = useState<boolean>(false);
-  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-  const [isAboutModalOpen, setIsAboutModalOpen] = useState<boolean>(false);
 
   // Multi-Document Tabs State
   const [openDocs, setOpenDocs] = useState<OpenPdfDocumentTab[]>([]);
@@ -186,36 +207,16 @@ export function App() {
   const [thumbnailEpoch, setThumbnailEpoch] = useState<number>(0);
   const [pagesTextMap, setPagesTextMap] = useState<Map<number, string>>(new Map());
 
-  // UI & Navigation state
-  const [activeTab, setActiveTab] = useState<AppWorkspaceTab>('read');
-  const [isViewOnlyLocked, setIsViewOnlyLocked] = useState<boolean>(false);
-  const [activeTool, setActiveTool] = useState<ToolType>('select');
+  // Navigation state
   const [defaultColor] = useState<string>('#1d4ed8');
-  const [showThumbnailsSidebar, setShowThumbnailsSidebar] = useState<boolean>(
-    () => window.innerWidth >= 1150
-  );
-  const [darkMode, setDarkMode] = useState<boolean>(false);
-  const [nightPaperMode, setNightPaperMode] = useState<boolean>(false);
-  const [isDraggingFileOver, setIsDraggingFileOver] = useState<boolean>(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState<boolean>(false);
-
-  // Modals state
-  const [isSignatureModalOpen, setIsSignatureModalOpen] = useState<boolean>(false);
-  const [isStampModalOpen, setIsStampModalOpen] = useState<boolean>(false);
-  const [isInstallModalOpen, setIsInstallModalOpen] = useState<boolean>(false);
-  const [isPageTextModalOpen, setIsPageTextModalOpen] = useState<boolean>(false);
-  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isOffline, setIsOffline] = useState<boolean>(() => !navigator.onLine);
 
   // Search state
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [searchMatches, setSearchMatches] = useState<SearchMatch[]>([]);
-  const [showSearchBar, setShowSearchBar] = useState<boolean>(false);
 
   // Native Interactive Form Fields (AcroForm) + Custom Annotations + Undo/Redo History
   const [formFields, setFormFields] = useState<PdfFormField[]>([]);
-  const [highlightFormFields, setHighlightFormFields] = useState<boolean>(true);
   const [annotations, setAnnotations] = useState<PdfAnnotation[]>([]);
   const [history, setHistory] = useState<History<DocSnapshot>>(() => emptyHistory());
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
@@ -250,26 +251,6 @@ export function App() {
   const thumbnailTaskGenRef = useRef<number>(0);
   const thumbnailQueueRef = useRef<ThumbnailQueue | null>(null);
 
-  const showToast = useCallback((msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => {
-      setToastMessage((prev) => (prev === msg ? null : prev));
-    }, 3400);
-  }, []);
-
-  // Sync language direction & attribute on <html> without triggering browser translate popup
-  useEffect(() => {
-    localStorage.setItem('uts_pdf_lang', lang);
-    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-    document.documentElement.lang = lang;
-    document.documentElement.setAttribute('translate', 'no');
-  }, [lang]);
-
-  // Persist pageViewMode
-  useEffect(() => {
-    localStorage.setItem('uts_pdf_view_mode', pageViewMode);
-  }, [pageViewMode]);
-
   // Sync pageInputText whenever currentPage changes
   useEffect(() => {
     setPageInputText(String(currentPage));
@@ -285,31 +266,6 @@ export function App() {
     refreshRecentFiles();
   }, [refreshRecentFiles]);
 
-  // Close top menus when clicking outside
-  useEffect(() => {
-    if (!openMenuId) return;
-    const closeMenu = () => setOpenMenuId(null);
-    window.addEventListener('click', closeMenu);
-    return () => window.removeEventListener('click', closeMenu);
-  }, [openMenuId]);
-
-  // Track Fullscreen changes
-  useEffect(() => {
-    const onFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
-    };
-    document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
-  }, []);
-
-  const handleToggleFullscreen = useCallback(() => {
-    if (document.fullscreenElement) {
-      document.exitFullscreen?.().catch(() => {});
-    } else {
-      document.documentElement.requestFullscreen?.().catch(() => {});
-    }
-  }, []);
-
   // Programmatic jump to a specific page (scrolls smoothly in continuous mode)
   const jumpToPage = useCallback(
     (targetPage: number) => {
@@ -320,52 +276,6 @@ export function App() {
     },
     [totalPages]
   );
-
-  // Toggle dark class on <html>
-  useEffect(() => {
-    if (darkMode) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-  }, [darkMode]);
-
-  // Listen for PWA install prompt & online/offline status
-  useEffect(() => {
-    const handleBeforeInstall = (e: Event) => {
-      e.preventDefault();
-      setDeferredInstallPrompt(e as BeforeInstallPromptEvent);
-    };
-    const handleOnline = () => setIsOffline(false);
-    const handleOffline = () => {
-      setIsOffline(true);
-      showToast(
-        lang === 'ar'
-          ? 'أنت الآن في وضع عدم الاتصال — البرنامج يعمل بكامل مميزاته بدون إنترنت ✓'
-          : 'Offline mode active — all features work without internet ✓'
-      );
-    };
-
-    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-    return () => {
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
-  }, [showToast, lang]);
-
-  const handleTriggerNativeInstall = async () => {
-    if (!deferredInstallPrompt) return;
-    deferredInstallPrompt.prompt();
-    const choice = await deferredInstallPrompt.userChoice;
-    if (choice?.outcome === 'accepted') {
-      setDeferredInstallPrompt(null);
-      setIsInstallModalOpen(false);
-      showToast(lang === 'ar' ? 'تم تثبيت التطبيق بنجاح!' : 'App installed successfully!');
-    }
-  };
 
   // Smart Auto-Fit Scale Calculator
   const computeFitScaleForWidth = useCallback(
@@ -572,7 +482,6 @@ export function App() {
       currentPage,
       isAutoFit,
       populateThumbnailsAndText,
-      showToast,
       useVectorFontEngine,
       computeFitScaleForWidth,
       pageViewMode,
@@ -719,7 +628,6 @@ export function App() {
     },
     [
       populateThumbnailsAndText,
-      showToast,
       useVectorFontEngine,
       computeFitScaleForWidth,
       pageViewMode,
@@ -1230,7 +1138,7 @@ export function App() {
 
       if (e.key === 'F11') {
         e.preventDefault();
-        handleToggleFullscreen();
+        toggleFullscreen();
         return;
       }
 
@@ -1627,25 +1535,8 @@ export function App() {
         className="hidden"
       />
 
-      {/* Drag & Drop Fullscreen Overlay */}
-      {isDraggingFileOver && (
-        <div className="fixed inset-0 z-50 bg-blue-600/80 backdrop-blur-sm flex flex-col items-center justify-center text-white p-6 pointer-events-none">
-          <FileUp className="w-16 h-16 mb-4 animate-bounce" />
-          <h2 className="text-xl sm:text-3xl font-extrabold text-center">
-            {lang === 'ar'
-              ? 'أفلت ملف أو عدة ملفات PDF هنا لفتحها في تبويبات'
-              : 'Drop one or more PDF files here to open in tabs'}
-          </h2>
-        </div>
-      )}
-
-      {/* Toast Notification Pill */}
-      {toastMessage && (
-        <div className="fixed bottom-14 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 rounded-2xl bg-slate-900/95 dark:bg-white text-white dark:text-slate-900 font-bold text-xs sm:text-sm shadow-2xl border border-slate-700 whitespace-nowrap">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 dark:text-emerald-600 shrink-0" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
+      <DropOverlay />
+      <ToastHost />
 
       <AppMenuBar
         lang={lang}
@@ -1674,7 +1565,7 @@ export function App() {
           closeActiveTab: () => handleCloseDocumentTab(null, activeDocId),
           setViewMode: setPageViewMode,
           startSlideshow: () => setIsPresentationOpen(true),
-          toggleFullscreen: handleToggleFullscreen,
+          toggleFullscreen,
           toggleSidebar: () => setShowThumbnailsSidebar((s) => !s),
           toggleNightPaper: () => setNightPaperMode((n) => !n),
           useTool: (tool) => {
@@ -1988,7 +1879,7 @@ export function App() {
         isOpen={isInstallModalOpen}
         onClose={() => setIsInstallModalOpen(false)}
         canInstallNatively={Boolean(deferredInstallPrompt)}
-        onTriggerNativeInstall={handleTriggerNativeInstall}
+        onTriggerNativeInstall={triggerNativeInstall}
         isOffline={isOffline}
         lang={lang}
       />

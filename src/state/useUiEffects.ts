@@ -1,0 +1,60 @@
+import { useEffect } from 'react';
+import { notifyWentOffline, uiActions, useUiStore, type BeforeInstallPromptEvent } from './uiStore';
+
+/**
+ * Connects the interface state to the page around it (the `<html>` element, local storage, the
+ * browser's fullscreen / install / online events). Mount it once, at the top of the app.
+ */
+export function useUiEffects(): void {
+  const lang = useUiStore((s) => s.lang);
+  const pageViewMode = useUiStore((s) => s.pageViewMode);
+  const darkMode = useUiStore((s) => s.darkMode);
+  const openMenuId = useUiStore((s) => s.openMenuId);
+
+  // Language and direction on <html>, without triggering the browser's translate pop-up.
+  useEffect(() => {
+    localStorage.setItem('uts_pdf_lang', lang);
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    document.documentElement.lang = lang;
+    document.documentElement.setAttribute('translate', 'no');
+  }, [lang]);
+
+  useEffect(() => {
+    localStorage.setItem('uts_pdf_view_mode', pageViewMode);
+  }, [pageViewMode]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', darkMode);
+  }, [darkMode]);
+
+  // Top menus close when anything else is clicked.
+  useEffect(() => {
+    if (!openMenuId) return;
+    const closeMenu = () => uiActions.setOpenMenuId(null);
+    window.addEventListener('click', closeMenu);
+    return () => window.removeEventListener('click', closeMenu);
+  }, [openMenuId]);
+
+  useEffect(() => {
+    const onFullscreenChange = () => uiActions.setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, []);
+
+  // The PWA install prompt and the online / offline status.
+  useEffect(() => {
+    const onBeforeInstall = (event: Event) => {
+      event.preventDefault();
+      uiActions.setDeferredInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+    const onOnline = () => uiActions.setIsOffline(false);
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', notifyWentOffline);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', notifyWentOffline);
+    };
+  }, []);
+}
