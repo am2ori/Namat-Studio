@@ -46,6 +46,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Text boxes and sticky notes now wrap, align and clip in the saved PDF exactly as on screen: long text
   used to run out of its box as a single line, English notes were always right-aligned, and Arabic
   text direction was decided by any Arabic letter instead of the first letter.
+- Merging a PDF that contains a form now brings its fields along: they were lost, so the merged
+  pages showed empty, unfillable boxes. Extracting pages now keeps the annotations, filled form
+  fields, watermark and page numbers on those pages; before, the extracted file had the bare pages.
 - On laptop-sized windows (up to ~1,450 px wide) the first editing tools (Select, Pan, Text…) were
   cut off by the mode buttons and could not be clicked or scrolled to; the tool strip now scrolls
   from its edge when it overflows.

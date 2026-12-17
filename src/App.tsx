@@ -1385,7 +1385,23 @@ export function App() {
       const buf = await files[i].arrayBuffer();
       extraBuffers.push(new Uint8Array(buf));
     }
+    const pagesBefore = totalPages;
     const merged = await mergePdfFilesBytes(pdfBytes, extraBuffers);
+
+    // The merged-in pages may carry form fields: find them so they can be filled like the rest.
+    // Their ids come from other files and could clash with ours, so they get their own prefix.
+    const mergedDoc = await loadPdfJsDocument(merged, useVectorFontEngine);
+    try {
+      const incoming = (await extractAllFormFields(mergedDoc, pagesBefore + 1)).map((f) => ({
+        ...f,
+        id: `merged_${Date.now().toString(36)}_${f.id}`,
+      }));
+      if (incoming.length > 0) {
+        setFormFields((prev) => [...prev, ...incoming]);
+      }
+    } finally {
+      await destroyPdfDocument(mergedDoc);
+    }
     await reloadCurrentTabBytes(merged);
     showToast(
       lang === 'ar' ? `تم دمج ${files.length} ملف بنجاح!` : `Merged ${files.length} PDF files!`
@@ -1394,8 +1410,13 @@ export function App() {
 
   const handleExtractPages = async (pageNums: number[]) => {
     if (!pdfBytes) return;
+    setIsExporting(true);
     try {
-      const extracted = await extractPagesBytes(pdfBytes, pageNums);
+      // Extract from the final document, so the pages keep their annotations, filled form fields,
+      // watermark and page numbers (extracting from the bare bytes would drop all of them).
+      const finalBytes = await buildFinalPdfBytes();
+      if (!finalBytes) return;
+      const extracted = await extractPagesBytes(finalBytes, pageNums);
       platform.download(extracted, `${(fileName || 'Document').replace(/\.pdf$/i, '')}-extracted.pdf`);
       showToast(
         lang === 'ar'
@@ -1404,6 +1425,8 @@ export function App() {
       );
     } catch (err: any) {
       showToast(err.message || 'Error');
+    } finally {
+      setIsExporting(false);
     }
   };
 

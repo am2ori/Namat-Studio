@@ -80,11 +80,13 @@ export function cleanFormUnicodeString(val: unknown): string {
  * so the user can click and fill them directly just like in Adobe Acrobat Reader / Pro.
  */
 export async function extractAllFormFields(
-  pdfDoc: pdfjsLib.PDFDocumentProxy
+  pdfDoc: pdfjsLib.PDFDocumentProxy,
+  /** First page to read: after appending pages only the new ones need to be scanned. */
+  startPage = 1
 ): Promise<PdfFormField[]> {
   const allFields: PdfFormField[] = [];
 
-  for (let pageNumber = 1; pageNumber <= pdfDoc.numPages; pageNumber++) {
+  for (let pageNumber = Math.max(1, startPage); pageNumber <= pdfDoc.numPages; pageNumber++) {
     try {
       const page = await pdfDoc.getPage(pageNumber);
       const viewport = page.getViewport({ scale: 1 });
