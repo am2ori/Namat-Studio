@@ -120,9 +120,11 @@ non-zero. e2e tests run against the **built** `dist/` (`npm run build` first) an
 - What the user can do lives in `src/actions/` as plain functions that read the stores when they run (so they
   are called from anywhere and tested without a screen): `pageOperations.ts`, `annotations.ts` (with the pure
   history in `services/history.ts`), `save.ts` (save over, save as, modified copy, print, PNG export; every save
-  is rebuilt from the original bytes plus the edits and verified before anything is written) and `navigation.ts`.
-- `App.tsx` still holds the open-file / tab handlers, search and keyboard shortcuts, and passes props down.
-  Next: move those out too, let the child components read the stores directly, and a history manager (undo for
-  page operations, merged history for drags).
+  is rebuilt from the original bytes plus the edits and verified before anything is written), `documents.ts`
+  (open a file into a tab, recent files, switch / close tabs, with the unsaved-changes question) and `navigation.ts`.
+  The "Recent files" list and the tab -> recent-entry map live in `src/state/recentFiles.ts`.
+- `App.tsx` still holds search, keyboard shortcuts, the recent-file auto-update and the install prompt, and passes
+  props down. Next: move those out too, let the child components read the stores directly, and a history manager
+  (undo for page operations, merged history for drags).
 - Edits are flattened at save time; live, editable PDF annotations are not supported.
 - `window.confirm` is still used for confirmations (a custom dialog is planned).

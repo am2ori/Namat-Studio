@@ -9,33 +9,9 @@ import React, {
 } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import { FileUp, CheckCircle2 } from 'lucide-react';
-import {
-  PdfAnnotation,
-  PdfFormField,
-  PdfDocumentMetadata,
-  OpenPdfDocumentTab,
-  RecentPdfFileMeta,
-} from './types/pdf';
-import {
-  loadPdfJsDocument,
-  extractAllFormFields,
-  renderPageThumbnail,
-  destroyPdfDocument,
-  findSearchMatches,
-  createBlankPdfDocumentBytes,
-  createSamplePdfBytes,
-} from './services/pdfEngine';
-import {
-  getAllRecentFiles,
-  getRecentFileBytes,
-  saveRecentFileRecord,
-  updateRecentFileMeta,
-  removeRecentFileRecord,
-  clearAllRecentFiles,
-  requestPersistentStorage,
-} from './services/recentFilesDb';
-import { makeRecentFileId } from './services/fileFingerprint';
-import { APP_AUTHOR, APP_WEBSITE_LABEL } from './version';
+import { PdfAnnotation } from './types/pdf';
+import { destroyPdfDocument, findSearchMatches } from './services/pdfEngine';
+import { saveRecentFileRecord, updateRecentFileMeta } from './services/recentFilesDb';
 import { PdfPageWorkspace } from './components/PdfPageWorkspace';
 import { ThumbnailsSidebar } from './components/ThumbnailsSidebar';
 import { DocumentTabsBar } from './components/DocumentTabsBar';
@@ -48,6 +24,16 @@ import { HelperBanner } from './components/HelperBanner';
 import { SearchBar } from './components/SearchBar';
 import { lazyModal } from './components/lazyModal';
 import { UpdateBanner } from './components/UpdateBanner';
+import {
+  closeTab,
+  createBlankDocument,
+  loadSampleDocument,
+  openDocumentTab,
+  openFilePicker,
+  openFilesIntoTabs,
+  openRecentFile,
+  switchToTab,
+} from './actions/documents';
 import { jumpToPage } from './actions/navigation';
 import {
   exportCurrentPagePng,
@@ -79,24 +65,26 @@ import {
 } from './actions/pageOperations';
 import { computeFitScale, setViewportElement } from './state/viewport';
 import {
-  populateThumbnailsAndText,
   requestThumbnail as requestThumbnailNow,
   cancelThumbnail as cancelThumbnailNow,
-  discardThumbnails,
 } from './state/thumbnails';
-import { getPlatform, type WritableFileHandle } from './platform';
+import {
+  clearRecentFiles,
+  persistedRecentBytes,
+  recentIdByTab,
+  refreshRecentFiles,
+  removeRecentFile,
+  useRecentFiles,
+} from './state/recentFiles';
+import { getPlatform } from './platform';
 import { useUiStore, setUi, showToast, type BeforeInstallPromptEvent } from './state/uiStore';
 import {
   useDocStore,
   useActiveDoc,
   setDoc,
   setView,
-  VIEW_RESET,
-  DEFAULT_WATERMARK,
-  DEFAULT_PAGE_NUMBERS,
 } from './state/documentStore';
-
-import { editSignature, hasUnsavedChanges } from './services/dirtyState';
+import { hasUnsavedChanges } from './services/dirtyState';
 
 // Heavy screens and dialogs are downloaded on first use (they are precached by the service worker,
 // so they also work offline).
@@ -111,7 +99,6 @@ const ToolsAndSaveView = lazy(() => import('./components/ToolsAndSaveView'));
 
 export function App() {
   // Everything that depends on the environment (dialogs, saving, printing, files opened from outside).
-  const platform = getPlatform();
 
   // The open documents and what is shown of the active one live in the document store (src/state/documentStore.ts)
   const openDocs = useDocStore((s) => s.tabs);
@@ -168,14 +155,7 @@ export function App() {
 
   // Programmatic scroll signal for continuous mode
 
-  // Recent Files History from IndexedDB
-  const [recentFiles, setRecentFiles] = useState<RecentPdfFileMeta[]>([]);
-  // Which exact PDF bytes are already stored in IndexedDB per recent file, so moving between pages
-  // only rewrites the small record instead of the whole PDF.
-  const persistedRecentBytesRef = useRef<Map<string, Uint8Array>>(new Map());
-  // tab id -> key of that file in "Recent files" (path on disk, or name + fingerprint of the opened bytes).
-  // Fixed when the tab opens, so renaming ("Save as") or editing the PDF never creates a second entry.
-  const recentIdByTabRef = useRef<Map<string, string>>(new Map());
+  const recentFiles = useRecentFiles((r) => r.files);
 
   // Native Desktop Menus & Save Options Dropdowns
 
@@ -184,7 +164,6 @@ export function App() {
   // Multi-Document Tabs State
 
   // Active Document Live State
-  const [useVectorFontEngine] = useState<boolean>(false);
 
   // UI & Navigation state
   const [defaultColor] = useState<string>('#1d4ed8');
@@ -206,14 +185,9 @@ export function App() {
   }, [currentPage]);
 
   // Load Recent Files from IndexedDB on startup
-  const refreshRecentFiles = useCallback(async () => {
-    const list = await getAllRecentFiles();
-    setRecentFiles(list);
-  }, []);
-
   useEffect(() => {
-    refreshRecentFiles();
-  }, [refreshRecentFiles]);
+    void refreshRecentFiles();
+  }, []);
 
   // Close top menus when clicking outside
   useEffect(() => {
@@ -317,7 +291,7 @@ export function App() {
   useEffect(() => {
     if (!activeDocId || !pdfBytes || !fileName) return;
     const timer = window.setTimeout(async () => {
-      const recId = recentIdByTabRef.current.get(activeDocId) || desktopFilePath || `file_${fileName}`;
+      const recId = recentIdByTab.get(activeDocId) || desktopFilePath || `file_${fileName}`;
       const meta = {
         id: recId,
         fileName,
@@ -330,13 +304,13 @@ export function App() {
         annotations,
         formFields,
       };
-      if (persistedRecentBytesRef.current.get(recId) === pdfBytes) {
+      if (persistedRecentBytes.get(recId) === pdfBytes) {
         await updateRecentFileMeta(recId, meta); // same PDF as before: only the small record changes
       } else {
         await saveRecentFileRecord({ ...meta, pdfBytes }); // new or changed PDF (e.g. a page was deleted)
-        persistedRecentBytesRef.current.set(recId, pdfBytes);
+        persistedRecentBytes.set(recId, pdfBytes);
       }
-      refreshRecentFiles();
+      void refreshRecentFiles();
     }, 1200);
     return () => window.clearTimeout(timer);
   }, [
@@ -349,7 +323,6 @@ export function App() {
     firstThumbnail,
     annotations,
     formFields,
-    refreshRecentFiles,
   ]);
 
   // Free the previous PDF.js document whenever it is replaced (page edit, tab switch) or closed.
@@ -373,211 +346,6 @@ export function App() {
     [thumbnailEpoch]
   );
 
-  // Create and activate a brand new Document Tab safely (and save to Recent Files)
-  const openNewDocumentTab = useCallback(
-    async (
-      bytes: Uint8Array,
-      name: string,
-      options?: {
-        fullPath?: string;
-        handle?: WritableFileHandle;
-        initialPage?: number;
-        restoredAnnotations?: PdfAnnotation[];
-        restoredFormFields?: PdfFormField[];
-        /** Key in "Recent files" when reopening one of its entries (keeps the same entry). */
-        recentId?: string;
-      }
-    ) => {
-      try {
-        const doc = await loadPdfJsDocument(bytes, useVectorFontEngine);
-        const startPage = Math.max(1, Math.min(doc.numPages, options?.initialPage || 1));
-        const firstPage = await doc.getPage(startPage);
-        const vp = firstPage.getViewport({ scale: 1 });
-        const extractedFields =
-          options?.restoredFormFields && options.restoredFormFields.length > 0
-            ? options.restoredFormFields
-            : await extractAllFormFields(doc);
-        const initialAnns = options?.restoredAnnotations || [];
-
-        const newTabId = `doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-        const cleanTitle = name.replace(/\.pdf$/i, '');
-        const initialMeta: PdfDocumentMetadata = {
-          title: cleanTitle,
-          author: `${APP_AUTHOR} (${APP_WEBSITE_LABEL})`,
-          subject: 'PDF Document',
-          keywords: 'PDF, UTS Studio',
-        };
-        // "Clean" means: the file as it is on disk. Annotations / field values restored from the
-        // Recent Files list are unsaved work, so they count as changes against this baseline.
-        const pristineFields =
-          options?.restoredFormFields && options.restoredFormFields.length > 0
-            ? await extractAllFormFields(doc)
-            : extractedFields;
-        const savedSignature = editSignature({
-          pdfBytes: bytes,
-          annotations: [],
-          formFields: pristineFields,
-          watermark: { ...DEFAULT_WATERMARK },
-          pageNumbers: { ...DEFAULT_PAGE_NUMBERS },
-          metadata: initialMeta,
-        });
-
-        const newTab: OpenPdfDocumentTab = {
-          id: newTabId,
-          fileName: name,
-          desktopFilePath: options?.fullPath,
-          fileHandle: options?.handle,
-          pdfBytes: bytes,
-          currentPage: startPage,
-          totalPages: doc.numPages,
-          annotations: initialAnns,
-          formFields: extractedFields,
-          undoStack: [],
-          redoStack: [],
-          watermark: { ...DEFAULT_WATERMARK },
-          pageNumbers: { ...DEFAULT_PAGE_NUMBERS },
-          metadata: initialMeta,
-          savedSignature,
-        };
-
-        const recId =
-          options?.recentId ||
-          (await makeRecentFileId({ desktopFilePath: options?.fullPath, fileName: name, bytes }));
-        recentIdByTabRef.current.set(newTabId, recId);
-
-        // One update: the new tab, and everything shown of it, appear together
-        useDocStore.setState((state) => ({
-          tabs: [...state.tabs, newTab],
-          activeId: newTabId,
-          pdfDoc: doc,
-          basePageWidth: vp.width,
-          scale: computeFitScale(vp.width, pageViewMode),
-          isAutoFit: true,
-          pageInputText: String(startPage),
-          ...VIEW_RESET,
-        }));
-
-        if (startPage > 1) {
-          setTimeout(() => {
-            setView.scrollToPageSignal({ page: startPage, seq: Date.now() });
-          }, 120);
-        }
-
-        if (extractedFields.length > 0) {
-          showToast(
-            lang === 'ar'
-              ? `تم اكتشاف ${extractedFields.length} حقل تفاعلي قابل للتعبئة المباشرة ✓`
-              : `Detected ${extractedFields.length} interactive fillable form fields ✓`
-          );
-        }
-
-        // Render first page thumbnail immediately for Recent Files DB
-        const firstThumb = await renderPageThumbnail(doc, 1, 180);
-        await saveRecentFileRecord({
-          id: recId,
-          fileName: name,
-          desktopFilePath: options?.fullPath,
-          totalPages: doc.numPages,
-          lastPage: startPage,
-          lastOpenedAt: Date.now(),
-          fileSize: bytes.byteLength,
-          thumbnailDataUrl: firstThumb,
-          pdfBytes: bytes,
-          annotations: initialAnns,
-          formFields: extractedFields,
-        });
-        persistedRecentBytesRef.current.set(recId, bytes);
-        refreshRecentFiles();
-        void requestPersistentStorage(); // ask the browser to keep these files (once per page load)
-
-        populateThumbnailsAndText(doc);
-      } catch (err) {
-        console.error('Error opening PDF tab:', err);
-        showToast(
-          lang === 'ar'
-            ? `تعذر فتح الملف "${name}"، تأكد أنه ملف PDF سليم`
-            : `Could not open "${name}", please verify it is a valid PDF`
-        );
-      }
-    },
-    [
-      useVectorFontEngine,
-      pageViewMode,
-      lang,
-      refreshRecentFiles,
-    ]
-  );
-
-  // Reopen a file from Recent Files list
-  const handleOpenRecentFile = async (rec: RecentPdfFileMeta) => {
-    const existingTab = openDocs.find(
-      (d) =>
-        recentIdByTabRef.current.get(d.id) === rec.id ||
-        (rec.desktopFilePath && d.desktopFilePath === rec.desktopFilePath)
-    );
-    if (existingTab) {
-      await handleSwitchDocumentTab(existingTab.id);
-      return;
-    }
-
-    const storedBytes = await getRecentFileBytes(rec.id);
-    if (!storedBytes) {
-      showToast(
-        lang === 'ar'
-          ? `تعذر العثور على نسخة «${rec.fileName}» المحفوظة، فأُزيل من القائمة`
-          : `The stored copy of "${rec.fileName}" is gone, so it was removed from the list`
-      );
-      await removeRecentFileRecord(rec.id);
-      refreshRecentFiles();
-      return;
-    }
-
-    await openNewDocumentTab(storedBytes, rec.fileName, {
-      fullPath: rec.desktopFilePath,
-      initialPage: rec.lastPage || 1,
-      restoredAnnotations: rec.annotations || [],
-      restoredFormFields: rec.formFields || [],
-      recentId: rec.id,
-    });
-  };
-
-  // Show another open tab. `closing` is a tab to remove in the same update (closing the one on screen).
-  // Returns false when the other file could not be loaded; then nothing changes.
-  const handleSwitchDocumentTab = async (tabId: string, closing?: string): Promise<boolean> => {
-    if (tabId === activeDocId && !closing) return true;
-    const target = useDocStore.getState().tabs.find((d) => d.id === tabId);
-    if (!target) return false;
-
-    try {
-      const doc = await loadPdfJsDocument(target.pdfBytes, useVectorFontEngine);
-      const page = await doc.getPage(Math.min(target.currentPage, doc.numPages));
-      const vp = page.getViewport({ scale: 1 });
-
-      // One update: the other tab and everything shown of it appear together
-      useDocStore.setState((state) => ({
-        tabs: closing ? state.tabs.filter((d) => d.id !== closing) : state.tabs,
-        activeId: target.id,
-        pdfDoc: doc,
-        basePageWidth: vp.width,
-        scale: computeFitScale(vp.width, pageViewMode),
-        pageInputText: String(target.currentPage),
-        ...VIEW_RESET,
-      }));
-
-      populateThumbnailsAndText(doc);
-
-      // Back to the page the user left (the view starts at the top, as it does when a file is opened)
-      const resumePage = target.currentPage;
-      if (resumePage > 1) {
-        setTimeout(() => setView.scrollToPageSignal({ page: resumePage, seq: Date.now() }), 120);
-      }
-      return true;
-    } catch (err) {
-      console.error('Error switching tab:', err);
-      return false;
-    }
-  };
-
   // Tabs holding changes that were not saved yet (shown with a dot, guarded on close / leave)
   const unsavedTabIds = useMemo(
     () => new Set(openDocs.filter((d) => hasUnsavedChanges(d)).map((d) => d.id)),
@@ -595,106 +363,21 @@ export function App() {
     return () => window.removeEventListener('beforeunload', warn);
   }, [unsavedTabIds]);
 
-  // Close an open Document Tab
-  const handleCloseDocumentTab = async (e: React.MouseEvent | null, tabId: string) => {
+  const handleTriggerOpenFilePicker = () => openFilePicker(() => newTabFileInputRef.current?.click());
+  const handleCloseDocumentTab = (e: React.MouseEvent | null, tabId: string) => {
     e?.stopPropagation();
-    if (unsavedTabIds.has(tabId)) {
-      const name = openDocs.find((d) => d.id === tabId)?.fileName || '';
-      const ok = await platform.confirm(
-        lang === 'ar'
-          ? `في الملف «${name}» تعديلات غير محفوظة. هل تريد إغلاقه وفقدانها؟`
-          : `"${name}" has unsaved changes. Close it and lose them?`
-      );
-      if (!ok) return;
-    }
-    const remaining = openDocs.filter((d) => d.id !== tabId);
-
-    if (remaining.length === 0) {
-      recentIdByTabRef.current.delete(tabId);
-      discardThumbnails();
-      useDocStore.setState({ tabs: [], activeId: '', pdfDoc: null, thumbnails: [], ...VIEW_RESET });
-      return;
-    }
-
-    if (tabId !== activeDocId) {
-      recentIdByTabRef.current.delete(tabId);
-      useDocStore.setState((state) => ({ tabs: state.tabs.filter((d) => d.id !== tabId) }));
-      return;
-    }
-
-    // Closing the tab on screen: show the last remaining one, and remove this one in the same update
-    const nextActive = remaining[remaining.length - 1];
-    if (await handleSwitchDocumentTab(nextActive.id, tabId)) recentIdByTabRef.current.delete(tabId);
+    return closeTab(tabId);
   };
 
   // Files opened from outside the app (Windows Explorer via the desktop host, or the installed PWA's
   // file association) arrive through the platform layer.
   useEffect(
     () =>
-      platform.onExternalFileOpen((file) =>
-        openNewDocumentTab(file.bytes, file.name, { fullPath: file.fullPath, handle: file.handle })
+      getPlatform().onExternalFileOpen((file) =>
+        openDocumentTab(file.bytes, file.name, { fullPath: file.fullPath, handle: file.handle })
       ),
-    [platform, openNewDocumentTab]
+    []
   );
-
-  // Open PDF files with the native dialog when the platform has one (so "save" can write back to them),
-  // otherwise with the standard <input type=file>.
-  const handleTriggerOpenFilePicker = async () => {
-    const opened = await platform.openFiles();
-    if (opened === 'unsupported') {
-      newTabFileInputRef.current?.click();
-      return;
-    }
-    for (const file of opened) {
-      await openNewDocumentTab(file.bytes, file.name, { handle: file.handle });
-    }
-  };
-
-  // Open 1 or Multiple PDF Files into Tabs from <input type="file"> or Drag-and-Drop
-  const handleOpenFilesIntoTabs = async (files: FileList) => {
-    let openedCount = 0;
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i] as File & { path?: string };
-      if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
-        const buffer = await file.arrayBuffer();
-        await openNewDocumentTab(new Uint8Array(buffer), file.name, {
-          fullPath: file.path || undefined,
-        });
-        openedCount++;
-      }
-    }
-    if (openedCount > 1) {
-      showToast(
-        lang === 'ar'
-          ? `تم فتح ${openedCount} ملفات PDF في تبويبات!`
-          : `Opened ${openedCount} PDF files in tabs!`
-      );
-    } else if (openedCount === 0) {
-      showToast(
-        lang === 'ar' ? 'الرجاء اختيار ملف بصيغة PDF' : 'Please select a valid PDF file'
-      );
-    }
-  };
-
-  const handleCreateBlankPdf = async () => {
-    const bytes = await createBlankPdfDocumentBytes();
-    await openNewDocumentTab(
-      bytes,
-      lang === 'ar' ? 'مستند-جديد-فارغ.pdf' : 'New-Blank-Document.pdf'
-    );
-    setUi.activeTab('edit');
-    showToast(
-      lang === 'ar' ? 'تم إنشاء صفحة PDF بيضاء جديدة' : 'Created new blank PDF document'
-    );
-  };
-
-  const handleLoadSampleDocument = async () => {
-    const bytes = await createSamplePdfBytes();
-    await openNewDocumentTab(
-      bytes,
-      lang === 'ar' ? 'نموذج-استمارة-تفاعلية.pdf' : 'Sample-Interactive-Form.pdf'
-    );
-  };
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -906,7 +589,7 @@ export function App() {
         e.preventDefault();
         setUi.isDraggingFileOver(false);
         if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-          handleOpenFilesIntoTabs(e.dataTransfer.files);
+          openFilesIntoTabs(e.dataTransfer.files);
         }
       }}
       className="notranslate h-[100dvh] w-screen flex flex-col bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden select-none"
@@ -926,7 +609,7 @@ export function App() {
         multiple
         onChange={(e) => {
           if (e.target.files && e.target.files.length > 0) {
-            handleOpenFilesIntoTabs(e.target.files);
+            openFilesIntoTabs(e.target.files);
           }
           e.target.value = '';
         }}
@@ -965,18 +648,15 @@ export function App() {
         setOpenMenuId={setUi.openMenuId}
         actions={{
           openFile: handleTriggerOpenFilePicker,
-          createBlank: handleCreateBlankPdf,
-          loadSample: handleLoadSampleDocument,
+          createBlank: createBlankDocument,
+          loadSample: loadSampleDocument,
           saveOverwrite: saveOverwriteOriginal,
           saveAs: saveAsNewFile,
           saveCopy: saveModifiedCopy,
           exportPagePng: exportCurrentPagePng,
           print: printPdf,
-          openRecent: handleOpenRecentFile,
-          clearRecent: async () => {
-            await clearAllRecentFiles();
-            refreshRecentFiles();
-          },
+          openRecent: openRecentFile,
+          clearRecent: clearRecentFiles,
           closeActiveTab: () => handleCloseDocumentTab(null, activeDocId),
           setViewMode: setUi.pageViewMode,
           startSlideshow: () => setUi.isPresentationOpen(true),
@@ -1002,7 +682,7 @@ export function App() {
         docs={openDocs}
         activeDocId={activeDocId}
         unsavedTabIds={unsavedTabIds}
-        onSwitch={handleSwitchDocumentTab}
+        onSwitch={switchToTab}
         onClose={handleCloseDocumentTab}
         onOpenNew={handleTriggerOpenFilePicker}
       />
@@ -1013,17 +693,11 @@ export function App() {
           lang={lang}
           recentFiles={recentFiles}
           onOpenFilePicker={handleTriggerOpenFilePicker}
-          onCreateBlankPdf={handleCreateBlankPdf}
-          onLoadSample={handleLoadSampleDocument}
-          onOpenRecent={handleOpenRecentFile}
-          onRemoveRecent={async (id) => {
-            await removeRecentFileRecord(id);
-            refreshRecentFiles();
-          }}
-          onClearRecent={async () => {
-            await clearAllRecentFiles();
-            refreshRecentFiles();
-          }}
+          onCreateBlankPdf={createBlankDocument}
+          onLoadSample={loadSampleDocument}
+          onOpenRecent={openRecentFile}
+          onRemoveRecent={removeRecentFile}
+          onClearRecent={clearRecentFiles}
           onOpenInstall={() => setUi.isInstallModalOpen(true)}
           onOpenAbout={() => setUi.isAboutModalOpen(true)}
         />
