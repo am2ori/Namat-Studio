@@ -130,7 +130,10 @@ non-zero. e2e tests run against the **built** `dist/` (`npm run build` first) an
   entry, 1.2 s after the last change) and `listenForExternalFiles`. What has to wait for the screen to be laid out
   or for the page components to stop drawing (fit to width, freeing the old PDF.js document) are React hooks in
   `src/hooks/`.
-- `App.tsx` still passes a large number of props down. Next: move those out too, let the child components read the stores directly, and a history manager
+- Components read the stores themselves where they can (`DocumentTabsBar`, `UpdateBanner`, `ToastPill`,
+  `DropOverlay`, `HiddenFileInputs`); the rest still get props from `App.tsx` and are being converted one by one.
+  The hidden `<input type=file>` elements register themselves in `src/services/fileChooser.ts`, so "Open" and
+  "Insert picture" can be called from anywhere (`chooseFiles()`, `pickImage()`). Next: move those out too, let the child components read the stores directly, and a history manager
   (undo for page operations, merged history for drags).
 - Edits are flattened at save time; live, editable PDF annotations are not supported.
 - `window.confirm` is still used for confirmations (a custom dialog is planned).

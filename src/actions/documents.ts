@@ -7,6 +7,7 @@ import {
 } from '../services/pdfEngine';
 import { makeRecentFileId } from '../services/fileFingerprint';
 import { editSignature, hasUnsavedChanges } from '../services/dirtyState';
+import { clickPdfInput } from '../services/fileChooser';
 import { getRecentFileBytes, requestPersistentStorage, saveRecentFileRecord } from '../services/recentFilesDb';
 import { getPlatform, type WritableFileHandle } from '../platform';
 import {
@@ -307,4 +308,14 @@ export function listenForExternalFiles(): () => void {
   return getPlatform().onExternalFileOpen((file) =>
     openDocumentTab(file.bytes, file.name, { fullPath: file.fullPath, handle: file.handle })
   );
+}
+
+/** "Open": the native file dialog where there is one, otherwise the browser's file chooser. */
+export function chooseFiles(): Promise<void> {
+  return openFilePicker(clickPdfInput);
+}
+
+/** Closes the tab on screen (asks first when it holds unsaved changes). */
+export function closeActiveTab(): Promise<void> {
+  return closeTab(useDocStore.getState().activeId);
 }

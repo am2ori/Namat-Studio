@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { AppLanguage } from '../types/pdf';
+import { unsavedTabIds } from '../services/dirtyState';
+import { useDocStore } from '../state/documentStore';
+import { useUiStore } from '../state/uiStore';
 import {
   applyServiceWorkerUpdate,
   useServiceWorkerUpdateReady,
@@ -20,13 +22,10 @@ const TEXT = {
   },
 };
 
-interface UpdateBannerProps {
-  lang: AppLanguage;
-  /** True while any open document has unsaved changes: updating reloads the page. */
-  hasUnsavedChanges: boolean;
-}
-
-export const UpdateBanner: React.FC<UpdateBannerProps> = ({ lang, hasUnsavedChanges }) => {
+export const UpdateBanner: React.FC = () => {
+  const lang = useUiStore((st) => st.lang);
+  // updating reloads the page, so it waits while any open document has unsaved changes
+  const hasUnsavedChanges = useDocStore((st) => unsavedTabIds(st.tabs).size > 0);
   const ready = useServiceWorkerUpdateReady();
   const [dismissed, setDismissed] = useState(false);
   if (!ready || dismissed) return null;

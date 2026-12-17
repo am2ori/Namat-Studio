@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { editSignature, hasUnsavedChanges } from '../../src/services/dirtyState';
+import { editSignature, hasUnsavedChanges, unsavedTabIds } from '../../src/services/dirtyState';
 import type { EditState } from '../../src/services/dirtyState';
 
 const base = (): EditState => ({
@@ -54,5 +54,30 @@ describe('unsaved changes detection', () => {
 
   it('treats a tab without a baseline as clean', () => {
     expect(hasUnsavedChanges(base())).toBe(false);
+  });
+});
+
+describe('which tabs have unsaved changes', () => {
+  const tab = (id: string, changed: boolean) => {
+    const state = base();
+    const savedSignature = editSignature(state);
+    return { id, ...state, annotations: changed ? [{ id: 'a' } as never] : [], savedSignature };
+  };
+
+  it('lists only the tabs that differ from what was saved', () => {
+    const ids = unsavedTabIds([tab('a', false), tab('b', true), tab('c', true)]);
+    expect([...ids]).toEqual(['b', 'c']);
+    expect(unsavedTabIds([tab('a', false)]).size).toBe(0);
+    expect(unsavedTabIds([]).size).toBe(0);
+  });
+
+  it('is calculated once per array of tabs, however many callers ask', () => {
+    const tabs = [tab('a', true)];
+    expect(unsavedTabIds(tabs)).toBe(unsavedTabIds(tabs));
+    // a new array (the tabs changed) is calculated again
+    const next = [...tabs, tab('b', true)];
+    expect(unsavedTabIds(next)).not.toBe(unsavedTabIds(tabs));
+    expect(unsavedTabIds(next).size).toBe(2);
+    expect(unsavedTabIds(tabs).size).toBe(1);
   });
 });

@@ -1,17 +1,11 @@
-import React, {
-  Suspense,
-  lazy,
-  useEffect,
-  useState,
-  useRef,
-  useCallback,
-  useMemo,
-} from 'react';
-import { FileUp, CheckCircle2 } from 'lucide-react';
+import React, { Suspense, lazy, useEffect, useState, useCallback } from 'react';
 import { useFitToWidth, useKeepPageInputInSync, useReleaseReplacedPdfDoc } from './hooks/useViewEffects';
 import { PdfPageWorkspace } from './components/PdfPageWorkspace';
 import { ThumbnailsSidebar } from './components/ThumbnailsSidebar';
 import { DocumentTabsBar } from './components/DocumentTabsBar';
+import { DropOverlay } from './components/DropOverlay';
+import { HiddenFileInputs } from './components/HiddenFileInputs';
+import { ToastPill } from './components/ToastPill';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { StatusBar } from './components/StatusBar';
 import { AppMenuBar } from './components/AppMenuBar';
@@ -22,13 +16,12 @@ import { SearchBar } from './components/SearchBar';
 import { lazyModal } from './components/lazyModal';
 import { UpdateBanner } from './components/UpdateBanner';
 import {
-  closeTab,
+  chooseFiles,
+  closeActiveTab,
   createBlankDocument,
   loadSampleDocument,
-  openFilePicker,
   openFilesIntoTabs,
   openRecentFile,
-  switchToTab,
 } from './actions/documents';
 import { installApp, toggleFullscreen } from './actions/app';
 import { jumpToPage } from './actions/navigation';
@@ -52,7 +45,6 @@ import {
   updateFormField,
   clearAllFormFields,
   insertGraphic,
-  insertImageFile,
 } from './actions/annotations';
 import {
   rotatePage,
@@ -81,7 +73,7 @@ import {
   setDoc,
   setView,
 } from './state/documentStore';
-import { hasUnsavedChanges } from './services/dirtyState';
+import { pickImage } from './services/fileChooser';
 
 // Heavy screens and dialogs are downloaded on first use (they are precached by the service worker,
 // so they also work offline).
@@ -98,8 +90,6 @@ export function App() {
   // Everything that depends on the environment (dialogs, saving, printing, files opened from outside).
 
   // The open documents and what is shown of the active one live in the document store (src/state/documentStore.ts)
-  const openDocs = useDocStore((s) => s.tabs);
-  const activeDocId = useDocStore((s) => s.activeId);
   const currentPage = useActiveDoc('currentPage');
   const totalPages = useActiveDoc('totalPages');
   const annotations = useActiveDoc('annotations');
@@ -141,11 +131,9 @@ export function App() {
   const isStampModalOpen = useUiStore((s) => s.isStampModalOpen);
   const isInstallModalOpen = useUiStore((s) => s.isInstallModalOpen);
   const isPageTextModalOpen = useUiStore((s) => s.isPageTextModalOpen);
-  const isDraggingFileOver = useUiStore((s) => s.isDraggingFileOver);
   const isExporting = useUiStore((s) => s.isExporting);
   const isOffline = useUiStore((s) => s.isOffline);
   const deferredInstallPrompt = useUiStore((s) => s.deferredInstallPrompt);
-  const toastMessage = useUiStore((s) => s.toastMessage);
 
   // Programmatic scroll signal for continuous mode
 
@@ -169,9 +157,6 @@ export function App() {
   // Native Interactive Form Fields (AcroForm) + Custom Annotations + Undo/Redo History
 
   // Document-level enhancements for active document
-
-  const imageUploadInputRef = useRef<HTMLInputElement | null>(null);
-  const newTabFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useKeepPageInputInSync();
   useFitToWidth();
@@ -197,33 +182,10 @@ export function App() {
     [thumbnailEpoch]
   );
 
-  // Tabs holding changes that were not saved yet (shown with a dot, guarded on close / leave)
-  const unsavedTabIds = useMemo(
-    () => new Set(openDocs.filter((d) => hasUnsavedChanges(d)).map((d) => d.id)),
-    [openDocs]
-  );
-
-  // The browser / app window must ask before it is closed or reloaded with unsaved work
-  useEffect(() => {
-    if (unsavedTabIds.size === 0) return;
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [unsavedTabIds]);
-
-  const handleTriggerOpenFilePicker = () => openFilePicker(() => newTabFileInputRef.current?.click());
-  const handleCloseDocumentTab = (e: React.MouseEvent | null, tabId: string) => {
-    e?.stopPropagation();
-    return closeTab(tabId);
-  };
-
   // Keyboard shortcuts and Ctrl + wheel zoom (the handlers read the stores when they run, so the
   // listeners are added once)
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => handleKeyDown(e, handleTriggerOpenFilePicker);
+    const onKeyDown = (e: KeyboardEvent) => handleKeyDown(e, chooseFiles);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('wheel', handleWheel, { passive: false });
     return () => {
@@ -231,12 +193,6 @@ export function App() {
       window.removeEventListener('wheel', handleWheel);
     };
   }, []);
-
-  const handleUploadImageAnnotation = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) insertImageFile(file);
-    e.target.value = '';
-  };
 
   // The text index fills in progressively on long documents: keep the visible matches in step with it
   useEffect(() => {
@@ -306,47 +262,9 @@ export function App() {
       }}
       className="notranslate h-[100dvh] w-screen flex flex-col bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden select-none"
     >
-      {/* Hidden inputs */}
-      <input
-        ref={imageUploadInputRef}
-        type="file"
-        accept="image/*"
-        onChange={handleUploadImageAnnotation}
-        className="hidden"
-      />
-      <input
-        ref={newTabFileInputRef}
-        type="file"
-        accept="application/pdf"
-        multiple
-        onChange={(e) => {
-          if (e.target.files && e.target.files.length > 0) {
-            openFilesIntoTabs(e.target.files);
-          }
-          e.target.value = '';
-        }}
-        className="hidden"
-      />
-
-      {/* Drag & Drop Fullscreen Overlay */}
-      {isDraggingFileOver && (
-        <div className="fixed inset-0 z-50 bg-blue-600/80 backdrop-blur-sm flex flex-col items-center justify-center text-white p-6 pointer-events-none">
-          <FileUp className="w-16 h-16 mb-4 animate-bounce" />
-          <h2 className="text-xl sm:text-3xl font-extrabold text-center">
-            {lang === 'ar'
-              ? 'أفلت ملف أو عدة ملفات PDF هنا لفتحها في تبويبات'
-              : 'Drop one or more PDF files here to open in tabs'}
-          </h2>
-        </div>
-      )}
-
-      {/* Toast Notification Pill */}
-      {toastMessage && (
-        <div className="fixed bottom-14 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 rounded-2xl bg-slate-900/95 dark:bg-white text-white dark:text-slate-900 font-bold text-xs sm:text-sm shadow-2xl border border-slate-700 whitespace-nowrap">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 dark:text-emerald-600 shrink-0" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
+      <HiddenFileInputs />
+      <DropOverlay />
+      <ToastPill />
 
       <AppMenuBar
         lang={lang}
@@ -359,7 +277,7 @@ export function App() {
         openMenuId={openMenuId}
         setOpenMenuId={setUi.openMenuId}
         actions={{
-          openFile: handleTriggerOpenFilePicker,
+          openFile: chooseFiles,
           createBlank: createBlankDocument,
           loadSample: loadSampleDocument,
           saveOverwrite: saveOverwriteOriginal,
@@ -369,7 +287,7 @@ export function App() {
           print: printPdf,
           openRecent: openRecentFile,
           clearRecent: clearRecentFiles,
-          closeActiveTab: () => handleCloseDocumentTab(null, activeDocId),
+          closeActiveTab,
           setViewMode: setUi.pageViewMode,
           startSlideshow: () => setUi.isPresentationOpen(true),
           toggleFullscreen: toggleFullscreen,
@@ -389,22 +307,14 @@ export function App() {
       />
 
       {/* ==================== 2. MULTI-DOCUMENT TABS BAR ==================== */}
-      <DocumentTabsBar
-        lang={lang}
-        docs={openDocs}
-        activeDocId={activeDocId}
-        unsavedTabIds={unsavedTabIds}
-        onSwitch={switchToTab}
-        onClose={handleCloseDocumentTab}
-        onOpenNew={handleTriggerOpenFilePicker}
-      />
+      <DocumentTabsBar />
 
       {/* ==================== 3. WELCOME SCREEN (WITH RECENT FILES LIST & COPYRIGHT FOOTER) ==================== */}
       {!pdfDoc ? (
         <WelcomeScreen
           lang={lang}
           recentFiles={recentFiles}
-          onOpenFilePicker={handleTriggerOpenFilePicker}
+          onOpenFilePicker={chooseFiles}
           onCreateBlankPdf={createBlankDocument}
           onLoadSample={loadSampleDocument}
           onOpenRecent={openRecentFile}
@@ -442,7 +352,7 @@ export function App() {
               openSignature: () => setUi.isSignatureModalOpen(true),
               openStamp: () => setUi.isStampModalOpen(true),
               quickInsert: quickInsert,
-              pickImage: () => imageUploadInputRef.current?.click(),
+              pickImage,
               undo: undoEdit,
               redo: redoEdit,
               startSlideshow: () => setUi.isPresentationOpen(true),
@@ -454,7 +364,7 @@ export function App() {
                   setView.selectedAnnotationId(null);
                 }
               },
-              openFile: handleTriggerOpenFilePicker,
+              openFile: chooseFiles,
               saveOverwrite: saveOverwriteOriginal,
               saveAs: saveAsNewFile,
               saveCopy: saveModifiedCopy,
@@ -640,7 +550,7 @@ export function App() {
         </>
       )}
 
-      <UpdateBanner lang={lang} hasUnsavedChanges={unsavedTabIds.size > 0} />
+      <UpdateBanner />
 
       {/* ==================== 6. MODALS ==================== */}
       {pdfDoc && (

@@ -36,3 +36,20 @@ export function editSignature(state: EditState): string {
 export function hasUnsavedChanges(tab: EditState & { savedSignature?: string }): boolean {
   return tab.savedSignature !== undefined && editSignature(tab) !== tab.savedSignature;
 }
+
+const unsavedCache = new WeakMap<object, ReadonlySet<string>>();
+
+/**
+ * Ids of the tabs that hold unsaved changes. The answer is remembered per `tabs` array, so every
+ * caller (the tabs bar, the "leave page?" guard) shares one calculation per change of the tabs.
+ */
+export function unsavedTabIds(
+  tabs: readonly (EditState & { id: string; savedSignature?: string })[]
+): ReadonlySet<string> {
+  let ids = unsavedCache.get(tabs);
+  if (!ids) {
+    ids = new Set(tabs.filter((tab) => hasUnsavedChanges(tab)).map((tab) => tab.id));
+    unsavedCache.set(tabs, ids);
+  }
+  return ids;
+}

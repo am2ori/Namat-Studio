@@ -93,7 +93,36 @@ test('closing a tab that is not on screen leaves the one on screen alone', async
   await tabLabel(page, 'first.pdf').getByTitle('إغلاق التبويب الحالي').click();
   await expect(tabLabel(page, 'first.pdf')).toHaveCount(0);
   await expect(pageBox(page)).toHaveValue('4');
-  await expect(page.locator('footer')).toContainText('5');
+  await expect(page.locator('footer')).toContainText('من 5');
+});
+
+test('closing an unsaved tab that is not on screen asks, removes only it, and does not switch to it', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await openPdf(page, await makeSamplePdf(2), 'draft.pdf', 2);
+  await goTools(page);
+  await page.locator('input[type=checkbox]').nth(0).check();
+  await page.getByPlaceholder(WATERMARK_INPUT).fill('DRAFT');
+  await expect(page.getByTestId('unsaved-dot')).toHaveCount(1);
+  await goRead(page);
+  await openAnother(page, 'other.pdf', 5);
+
+  let asked = '';
+  page.once('dialog', (d) => {
+    asked = d.message();
+    void d.accept();
+  });
+  await tabLabel(page, 'draft.pdf').getByTitle('إغلاق التبويب الحالي').click();
+
+  await expect(tabLabel(page, 'draft.pdf')).toHaveCount(0);
+  expect(asked).toContain('draft.pdf');
+  // the clicked tab was never shown: the one on screen is still the other file
+  await expect(tabLabel(page, 'other.pdf')).toHaveCount(1);
+  await expect(page.locator('footer')).toContainText('من 5');
+  await expect(page.getByTestId('unsaved-dot')).toHaveCount(0);
+  await page.waitForTimeout(300); // a late switch to the closed tab would show up by now
+  await expect(page.locator('footer')).toContainText('من 5');
+  await expect(page.getByText('صفحة 5', { exact: true })).toBeVisible(); // its own page list, not the closed file's
+  await expect(pageBox(page)).toHaveValue('1');
 });
 
 test('adding a blank page at the end takes you to that new page', async ({ page }) => {
