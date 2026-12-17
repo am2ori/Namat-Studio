@@ -5,7 +5,13 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Keyboard: Ctrl+F opens the search bar with the cursor in it; Ctrl+P prints the edited document; Ctrl+= / Ctrl+- /
+  Ctrl+0 zoom and fit the width; Ctrl+Tab / Ctrl+W switch and close files; Ctrl+Shift+Z redoes.
+
 ### Changed
+- The arrow keys now follow the reading direction: in the English interface the right arrow goes to the next
+  page (in Arabic it is still the left arrow).
 - Internal: interface state (language, menus, dialogs, view options) moved from `App.tsx` into a small
   Zustand store; no change in behaviour.
 

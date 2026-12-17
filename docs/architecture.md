@@ -116,6 +116,7 @@ non-zero. e2e tests run against the **built** `dist/` (`npm run build` first) an
 
 - `App.tsx` still owns the document state (tabs, bytes, annotations, form fields) and the large handlers (open,
   save, page operations, annotations). Interface state (language, menus, dialogs, view options, toast) already
-  lives in `src/state/uiStore.ts` (Zustand); the history manager is done. The document handlers are next.
+  lives in `src/state/uiStore.ts` (Zustand); the history manager is done; saving, page operations and keyboard
+  shortcuts are hooks in `src/hooks/`. Opening files and tabs is next.
 - Edits are flattened at save time; live, editable PDF annotations are not supported.
 - `window.confirm` is still used for confirmations (a custom dialog is planned).
