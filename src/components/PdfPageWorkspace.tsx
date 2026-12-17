@@ -1222,7 +1222,7 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
                   >
                     <span className="flex items-center gap-1">
                       <MessageSquare className="w-3 h-3" />
-                      {tx.noteHeader}
+                      {ann.noteTitle || tx.noteHeader}
                     </span>
                     <Move className="w-3 h-3 opacity-60" />
                   </div>

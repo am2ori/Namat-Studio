@@ -59,6 +59,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
   upside down and on the opposite side of the page: a rectangle at the top-left landed at the
   bottom-right. Annotations, form values, watermark and page numbers now land where they were drawn on
   all four orientations.
+- Extracted pages are now a new document: page numbers and the watermark run from 1 to the new page
+  count ("1 / 3") instead of keeping the old numbers ("5 / 20").
+- A sticky note showed "Note" as its header on screen but the saved PDF printed its stored title
+  ("Important Note"); both now show the same title.
 - On laptop-sized windows (up to ~1,450 px wide) the first editing tools (Select, Pan, Text…) were
   cut off by the mode buttons and could not be clicked or scrolled to; the tool strip now scrolls
   from its edge when it overflows.

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { PDFDict, PDFDocument, PDFName } from 'pdf-lib';
-import { makeSamplePdf, openPdf } from './helpers';
+import { PDFDict, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
+import { installFakeSavePicker, makeSamplePdf, openPdf, readSaves } from './helpers';
 
 const toolbarOf = (page: Page) => page.locator('div.z-30.shadow-sm.shrink-0.border-b').first();
 
@@ -20,6 +20,19 @@ function hasImageOverlay(doc: PDFDocument, index: number): boolean {
   const resources = doc.getPage(index).node.Resources();
   const xobjects = resources?.lookupMaybe(PDFName.of('XObject'), PDFDict);
   return !!xobjects && xobjects.keys().length > 0;
+}
+
+/** The raw bytes of the image(s) the app drew on a page (its edits, page number, watermark). */
+function overlayBytes(doc: PDFDocument, index: number): string {
+  const xobjects = doc.getPage(index).node.Resources()?.lookupMaybe(PDFName.of('XObject'), PDFDict);
+  if (!xobjects) return '';
+  return xobjects
+    .keys()
+    .map((key) => {
+      const stream = xobjects.lookup(key);
+      return stream instanceof PDFRawStream ? Buffer.from(stream.getContents()).toString('base64') : '';
+    })
+    .join('|');
 }
 
 test.beforeEach(async ({ page }) => {
@@ -90,4 +103,37 @@ test('extracting pages keeps the edits made on them', async ({ page }) => {
   expect(extracted.getPageCount()).toBe(2);
   expect(hasImageOverlay(extracted, 0)).toBe(true); // page 1 carries the check mark
   expect(hasImageOverlay(extracted, 1)).toBe(false); // page 2 was never edited
+});
+
+test('extracted pages are a new document: page numbers run 1..n, not the old numbers', async ({ page }) => {
+  await installFakeSavePicker(page);
+  const turnOnPageNumbers = async () => {
+    await toolbarOf(page).getByRole('button', { name: 'أدوات وحفظ' }).first().click();
+    await page.locator('input[type=checkbox]').nth(1).check();
+  };
+
+  // A: pages 2 and 3 of a 3-page file, with page numbers on
+  await openPdf(page, await makeSamplePdf(3), 'three.pdf', 3);
+  await turnOnPageNumbers();
+  await toolbarOf(page).getByRole('button', { name: 'الصفحات' }).first().click();
+  await page.getByRole('button', { name: 'صفحة 2', exact: true }).click();
+  await page.getByRole('button', { name: 'صفحة 3', exact: true }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'استخراج المحدد (2)' }).click(),
+  ]);
+  const extracted = await PDFDocument.load(readFileSync((await download.path())!));
+
+  // B: a genuine 2-page file with page numbers on, saved the normal way
+  await openPdf(page, await makeSamplePdf(2), 'two.pdf', 2);
+  await turnOnPageNumbers();
+  await page.keyboard.press('Control+s');
+  await expect.poll(async () => (await readSaves(page)).length).toBe(1);
+  const reference = await PDFDocument.load((await readSaves(page))[0]);
+
+  expect(extracted.getPageCount()).toBe(2);
+  expect(overlayBytes(extracted, 0)).not.toBe('');
+  expect(overlayBytes(extracted, 0)).toBe(overlayBytes(reference, 0)); // "1 / 2", not "2 / 3"
+  expect(overlayBytes(extracted, 1)).toBe(overlayBytes(reference, 1)); // "2 / 2", not "3 / 3"
+  expect(overlayBytes(extracted, 0)).not.toBe(overlayBytes(extracted, 1));
 });

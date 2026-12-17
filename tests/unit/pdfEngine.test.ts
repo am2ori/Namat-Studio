@@ -14,6 +14,7 @@ import {
   remapAnnotationsOnPageDuplicate,
   remapAnnotationsOnPageInsert,
   remapAnnotationsOnPageMove,
+  remapAnnotationsOnPagesExtract,
   rotateAllPagesBytes,
   rotateAnnotationsForPage,
   rotateFormFieldsForPage,
@@ -190,6 +191,24 @@ describe('annotation bookkeeping when pages change', () => {
     const byPage = (n: number) => result.filter((r) => r.pageNumber === n).length;
     expect([byPage(1), byPage(2), byPage(3), byPage(4)]).toEqual([1, 1, 1, 1]);
     expect(new Set(result.map((r) => r.id)).size).toBe(result.length); // clones get fresh ids
+  });
+
+  it('renumbers what sits on extracted pages and drops the rest', () => {
+    const items = [ann('a', 2), ann('b', 5), ann('c', 5), ann('d', 9)];
+    const out = remapAnnotationsOnPagesExtract(items, [5, 2]);
+    expect(out.map((x) => [x.id, x.pageNumber])).toEqual([
+      ['b', 1],
+      ['c', 1],
+      ['a', 2],
+    ]);
+  });
+
+  it('gives a page extracted twice its items twice, with distinct ids', () => {
+    const out = remapAnnotationsOnPagesExtract([ann('a', 3)], [3, 3]);
+    expect(out.map((x) => [x.id, x.pageNumber])).toEqual([
+      ['a', 1],
+      ['a_1', 2],
+    ]);
   });
 
   it('shifts annotations after an inserted blank page', () => {

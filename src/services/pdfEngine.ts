@@ -594,6 +594,26 @@ export function remapAnnotationsOnPageDuplicate<T extends { id: string; pageNumb
 /**
  * Remap annotations when a blank page is inserted after `afterPageNumber`
  */
+/**
+ * Annotations / form fields for a document made of `pageNumbers` of this one (see `extractPagesBytes`):
+ * those on other pages are dropped and the rest are renumbered to their position in the new document.
+ * A page listed twice gives its items twice (the copies get a `_n` suffix on their id).
+ */
+export function remapAnnotationsOnPagesExtract<T extends { id: string; pageNumber: number }>(
+  items: T[],
+  pageNumbers: number[]
+): T[] {
+  const out: T[] = [];
+  pageNumbers.forEach((original, index) => {
+    const nth = pageNumbers.slice(0, index).filter((n) => n === original).length;
+    for (const item of items) {
+      if (item.pageNumber !== original) continue;
+      out.push({ ...item, id: nth === 0 ? item.id : `${item.id}_${nth}`, pageNumber: index + 1 });
+    }
+  });
+  return out;
+}
+
 export function remapAnnotationsOnPageInsert<T extends { pageNumber: number }>(
   items: T[],
   afterPageNumber: number

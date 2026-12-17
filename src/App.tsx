@@ -40,6 +40,7 @@ import {
   remapAnnotationsOnPageMove,
   remapAnnotationsOnPageDuplicate,
   remapAnnotationsOnPageInsert,
+  remapAnnotationsOnPagesExtract,
   deletePageBytes,
   duplicatePageBytes,
   movePageBytes,
@@ -1452,11 +1453,20 @@ export function App() {
     if (!pdfBytes) return;
     setIsExporting(true);
     try {
-      // Extract from the final document, so the pages keep their annotations, filled form fields,
-      // watermark and page numbers (extracting from the bare bytes would drop all of them).
-      const finalBytes = await buildFinalPdfBytes();
-      if (!finalBytes) return;
-      const extracted = await extractPagesBytes(finalBytes, pageNums);
+      // The extracted pages are a new document: build it from those pages of the original, carry over the
+      // edits that sit on them (renumbered to their new position), then export it like any other document.
+      // So the watermark and page numbers are drawn for the new document ("1 / 3"), not the old one ("5 / 20").
+      const valid = pageNums.filter((n) => n >= 1 && n <= totalPages);
+      const pagesOnly = await extractPagesBytes(pdfBytes, pageNums);
+      const extracted = await exportFlattenedPdfBytes(
+        pagesOnly,
+        remapAnnotationsOnPagesExtract(annotations, pageNums),
+        remapAnnotationsOnPagesExtract(formFields, pageNums),
+        watermark,
+        pageNumbers,
+        metadata
+      );
+      await verifyPdfOutput(extracted, valid.length);
       platform.download(extracted, `${(fileName || 'Document').replace(/\.pdf$/i, '')}-extracted.pdf`);
       showToast(
         lang === 'ar'
