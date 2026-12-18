@@ -24,11 +24,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Formatting check
+        run: npm run format:check
+
       - name: Lint
         run: npm run lint
 
-      - name: Unit tests
-        run: npm test
+      - name: Unit tests & coverage thresholds
+        run: npm run test:coverage
 
       - name: Typecheck & Production Build
         run: npm run build

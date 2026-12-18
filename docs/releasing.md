@@ -32,7 +32,9 @@ sha256sum -c SHA256SUMS.txt
 gh attestation verify namat-studio-web-X.Y.Z.zip --repo am2ori/UTS-Studio   # only for releases built while the repository was public
 ```
 
-## Not here yet
+## Native Desktop Builds & Code Signing (Tauri v2)
 
-Signed desktop installers (Windows `.msi`, macOS `.dmg`) and the auto-updater arrive with phase 5 of `PLAN.md`;
-they need code-signing certificates and a decision between Tauri and Electron.
+`.github/workflows/release.yml` includes a `desktop-build` matrix (`windows-latest`, `macos-latest`, `ubuntu-22.04`) using `tauri-apps/tauri-action` that attaches native installers (`.msi` / `.exe`, `.dmg`, `.AppImage` / `.deb`) directly to the draft release.
+
+- **Without signing secrets:** the workflow builds unsigned draft installers so releases can be tested immediately.
+- **With signing secrets:** once the owner configures `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and Apple notarization secrets (`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`), signed installers are produced automatically with no workflow edits needed.

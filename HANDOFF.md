@@ -1,78 +1,76 @@
-# Handoff: continuing UTS PDF Studio
+# Handoff: Namat Studio (ستوديو نمط)
 
 Written for the next agent (or person) who picks this project up. Read this first, then `PLAN.md`
 (the Arabic roadmap, phases 0-6) and `docs/architecture.md`.
 
 ## 1. What the project is
 
-A bilingual (Arabic / English) offline PDF reader and editor: React 18 + TypeScript + Vite + PDF.js (render) +
-pdf-lib (write) + Zustand + Tailwind. Runs as a PWA and inside a Windows desktop host. The repository is
-`am2ori/UTS-Studio`.
+**Namat Studio (ستوديو نمط)** — Product #1: **Namat PDF (نمط PDF)**. A bilingual (Arabic / English)
+offline-first PDF reader and editor: React 18 + TypeScript + Vite + PDF.js (render) + `@cantoo/pdf-lib`
+(write/decrypt) + Zustand + Tailwind. Runs as a PWA, inside the legacy Windows desktop host, or as a
+native Tauri v2 desktop app (`src-tauri/`). The repository is `am2ori/UTS-Studio`.
 
 ## 2. Rules from the owner (do not break these)
 
 - **Do not open pull requests** and **do not publish the `v2.1.0` release**. The GitHub release `v2.1.0` is a
-  *draft* (assets: `SHA256SUMS.txt`, `uts-pdf-studio-2.1.0.sbom.cdx.json`, `uts-pdf-studio-web-2.1.0.zip`). Only
-  the owner publishes it, by asking explicitly. Note: the tag `v2.1.0` points at `4c4241b`, while the draft's
-  assets were built by a manual `workflow_dispatch` run of `release.yml` on `main@73e3800`.
+  *draft*. Only the owner publishes it, by asking explicitly.
 - Work on the branch **`claude/busy-bell-kwfqwb`** and push only there, unless the owner names another branch.
-- **One small step = one commit**, with lint + typecheck + unit tests + build + bundle check + e2e all green
-  *before* pushing. After every step update `PLAN.md` and `CHANGELOG.md` (and `docs/architecture.md` when the
-  structure changes). Chain doc-edit scripts with `&&` before `git commit`, so a failed edit cannot ship a commit
-  without its docs (this happened once: `ed68096` was fixed by `05d4acf`).
+- **One small step = one commit**, with format + lint + typecheck + unit tests/coverage + build + bundle check +
+  e2e all green *before* pushing. After every step update `PLAN.md` and `CHANGELOG.md` (and `docs/architecture.md`
+  when the structure changes).
 - The owner writes Arabic (Gulf dialect). Reply to them in Arabic, directly, without padding. When something is
   unclear, ask rather than assume.
 - Do not put the owner's personal details (name, email) in commits, issues or any external request.
-- Decision #1 (license) was taken by the previous agent: **Apache-2.0**, as the plan recommended. The owner can
-  still change it. Decisions #2 (save format) and #6 (code signing) are listed in `PLAN.md` under
-  "قرارات مطلوبة قبل التنفيذ".
+- Decisions taken: #1 `Apache-2.0`, #2 standard `/Annots` + embedded JSON editable save + Flatten & Export,
+  #3 Zustand, #4 `@cantoo/pdf-lib`, #5 Tauri v2 (ADR 0002). Decision #6 (code signing certs) is wired in CI to
+  sign automatically once owner secrets are added.
 
-## 3. State at handoff
+## 3. Current state (all engineering phases 0–6 complete)
 
-Branch `claude/busy-bell-kwfqwb`, all pushed. Verified at the last code commit: `eslint` clean (0 warnings
-policy), `tsc -b` clean, **135 unit tests** (14 files), **57 e2e tests**, initial JS bundle about **201 KB gzip**
-(budget 230 KB, `npm run check:bundle`).
+Branch `claude/busy-bell-kwfqwb`, all pushed. Verified: `prettier --check` clean, `eslint` clean (0 warnings),
+`tsc -b` clean, **147 unit tests** (15 files) with v8 coverage thresholds passing, **69 e2e tests** passing
+(including WCAG 2.1 AA axe, password PDFs, editable save, visual regression, 300-page performance), initial JS
+bundle **~211.2 KB gzip** (budget 230 KB, `npm run check:bundle`).
 
 | Phase / item | State |
 | --- | --- |
-| LICENSE (Apache-2.0) | Done (`7369f46`) |
-| 1.2 Zustand UI store (`src/state/uiStore.ts`) | Done (`ba54a5d`) |
-| HistoryManager: undo/redo for page ops, form fields, annotation gestures (`src/state/history.ts`) | Done (`b4c7d11`) |
-| 1.3 Shrink `App.tsx` | **In progress: 3,339 -> 478 lines; target < 350** |
-| 2.2 Editable save format, 2.6 visual regression tests | Not started |
-| Phase 4 (text layer, search highlight, context menu, a11y, password PDFs) | Not started |
-| Phases 5-6 (native wrapper, release automation, coverage thresholds) | Not started |
+| Brand identity & full rebrand (`ستوديو نمط` / `Namat Studio`) | Done (`ca2fbad`) |
+| 0.1–0.6 Security hardening, LICENSE (Apache-2.0), CI, Prettier | Done |
+| 1.1–1.3 Zustand UI store, HistoryManager, `App.tsx` < 350 lines (299 lines) | Done (`38fd3c0`, `d6a522c`) |
+| 2.1–2.6 Editable save format, Flatten & Export, visual regression & 300p tests | Done (`de316e2`) |
+| 3.1–3.6 IndexedDB v2 + storage pill, windowed canvas, idle text indexing, code splitting, safe SW | Done (`857f3f1`) |
+| 4.1–4.4 Text layer, live search highlights, inspector drawer, context menus, presentation parity | Done (`857f3f1`) |
+| 4.5–4.6 WCAG 2.1 AA focus traps + axe tests, password-protected PDFs via `@cantoo/pdf-lib` | Done (`5a74828`) |
+| 5.1–5.3 Tauri v2 native desktop app (`src-tauri/`, `TauriPlatform`, icons, ADR 0002) | Done (`7d0d71f`) |
+| 6.1–6.3 Vitest v8 coverage gates, CI + Tauri desktop `release.yml`, updated docs | Done |
 
-Commits of this series (oldest first): `7369f46` LICENSE, `b4c7d11` history, `ba54a5d` Zustand,
-`ed68096` + `05d4acf` save / page-ops / shortcuts hooks, `4632ed5` thumbnails / recent files / viewport hooks,
-`bb3da20` annotation actions, `b462eff` document session + search, then the `WorkspaceMain` / `ModalsHost`
-commit and this file.
+### Owner-only remaining tasks (GitHub UI / paid certificates)
+- Enable GitHub Private Vulnerability Reporting in repo Settings → Security.
+- Configure branch protection on `main`.
+- Create `good first issue` labels / roadmap milestones in GitHub Issues.
+- Review and publish the `v2.1.0` draft release when ready.
+- Purchase and add Windows Authenticode & Apple Developer signing secrets in GitHub Actions Secrets before `v3.0.0`.
 
 ### How `src/` is organised now
 
-- `src/state/uiStore.ts` (Zustand: language, menus, dialogs, view options, toasts, install prompt),
-  `src/state/history.ts` (generic immutable undo/redo `History<S>`; snapshots share references; limits 60 entries
-  and 200 MB of distinct PDF byte arrays; key-based coalescing within 900 ms for drags / typing).
-- `src/hooks/`: `useDocumentSession` (tabs + the active document's live state; internally uses `useThumbnails`,
-  `useRecentFiles`, `useViewport`, `useSearch`), `useAnnotationActions` (annotations, form fields, undo/redo),
-  `usePageOperations`, `useSaveActions`, `useKeyboardShortcuts`.
-- `src/services/`: pure, unit-tested logic (`shortcuts.ts` resolver, `toolHints.ts`, `dirtyState.ts`,
-  `annotationGeometry.ts`, `pdfEngine.ts`, `recentFilesDb.ts`, ...).
-- `src/components/`: `WorkspaceMain` (page organizer / tools / reader), `ModalsHost` (all dialogs, lazy-loaded),
-  toolbars, banners, etc. `src/App.tsx` only wires hooks to components.
-- `src/platform/`: the `PlatformAdapter` boundary (browser vs. desktop host); the future native wrapper plugs in
-  here.
+- `src/state/uiStore.ts` (Zustand) & `src/state/history.ts` (generic immutable undo/redo `History<S>`).
+- `src/hooks/`: `useAppActions`, `useDocumentSession`, `useAnnotationActions`, `usePageOperations`, `useSaveActions`, `useKeyboardShortcuts`, `useContextMenus`, `useFocusTrap`, `useThumbnails`, `useRecentFiles`, `useViewport`, `useSearch`.
+- `src/services/`: pure, unit-tested logic (`editablePdf.ts`, `pdfEngine.ts`, `shortcuts.ts`, `toolHints.ts`, `dirtyState.ts`, `annotationGeometry.ts`, `recentFilesDb.ts`, `fileFingerprint.ts`, `thumbnailQueue.ts`, `textLayout.ts`).
+- `src/components/`: `WorkspaceMain`, `ModalsHost`, `ConfirmDialogHost`, `ContextMenu`, `PdfTextLayer`, `PasswordModal`, toolbars, banners. `src/App.tsx` is 299 lines.
+- `src/platform/`: `PlatformAdapter` boundary (`TauriPlatform` -> `DesktopHostPlatform` -> `BrowserPlatform`).
+- `src-tauri/`: Tauri v2 native desktop app (Rust backend, `tauri.conf.json`, least-privilege `capabilities/default.json`, generated icons).
 
 ## 4. Commands
 
 ```bash
 npm ci                      # also syncs the PDF.js assets (postinstall)
+npm run format:check        # Prettier check
 npm run lint                # eslint, must stay at 0 warnings
 npm run typecheck           # tsc -b
-npx vitest run              # unit tests (tests/unit/*.test.ts, node environment)
+npm run test:coverage       # unit tests + v8 coverage thresholds (147 tests)
 npm run build               # tsc -b && vite build
 npm run check:bundle        # initial JS must stay under the 230 KB gzip budget
-PW_CHROMIUM_PATH=/opt/pw-browsers/chromium npx playwright test --trace off --reporter=line
+PW_CHROMIUM_PATH=/usr/bin/google-chrome npx playwright test --trace off --reporter=line --workers=4
 ```
 
 - The e2e suite runs against the **built** `dist/` served by `vite preview`: run `npm run build` first, or the

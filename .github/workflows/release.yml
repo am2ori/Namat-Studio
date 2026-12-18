@@ -1,18 +1,11 @@
 name: Release
 
-# Pushing a tag such as v2.1.0 builds the web version, checks it, and prepares a DRAFT GitHub release with:
-#   - the web build as a zip, its SHA-256 sums, and a software bill of materials (CycloneDX SBOM)
-#   - a signed build-provenance attestation for each file (who built it, from which commit)
-#   - the release notes taken from CHANGELOG.md
-# It stays a draft until a maintainer reads it and presses "Publish release".
-# Desktop installers (signed .msi / .dmg) are added here in phase 5 of PLAN.md.
-#
-# The attestation needs a public repository (GitHub does not offer it for private ones), so that step is
-# skipped while this repository is private and runs by itself once it is public.
-#
-# To build the release of a tag that already exists (for example after fixing this file) without moving
-# the tag: Actions > Release > Run workflow, and type the tag. The workflow file comes from the branch you
-# pick; the code that is built and tested is the tag's.
+# Pushing a tag such as v2.1.0 or v3.0.0 builds the web bundle and native Tauri v2 desktop installers
+# (Windows .msi/.exe, macOS .dmg, Linux .AppImage/.deb), checks everything, and prepares a DRAFT GitHub release:
+#   - web zip, SHA-256 sums, CycloneDX SBOM, and build-provenance attestation (when repo is public)
+#   - native desktop installers (automatically signed when signing secrets are configured; unsigned draft otherwise)
+#   - release notes extracted from CHANGELOG.md
+# It always stays a DRAFT until a maintainer reviews and publishes it.
 
 on:
   push:
@@ -34,7 +27,7 @@ concurrency:
 
 jobs:
   release:
-    name: Build and draft the release
+    name: Build web bundle and draft release
     runs-on: ubuntu-latest
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
@@ -42,6 +35,9 @@ jobs:
       contents: write      # create the draft release
       id-token: write      # sign the provenance attestation
       attestations: write
+    outputs:
+      release_id: ${{ steps.create_release.outputs.release_id }}
+      tag: ${{ env.TAG }}
 
     steps:
       - name: Checkout repository
@@ -61,10 +57,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Lint and unit tests
+      - name: Format, lint and unit tests with coverage
         run: |
+          npm run format:check
           npm run lint
-          npm test
+          npm run test:coverage
 
       - name: Build and check the JavaScript budget
         run: |
@@ -93,6 +90,7 @@ jobs:
           subject-path: 'release/*'
 
       - name: Create the draft release
+        id: create_release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -103,6 +101,8 @@ jobs:
             --title "Namat Studio ${TAG}" \
             --notes-file release-notes.md \
             --verify-tag
+          RELEASE_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --jq ".[] | select(.tag_name == \"${TAG}\" and .draft == true) | .id" | head -n 1)"
+          echo "release_id=${RELEASE_ID}" >> "$GITHUB_OUTPUT"
 
       - name: Upload failure report
         if: failure()
@@ -110,3 +110,72 @@ jobs:
         with:
           name: playwright-results
           path: test-results/
+
+  desktop-build:
+    name: Build native desktop app (${{ matrix.platform }})
+    needs: release
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: ''
+          - platform: macos-latest
+            args: '--target universal-apple-darwin'
+          - platform: ubuntu-22.04
+            args: ''
+    runs-on: ${{ matrix.platform }}
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install Linux WebKitGTK dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Tauri v2 desktop bundle and attach to draft release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Optional code-signing secrets: when absent, Tauri builds unsigned draft artifacts.
+          # When configured by the repository owner, Windows Authenticode & Apple notarization activate automatically.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          releaseId: ${{ needs.release.outputs.release_id }}
+          args: ${{ matrix.args }}

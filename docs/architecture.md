@@ -129,3 +129,9 @@ non-zero. e2e tests run against the **built** `dist/` (`npm run build` first) an
 - **Save formats:** the default save keeps annotations editable (`editablePdf.ts`, `/NamatEdits` catalog marker); "Flatten & Export" burns them in.
 - **Password-protected PDFs:** `PasswordModal` + `useDocumentSession` keep the password in memory only; export always copies pages into a fresh document, so the saved file is unlocked. Uses `@cantoo/pdf-lib` (maintained fork, ADR 0001).
 - **Accessibility:** axe (WCAG 2.1 AA) e2e check on the welcome screen (light/dark) and the workspace.
+
+## Update — Phases 5–6 (Tauri v2 Desktop & Quality Gates)
+
+- **Native Desktop Shell (`src-tauri/`, ADR 0002):** Tauri v2 wraps the built `dist/` bundle with a strict CSP, least-privilege capabilities (`capabilities/default.json`), `.pdf` file association, window-state persistence, single-instance forwarding, an in-memory canonical `.pdf` path allowlist (`AllowedPaths`), and atomic size-verified writes (`atomic_write_pdf`).
+- **Platform boundary (`src/platform/tauri.ts`):** `TauriPlatform` (`kind: 'tauri'`) invokes Rust IPC commands directly via `window.__TAURI_INTERNALS__.invoke`, keeping the initial web JS bundle budget untouched. `getPlatform()` resolves `tauri` → `desktop-host` → `browser`.
+- **CI & Coverage:** `vitest.config.ts` enforces v8 coverage thresholds on `src/services/` and `src/state/` via `npm run test:coverage`; `.github/workflows/ci.yml` runs `format:check`, `lint`, `test:coverage`, `build`, `check:bundle`, `host-security`, and Playwright e2e; `.github/workflows/release.yml` adds a Tauri v2 cross-platform `desktop-build` matrix with automatic code signing when secrets are configured.

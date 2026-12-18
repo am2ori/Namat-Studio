@@ -40,3 +40,4 @@ desktop.ini
 # Test output
 test-results/
 playwright-report/
+coverage/
