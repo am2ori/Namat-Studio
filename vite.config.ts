@@ -63,7 +63,7 @@ const CONTENT_SECURITY_POLICY = [
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data: blob:",
   "img-src 'self' data: blob:",
-  "connect-src 'self'",
+  "connect-src 'self' ipc: http://ipc.localhost",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
   "frame-src 'none'",

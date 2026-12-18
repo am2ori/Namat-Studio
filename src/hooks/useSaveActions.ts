@@ -38,6 +38,7 @@ export interface SaveActionsDeps {
   lang: AppLanguage;
   setFileName: (name: string) => void;
   setFileHandle: (handle: WritableFileHandle) => void;
+  setDesktopFilePath?: (path: string | undefined) => void;
   /** Remember that the active tab's current edits are on disk now. */
   markActiveTabSaved: (signature: string) => void;
 }
@@ -60,6 +61,7 @@ export function useSaveActions({
   lang,
   setFileName,
   setFileHandle,
+  setDesktopFilePath,
   markActiveTabSaved,
 }: SaveActionsDeps) {
   const platform = getPlatform();
@@ -128,6 +130,8 @@ export function useSaveActions({
       if (result.status === 'cancelled') return;
 
       if (result.handle) setFileHandle(result.handle);
+      if (result.fullPath) setDesktopFilePath?.(result.fullPath);
+      if (result.how === 'picker' && result.name) setFileName(result.name);
       markActiveTabSaved(signatureAtSave);
       const savedName = result.name || fileName;
       showToast(
@@ -171,6 +175,7 @@ export function useSaveActions({
       if (result.status === 'cancelled') return;
 
       if (result.handle) setFileHandle(result.handle);
+      if (result.fullPath) setDesktopFilePath?.(result.fullPath);
       if (result.name) setFileName(result.name);
       markActiveTabSaved(signatureAtSave);
       showToast(
@@ -242,7 +247,7 @@ export function useSaveActions({
     setIsExporting(true);
     try {
       const valid = pageNums.filter((n) => n >= 1 && n <= totalPages);
-      const pagesOnly = await extractPagesBytes(pdfBytes, pageNums);
+      const pagesOnly = await extractPagesBytes(pdfBytes, pageNums, password);
       const extracted = await exportFlattenedPdfBytes(
         pagesOnly,
         remapAnnotationsOnPagesExtract(annotations, pageNums),

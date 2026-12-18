@@ -28,8 +28,8 @@ native Tauri v2 desktop app (`src-tauri/`). The repository is `am2ori/UTS-Studio
 ## 3. Current state (all engineering phases 0–6 complete)
 
 Branch `claude/busy-bell-kwfqwb`, all pushed. Verified: `prettier --check` clean, `eslint` clean (0 warnings),
-`tsc -b` clean, **148 unit tests** (15 files) with v8 coverage thresholds passing, **75 e2e tests** passing
-(including QA audit, WCAG 2.1 AA axe in Arabic & English light/dark, password PDFs + page ops, editable save, flatten, visual regression, 300-page performance), initial JS
+`tsc -b` clean, **148 unit tests** (15 files) with v8 coverage thresholds passing, **77 e2e tests** passing
+(including 360° QA & privacy audit, WCAG 2.1 AA axe in Arabic & English light/dark + modals, password PDFs + page ops/extract, editable save, flatten, visual regression, 300-page performance), initial JS
 bundle **~211.2 KB gzip** (budget 230 KB, `npm run check:bundle`).
 
 | Phase / item | State |

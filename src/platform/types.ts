@@ -38,6 +38,8 @@ export type SaveResult =
       /** overwrite = wrote back to the original; picker = user chose a file; download = browser download. */
       how: 'overwrite' | 'picker' | 'download';
       name?: string;
+      /** New canonical path on disk when chosen via native desktop Save As (Tauri). */
+      fullPath?: string;
       handle?: WritableFileHandle;
     };
 

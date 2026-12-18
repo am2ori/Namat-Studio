@@ -18,6 +18,8 @@ export interface ActiveDocumentForRecents {
   firstThumbnail: string | undefined;
   annotations: PdfAnnotation[];
   formFields: PdfFormField[];
+  /** When true, never write visual thumbnails, annotations, form fields, or decrypted bytes to IndexedDB. */
+  isPasswordProtected?: boolean;
 }
 
 /**
@@ -35,6 +37,7 @@ export function useRecentFiles(active: ActiveDocumentForRecents) {
     firstThumbnail,
     annotations,
     formFields,
+    isPasswordProtected = false,
   } = active;
   const [recentFiles, setRecentFiles] = useState<RecentPdfFileMeta[]>([]);
   // Which exact PDF bytes are already stored in IndexedDB per recent file, so moving between pages
@@ -65,12 +68,14 @@ export function useRecentFiles(active: ActiveDocumentForRecents) {
         lastPage: currentPage,
         lastOpenedAt: Date.now(),
         fileSize: pdfBytes.byteLength,
-        thumbnailDataUrl: firstThumbnail || undefined,
-        annotations,
-        formFields,
+        thumbnailDataUrl: isPasswordProtected ? undefined : firstThumbnail || undefined,
+        annotations: isPasswordProtected ? [] : annotations,
+        formFields: isPasswordProtected ? [] : formFields,
       };
-      if (persistedRecentBytesRef.current.get(recId) === pdfBytes) {
-        await updateRecentFileMeta(recId, meta); // same PDF as before: only the small record changes
+      if (isPasswordProtected || persistedRecentBytesRef.current.get(recId) === pdfBytes) {
+        // For password-protected PDFs, keep the original encrypted blob in recent_blobs untouched
+        // so reopening always prompts for the password and decrypted bytes never hit IndexedDB.
+        await updateRecentFileMeta(recId, meta);
       } else {
         await saveRecentFileRecord({ ...meta, pdfBytes }); // new or changed PDF (e.g. a page was deleted)
         persistedRecentBytesRef.current.set(recId, pdfBytes);
@@ -88,6 +93,7 @@ export function useRecentFiles(active: ActiveDocumentForRecents) {
     firstThumbnail,
     annotations,
     formFields,
+    isPasswordProtected,
     refreshRecentFiles,
   ]);
 

@@ -89,7 +89,7 @@ export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({ isOpen, on
                 <Award className="w-5 h-5" />
               </div>
               <div>
-                <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                <div className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
                   {lang === 'ar' ? 'تصميم وتطوير وحقوق الملكية' : 'Designed, Developed & Copyrighted by'}
                 </div>
                 <div className="font-black text-sm sm:text-base text-[#111216] dark:text-white">
@@ -102,7 +102,7 @@ export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({ isOpen, on
               href={APP_WEBSITE}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#E11D48] hover:bg-[#BE123C] text-white font-extrabold text-xs shadow-sm transition whitespace-nowrap"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-extrabold text-xs shadow-sm transition whitespace-nowrap"
             >
               <Globe className="w-3.5 h-3.5" />
               <span>{APP_WEBSITE_LABEL}</span>
@@ -118,14 +118,14 @@ export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({ isOpen, on
                 ? `أنت تستخدم أحدث إصدار مستقر (الإصدار v${APP_VERSION})`
                 : `You are running the latest stable release (v${APP_VERSION})`}
             </span>
-            <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-[#059669] text-white">
+            <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-emerald-700 text-white">
               v{APP_VERSION}
             </span>
           </div>
 
           {/* Release Notes / Changelog */}
           <div className="space-y-3">
-            <h4 className="text-xs font-extrabold text-slate-500 dark:text-slate-400 uppercase flex items-center gap-1.5">
+            <h4 className="text-xs font-extrabold text-slate-600 dark:text-slate-400 uppercase flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-[#E11D48]" />
               {lang === 'ar' ? 'سجل الإصدارات والتحديثات' : 'Version History & Release Notes'}
             </h4>
@@ -141,15 +141,17 @@ export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({ isOpen, on
                   } space-y-2`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="font-black text-xs sm:text-sm text-[#E11D48] dark:text-rose-400">
+                    <span className="font-black text-xs sm:text-sm text-rose-700 dark:text-rose-400">
                       {lang === 'ar' ? `الإصدار v${entry.version}` : `Version v${entry.version}`}
                     </span>
-                    <span className="text-[11px] text-slate-400 font-mono">{entry.date}</span>
+                    <span className="text-[11px] text-slate-600 dark:text-slate-400 font-mono">
+                      {entry.date}
+                    </span>
                   </div>
                   <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300 font-medium">
                     {(lang === 'ar' ? entry.ar : entry.en).map((item, i) => (
                       <li key={i} className="flex items-start gap-2">
-                        <span className="text-[#E11D48] font-black mt-0.5">•</span>
+                        <span className="text-rose-700 dark:text-rose-400 font-black mt-0.5">•</span>
                         <span>{item}</span>
                       </li>
                     ))}
@@ -160,7 +162,7 @@ export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({ isOpen, on
           </div>
 
           {/* Footer Copyright */}
-          <div className="pt-2 border-t border-stone-200 dark:border-white/10 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-bold">
+          <div className="pt-2 border-t border-stone-200 dark:border-white/10 flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400 font-bold">
             <span className="flex items-center gap-1">
               <ShieldCheck className="w-3.5 h-3.5 text-[#059669]" />© {new Date().getFullYear()} {APP_AUTHOR}
             </span>
@@ -168,7 +170,7 @@ export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({ isOpen, on
               href={APP_WEBSITE}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[#E11D48] dark:text-rose-400 hover:underline"
+              className="text-rose-700 dark:text-rose-400 hover:underline"
             >
               {APP_WEBSITE_LABEL}
             </a>

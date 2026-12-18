@@ -748,7 +748,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             type="button"
             onClick={() => setIsAutoPlaying((prev) => !prev)}
             className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-extrabold whitespace-nowrap transition ${
-              isAutoPlaying ? 'bg-emerald-600 text-white' : 'hover:bg-slate-700 text-slate-300'
+              isAutoPlaying ? 'bg-emerald-700 text-white' : 'hover:bg-slate-700 text-slate-300'
             }`}
           >
             {isAutoPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}

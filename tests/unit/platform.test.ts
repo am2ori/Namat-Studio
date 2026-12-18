@@ -313,7 +313,12 @@ describe('TauriPlatform', () => {
       { desktopFilePath: '/forbidden.pdf' },
       'orig.pdf'
     );
-    expect(result).toEqual({ status: 'saved', how: 'picker', name: 'copy.pdf' });
+    expect(result).toEqual({
+      status: 'saved',
+      how: 'picker',
+      name: 'copy.pdf',
+      fullPath: '/docs/copy.pdf',
+    });
     expect(invoke).toHaveBeenCalledWith('save_pdf_as', {
       suggestedName: 'orig.pdf',
       bytes: [1, 2, 3],

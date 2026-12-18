@@ -221,4 +221,91 @@ test.describe('QA Team Full Audit Suite', () => {
     expect(errors.consoleErrors).toEqual([]);
     expect(errors.pageErrors).toEqual([]);
   });
+
+  test('7. Password-protected PDF never leaks thumbnail or decrypted bytes to Recent Files and supports page extraction', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await page.goto('/');
+
+    const fixturePath = resolve(process.cwd(), 'tests/fixtures/password-protected.pdf');
+    await page
+      .locator('input[type="file"][accept="application/pdf"]')
+      .first()
+      .setInputFiles({
+        name: 'secret-vault.pdf',
+        mimeType: 'application/pdf',
+        buffer: readFileSync(fixturePath),
+      });
+
+    await expect(page.getByTestId('password-modal')).toBeVisible();
+    await page.getByTestId('password-input').fill('namat123');
+    await page.getByTestId('password-submit').click();
+    await expect(page.locator('main [data-page-number="1"] canvas')).toBeVisible({ timeout: 15000 });
+
+    // Switch to Page Organizer, rotate page 1 (which mutates in-memory pdfBytes to decrypted bytes),
+    // and extract page 1 to verify extractPagesBytes works on encrypted tabs.
+    const bar = page.locator('div.z-30.shadow-sm.shrink-0.border-b').first();
+    await bar.getByRole('button', { name: 'الصفحات', exact: true }).click();
+    await page.getByRole('button', { name: 'صفحة 1' }).click();
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: /استخراج المحدد/ }).click();
+    const download = await downloadPromise;
+    const dlPath = await download.path();
+    expect(dlPath).toBeTruthy();
+    const extractedDoc = await PDFDocument.load(readFileSync(dlPath!));
+    expect(extractedDoc.isEncrypted).toBe(false);
+    expect(extractedDoc.getPageCount()).toBe(1);
+
+    // Rotate all pages and wait >1.3s so the useRecentFiles debounce fires while decrypted bytes are in RAM.
+    await page.getByRole('button', { name: 'تدوير الكل' }).click();
+    await page.waitForTimeout(1400);
+
+    // Reload to return cleanly to the Welcome screen and inspect Recent Files.
+    await page.goto('/');
+    const recentCard = page
+      .locator('div', { hasText: 'secret-vault.pdf' })
+      .filter({ has: page.locator('img') })
+      .first();
+    await expect(recentCard).toBeVisible();
+
+    // No data:image/ thumbnail may be rendered for the password-protected entry on the Welcome screen.
+    const dataThumbCount = await page.locator('img[alt="secret-vault.pdf"]').count();
+    expect(dataThumbCount).toBe(0);
+
+    // Clicking the recent file MUST ask for the password again (proving decrypted bytes were never written to IndexedDB).
+    await page.getByText('secret-vault.pdf').first().click();
+    await expect(page.getByTestId('password-modal')).toBeVisible();
+  });
+
+  test('8. Open About modal, Install modal, and Page Organizer view pass WCAG 2.1 AA with zero critical/serious violations', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await page.goto('/');
+
+    // About modal
+    await page.getByRole('button', { name: 'حول البرنامج' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    const aboutScan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    expect(aboutScan.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+    await page.keyboard.press('Escape');
+
+    // Install modal
+    await page.getByRole('button', { name: 'تثبيت على الجوال والأجهزة' }).first().click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    const installScan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    expect(installScan.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual(
+      []
+    );
+    await page.keyboard.press('Escape');
+
+    // Page Organizer view with selected page ("Extract Selected" button visible)
+    await openPdf(page, await makeSamplePdf(2), 'org-a11y.pdf', 2);
+    const bar = page.locator('div.z-30.shadow-sm.shrink-0.border-b').first();
+    await bar.getByRole('button', { name: 'الصفحات', exact: true }).click();
+    await page.getByRole('button', { name: 'صفحة 1' }).click();
+    const orgScan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    expect(orgScan.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+  });
 });

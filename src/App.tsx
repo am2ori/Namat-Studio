@@ -89,6 +89,7 @@ export function App() {
     lang,
     setFileName: session.setFileName,
     setFileHandle: session.setFileHandle,
+    setDesktopFilePath: session.setDesktopFilePath,
     markActiveTabSaved: session.markActiveTabSaved,
   });
 

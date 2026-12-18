@@ -88,7 +88,7 @@ export class TauriPlatform implements PlatformAdapter {
     if (!res || res.status === 'cancelled') {
       return { status: 'cancelled' };
     }
-    return { status: 'saved', how: 'picker', name: res.name || fileName };
+    return { status: 'saved', how: 'picker', name: res.name || fileName, fullPath: res.fullPath };
   }
 
   download(content: Uint8Array | string, fileName: string): void {

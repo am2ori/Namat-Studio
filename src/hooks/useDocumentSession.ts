@@ -251,6 +251,7 @@ export function useDocumentSession() {
     firstThumbnail: thumbnails[0],
     annotations,
     formFields,
+    isPasswordProtected: Boolean(activePassword),
   });
 
   // Free the previous PDF.js document whenever it is replaced (page edit, tab switch) or closed.
@@ -435,8 +436,9 @@ export function useDocumentSession() {
           );
         }
 
-        // Render first page thumbnail immediately for Recent Files DB (never persist password).
-        const firstThumb = await renderPageThumbnail(doc, 1, 180);
+        // Render first page thumbnail for Recent Files DB only for unlocked documents:
+        // never leak a visual thumbnail or plaintext edits of a password-protected PDF into IndexedDB.
+        const firstThumb = password ? '' : await renderPageThumbnail(doc, 1, 180);
         await saveRecentFileRecord({
           id: recId,
           fileName: name,
@@ -445,12 +447,12 @@ export function useDocumentSession() {
           lastPage: startPage,
           lastOpenedAt: Date.now(),
           fileSize: bytes.byteLength,
-          thumbnailDataUrl: firstThumb,
+          thumbnailDataUrl: firstThumb || undefined,
           pdfBytes: bytes,
-          annotations: initialAnns,
-          formFields: extractedFields,
+          annotations: password ? [] : initialAnns,
+          formFields: password ? [] : extractedFields,
         });
-        persistedRecentBytesRef.current.set(recId, bytes);
+        persistedRecentBytesRef.current.set(recId, workingBytes);
         refreshRecentFiles();
         void requestPersistentStorage(); // ask the browser to keep these files (once per page load)
 
@@ -664,7 +666,7 @@ export function useDocumentSession() {
       return;
     }
     for (const file of opened) {
-      await openNewDocumentTab(file.bytes, file.name, { handle: file.handle });
+      await openNewDocumentTab(file.bytes, file.name, { fullPath: file.fullPath, handle: file.handle });
     }
   };
 
@@ -736,6 +738,7 @@ export function useDocumentSession() {
     fileName,
     setFileName,
     desktopFilePath,
+    setDesktopFilePath,
     fileHandle,
     setFileHandle,
     pdfBytes,

@@ -6,11 +6,12 @@ assets that are copied into the app (`public/pdfjs/`), next to the copied files.
 
 | Component | Version | License | Used for |
 | :-- | :-- | :-- | :-- |
-| [PDF.js](https://github.com/mozilla/pdf.js) (`pdfjs-dist`) | 4.10.x | Apache-2.0 | Rendering pages, text and forms |
-| [pdf-lib](https://github.com/Hopding/pdf-lib) | 1.17.1 | MIT | Editing, merging and saving PDFs |
+| [PDF.js](https://github.com/mozilla/pdf.js) (`pdfjs-dist`) | 4.10.x | Apache-2.0 | Rendering pages, text layer and forms |
+| [`@cantoo/pdf-lib`](https://github.com/cantoo-scribe/pdf-lib) (maintained fork of `pdf-lib`) | 2.11.x | MIT | Editing, decrypting, merging and saving PDFs |
 | [React](https://react.dev) / React DOM | 18.3.x | MIT | User interface |
 | [Lucide](https://lucide.dev) (`lucide-react`) | 0.469.x | ISC | Icons |
-| [Zustand](https://github.com/pmndrs/zustand) | 5.x | MIT | UI state store |
+| [Zustand](https://github.com/pmndrs/zustand) | 5.1.x | MIT | UI state store |
+| [Tauri v2](https://github.com/tauri-apps/tauri) (`src-tauri/`, desktop builds) | 2.x | Apache-2.0 OR MIT | Native Windows, macOS & Linux desktop shell |
 
 ## Assets copied from PDF.js into the app
 
@@ -29,7 +30,7 @@ the network.
 
 ## Build and test tooling (not shipped to users)
 
-Vite, TypeScript, Tailwind CSS, PostCSS, ESLint, Playwright and their dependencies, each under their
-own permissive licenses.
+Vite, TypeScript, Tailwind CSS, PostCSS, ESLint, Prettier, Vitest, Playwright, axe-core and their
+dependencies, each under their own permissive licenses.
 
 If you notice a missing or incorrect entry, please open an issue.

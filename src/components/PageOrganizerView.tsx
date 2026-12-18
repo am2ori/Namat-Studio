@@ -171,7 +171,7 @@ export const PageOrganizerView: React.FC<PageOrganizerViewProps> = ({
               <button
                 type="button"
                 onClick={() => onExtractSelectedPages(selectedPages)}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition whitespace-nowrap"
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-bold shadow-sm transition whitespace-nowrap"
               >
                 <Scissors className="w-4 h-4 shrink-0" />
                 <span>{tx.extractSelectedBtn(selectedPages.length)}</span>

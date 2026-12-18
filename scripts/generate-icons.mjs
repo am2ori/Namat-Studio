@@ -86,6 +86,31 @@ function buildIco(svg, sizes) {
   return Buffer.concat([header, dir, ...images.map((i) => i.data)]);
 }
 
+// Apple Retina .icns container (PNG-compressed entries supported by macOS 10.7+ & Tauri bundler)
+function buildIcns(svg) {
+  const entries = [
+    ['icp4', 16],
+    ['icp5', 32],
+    ['icp6', 64],
+    ['ic07', 128],
+    ['ic08', 256],
+    ['ic09', 512],
+    ['ic10', 1024],
+  ].map(([type, size]) => {
+    const png = Buffer.from(renderPng(svg, size).png);
+    const chunk = Buffer.alloc(8 + png.length);
+    chunk.write(type, 0, 4, 'ascii');
+    chunk.writeUInt32BE(8 + png.length, 4);
+    png.copy(chunk, 8);
+    return chunk;
+  });
+  const totalLen = 8 + entries.reduce((sum, c) => sum + c.length, 0);
+  const header = Buffer.alloc(8);
+  header.write('icns', 0, 4, 'ascii');
+  header.writeUInt32BE(totalLen, 4);
+  return Buffer.concat([header, ...entries]);
+}
+
 const out = (p, buf) => {
   const full = resolve(root, p);
   mkdirSync(dirname(full), { recursive: true });
@@ -107,4 +132,5 @@ out('src-tauri/icons/128x128.png', Buffer.from(renderPng(masterSvg, 128).png));
 out('src-tauri/icons/128x128@2x.png', Buffer.from(renderPng(masterSvg, 256).png));
 out('src-tauri/icons/icon.png', Buffer.from(renderPng(masterSvg, 512).png));
 out('src-tauri/icons/icon.ico', fullIco);
+out('src-tauri/icons/icon.icns', buildIcns(masterSvg));
 console.log('Done.');

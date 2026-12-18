@@ -145,31 +145,40 @@ export function usePageOperations({
 
   const handleMergeFiles = async (files: FileList) => {
     if (!pdfBytes) return;
-    const extraBuffers: Uint8Array[] = [];
-    for (let i = 0; i < files.length; i++) {
-      const buf = await files[i].arrayBuffer();
-      extraBuffers.push(new Uint8Array(buf));
-    }
-    const pagesBefore = totalPages;
-    const merged = await mergePdfFilesBytes(pdfBytes, extraBuffers, password);
-    recordHistory({ pdfBytes, annotations, formFields });
-
-    // The merged-in pages may carry form fields: find them so they can be filled like the rest.
-    // Their ids come from other files and could clash with ours, so they get their own prefix.
-    const mergedDoc = await loadPdfJsDocument(merged, useVectorFontEngine, password);
     try {
-      const incoming = (await extractAllFormFields(mergedDoc, pagesBefore + 1)).map((f) => ({
-        ...f,
-        id: `merged_${Date.now().toString(36)}_${f.id}`,
-      }));
-      if (incoming.length > 0) {
-        setFormFields((prev) => [...prev, ...incoming]);
+      const extraBuffers: Uint8Array[] = [];
+      for (let i = 0; i < files.length; i++) {
+        const buf = await files[i].arrayBuffer();
+        extraBuffers.push(new Uint8Array(buf));
       }
-    } finally {
-      await destroyPdfDocument(mergedDoc);
+      const pagesBefore = totalPages;
+      const merged = await mergePdfFilesBytes(pdfBytes, extraBuffers, password);
+      recordHistory({ pdfBytes, annotations, formFields });
+
+      // The merged-in pages may carry form fields: find them so they can be filled like the rest.
+      // Their ids come from other files and could clash with ours, so they get their own prefix.
+      const mergedDoc = await loadPdfJsDocument(merged, useVectorFontEngine, password);
+      try {
+        const incoming = (await extractAllFormFields(mergedDoc, pagesBefore + 1)).map((f) => ({
+          ...f,
+          id: `merged_${Date.now().toString(36)}_${f.id}`,
+        }));
+        if (incoming.length > 0) {
+          setFormFields((prev) => [...prev, ...incoming]);
+        }
+      } finally {
+        await destroyPdfDocument(mergedDoc);
+      }
+      await reloadCurrentTabBytes(merged);
+      showToast(lang === 'ar' ? `تم دمج ${files.length} ملف بنجاح!` : `Merged ${files.length} PDF files!`);
+    } catch (err) {
+      console.error('Merge PDF error:', err);
+      showToast(
+        lang === 'ar'
+          ? 'تعذر دمج الملف، تأكد أنه ملف PDF سليم وغير محمي بكلمة مرور'
+          : 'Could not merge file. Make sure it is a valid, unlocked PDF'
+      );
     }
-    await reloadCurrentTabBytes(merged);
-    showToast(lang === 'ar' ? `تم دمج ${files.length} ملف بنجاح!` : `Merged ${files.length} PDF files!`);
   };
 
   return {
