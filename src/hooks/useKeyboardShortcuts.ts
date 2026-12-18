@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { resolveShortcut, type ShortcutCommand, type ShortcutContext } from '../services/shortcuts';
 
 export interface ShortcutHandlers {
@@ -16,7 +16,7 @@ export interface ShortcutHandlers {
  */
 export function useKeyboardShortcuts(handlers: ShortcutHandlers): void {
   const latest = useRef(handlers);
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = handlers;
   });
 

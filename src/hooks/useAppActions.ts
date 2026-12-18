@@ -55,6 +55,7 @@ export function useAppActions({
     saveAs: saveOps.handleSaveAsNewFile,
     saveCopy: saveOps.handleSaveAndDownloadPdf,
     exportFlattened: saveOps.handleExportFlattenedPdf,
+    sharePdf: saveOps.handleSharePdf,
     exportPagePng: saveOps.handleExportCurrentPagePng,
     print: saveOps.handlePrintPdf,
     openRecent: session.handleOpenRecentFile,
@@ -109,6 +110,7 @@ export function useAppActions({
     saveAs: saveOps.handleSaveAsNewFile,
     saveCopy: saveOps.handleSaveAndDownloadPdf,
     exportFlattened: saveOps.handleExportFlattenedPdf,
+    sharePdf: saveOps.handleSharePdf,
     exportPagePng: saveOps.handleExportCurrentPagePng,
   };
 

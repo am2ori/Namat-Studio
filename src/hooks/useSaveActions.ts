@@ -279,6 +279,42 @@ export function useSaveActions({
     );
   };
 
+  // Option 5 (Mobile-first): Share PDF via native iOS / Android Share Sheet ("Save to Files", WhatsApp, Mail...)
+  const handleSharePdf = async () => {
+    if (!pdfBytes) return;
+    const signatureAtShare = editSignature({
+      pdfBytes,
+      annotations,
+      formFields,
+      watermark,
+      pageNumbers,
+      metadata,
+    });
+    setIsExporting(true);
+    try {
+      const finalBytes = await buildVerifiedPdfBytes('editable');
+      if (!finalBytes) return;
+      const safeName = (fileName || 'Document.pdf').toLowerCase().endsWith('.pdf')
+        ? fileName || 'Document.pdf'
+        : `${fileName}.pdf`;
+      const res = await platform.shareFile(finalBytes, safeName, metadata.title || safeName);
+      if (res === 'cancelled') return;
+      if (res === 'unsupported') {
+        platform.download(finalBytes, safeName);
+        markActiveTabSaved(signatureAtShare);
+        showToast(lang === 'ar' ? 'تم تنزيل الملف بنجاح ✓' : 'Downloaded PDF successfully ✓');
+        return;
+      }
+      markActiveTabSaved(signatureAtShare);
+      showToast(lang === 'ar' ? 'تمت مشاركة الملف بنجاح ✓' : 'Shared PDF successfully ✓');
+    } catch (err) {
+      console.error('Share PDF error:', err);
+      showToast(saveErrorMessage(err, 'حدث خطأ أثناء مشاركة الملف', 'Error sharing PDF'));
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const handlePrintPdf = async () => {
     if (!pdfBytes) return;
     setIsExporting(true);
@@ -297,6 +333,7 @@ export function useSaveActions({
     handleSaveAsNewFile,
     handleSaveAndDownloadPdf,
     handleExportFlattenedPdf,
+    handleSharePdf,
     handleExtractPages,
     handleExportCurrentPagePng,
     handlePrintPdf,

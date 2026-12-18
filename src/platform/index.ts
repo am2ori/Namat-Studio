@@ -1,10 +1,18 @@
 import { isDesktopHost } from '../services/desktopHost';
-import { BrowserPlatform } from './browser';
+import { BrowserPlatform, isStandalonePwa } from './browser';
 import { DesktopHostPlatform } from './desktopHost';
 import { isTauriRuntime, TauriPlatform } from './tauri';
 import type { PlatformAdapter } from './types';
 
-export type { FileSource, OpenedFile, PlatformAdapter, SaveResult, WritableFileHandle } from './types';
+export { isStandalonePwa };
+export type {
+  FileSource,
+  OpenedFile,
+  PlatformAdapter,
+  SaveResult,
+  ShareResult,
+  WritableFileHandle,
+} from './types';
 
 let current: PlatformAdapter | null = null;
 

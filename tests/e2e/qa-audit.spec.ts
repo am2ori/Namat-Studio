@@ -125,8 +125,9 @@ test.describe('QA Team Full Audit Suite', () => {
     await bar.getByRole('button', { name: 'الصفحات', exact: true }).click();
     await page.getByRole('button', { name: 'صفحة فارغة' }).click();
 
-    // Now there must be 3 pages
+    // Now there must be 3 pages and marked dirty
     await expect(page.getByText('(3 صفحات)')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId('unsaved-dot')).toBeVisible();
 
     // Save and verify the saved file is valid, unlocked, and has 3 pages
     await page.keyboard.press('Control+s');

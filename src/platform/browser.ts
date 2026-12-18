@@ -120,6 +120,42 @@ export class BrowserPlatform implements PlatformAdapter {
     triggerDownload(content, fileName);
   }
 
+  canShareFiles(): boolean {
+    if (typeof navigator === 'undefined' || typeof File === 'undefined') return false;
+    const nav = navigator as Navigator & {
+      canShare?: (data?: ShareData) => boolean;
+      share?: (data?: ShareData) => Promise<void>;
+    };
+    if (typeof nav.share !== 'function' || typeof nav.canShare !== 'function') return false;
+    try {
+      const probe = new File([new Uint8Array([37, 80, 68, 70])], 'probe.pdf', {
+        type: 'application/pdf',
+      });
+      return Boolean(nav.canShare({ files: [probe] }));
+    } catch {
+      return false;
+    }
+  }
+
+  async shareFile(
+    bytes: Uint8Array,
+    fileName: string,
+    title?: string
+  ): Promise<'shared' | 'cancelled' | 'unsupported'> {
+    if (!this.canShareFiles()) return 'unsupported';
+    const safeName = (fileName || 'document.pdf').toLowerCase().endsWith('.pdf')
+      ? fileName || 'document.pdf'
+      : `${fileName}.pdf`;
+    try {
+      const file = new File([bytes], safeName, { type: 'application/pdf' });
+      await navigator.share({ files: [file], title: title || safeName });
+      return 'shared';
+    } catch (err) {
+      if (isAbort(err)) return 'cancelled';
+      throw err;
+    }
+  }
+
   print(bytes: Uint8Array): void {
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
     const printWindow = window.open(url, '_blank');
@@ -158,4 +194,12 @@ export class BrowserPlatform implements PlatformAdapter {
   async confirm(message: string): Promise<boolean> {
     return requestConfirm(message);
   }
+}
+
+/** True when the web app is already running as an installed standalone PWA on iOS, Android, or Desktop. */
+export function isStandalonePwa(): boolean {
+  if (typeof window === 'undefined') return false;
+  const nav = typeof navigator !== 'undefined' ? (navigator as Navigator & { standalone?: boolean }) : null;
+  if (nav?.standalone === true) return true;
+  return Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches);
 }

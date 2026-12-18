@@ -101,6 +101,14 @@ export class TauriPlatform implements PlatformAdapter {
     });
   }
 
+  canShareFiles(): boolean {
+    return false;
+  }
+
+  async shareFile(): Promise<'shared' | 'cancelled' | 'unsupported'> {
+    return 'unsupported';
+  }
+
   print(bytes: Uint8Array): void {
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
     const printWindow = window.open(url, '_blank');

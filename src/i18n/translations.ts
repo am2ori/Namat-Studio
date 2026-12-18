@@ -21,6 +21,7 @@ export const UI_TEXT = {
     saveAs: 'حفظ باسم في مكان جديد...',
     saveCopy: 'تنزيل نسخة معدلة (-معدل.pdf)',
     exportFlattened: 'تصدير نسخة مسطّحة نهائية (للطباعة والإرسال)',
+    sharePdf: 'مشاركة الملف (واتساب / بريد / حفظ في الملفات)...',
     exportPagePng: 'حفظ الصفحة الحالية كصورة PNG',
     printDoc: 'طباعة المستند...',
     closeCurrentTab: 'إغلاق التبويب الحالي',
@@ -43,6 +44,7 @@ export const UI_TEXT = {
     // Toolbar Actions
     btnOpen: 'فتح',
     btnSave: 'حفظ',
+    btnShare: 'مشاركة',
     btnSaveOptions: 'خيارات الحفظ',
     btnSlideshow: 'شرائح العرض',
     btnFullscreen: 'ملء الشاشة',
@@ -124,6 +126,7 @@ export const UI_TEXT = {
     saveAs: 'Save As (Choose Location)...',
     saveCopy: 'Download Modified Copy',
     exportFlattened: 'Flatten & Export Final PDF',
+    sharePdf: 'Share PDF (Save to Files / Apps)...',
     exportPagePng: 'Export Current Page as PNG',
     printDoc: 'Print Document...',
     closeCurrentTab: 'Close Current Tab',
@@ -146,6 +149,7 @@ export const UI_TEXT = {
     // Toolbar Actions
     btnOpen: 'Open',
     btnSave: 'Save',
+    btnShare: 'Share',
     btnSaveOptions: 'Save Options',
     btnSlideshow: 'Slideshow',
     btnFullscreen: 'Fullscreen',

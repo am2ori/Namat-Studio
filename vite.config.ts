@@ -30,7 +30,7 @@ function serviceWorkerPrecachePlugin(): Plugin {
       };
       walk(outDir);
       const precache = files.filter(
-        (f) => f !== '/sw.js' && !f.endsWith('.map') && f !== '/version.json'
+        (f) => f !== '/sw.js' && !f.endsWith('.map') && f !== '/version.json' && f !== '/_headers'
       );
       const swPath = join(outDir, 'sw.js');
       const template = readFileSync(swPath, 'utf8');

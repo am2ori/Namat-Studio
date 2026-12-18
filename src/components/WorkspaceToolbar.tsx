@@ -29,6 +29,7 @@ import {
   Save,
   ScrollText,
   Search,
+  Share2,
   Sparkles,
   Square,
   Stamp,
@@ -38,6 +39,7 @@ import {
 } from 'lucide-react';
 import { getTranslations } from '../i18n/translations';
 import { AppLanguage, AppWorkspaceTab, PageViewMode, ToolType } from '../types/pdf';
+import { getPlatform } from '../platform';
 import type { MenuId } from './AppMenuBar';
 
 /** Everything the toolbar can do. The toolbar only calls these; it knows nothing about how they work. */
@@ -64,6 +66,7 @@ export interface WorkspaceToolbarActions {
   saveAs: () => void;
   saveCopy: () => void;
   exportFlattened: () => void;
+  sharePdf: () => void;
   exportPagePng: () => void;
 }
 
@@ -105,10 +108,10 @@ export function WorkspaceToolbar({
   const t = getTranslations(lang);
 
   return (
-    <div className="bg-white dark:bg-[#14161D] border-b border-stone-200 dark:border-white/10 px-2.5 py-1.5 flex items-center justify-between gap-2 z-30 shadow-sm shrink-0">
+    <div className="bg-white dark:bg-[#14161D] border-b border-stone-200 dark:border-white/10 px-2 sm:px-2.5 py-1.5 flex flex-wrap md:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 z-30 shadow-sm shrink-0">
       {/* Left/Start: Compact Mode Switcher Pills */}
       {!isViewOnlyLocked ? (
-        <div className="flex items-center bg-stone-100 dark:bg-[#0B0C0F] p-0.5 rounded-xl border border-stone-200/80 dark:border-white/10 shrink-0">
+        <div className="order-1 flex items-center bg-stone-100 dark:bg-[#0B0C0F] p-0.5 rounded-xl border border-stone-200/80 dark:border-white/10 shrink-0">
           {[
             { id: 'read', label: t.tabRead, icon: BookOpen },
             { id: 'edit', label: t.tabEdit, icon: Edit3 },
@@ -121,28 +124,30 @@ export function WorkspaceToolbar({
               <button
                 key={tab.id}
                 type="button"
+                title={tab.label}
+                aria-label={tab.label}
                 onClick={() => actions.setActiveTab(tab.id as AppWorkspaceTab)}
-                className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-extrabold whitespace-nowrap shrink-0 transition ${
+                className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-xs font-extrabold whitespace-nowrap shrink-0 transition ${
                   active
                     ? 'bg-[#E11D48] text-white shadow-sm'
                     : 'text-slate-600 dark:text-slate-400 hover:text-[#111216] dark:hover:text-white'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{tab.label}</span>
+                <span className={active ? 'inline' : 'hidden sm:inline'}>{tab.label}</span>
               </button>
             );
           })}
         </div>
       ) : (
-        <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs font-extrabold whitespace-nowrap shrink-0">
+        <div className="order-1 flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs font-extrabold whitespace-nowrap shrink-0">
           <Lock className="w-3.5 h-3.5 shrink-0" />
           <span>{t.btnLockView}</span>
         </div>
       )}
 
-      {/* Center: Horizontally Scrollable Contextual Tools */}
-      <div className="flex items-center overflow-x-auto no-scrollbar py-0.5 min-w-0 flex-1">
+      {/* Center: Horizontally Scrollable Contextual Tools (dedicated full-width thumb row on phones < 768px) */}
+      <div className="order-3 md:order-2 basis-full md:basis-auto w-full md:w-auto flex items-center overflow-x-auto no-scrollbar pt-1 md:pt-0 py-0.5 border-t border-stone-200/70 dark:border-white/10 md:border-t-0 min-w-0 flex-1">
         {/* Centred when there is room; when the tools overflow, the row starts at the edge and scrolls.
             (justify-center on an overflowing row cuts off the buttons on the side scrolling cannot reach.) */}
         <div className="flex items-center gap-1 mx-auto">
@@ -454,7 +459,7 @@ export function WorkspaceToolbar({
       </div>
 
       {/* Right/End: Primary Actions (Slideshow F5 + Lock View-Only + Open + Multi-Save Split Button) */}
-      <div className="flex items-center gap-1.5 shrink-0">
+      <div className="order-2 md:order-3 flex items-center gap-1 sm:gap-1.5 shrink-0">
         {/* Slideshow Button */}
         <button
           type="button"
@@ -583,6 +588,22 @@ export function WorkspaceToolbar({
             </div>
           )}
         </div>
+
+        {/* Native Mobile Share Sheet Button (iOS / Android PWA & mobile-native) */}
+        {getPlatform().canShareFiles() && (
+          <button
+            type="button"
+            data-testid="toolbar-share-btn"
+            disabled={isExporting}
+            onClick={actions.sharePdf}
+            title={t.sharePdf}
+            aria-label={t.btnShare}
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-extrabold text-xs whitespace-nowrap shadow-sm transition shrink-0"
+          >
+            <Share2 className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline">{t.btnShare}</span>
+          </button>
+        )}
       </div>
     </div>
   );

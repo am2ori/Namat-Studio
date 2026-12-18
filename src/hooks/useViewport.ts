@@ -23,6 +23,20 @@ export function fitScaleForWidth(
   return Math.max(MIN_SCALE, Math.min(MAX_AUTO_FIT_SCALE, +fitted.toFixed(2)));
 }
 
+/**
+ * Computes the next zoom scale during a two-finger pinch gesture on touch devices,
+ * clamped cleanly between MIN_SCALE and MAX_SCALE. Pure so it can be unit-tested.
+ */
+export function pinchScale(startScale: number, startDistance: number, currentDistance: number): number {
+  if (startDistance <= 0 || currentDistance <= 0) return startScale;
+  const next = startScale * (currentDistance / startDistance);
+  return Math.max(MIN_SCALE, Math.min(MAX_SCALE, +next.toFixed(2)));
+}
+
+function touchDistance(t0: { clientX: number; clientY: number }, t1: { clientX: number; clientY: number }) {
+  return Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+}
+
 export interface ViewportDeps {
   pdfDoc: pdfjsLib.PDFDocumentProxy | null;
   currentPage: number;
@@ -31,7 +45,7 @@ export interface ViewportDeps {
   activeTab: AppWorkspaceTab;
 }
 
-/** Zoom: the page scale, automatic "fit width", and the width of the current page. */
+/** Zoom: the page scale, automatic "fit width", two-finger pinch-to-zoom, and the width of the current page. */
 export function useViewport({
   pdfDoc,
   currentPage,
@@ -42,6 +56,8 @@ export function useViewport({
   const mainViewportRef = useRef<HTMLElement | null>(null);
   const [basePageWidth, setBasePageWidth] = useState<number>(595.28);
   const [scale, setScale] = useState<number>(1);
+  const scaleRef = useRef<number>(1);
+  scaleRef.current = scale;
   const [isAutoFit, setIsAutoFit] = useState<boolean>(true);
 
   const computeFitScaleForWidth = useCallback(
@@ -77,6 +93,50 @@ export function useViewport({
       })
       .catch(() => {});
   }, [pdfDoc, currentPage, isAutoFit, pageViewMode, computeFitScaleForWidth]);
+
+  // Native-feel two-finger pinch-to-zoom directly on the PDF reading area (re-renders vector PDF crisply
+  // without zooming the app's toolbars or status bar).
+  useEffect(() => {
+    const el = mainViewportRef.current;
+    if (!el || !pdfDoc) return;
+
+    let pinchStartDist = 0;
+    let pinchStartScale = 1;
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        pinchStartDist = touchDistance(e.touches[0], e.touches[1]);
+        pinchStartScale = scaleRef.current;
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 2 && pinchStartDist > 0) {
+        e.preventDefault();
+        const curDist = touchDistance(e.touches[0], e.touches[1]);
+        const next = pinchScale(pinchStartScale, pinchStartDist, curDist);
+        setIsAutoFit(false);
+        setScale(next);
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) {
+        pinchStartDist = 0;
+      }
+    };
+
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('touchend', onTouchEnd, { passive: true });
+    el.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, [pdfDoc, activeTab]);
 
   const zoomBy = useCallback((delta: number) => {
     setIsAutoFit(false);

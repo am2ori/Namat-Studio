@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   Save,
   FileCheck,
+  Share2,
 } from 'lucide-react';
 import { AppLanguage, WatermarkSettings, PageNumberSettings, PdfDocumentMetadata } from '../types/pdf';
 
@@ -24,6 +25,7 @@ interface ToolsAndSaveViewProps {
   onSaveAs?: () => void;
   onExportPdf: () => void;
   onExportFlattened?: () => void;
+  onSharePdf?: () => void;
   onExportCurrentPagePng: () => void;
   onPrint: () => void;
   isExporting: boolean;
@@ -43,6 +45,7 @@ const TEXT = {
     saveAsBtn: 'حفظ باسم...',
     saveCopyBtn: 'تنزيل نسخة معدلة',
     exportFlattenedBtn: 'تصدير نسخة مسطّحة نهائية (للطباعة والإرسال)',
+    shareBtn: 'مشاركة الملف',
     savePngBtn: 'حفظ الصفحة كصورة',
     printBtn: 'طباعة',
     wmTitle: 'العلامة المائية (Watermark)',
@@ -84,6 +87,7 @@ const TEXT = {
     saveAsBtn: 'Save As...',
     saveCopyBtn: 'Download Modified Copy',
     exportFlattenedBtn: 'Flatten & Export Final PDF',
+    shareBtn: 'Share PDF',
     savePngBtn: 'Export Page as PNG',
     printBtn: 'Print',
     wmTitle: 'Document Watermark',
@@ -128,6 +132,7 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
   onSaveAs,
   onExportPdf,
   onExportFlattened,
+  onSharePdf,
   onExportCurrentPagePng,
   onPrint,
   isExporting,
@@ -201,6 +206,18 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
               >
                 <FileCheck className="w-4 h-4 shrink-0" />
                 <span className="truncate">{tx.exportFlattenedBtn}</span>
+              </button>
+            )}
+
+            {onSharePdf && (
+              <button
+                type="button"
+                disabled={isExporting}
+                onClick={onSharePdf}
+                className="px-4 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs sm:text-sm flex items-center gap-1.5 transition whitespace-nowrap shadow-md"
+              >
+                <Share2 className="w-4 h-4 shrink-0" />
+                <span>{tx.shareBtn}</span>
               </button>
             )}
 

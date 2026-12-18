@@ -1,0 +1,55 @@
+name: Deploy Mobile & Web PWA (GitHub Pages)
+
+# Manual one-click HTTPS PWA deployment to GitHub Pages (Actions > Deploy Mobile & Web PWA > Run workflow).
+# Once the repository owner sets Settings > Pages > Source = "GitHub Actions" (and optionally a custom domain),
+# triggering this workflow publishes the 100% offline-capable PWA for iPhone, iPad, Android, and desktop browsers.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-deploy
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    name: Build & Deploy PWA
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build & verify bundle budget
+        run: |
+          npm run build
+          npm run check:bundle
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload PWA artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

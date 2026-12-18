@@ -53,7 +53,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   const t = getTranslations(lang);
 
   return (
-    <footer className="bg-white dark:bg-[#14161D] border-t border-stone-200 dark:border-white/10 px-2.5 py-1.5 flex items-center justify-between gap-2 z-30 shrink-0 overflow-x-auto no-scrollbar">
+    <footer className="bg-white dark:bg-[#14161D] border-t border-stone-200 dark:border-white/10 px-2.5 py-1.5 pb-safe px-safe flex items-center justify-between gap-2 z-30 shrink-0 overflow-x-auto no-scrollbar">
       {/* Left: Sidebar Toggle + Version & Attribution Pill */}
       <div className="flex items-center gap-1.5 shrink-0">
         <button

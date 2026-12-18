@@ -159,8 +159,21 @@ export function WorkspaceMain({
           <aside
             data-testid="tools-inspector-drawer"
             aria-label={lang === 'ar' ? 'أدوات وحفظ' : 'Tools & Save'}
-            className="w-full max-w-sm lg:max-w-[380px] border-s border-stone-200 dark:border-white/10 bg-[#FAF9F6] dark:bg-[#14161D] flex flex-col shrink-0 z-20 shadow-xl"
+            className="fixed inset-0 md:static md:inset-auto w-full md:w-[360px] lg:w-[380px] border-s border-stone-200 dark:border-white/10 bg-[#FAF9F6] dark:bg-[#14161D] flex flex-col shrink-0 z-40 md:z-20 shadow-2xl md:shadow-xl"
           >
+            <div className="flex md:hidden items-center justify-between px-4 py-2.5 bg-[#111318] text-white border-b border-white/10 shrink-0 pt-safe">
+              <span className="font-extrabold text-xs">
+                {lang === 'ar' ? 'أدوات وحفظ ومشاركة المستند' : 'Document Tools, Save & Share'}
+              </span>
+              <button
+                type="button"
+                data-testid="close-mobile-tools-drawer"
+                onClick={() => setActiveTab('read')}
+                className="px-3 py-1 rounded-lg bg-[#E11D48] hover:bg-[#BE123C] text-white font-extrabold text-xs transition"
+              >
+                {lang === 'ar' ? 'العودة للمستند' : 'Back to PDF'}
+              </button>
+            </div>
             <Suspense fallback={<Loading />}>
               <ToolsAndSaveView
                 drawer
@@ -174,6 +187,7 @@ export function WorkspaceMain({
                 onSaveAs={saveOps.handleSaveAsNewFile}
                 onExportPdf={saveOps.handleSaveAndDownloadPdf}
                 onExportFlattened={saveOps.handleExportFlattenedPdf}
+                onSharePdf={saveOps.handleSharePdf}
                 onExportCurrentPagePng={saveOps.handleExportCurrentPagePng}
                 onPrint={saveOps.handlePrintPdf}
                 isExporting={saveOps.isExporting}

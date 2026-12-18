@@ -43,8 +43,16 @@ export type SaveResult =
       handle?: WritableFileHandle;
     };
 
+export type ShareResult = 'shared' | 'cancelled' | 'unsupported';
+
 export interface PlatformAdapter {
-  readonly kind: 'browser' | 'desktop-host' | 'tauri';
+  /**
+   * - `browser`: web tab or installed mobile/desktop PWA
+   * - `desktop-host`: legacy Windows local C# host
+   * - `tauri`: Tauri v2 native desktop shell
+   * - `mobile-native`: reserved for future App Store / Google Play native wrapper (Capacitor / Tauri Mobile)
+   */
+  readonly kind: 'browser' | 'desktop-host' | 'tauri' | 'mobile-native';
 
   /**
    * Shows the native "open" dialog. Resolves to the chosen files (empty when the user cancelled), or
@@ -60,6 +68,12 @@ export interface PlatformAdapter {
 
   /** Hands a file to the user as a download. `content` is raw bytes or a data URL. */
   download(content: Uint8Array | string, fileName: string): void;
+
+  /** True when the OS offers a native file Share Sheet (iOS/Android PWA or mobile-native app). */
+  canShareFiles(): boolean;
+
+  /** Opens the native OS Share Sheet (WhatsApp, Mail, AirDrop, Save to Files) for a PDF file. */
+  shareFile(bytes: Uint8Array, fileName: string, title?: string): Promise<ShareResult>;
 
   /** Opens the print dialog for a PDF. */
   print(bytes: Uint8Array): void;

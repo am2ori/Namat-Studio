@@ -6,7 +6,7 @@ vi.mock('../../src/services/desktopHost', () => ({
 }));
 
 import { hostFetch } from '../../src/services/desktopHost';
-import { BrowserPlatform, WriteVerificationError } from '../../src/platform/browser';
+import { BrowserPlatform, isStandalonePwa, WriteVerificationError } from '../../src/platform/browser';
 import { DesktopHostPlatform, HOST_POLL_INTERVAL_MS } from '../../src/platform/desktopHost';
 import { isTauriRuntime, TauriPlatform } from '../../src/platform/tauri';
 import type { WritableFileHandle } from '../../src/platform/types';
@@ -172,6 +172,47 @@ describe('BrowserPlatform', () => {
     new BrowserPlatform().onExternalFileOpen((f) => void received.push(f.name));
     await consumer!({ files: [handle] });
     expect(received).toEqual(['launched.pdf']);
+  });
+
+  it('shares PDF files via Web Share API Level 2 and handles user cancellation', async () => {
+    stubBrowser();
+    vi.stubGlobal('navigator', {});
+    expect(new BrowserPlatform().canShareFiles()).toBe(false);
+    expect(await new BrowserPlatform().shareFile(BYTES, 'doc.pdf')).toBe('unsupported');
+
+    const sharedCalls: ShareData[] = [];
+    vi.stubGlobal('navigator', {
+      canShare: (d?: ShareData) => Boolean(d?.files && d.files.length > 0),
+      share: vi.fn(async (d: ShareData) => {
+        sharedCalls.push(d);
+      }),
+    });
+    expect(new BrowserPlatform().canShareFiles()).toBe(true);
+    expect(await new BrowserPlatform().shareFile(BYTES, 'invoice', 'My Invoice')).toBe('shared');
+    expect(sharedCalls).toHaveLength(1);
+    expect(sharedCalls[0].files?.[0].name).toBe('invoice.pdf');
+    expect(sharedCalls[0].title).toBe('My Invoice');
+
+    vi.stubGlobal('navigator', {
+      canShare: () => true,
+      share: vi.fn(async () => {
+        throw abort();
+      }),
+    });
+    expect(await new BrowserPlatform().shareFile(BYTES, 'invoice.pdf')).toBe('cancelled');
+  });
+
+  it('detects standalone PWA mode on iOS and Android/Desktop', () => {
+    stubBrowser();
+    vi.stubGlobal('navigator', {});
+    expect(isStandalonePwa()).toBe(false);
+
+    vi.stubGlobal('navigator', { standalone: true });
+    expect(isStandalonePwa()).toBe(true);
+
+    vi.stubGlobal('navigator', {});
+    stubBrowser({ matchMedia: (q: string) => ({ matches: q.includes('standalone') }) });
+    expect(isStandalonePwa()).toBe(true);
   });
 });
 

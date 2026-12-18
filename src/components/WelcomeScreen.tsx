@@ -3,7 +3,7 @@ import { Clock, FileText, FileUp, HardDrive, Plus, Smartphone, Trash2, X } from 
 import { getTranslations } from '../i18n/translations';
 import { AppLanguage, RecentPdfFileMeta } from '../types/pdf';
 import { APP_VERSION, APP_AUTHOR, APP_WEBSITE, APP_WEBSITE_LABEL } from '../version';
-import { getPlatform } from '../platform';
+import { getPlatform, isStandalonePwa } from '../platform';
 
 function formatBytesMb(bytes: number): string {
   const mb = bytes / (1024 * 1024);
@@ -39,7 +39,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   onOpenAbout,
 }) => {
   const t = getTranslations(lang);
-  const isBrowser = getPlatform().kind === 'browser';
+  const isBrowser = getPlatform().kind === 'browser' && !isStandalonePwa();
   const [storageInfo, setStorageInfo] = useState<{ usage: number; quota?: number } | null>(null);
 
   useEffect(() => {

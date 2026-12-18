@@ -22,6 +22,7 @@ import {
   Printer,
   Save,
   ScrollText,
+  Share2,
   Smartphone,
   Stamp,
   Sun,
@@ -31,7 +32,7 @@ import {
 import { getTranslations } from '../i18n/translations';
 import { AppLanguage, PageViewMode, RecentPdfFileMeta } from '../types/pdf';
 import { APP_VERSION, APP_AUTHOR, APP_WEBSITE, APP_WEBSITE_LABEL } from '../version';
-import { getPlatform } from '../platform';
+import { getPlatform, isStandalonePwa } from '../platform';
 
 export type MenuId = 'file' | 'view' | 'edit' | 'saveDropdown';
 
@@ -44,6 +45,7 @@ export interface AppMenuActions {
   saveAs: () => void;
   saveCopy: () => void;
   exportFlattened: () => void;
+  sharePdf: () => void;
   exportPagePng: () => void;
   print: () => void;
   openRecent: (rec: RecentPdfFileMeta) => void;
@@ -94,11 +96,15 @@ export const AppMenuBar: React.FC<AppMenuBarProps> = ({
 }) => {
   const t = getTranslations(lang);
 
+  const platform = getPlatform();
+  const canShare = platform.canShareFiles();
+  const showInstallBtn = platform.kind === 'browser' && !isStandalonePwa();
+
   return (
     <nav
       data-testid="app-menu-bar"
       aria-label={t.brandShort}
-      className="bg-[#111318] text-slate-100 border-b border-white/10 px-2.5 py-1 flex items-center justify-between gap-2 text-xs z-40 shrink-0"
+      className="bg-[#111318] text-slate-100 border-b border-white/10 px-2.5 py-1 pt-safe px-safe flex items-center justify-between gap-2 text-xs z-40 shrink-0"
     >
       <div className="flex items-center gap-1 min-w-0">
         {/* Unified App Icon + Brand + Version Badge (Matches Taskbar & PDF File Icon!) */}
@@ -225,6 +231,20 @@ export const AppMenuBar: React.FC<AppMenuBarProps> = ({
                     <FileCheck className="w-4 h-4 text-[#E11D48] shrink-0" />
                     <span>{t.exportFlattened}</span>
                   </button>
+
+                  {canShare && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenMenuId(null);
+                        actions.sharePdf();
+                      }}
+                      className="w-full px-3.5 py-2 text-start hover:bg-emerald-50 dark:hover:bg-slate-800 flex items-center gap-2.5 font-extrabold text-emerald-700 dark:text-emerald-400 whitespace-nowrap"
+                    >
+                      <Share2 className="w-4 h-4 shrink-0" />
+                      <span>{t.sharePdf}</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -552,8 +572,8 @@ export const AppMenuBar: React.FC<AppMenuBarProps> = ({
           <span className="text-emerald-400">• {APP_WEBSITE_LABEL}</span>
         </a>
 
-        {/* Multi-device Install Info Button (browser only) */}
-        {getPlatform().kind === 'browser' && (
+        {/* Multi-device Install Info Button (browser tab only; hidden once installed as standalone PWA) */}
+        {showInstallBtn && (
           <button
             type="button"
             onClick={() => actions.openInstall()}
