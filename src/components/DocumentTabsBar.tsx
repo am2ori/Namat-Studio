@@ -97,7 +97,7 @@ export const DocumentTabsBar: React.FC<DocumentTabsBarProps> = ({
       <button
         type="button"
         onClick={onOpenNew}
-        className="flex items-center gap-1 px-2 py-1 mb-0.5 rounded-lg bg-rose-600/10 hover:bg-rose-600/20 text-rose-700 dark:text-rose-300 text-[11px] font-extrabold whitespace-nowrap transition shrink-0"
+        className="flex items-center gap-1 px-2 py-1 mb-0.5 rounded-lg bg-rose-600/10 hover:bg-rose-600/20 text-rose-800 dark:text-rose-300 text-[11px] font-extrabold whitespace-nowrap transition shrink-0"
         title={t.openInNewTab}
       >
         <Plus className="w-3.5 h-3.5" />

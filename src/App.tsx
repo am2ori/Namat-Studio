@@ -94,6 +94,7 @@ export function App() {
 
   const pageOps = usePageOperations({
     pdfBytes: session.pdfBytes,
+    password: session.activePassword,
     annotations: session.annotations,
     formFields: session.formFields,
     totalPages: session.totalPages,

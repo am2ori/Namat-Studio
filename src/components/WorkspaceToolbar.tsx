@@ -195,7 +195,7 @@ export function WorkspaceToolbar({
                 <button
                   type="button"
                   onClick={actions.fillAnywhere}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#059669] hover:bg-emerald-700 text-white text-xs font-extrabold whitespace-nowrap shrink-0 transition"
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold whitespace-nowrap shrink-0 transition"
                 >
                   <Type className="w-3.5 h-3.5" />
                   <span>{t.btnFillAnywhere}</span>
@@ -392,6 +392,8 @@ export function WorkspaceToolbar({
                 <button
                   type="button"
                   onClick={() => actions.setActiveTool('rect')}
+                  title={lang === 'ar' ? 'مستطيل' : 'Rectangle'}
+                  aria-label={lang === 'ar' ? 'مستطيل' : 'Rectangle'}
                   className={`p-1 rounded-lg ${
                     activeTool === 'rect' ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300'
                   }`}
@@ -401,6 +403,8 @@ export function WorkspaceToolbar({
                 <button
                   type="button"
                   onClick={() => actions.setActiveTool('circle')}
+                  title={lang === 'ar' ? 'دائرة' : 'Circle'}
+                  aria-label={lang === 'ar' ? 'دائرة' : 'Circle'}
                   className={`p-1 rounded-lg ${
                     activeTool === 'circle' ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300'
                   }`}
@@ -410,6 +414,8 @@ export function WorkspaceToolbar({
                 <button
                   type="button"
                   onClick={() => actions.setActiveTool('arrow')}
+                  title={lang === 'ar' ? 'سهم' : 'Arrow'}
+                  aria-label={lang === 'ar' ? 'سهم' : 'Arrow'}
                   className={`p-1 rounded-lg ${
                     activeTool === 'arrow' ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300'
                   }`}
@@ -490,7 +496,7 @@ export function WorkspaceToolbar({
             type="button"
             disabled={isExporting}
             onClick={actions.saveOverwrite}
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-s-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs whitespace-nowrap shadow-sm transition"
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-s-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs whitespace-nowrap shadow-sm transition"
             title={t.saveOverwrite}
           >
             <Save className="w-3.5 h-3.5 shrink-0" />

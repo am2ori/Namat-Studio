@@ -208,7 +208,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           onClick={onFitWidth}
           className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-extrabold whitespace-nowrap transition ${
             isAutoFit
-              ? 'bg-rose-50 dark:bg-rose-950/60 text-[#E11D48] dark:text-rose-400'
+              ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400'
               : 'bg-stone-100 dark:bg-white/5 text-slate-700 dark:text-slate-300'
           }`}
           title={t.fitWidth}

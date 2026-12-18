@@ -12,6 +12,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 - Switching back to another document tab now restores the exact page you left it on instead of jumping to the top.
 - Adding a blank page at the end of a document now opens that newly inserted page instead of clamping to the previous page count.
+- **QA audit fixes:** page operations (rotate, delete, duplicate, move, insert blank, merge, extract) now decrypt password-protected PDFs cleanly via `loadDocForPageOp` instead of saving corrupted/encrypted streams; fixed 5 light-mode WCAG 2.1 AA color-contrast issues (`WorkspaceToolbar`, `DocumentTabsBar`, `ThumbnailsSidebar`, `StatusBar`); added missing localized `title` and `aria-label` attributes to rectangle, circle, and arrow shape buttons (`tests/e2e/qa-audit.spec.ts`).
 
 ### Added
 - **Editable save format vs. Flatten & Export (Phase 2.2):** `Ctrl+S` (Save) and Save As now embed standard PDF `/Annots` (`Square`, `Circle`, `Line` with arrows, `Ink`, `Highlight`, `Text`, `FreeText`) plus a schema-versioned `namat-studio-edits.v1.json` attachment and tagged `/NamatOverlay` streams, so reopening the file on any device restores all annotations, form field values, watermarks, and page numbers without duplicating visuals. A dedicated **Flatten & Export Final PDF** (`تصدير نسخة مسطّحة نهائية`) option burns everything permanently for official sharing and printing.

@@ -132,7 +132,7 @@ export const ThumbnailsSidebar: React.FC<ThumbnailsSidebarProps> = ({
 
         {canMerge && (
           <div className="p-2 border-t border-stone-200 dark:border-white/10">
-            <label className="w-full py-1.5 px-2.5 rounded-xl bg-stone-100 hover:bg-rose-50 dark:bg-white/5 dark:hover:bg-rose-950/30 text-[#E11D48] dark:text-rose-400 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition">
+            <label className="w-full py-1.5 px-2.5 rounded-xl bg-stone-100 hover:bg-rose-50 dark:bg-white/5 dark:hover:bg-rose-950/30 text-rose-700 dark:text-rose-400 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition">
               <FilePlus2 className="w-3.5 h-3.5" />
               <span>{lang === 'ar' ? 'دمج ملف PDF' : 'Merge PDF'}</span>
               <input

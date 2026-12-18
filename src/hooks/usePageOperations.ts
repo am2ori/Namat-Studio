@@ -21,6 +21,7 @@ import { showToast } from '../state/uiStore';
 
 export interface PageOperationsDeps {
   pdfBytes: Uint8Array | null;
+  password?: string;
   annotations: PdfAnnotation[];
   formFields: PdfFormField[];
   totalPages: number;
@@ -41,6 +42,7 @@ export interface PageOperationsDeps {
  */
 export function usePageOperations({
   pdfBytes,
+  password,
   annotations,
   formFields,
   totalPages,
@@ -55,7 +57,7 @@ export function usePageOperations({
   // Page Organization Operations
   const handleRotatePage = async (pageNum: number, delta: 90 | -90) => {
     if (!pdfBytes) return;
-    const updated = await rotatePageBytes(pdfBytes, pageNum, delta);
+    const updated = await rotatePageBytes(pdfBytes, pageNum, delta, password);
     recordHistory({ pdfBytes, annotations, formFields });
     setAnnotations((prev) => rotateAnnotationsForPage(prev, pageNum, delta));
     setFormFields((prev) => rotateFormFieldsForPage(prev, pageNum, delta));
@@ -65,7 +67,7 @@ export function usePageOperations({
 
   const handleRotateAllPages = async (delta: 90 | -90) => {
     if (!pdfBytes) return;
-    const updated = await rotateAllPagesBytes(pdfBytes, delta);
+    const updated = await rotateAllPagesBytes(pdfBytes, delta, password);
     recordHistory({ pdfBytes, annotations, formFields });
     setAnnotations((prev) => {
       let next = prev;
@@ -88,7 +90,7 @@ export function usePageOperations({
   const handleDeletePage = async (pageNum: number) => {
     if (!pdfBytes) return;
     try {
-      const updated = await deletePageBytes(pdfBytes, pageNum);
+      const updated = await deletePageBytes(pdfBytes, pageNum, password);
       recordHistory({ pdfBytes, annotations, formFields });
       setAnnotations((prev) =>
         prev
@@ -109,7 +111,7 @@ export function usePageOperations({
 
   const handleDuplicatePage = async (pageNum: number) => {
     if (!pdfBytes) return;
-    const updated = await duplicatePageBytes(pdfBytes, pageNum);
+    const updated = await duplicatePageBytes(pdfBytes, pageNum, password);
     recordHistory({ pdfBytes, annotations, formFields });
     setAnnotations((prev) => remapAnnotationsOnPageDuplicate(prev, pageNum));
     setFormFields((prev) => remapAnnotationsOnPageDuplicate(prev, pageNum));
@@ -119,7 +121,7 @@ export function usePageOperations({
 
   const handleMovePage = async (fromPage: number, toPage: number) => {
     if (!pdfBytes) return;
-    const updated = await movePageBytes(pdfBytes, fromPage, toPage);
+    const updated = await movePageBytes(pdfBytes, fromPage, toPage, password);
     recordHistory({ pdfBytes, annotations, formFields });
     setAnnotations((prev) => remapAnnotationsOnPageMove(prev, fromPage, toPage));
     setFormFields((prev) => remapAnnotationsOnPageMove(prev, fromPage, toPage));
@@ -132,7 +134,7 @@ export function usePageOperations({
 
   const handleInsertBlankPage = async (afterPage: number) => {
     if (!pdfBytes) return;
-    const updated = await insertBlankPageBytes(pdfBytes, afterPage);
+    const updated = await insertBlankPageBytes(pdfBytes, afterPage, password);
     recordHistory({ pdfBytes, annotations, formFields });
     setAnnotations((prev) => remapAnnotationsOnPageInsert(prev, afterPage));
     setFormFields((prev) => remapAnnotationsOnPageInsert(prev, afterPage));
@@ -149,12 +151,12 @@ export function usePageOperations({
       extraBuffers.push(new Uint8Array(buf));
     }
     const pagesBefore = totalPages;
-    const merged = await mergePdfFilesBytes(pdfBytes, extraBuffers);
+    const merged = await mergePdfFilesBytes(pdfBytes, extraBuffers, password);
     recordHistory({ pdfBytes, annotations, formFields });
 
     // The merged-in pages may carry form fields: find them so they can be filled like the rest.
     // Their ids come from other files and could clash with ours, so they get their own prefix.
-    const mergedDoc = await loadPdfJsDocument(merged, useVectorFontEngine);
+    const mergedDoc = await loadPdfJsDocument(merged, useVectorFontEngine, password);
     try {
       const incoming = (await extractAllFormFields(mergedDoc, pagesBefore + 1)).map((f) => ({
         ...f,

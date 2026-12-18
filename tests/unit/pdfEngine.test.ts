@@ -349,3 +349,28 @@ describe('findSearchMatches', () => {
     expect(hits.map((h) => h.occurrenceIndexInPage)).toEqual([0, 1, 2]);
   });
 });
+
+describe('page operations on password-protected PDFs', () => {
+  it('rotates, inserts blank page, and deletes page on an encrypted PDF when password is provided', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const encBytes = new Uint8Array(
+      readFileSync(resolve(process.cwd(), 'tests/fixtures/password-protected.pdf'))
+    );
+
+    const rotated = await rotatePageBytes(encBytes, 1, 90, 'namat123');
+    const rotatedDoc = await PDFDocument.load(rotated);
+    expect(rotatedDoc.isEncrypted).toBe(false);
+    expect(rotatedDoc.getPage(0).getRotation().angle).toBe(90);
+
+    const withBlank = await insertBlankPageBytes(encBytes, 2, 'namat123');
+    const blankDoc = await PDFDocument.load(withBlank);
+    expect(blankDoc.isEncrypted).toBe(false);
+    expect(blankDoc.getPageCount()).toBe(3);
+
+    const deleted = await deletePageBytes(encBytes, 2, 'namat123');
+    const deletedDoc = await PDFDocument.load(deleted);
+    expect(deletedDoc.isEncrypted).toBe(false);
+    expect(deletedDoc.getPageCount()).toBe(1);
+  });
+});

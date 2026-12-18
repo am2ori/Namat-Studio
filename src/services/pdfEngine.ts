@@ -1346,15 +1346,31 @@ export async function verifyPdfOutput(bytes: Uint8Array, expectedPageCount?: num
 }
 
 /**
+ * Load a PDF for page-level mutations. When a user password is present, decrypt and copy pages
+ * into a fresh document so `/Encrypt` is stripped and subsequent saves/operations remain unlocked.
+ */
+async function loadDocForPageOp(pdfBytes: Uint8Array, password?: string) {
+  const { PDFDocument } = await loadPdfLib();
+  const loadOpts = password ? { password } : { ignoreEncryption: true };
+  const loaded = await PDFDocument.load(pdfBytes, loadOpts as Parameters<typeof PDFDocument.load>[1]);
+  if (!password) return loaded;
+  const clean = await PDFDocument.create();
+  const copied = await clean.copyPages(loaded, loaded.getPageIndices());
+  copied.forEach((p) => clean.addPage(p));
+  return clean;
+}
+
+/**
  * Page Organization Operations
  */
 export async function rotatePageBytes(
   pdfBytes: Uint8Array,
   pageNumber: number,
-  deltaDegrees: 90 | -90 | 180
+  deltaDegrees: 90 | -90 | 180,
+  password?: string
 ): Promise<Uint8Array> {
-  const { PDFDocument, degrees } = await loadPdfLib();
-  const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+  const { degrees } = await loadPdfLib();
+  const doc = await loadDocForPageOp(pdfBytes, password);
   const page = doc.getPage(pageNumber - 1);
   const currentRotation = page.getRotation().angle;
   const nextRotation = (currentRotation + deltaDegrees + 360) % 360;
@@ -1362,9 +1378,13 @@ export async function rotatePageBytes(
   return await doc.save();
 }
 
-export async function rotateAllPagesBytes(pdfBytes: Uint8Array, deltaDegrees: 90 | -90): Promise<Uint8Array> {
-  const { PDFDocument, degrees } = await loadPdfLib();
-  const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+export async function rotateAllPagesBytes(
+  pdfBytes: Uint8Array,
+  deltaDegrees: 90 | -90,
+  password?: string
+): Promise<Uint8Array> {
+  const { degrees } = await loadPdfLib();
+  const doc = await loadDocForPageOp(pdfBytes, password);
   for (const page of doc.getPages()) {
     const currentRotation = page.getRotation().angle;
     page.setRotation(degrees((currentRotation + deltaDegrees + 360) % 360));
@@ -1372,9 +1392,12 @@ export async function rotateAllPagesBytes(pdfBytes: Uint8Array, deltaDegrees: 90
   return await doc.save();
 }
 
-export async function deletePageBytes(pdfBytes: Uint8Array, pageNumber: number): Promise<Uint8Array> {
-  const { PDFDocument } = await loadPdfLib();
-  const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+export async function deletePageBytes(
+  pdfBytes: Uint8Array,
+  pageNumber: number,
+  password?: string
+): Promise<Uint8Array> {
+  const doc = await loadDocForPageOp(pdfBytes, password);
   if (doc.getPageCount() <= 1) {
     throw new Error('لا يمكن حذف الصفحة الوحيدة في المستند / Cannot delete the only page in the document');
   }
@@ -1382,9 +1405,12 @@ export async function deletePageBytes(pdfBytes: Uint8Array, pageNumber: number):
   return await doc.save();
 }
 
-export async function duplicatePageBytes(pdfBytes: Uint8Array, pageNumber: number): Promise<Uint8Array> {
-  const { PDFDocument } = await loadPdfLib();
-  const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+export async function duplicatePageBytes(
+  pdfBytes: Uint8Array,
+  pageNumber: number,
+  password?: string
+): Promise<Uint8Array> {
+  const doc = await loadDocForPageOp(pdfBytes, password);
   const [copiedPage] = await doc.copyPages(doc, [pageNumber - 1]);
   doc.insertPage(pageNumber, copiedPage);
   return await doc.save();
@@ -1393,10 +1419,11 @@ export async function duplicatePageBytes(pdfBytes: Uint8Array, pageNumber: numbe
 export async function movePageBytes(
   pdfBytes: Uint8Array,
   fromPageNumber: number,
-  toPageNumber: number
+  toPageNumber: number,
+  password?: string
 ): Promise<Uint8Array> {
   const { PDFDocument } = await loadPdfLib();
-  const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+  const doc = await loadDocForPageOp(pdfBytes, password);
   const count = doc.getPageCount();
   if (
     fromPageNumber < 1 ||
@@ -1420,10 +1447,10 @@ export async function movePageBytes(
 
 export async function insertBlankPageBytes(
   pdfBytes: Uint8Array,
-  afterPageNumber: number
+  afterPageNumber: number,
+  password?: string
 ): Promise<Uint8Array> {
-  const { PDFDocument } = await loadPdfLib();
-  const doc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+  const doc = await loadDocForPageOp(pdfBytes, password);
   const refPage = doc.getPage(Math.max(0, Math.min(doc.getPageCount() - 1, afterPageNumber - 1)));
   const { width, height } = refPage.getSize();
   doc.insertPage(afterPageNumber, [width, height]);
@@ -1432,10 +1459,11 @@ export async function insertBlankPageBytes(
 
 export async function mergePdfFilesBytes(
   baseBytes: Uint8Array,
-  additionalFilesBytes: Uint8Array[]
+  additionalFilesBytes: Uint8Array[],
+  password?: string
 ): Promise<Uint8Array> {
   const { PDFDocument } = await loadPdfLib();
-  const mergedDoc = await PDFDocument.load(baseBytes, { ignoreEncryption: true });
+  const mergedDoc = await loadDocForPageOp(baseBytes, password);
   for (const fileBytes of additionalFilesBytes) {
     const otherDoc = await PDFDocument.load(fileBytes, { ignoreEncryption: true });
     const indices = otherDoc.getPageIndices();
@@ -1445,9 +1473,13 @@ export async function mergePdfFilesBytes(
   return await mergedDoc.save();
 }
 
-export async function extractPagesBytes(pdfBytes: Uint8Array, pageNumbers: number[]): Promise<Uint8Array> {
+export async function extractPagesBytes(
+  pdfBytes: Uint8Array,
+  pageNumbers: number[],
+  password?: string
+): Promise<Uint8Array> {
   const { PDFDocument } = await loadPdfLib();
-  const srcDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+  const srcDoc = await loadDocForPageOp(pdfBytes, password);
   const newDoc = await PDFDocument.create();
   const validIndices = pageNumbers.map((n) => n - 1).filter((idx) => idx >= 0 && idx < srcDoc.getPageCount());
 
