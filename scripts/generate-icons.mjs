@@ -94,10 +94,17 @@ const out = (p, buf) => {
 };
 
 console.log('Generating Namat Studio (ستوديو نمط) icons from public/icon.svg ...');
-out('desktop-host/app.ico', buildIco(masterSvg, [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]));
+const fullIco = buildIco(masterSvg, [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]);
+out('desktop-host/app.ico', fullIco);
 out('public/favicon.ico', buildIco(masterSvg, [16, 32, 48]));
 out('public/icon-192.png', Buffer.from(renderPng(masterSvg, 192).png));
 out('public/icon-512.png', Buffer.from(renderPng(masterSvg, 512).png));
 out('public/icon-maskable-512.png', Buffer.from(renderPng(squareSvg(0.78), 512).png));
 out('public/apple-touch-icon.png', Buffer.from(renderPng(squareSvg(0.86), 180).png));
+// Tauri v2 native desktop app icons (Windows / macOS / Linux)
+out('src-tauri/icons/32x32.png', Buffer.from(renderPng(masterSvg, 32).png));
+out('src-tauri/icons/128x128.png', Buffer.from(renderPng(masterSvg, 128).png));
+out('src-tauri/icons/128x128@2x.png', Buffer.from(renderPng(masterSvg, 256).png));
+out('src-tauri/icons/icon.png', Buffer.from(renderPng(masterSvg, 512).png));
+out('src-tauri/icons/icon.ico', fullIco);
 console.log('Done.');

@@ -1,15 +1,29 @@
 import { isDesktopHost } from '../services/desktopHost';
 import { BrowserPlatform } from './browser';
 import { DesktopHostPlatform } from './desktopHost';
+import { isTauriRuntime, TauriPlatform } from './tauri';
 import type { PlatformAdapter } from './types';
 
 export type { FileSource, OpenedFile, PlatformAdapter, SaveResult, WritableFileHandle } from './types';
 
 let current: PlatformAdapter | null = null;
 
-/** The platform this page runs on, chosen once: the desktop host injects a token, a browser does not. */
+/**
+ * The platform this page runs on, chosen once:
+ * 1. Tauri v2 native desktop shell (`window.__TAURI_INTERNALS__`)
+ * 2. Legacy Windows desktop host (injected session token)
+ * 3. Browser / installed PWA
+ */
 export function getPlatform(): PlatformAdapter {
-  if (!current) current = isDesktopHost() ? new DesktopHostPlatform() : new BrowserPlatform();
+  if (!current) {
+    if (isTauriRuntime()) {
+      current = new TauriPlatform();
+    } else if (isDesktopHost()) {
+      current = new DesktopHostPlatform();
+    } else {
+      current = new BrowserPlatform();
+    }
+  }
   return current;
 }
 

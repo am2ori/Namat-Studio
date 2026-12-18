@@ -18,7 +18,7 @@ export interface WritableFileHandle {
 
 /** Where an open document came from, so that "save" can write back to it. */
 export interface FileSource {
-  /** Full path on disk, known only to the Windows desktop host. */
+  /** Full path on disk, known to the native Tauri shell or legacy Windows desktop host. */
   desktopFilePath?: string;
   fileHandle?: WritableFileHandle;
 }
@@ -26,7 +26,7 @@ export interface FileSource {
 export interface OpenedFile {
   bytes: Uint8Array;
   name: string;
-  /** Full path on disk (desktop host only). */
+  /** Full path on disk (Tauri desktop app or legacy desktop host). */
   fullPath?: string;
   handle?: WritableFileHandle;
 }
@@ -42,7 +42,7 @@ export type SaveResult =
     };
 
 export interface PlatformAdapter {
-  readonly kind: 'browser' | 'desktop-host';
+  readonly kind: 'browser' | 'desktop-host' | 'tauri';
 
   /**
    * Shows the native "open" dialog. Resolves to the chosen files (empty when the user cancelled), or
