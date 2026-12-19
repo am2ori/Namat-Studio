@@ -104,7 +104,7 @@ export const AppMenuBar: React.FC<AppMenuBarProps> = ({
     <nav
       data-testid="app-menu-bar"
       aria-label={t.brandShort}
-      className="bg-[#111318] text-slate-100 border-b border-white/10 px-2.5 py-1 pt-safe px-safe flex items-center justify-between gap-2 text-xs z-40 shrink-0"
+      className="bg-[#111318] text-slate-100 border-b border-white/10 px-2.5 py-1 pt-safe px-safe flex items-center justify-between gap-2 text-xs z-40 shrink-0 select-none cursor-default"
     >
       <div className="flex items-center gap-1 min-w-0">
         {/* Unified App Icon + Brand + Version Badge (Matches Taskbar & PDF File Icon!) */}

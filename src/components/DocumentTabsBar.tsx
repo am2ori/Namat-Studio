@@ -30,7 +30,7 @@ export const DocumentTabsBar: React.FC<DocumentTabsBarProps> = ({
   if (docs.length === 0) return null;
 
   return (
-    <div className="bg-stone-200/80 dark:bg-[#0B0C0F] border-b border-stone-300/80 dark:border-white/10 px-2 pt-1 flex items-center gap-1 overflow-x-auto no-scrollbar z-30 shrink-0">
+    <div className="bg-stone-200/80 dark:bg-[#0B0C0F] border-b border-stone-300/80 dark:border-white/10 px-2 pt-1 flex items-center gap-1 overflow-x-auto no-scrollbar z-30 shrink-0 select-none cursor-default">
       <div
         role="group"
         aria-label={lang === 'ar' ? 'المستندات المفتوحة' : 'Open documents'}

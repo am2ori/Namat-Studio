@@ -141,9 +141,12 @@ export function PdfTextLayer({
       }
     };
 
-    void render();
+    const timer = window.setTimeout(() => {
+      if (!cancelled) void render();
+    }, 60);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
       try {
         textLayer?.cancel();
       } catch {

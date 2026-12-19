@@ -29,6 +29,87 @@ export { pdfjsLib };
 // Track active render tasks per canvas to cancel any in-flight render immediately and prevent glyph scrambling
 const activeCanvasRenderTasks = new WeakMap<HTMLCanvasElement, pdfjsLib.RenderTask>();
 
+// Lightweight prioritized render queue so heavy slide decks never starve the main thread or PDF.js worker.
+const MAX_CONCURRENT_PAGE_RENDERS = 2;
+interface QueuedPageRender {
+  canvas: HTMLCanvasElement;
+  priority: number;
+  signal?: AbortSignal;
+  start: () => void;
+  cancel: () => void;
+}
+let activePageRenderCount = 0;
+const pageRenderQueue: QueuedPageRender[] = [];
+
+function removeQueuedRenderForCanvas(canvas: HTMLCanvasElement): void {
+  for (let i = pageRenderQueue.length - 1; i >= 0; i--) {
+    if (pageRenderQueue[i].canvas === canvas) {
+      const [removed] = pageRenderQueue.splice(i, 1);
+      removed.cancel();
+    }
+  }
+}
+
+function drainPageRenderQueue(): void {
+  while (activePageRenderCount < MAX_CONCURRENT_PAGE_RENDERS && pageRenderQueue.length > 0) {
+    // Pick the lowest priority number (0 = visible page, 1 = adjacent, 2+ = buffer).
+    let bestIdx = 0;
+    for (let i = 1; i < pageRenderQueue.length; i++) {
+      if (pageRenderQueue[i].priority < pageRenderQueue[bestIdx].priority) {
+        bestIdx = i;
+      }
+    }
+    const [next] = pageRenderQueue.splice(bestIdx, 1);
+    if (next.signal?.aborted) {
+      next.cancel();
+      continue;
+    }
+    activePageRenderCount++;
+    next.start();
+  }
+}
+
+function acquireRenderSlot(
+  canvas: HTMLCanvasElement,
+  priority: number,
+  signal?: AbortSignal
+): Promise<boolean> {
+  removeQueuedRenderForCanvas(canvas);
+  if (signal?.aborted) return Promise.resolve(false);
+  if (activePageRenderCount < MAX_CONCURRENT_PAGE_RENDERS) {
+    activePageRenderCount++;
+    return Promise.resolve(true);
+  }
+  return new Promise<boolean>((resolve) => {
+    let settled = false;
+    const finish = (acquired: boolean) => {
+      if (settled) return;
+      settled = true;
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve(acquired);
+    };
+    const onAbort = () => {
+      const idx = pageRenderQueue.indexOf(entry);
+      if (idx !== -1) pageRenderQueue.splice(idx, 1);
+      finish(false);
+    };
+    const entry: QueuedPageRender = {
+      canvas,
+      priority,
+      signal,
+      start: () => finish(true),
+      cancel: () => finish(false),
+    };
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    pageRenderQueue.push(entry);
+  });
+}
+
+function releaseRenderSlot(): void {
+  activePageRenderCount = Math.max(0, activePageRenderCount - 1);
+  drainPageRenderQueue();
+}
+
 /**
  * Load a PDF.js document from raw bytes with full local CMap, Standard Fonts, System Fonts, and XFA support.
  * IMPORTANT: In PDF.js, `useSystemFonts` and `disableFontFace` are mutually exclusive
@@ -380,9 +461,11 @@ export async function renderPageToCanvas(
   pageNumber: number,
   targetCanvas: HTMLCanvasElement,
   scale: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  priority = 10
 ): Promise<{ width: number; height: number }> {
-  // 1. Cancel any previous render task running for this targetCanvas
+  // 1. Cancel any previous render task running or queued for this targetCanvas
+  removeQueuedRenderForCanvas(targetCanvas);
   const existingTask = activeCanvasRenderTasks.get(targetCanvas);
   if (existingTask) {
     try {
@@ -393,75 +476,87 @@ export async function renderPageToCanvas(
     activeCanvasRenderTasks.delete(targetCanvas);
   }
 
-  const page = await pdfDoc.getPage(pageNumber);
-  const viewport = page.getViewport({ scale });
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-
-  const pixelWidth = Math.max(1, Math.floor(viewport.width * dpr));
-  const pixelHeight = Math.max(1, Math.floor(viewport.height * dpr));
-  const cssWidth = Math.max(1, Math.floor(viewport.width));
-  const cssHeight = Math.max(1, Math.floor(viewport.height));
-
-  // The caller may have scrolled away (or unmounted) while the page was loading.
-  if (signal?.aborted) return { width: cssWidth, height: cssHeight };
-
-  // 2. Render to a completely isolated offscreen canvas first
-  const offscreenCanvas = document.createElement('canvas');
-  offscreenCanvas.width = pixelWidth;
-  offscreenCanvas.height = pixelHeight;
-  const offCtx = offscreenCanvas.getContext('2d', { alpha: false });
-  if (!offCtx) throw new Error('Offscreen 2D context unavailable');
-
-  offCtx.fillStyle = '#ffffff';
-  offCtx.fillRect(0, 0, pixelWidth, pixelHeight);
-  offCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-  const renderTask = page.render({
-    canvasContext: offCtx,
-    viewport,
-    annotationMode: pdfjsLib.AnnotationMode.ENABLE_FORMS,
-  });
-
-  activeCanvasRenderTasks.set(targetCanvas, renderTask);
+  const slotAcquired = await acquireRenderSlot(targetCanvas, priority, signal);
+  if (!slotAcquired) {
+    const page = await pdfDoc.getPage(pageNumber);
+    const vp = page.getViewport({ scale });
+    return { width: Math.max(1, Math.floor(vp.width)), height: Math.max(1, Math.floor(vp.height)) };
+  }
 
   try {
-    await renderTask.promise;
-  } catch (err: unknown) {
-    if ((err as { name?: string } | null)?.name === 'RenderingCancelledException') {
-      return { width: cssWidth, height: cssHeight };
+    const page = await pdfDoc.getPage(pageNumber);
+    const viewport = page.getViewport({ scale });
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const pixelWidth = Math.max(1, Math.floor(viewport.width * dpr));
+    const pixelHeight = Math.max(1, Math.floor(viewport.height * dpr));
+    const cssWidth = Math.max(1, Math.floor(viewport.width));
+    const cssHeight = Math.max(1, Math.floor(viewport.height));
+
+    // The caller may have scrolled away (or unmounted) while the page was loading.
+    if (signal?.aborted) return { width: cssWidth, height: cssHeight };
+
+    // 2. Render to a completely isolated offscreen canvas first
+    const offscreenCanvas = document.createElement('canvas');
+    offscreenCanvas.width = pixelWidth;
+    offscreenCanvas.height = pixelHeight;
+    const offCtx = offscreenCanvas.getContext('2d', { alpha: false });
+    if (!offCtx) throw new Error('Offscreen 2D context unavailable');
+
+    offCtx.fillStyle = '#ffffff';
+    offCtx.fillRect(0, 0, pixelWidth, pixelHeight);
+    offCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const renderTask = page.render({
+      canvasContext: offCtx,
+      viewport,
+      annotationMode: pdfjsLib.AnnotationMode.ENABLE_FORMS,
+    });
+
+    activeCanvasRenderTasks.set(targetCanvas, renderTask);
+
+    try {
+      await renderTask.promise;
+    } catch (err: unknown) {
+      if ((err as { name?: string } | null)?.name === 'RenderingCancelledException') {
+        return { width: cssWidth, height: cssHeight };
+      }
+      throw err;
+    } finally {
+      if (activeCanvasRenderTasks.get(targetCanvas) === renderTask) {
+        activeCanvasRenderTasks.delete(targetCanvas);
+      }
     }
-    throw err;
+
+    // 3. Atomically copy the finished crisp render onto the visible targetCanvas
+    // (unless the caller gave up in the meantime: that would resurrect a freed canvas).
+    if (signal?.aborted) return { width: cssWidth, height: cssHeight };
+    targetCanvas.width = pixelWidth;
+    targetCanvas.height = pixelHeight;
+    targetCanvas.style.width = `${cssWidth}px`;
+    targetCanvas.style.height = `${cssHeight}px`;
+
+    const targetCtx = targetCanvas.getContext('2d');
+    if (targetCtx) {
+      targetCtx.setTransform(1, 0, 0, 1, 0, 0);
+      targetCtx.clearRect(0, 0, pixelWidth, pixelHeight);
+      targetCtx.drawImage(offscreenCanvas, 0, 0);
+    }
+
+    return { width: cssWidth, height: cssHeight };
   } finally {
-    if (activeCanvasRenderTasks.get(targetCanvas) === renderTask) {
-      activeCanvasRenderTasks.delete(targetCanvas);
-    }
+    releaseRenderSlot();
   }
-
-  // 3. Atomically copy the finished crisp render onto the visible targetCanvas
-  // (unless the caller gave up in the meantime: that would resurrect a freed canvas).
-  if (signal?.aborted) return { width: cssWidth, height: cssHeight };
-  targetCanvas.width = pixelWidth;
-  targetCanvas.height = pixelHeight;
-  targetCanvas.style.width = `${cssWidth}px`;
-  targetCanvas.style.height = `${cssHeight}px`;
-
-  const targetCtx = targetCanvas.getContext('2d');
-  if (targetCtx) {
-    targetCtx.setTransform(1, 0, 0, 1, 0, 0);
-    targetCtx.clearRect(0, 0, pixelWidth, pixelHeight);
-    targetCtx.drawImage(offscreenCanvas, 0, 0);
-  }
-
-  return { width: cssWidth, height: cssHeight };
 }
 
 /**
  * Frees the pixel memory of a page canvas that has left the viewport (windowed rendering).
- * Cancels any in-flight render for it and shrinks the backing store to 0x0; the page frame
+ * Cancels any in-flight or queued render for it and shrinks the backing store to 0x0; the page frame
  * keeps its CSS size, so the scroll height does not change. A later call to
  * `renderPageToCanvas` brings the canvas back.
  */
 export function releasePageCanvas(canvas: HTMLCanvasElement): void {
+  removeQueuedRenderForCanvas(canvas);
   const task = activeCanvasRenderTasks.get(canvas);
   if (task) {
     try {

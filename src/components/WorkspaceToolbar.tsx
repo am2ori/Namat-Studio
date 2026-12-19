@@ -108,7 +108,7 @@ export function WorkspaceToolbar({
   const t = getTranslations(lang);
 
   return (
-    <div className="bg-white dark:bg-[#14161D] border-b border-stone-200 dark:border-white/10 px-2 sm:px-2.5 py-1.5 flex flex-wrap md:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 z-30 shadow-sm shrink-0">
+    <div className="bg-white dark:bg-[#14161D] border-b border-stone-200 dark:border-white/10 px-2 sm:px-2.5 py-1 flex flex-wrap md:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 z-30 shadow-sm shrink-0 select-none cursor-default">
       {/* Left/Start: Compact Mode Switcher Pills */}
       {!isViewOnlyLocked ? (
         <div className="order-1 flex items-center bg-stone-100 dark:bg-[#0B0C0F] p-0.5 rounded-xl border border-stone-200/80 dark:border-white/10 shrink-0">
@@ -200,9 +200,9 @@ export function WorkspaceToolbar({
                 <button
                   type="button"
                   onClick={actions.fillAnywhere}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold whitespace-nowrap shrink-0 transition"
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-stone-100 hover:bg-stone-200/80 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-800 dark:text-slate-100 border border-stone-200/80 dark:border-white/10 text-xs font-bold whitespace-nowrap shrink-0 transition"
                 >
-                  <Type className="w-3.5 h-3.5" />
+                  <Type className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span>{t.btnFillAnywhere}</span>
                 </button>
               )}
@@ -464,10 +464,10 @@ export function WorkspaceToolbar({
         <button
           type="button"
           onClick={actions.startSlideshow}
-          className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs whitespace-nowrap shadow-sm transition"
+          className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200/80 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-800 dark:text-slate-100 border border-stone-200/80 dark:border-white/10 font-bold text-xs whitespace-nowrap transition"
           title={t.startSlideshow}
         >
-          <Presentation className="w-3.5 h-3.5 shrink-0" />
+          <Presentation className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300 shrink-0" />
           <span className="hidden sm:inline">{t.btnSlideshow}</span>
         </button>
 
@@ -478,7 +478,7 @@ export function WorkspaceToolbar({
           className={`p-1.5 rounded-xl font-extrabold text-xs transition shrink-0 ${
             isViewOnlyLocked
               ? 'bg-amber-500 text-white'
-              : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+              : 'bg-stone-100 hover:bg-stone-200/80 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-700 dark:text-slate-200 border border-stone-200/80 dark:border-white/10'
           }`}
           title={isViewOnlyLocked ? t.btnLockView : t.btnUnlocked}
         >
@@ -489,9 +489,9 @@ export function WorkspaceToolbar({
         <button
           type="button"
           onClick={actions.openFile}
-          className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs whitespace-nowrap shadow-sm transition shrink-0"
+          className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200/80 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-800 dark:text-slate-100 border border-stone-200/80 dark:border-white/10 font-bold text-xs whitespace-nowrap transition shrink-0"
         >
-          <FileUp className="w-3.5 h-3.5 shrink-0" />
+          <FileUp className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
           <span className="hidden sm:inline">{t.btnOpen}</span>
         </button>
 
@@ -501,7 +501,7 @@ export function WorkspaceToolbar({
             type="button"
             disabled={isExporting}
             onClick={actions.saveOverwrite}
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-s-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs whitespace-nowrap shadow-sm transition"
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-s-xl bg-[#E11D48] hover:bg-[#BE123C] text-white font-extrabold text-xs whitespace-nowrap shadow-sm transition"
             title={t.saveOverwrite}
           >
             <Save className="w-3.5 h-3.5 shrink-0" />
@@ -510,7 +510,7 @@ export function WorkspaceToolbar({
           <button
             type="button"
             onClick={() => setOpenMenuId((prev) => (prev === 'saveDropdown' ? null : 'saveDropdown'))}
-            className="px-1.5 py-1.5 rounded-e-xl bg-emerald-700 hover:bg-emerald-800 text-white border-s border-emerald-500 transition"
+            className="px-1.5 py-1.5 rounded-e-xl bg-[#E11D48] hover:bg-[#BE123C] text-white border-s border-rose-400/40 transition"
             title={t.btnSaveOptions}
           >
             <ChevronDown className="w-3.5 h-3.5" />
@@ -598,7 +598,7 @@ export function WorkspaceToolbar({
             onClick={actions.sharePdf}
             title={t.sharePdf}
             aria-label={t.btnShare}
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-extrabold text-xs whitespace-nowrap shadow-sm transition shrink-0"
+            className="flex md:hidden items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-extrabold text-xs whitespace-nowrap shadow-sm transition shrink-0"
           >
             <Share2 className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden sm:inline">{t.btnShare}</span>

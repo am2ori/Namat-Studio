@@ -121,6 +121,7 @@ export function WorkspaceMain({
         >
           <PdfPageWorkspace
             pdfDoc={pdfDoc}
+            scrollContainerRef={session.mainViewportRef}
             currentPage={currentPage}
             totalPages={totalPages}
             pageViewMode={pageViewMode}

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import { Trash2, Copy, Plus, Minus, Move, MessageSquare, Edit3, Check } from 'lucide-react';
 import {
@@ -22,6 +22,9 @@ import {
 } from '../services/annotationGeometry';
 import { PdfTextLayer } from './PdfTextLayer';
 
+const EMPTY_ANNOTATIONS: PdfAnnotation[] = [];
+const EMPTY_FORM_FIELDS: PdfFormField[] = [];
+
 export interface PageContextMenuPayload {
   clientX: number;
   clientY: number;
@@ -33,6 +36,7 @@ export interface PageContextMenuPayload {
 
 interface PdfPageWorkspaceProps {
   pdfDoc: pdfjsLib.PDFDocumentProxy;
+  scrollContainerRef?: React.RefObject<HTMLElement | null>;
   currentPage: number;
   totalPages: number;
   pageViewMode: PageViewMode;
@@ -158,9 +162,11 @@ const TEXT = {
 
 interface SinglePageSheetProps {
   pdfDoc: pdfjsLib.PDFDocumentProxy;
+  scrollContainerRef?: React.RefObject<HTMLElement | null>;
   pageNumber: number;
   totalPages: number;
   isLazyContinuous: boolean;
+  renderPriority: number;
   scale: number;
   nightPaperMode: boolean;
   activeTool: ToolType;
@@ -187,11 +193,13 @@ interface SinglePageSheetProps {
   lang: AppLanguage;
 }
 
-const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
+const SinglePageSheet = memo(function SinglePageSheet({
   pdfDoc,
+  scrollContainerRef,
   pageNumber,
   totalPages,
   isLazyContinuous,
+  renderPriority,
   scale,
   nightPaperMode,
   activeTool,
@@ -216,11 +224,13 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
   onPageContextMenu,
   registerPageRef,
   lang,
-}) => {
+}: SinglePageSheetProps) {
   const tx = TEXT[lang];
   const sheetContainerRef = useRef<HTMLDivElement | null>(null);
   const pdfCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
+  const renderPriorityRef = useRef<number>(renderPriority);
+  renderPriorityRef.current = renderPriority;
 
   const [pageSize, setPageSize] = useState<{ width: number; height: number }>({
     width: Math.round(595 * scale),
@@ -279,25 +289,27 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
     const el = sheetContainerRef.current;
     if (!el) return;
 
-    // Windowed rendering: a page is drawn only while it is within ~1000px of the viewport and its
-    // pixels are freed when it leaves, so memory stays flat however long the document is.
+    // Windowed rendering: a page is drawn while it is within ~600px of the scroll container
+    // (or is the active page / immediate neighbor) and its pixels are freed when it leaves.
     const obs = new IntersectionObserver(
       (entries) => {
         // Only the last entry reflects the current state of this single observed element.
         const last = entries[entries.length - 1];
         if (last) setIsNearViewport(last.isIntersecting);
       },
-      { rootMargin: '1000px 0px' }
+      { root: scrollContainerRef?.current ?? null, rootMargin: '600px 0px' }
     );
     obs.observe(el);
     return () => obs.disconnect();
-  }, [isLazyContinuous]);
+  }, [isLazyContinuous, scrollContainerRef]);
+
+  const shouldRender = !isLazyContinuous || isNearViewport || renderPriority <= 1;
 
   // Render the page while it is near the viewport; free its canvas when it is not.
   useEffect(() => {
     const canvas = pdfCanvasRef.current;
     if (!canvas) return;
-    if (!isNearViewport) {
+    if (!shouldRender) {
       releasePageCanvas(canvas);
       setIsRendering(false);
       return;
@@ -306,7 +318,14 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
     const render = async () => {
       setIsRendering(true);
       try {
-        const dims = await renderPageToCanvas(pdfDoc, pageNumber, canvas, scale, controller.signal);
+        const dims = await renderPageToCanvas(
+          pdfDoc,
+          pageNumber,
+          canvas,
+          scale,
+          controller.signal,
+          renderPriorityRef.current
+        );
         if (!controller.signal.aborted) {
           setPageSize(dims);
         }
@@ -321,7 +340,7 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
     return () => {
       controller.abort();
     };
-  }, [pdfDoc, pageNumber, scale, isNearViewport]);
+  }, [pdfDoc, pageNumber, scale, shouldRender]);
 
   // Release the canvas when the page component goes away (tab closed, document reloaded).
   useEffect(() => {
@@ -665,7 +684,10 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
     >
       {/* Subtle Page Number Badge in Continuous / Two-page View */}
       {totalPages > 1 && (
-        <div className="pointer-events-none absolute top-2 right-2 z-20 px-2 py-0.5 rounded-md bg-slate-900/60 backdrop-blur-sm text-white text-[10px] font-extrabold">
+        <div
+          dir="ltr"
+          className="pointer-events-none absolute top-2 right-2 z-20 px-2 py-0.5 rounded-md bg-slate-900/60 backdrop-blur-sm text-white text-[10px] font-extrabold tabular-nums"
+        >
           {pageNumber} / {totalPages}
         </div>
       )}
@@ -683,7 +705,7 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
         pdfDoc={pdfDoc}
         pageNumber={pageNumber}
         scale={scale}
-        isNearViewport={isNearViewport}
+        isNearViewport={shouldRender}
         selectable={canSelectText}
         searchQuery={searchQuery}
         isActiveSearchPage={activeSearchMatch?.pageNumber === pageNumber}
@@ -1344,10 +1366,11 @@ const SinglePageSheet: React.FC<SinglePageSheetProps> = ({
       )}
     </div>
   );
-};
+});
 
 export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
   pdfDoc,
+  scrollContainerRef,
   currentPage,
   totalPages,
   pageViewMode,
@@ -1379,60 +1402,132 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
   const tx = TEXT[lang];
   const pageRefsMap = useRef<Map<number, HTMLDivElement>>(new Map());
   const isProgrammaticScrollRef = useRef<boolean>(false);
+  const currentPageRef = useRef<number>(currentPage);
+  currentPageRef.current = currentPage;
 
   const [editingTextAnnId, setEditingTextAnnId] = useState<string | null>(null);
   const [editingTextValue, setEditingTextValue] = useState<string>('');
 
-  const registerPageRef = (pageNum: number, el: HTMLDivElement | null) => {
+  const registerPageRef = useCallback((pageNum: number, el: HTMLDivElement | null) => {
     if (el) {
       pageRefsMap.current.set(pageNum, el);
     } else {
       pageRefsMap.current.delete(pageNum);
     }
-  };
+  }, []);
 
-  // Scroll to target page when user clicks thumbnail, next/prev, or page jump input in continuous mode
+  const handleOpenTextModal = useCallback((annId: string, currentText: string) => {
+    setEditingTextAnnId(annId);
+    setEditingTextValue(currentText);
+  }, []);
+
+  const annotationsByPage = useMemo(() => {
+    const map = new Map<number, PdfAnnotation[]>();
+    for (const ann of annotations) {
+      let bucket = map.get(ann.pageNumber);
+      if (!bucket) {
+        bucket = [];
+        map.set(ann.pageNumber, bucket);
+      }
+      bucket.push(ann);
+    }
+    return map;
+  }, [annotations]);
+
+  const formFieldsByPage = useMemo(() => {
+    const map = new Map<number, PdfFormField[]>();
+    for (const field of formFields) {
+      let bucket = map.get(field.pageNumber);
+      if (!bucket) {
+        bucket = [];
+        map.set(field.pageNumber, bucket);
+      }
+      bucket.push(field);
+    }
+    return map;
+  }, [formFields]);
+
+  // Scroll instantly to the target page when user clicks a thumbnail, next/prev, or page jump input
   useEffect(() => {
     if (pageViewMode !== 'continuous' || !scrollToPageSignal) return;
     const el = pageRefsMap.current.get(scrollToPageSignal.page);
-    if (el) {
-      isProgrammaticScrollRef.current = true;
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      const t = window.setTimeout(() => {
-        isProgrammaticScrollRef.current = false;
-      }, 650);
-      return () => window.clearTimeout(t);
-    }
-  }, [pageViewMode, scrollToPageSignal]);
+    if (!el) return;
 
-  // Track which page is currently most visible in Continuous Scroll mode
+    isProgrammaticScrollRef.current = true;
+    const container = scrollContainerRef?.current ?? null;
+    if (container) {
+      const targetTop = Math.max(
+        0,
+        el.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - 16
+      );
+      container.scrollTo({ top: targetTop, behavior: 'auto' });
+    } else {
+      el.scrollIntoView({ behavior: 'auto', block: 'start' });
+    }
+
+    const t = window.setTimeout(() => {
+      isProgrammaticScrollRef.current = false;
+    }, 180);
+    return () => window.clearTimeout(t);
+  }, [pageViewMode, scrollToPageSignal, scrollContainerRef]);
+
+  // Track the page crossing the vertical reading line via a passive rAF-throttled scroll listener
   useEffect(() => {
     if (pageViewMode !== 'continuous') return;
+    const container = scrollContainerRef?.current ?? null;
+    if (!container) return;
 
-    const obs = new IntersectionObserver(
-      (entries) => {
-        if (isProgrammaticScrollRef.current) return;
-        let bestPage: number | null = null;
-        let bestRatio = 0;
-        for (const entry of entries) {
-          if (entry.isIntersecting && entry.intersectionRatio > bestRatio) {
-            const pAttr = (entry.target as HTMLElement).getAttribute('data-page-number');
-            if (pAttr) {
-              bestRatio = entry.intersectionRatio;
-              bestPage = Number(pAttr);
-            }
-          }
-        }
-        if (bestPage !== null) {
-          onPageVisibleInScroll(bestPage);
-        }
-      },
-      { threshold: [0.25, 0.5, 0.75] }
-    );
+    let rafId = 0;
 
-    pageRefsMap.current.forEach((el) => obs.observe(el));
-    return () => obs.disconnect();
-  }, [pageViewMode, totalPages, scale, onPageVisibleInScroll]);
+    const clearProgrammaticLock = () => {
+      isProgrammaticScrollRef.current = false;
+    };
+
+    const updateActivePage = () => {
+      rafId = 0;
+      if (isProgrammaticScrollRef.current) return;
+
+      const containerRect = container.getBoundingClientRect();
+      const focusLine = containerRect.top + containerRect.height * 0.42;
+
+      let bestPage: number | null = null;
+      let bestDist = Infinity;
+
+      pageRefsMap.current.forEach((el, pNum) => {
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= focusLine && rect.bottom >= focusLine) {
+          bestPage = pNum;
+          bestDist = 0;
+          return;
+        }
+        if (bestDist === 0) return;
+        const dist = Math.min(Math.abs(rect.top - focusLine), Math.abs(rect.bottom - focusLine));
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestPage = pNum;
+        }
+      });
+
+      if (bestPage !== null && bestPage !== currentPageRef.current) {
+        onPageVisibleInScroll(bestPage);
+      }
+    };
+
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(updateActivePage);
+    };
+
+    container.addEventListener('scroll', onScroll, { passive: true });
+    container.addEventListener('wheel', clearProgrammaticLock, { passive: true });
+    container.addEventListener('touchstart', clearProgrammaticLock, { passive: true });
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      container.removeEventListener('scroll', onScroll);
+      container.removeEventListener('wheel', clearProgrammaticLock);
+      container.removeEventListener('touchstart', clearProgrammaticLock);
+    };
+  }, [pageViewMode, totalPages, scale, onPageVisibleInScroll, scrollContainerRef]);
 
   // Compute which pages to display based on pageViewMode
   let pagesToDisplay: number[] = [currentPage];
@@ -1459,15 +1554,17 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
         <SinglePageSheet
           key={pNum}
           pdfDoc={pdfDoc}
+          scrollContainerRef={scrollContainerRef}
           pageNumber={pNum}
           totalPages={totalPages}
           isLazyContinuous={pageViewMode === 'continuous'}
+          renderPriority={Math.abs(pNum - currentPage)}
           scale={effectiveScale}
           nightPaperMode={nightPaperMode}
           activeTool={activeTool}
           onResetToolToSelect={onResetToolToSelect}
-          pageAnnotations={annotations.filter((a) => a.pageNumber === pNum)}
-          pageFormFields={formFields.filter((f) => f.pageNumber === pNum)}
+          pageAnnotations={annotationsByPage.get(pNum) ?? EMPTY_ANNOTATIONS}
+          pageFormFields={formFieldsByPage.get(pNum) ?? EMPTY_FORM_FIELDS}
           highlightFormFields={highlightFormFields}
           isViewOnlyLocked={isViewOnlyLocked}
           onUpdateFormField={onUpdateFormField}
@@ -1477,10 +1574,7 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
           onUpdateAnnotation={onUpdateAnnotation}
           onDeleteAnnotation={onDeleteAnnotation}
           onDuplicateAnnotation={onDuplicateAnnotation}
-          onOpenTextModal={(annId, currentText) => {
-            setEditingTextAnnId(annId);
-            setEditingTextValue(currentText);
-          }}
+          onOpenTextModal={handleOpenTextModal}
           watermark={watermark}
           pageNumbers={pageNumbers}
           defaultColor={defaultColor}

@@ -36,7 +36,16 @@
   }
 }
 
-/* Smooth custom scrollbars for desktop */
+/* Smooth native-style thin scrollbars for desktop */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+
+.dark * {
+  scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+}
+
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -53,6 +62,14 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(100, 116, 139, 0.8);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.5);
 }
 
 /* PDF.js interactive TextLayer (Phase 4.1) & search highlights (Phase 4.2) */

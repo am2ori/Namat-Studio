@@ -152,26 +152,42 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
     >
       <div className={drawer ? 'space-y-4' : 'max-w-4xl mx-auto space-y-6'}>
         {/* Big Hero Save & Export Card */}
-        <div className="bg-gradient-to-l from-[#111318] via-[#1B1520] to-[#3B1020] rounded-2xl p-6 text-white shadow-lg border border-white/10 flex flex-col gap-4">
-          <div className="space-y-1 text-center sm:text-start">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/20 border border-rose-400/30 text-rose-200 text-xs font-bold mb-1">
-              <ShieldCheck className="w-4 h-4 text-emerald-400" />
-              {tx.localBadge}
+        <div
+          className={`bg-gradient-to-l from-[#111318] via-[#1B1520] to-[#3B1020] rounded-2xl ${
+            drawer ? 'p-4' : 'p-6'
+          } text-white shadow-lg border border-white/10 flex flex-col gap-3.5 overflow-hidden`}
+        >
+          <div className={`space-y-1 ${drawer ? 'text-start' : 'text-center sm:text-start'}`}>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/20 border border-rose-400/30 text-rose-200 text-xs font-bold mb-1 max-w-full">
+              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span className="truncate">{tx.localBadge}</span>
             </div>
-            <h2 className="text-xl sm:text-2xl font-extrabold">{tx.heroTitle}</h2>
-            <p className="text-xs sm:text-sm text-slate-300">{tx.heroSub}</p>
+            <h2 className={`${drawer ? 'text-lg' : 'text-xl sm:text-2xl'} font-extrabold leading-snug`}>
+              {tx.heroTitle}
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">{tx.heroSub}</p>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
+          <div
+            className={
+              drawer
+                ? 'flex flex-col gap-2 w-full'
+                : 'flex flex-wrap items-center justify-center sm:justify-start gap-2.5 max-w-full'
+            }
+          >
             {onSaveOverwrite && (
               <button
                 type="button"
                 disabled={isExporting}
                 onClick={onSaveOverwrite}
-                className="px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-md flex items-center gap-2 transition whitespace-nowrap"
+                className={`${
+                  drawer
+                    ? 'w-full justify-center whitespace-normal text-center leading-snug px-3.5 py-2.5'
+                    : 'px-5 py-3 whitespace-nowrap'
+                } rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-md flex items-center gap-2 transition max-w-full`}
               >
-                <Save className="w-4 h-4" />
-                {isExporting ? tx.savingWait : tx.saveOverwriteBtn}
+                <Save className="w-4 h-4 shrink-0" />
+                <span>{isExporting ? tx.savingWait : tx.saveOverwriteBtn}</span>
               </button>
             )}
 
@@ -180,10 +196,14 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
                 type="button"
                 disabled={isExporting}
                 onClick={onSaveAs}
-                className="px-4 py-3 rounded-xl bg-white text-blue-700 hover:bg-blue-50 font-extrabold text-xs sm:text-sm shadow-md flex items-center gap-2 transition whitespace-nowrap"
+                className={`${
+                  drawer
+                    ? 'w-full justify-center whitespace-normal text-center leading-snug px-3.5 py-2.5'
+                    : 'px-4 py-3 whitespace-nowrap'
+                } rounded-xl bg-white text-blue-700 hover:bg-blue-50 font-extrabold text-xs sm:text-sm shadow-md flex items-center gap-2 transition max-w-full`}
               >
-                <FileCheck className="w-4 h-4" />
-                {tx.saveAsBtn}
+                <FileCheck className="w-4 h-4 shrink-0" />
+                <span>{tx.saveAsBtn}</span>
               </button>
             )}
 
@@ -191,10 +211,14 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
               type="button"
               disabled={isExporting}
               onClick={onExportPdf}
-              className="px-4 py-3 rounded-xl bg-blue-800/80 hover:bg-blue-800 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 transition whitespace-nowrap"
+              className={`${
+                drawer
+                  ? 'w-full justify-center whitespace-normal text-center leading-snug px-3.5 py-2.5'
+                  : 'px-4 py-3 whitespace-nowrap'
+              } rounded-xl bg-blue-800/80 hover:bg-blue-800 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 transition max-w-full`}
             >
-              <Download className="w-4 h-4" />
-              {tx.saveCopyBtn}
+              <Download className="w-4 h-4 shrink-0" />
+              <span>{tx.saveCopyBtn}</span>
             </button>
 
             {onExportFlattened && (
@@ -202,10 +226,14 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
                 type="button"
                 disabled={isExporting}
                 onClick={onExportFlattened}
-                className="px-4 py-3 rounded-xl bg-[#E11D48] hover:bg-[#BE123C] text-white font-extrabold text-xs sm:text-sm flex items-center gap-1.5 transition whitespace-nowrap shadow-md"
+                className={`${
+                  drawer
+                    ? 'w-full justify-center whitespace-normal text-center leading-snug px-3.5 py-2.5'
+                    : 'px-4 py-3 whitespace-nowrap'
+                } rounded-xl bg-[#E11D48] hover:bg-[#BE123C] text-white font-extrabold text-xs sm:text-sm flex items-center gap-1.5 transition shadow-md max-w-full`}
               >
                 <FileCheck className="w-4 h-4 shrink-0" />
-                <span className="truncate">{tx.exportFlattenedBtn}</span>
+                <span>{tx.exportFlattenedBtn}</span>
               </button>
             )}
 
@@ -214,30 +242,58 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
                 type="button"
                 disabled={isExporting}
                 onClick={onSharePdf}
-                className="px-4 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs sm:text-sm flex items-center gap-1.5 transition whitespace-nowrap shadow-md"
+                className={`${
+                  drawer
+                    ? 'w-full justify-center whitespace-normal text-center leading-snug px-3.5 py-2.5'
+                    : 'px-4 py-3 whitespace-nowrap'
+                } rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs sm:text-sm flex items-center gap-1.5 transition shadow-md max-w-full`}
               >
                 <Share2 className="w-4 h-4 shrink-0" />
                 <span>{tx.shareBtn}</span>
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={onExportCurrentPagePng}
-              className="px-4 py-3 rounded-xl bg-blue-800/70 hover:bg-blue-800 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 transition whitespace-nowrap"
-            >
-              <ImageIcon className="w-4 h-4" />
-              {tx.savePngBtn}
-            </button>
+            {drawer ? (
+              <div className="grid grid-cols-2 gap-2 w-full">
+                <button
+                  type="button"
+                  onClick={onExportCurrentPagePng}
+                  className="w-full justify-center whitespace-normal text-center leading-snug px-2.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs flex items-center gap-1.5 transition border border-white/10"
+                >
+                  <ImageIcon className="w-4 h-4 shrink-0" />
+                  <span>{tx.savePngBtn}</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={onPrint}
-              className="px-4 py-3 rounded-xl bg-blue-800/70 hover:bg-blue-800 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 transition whitespace-nowrap"
-            >
-              <Printer className="w-4 h-4" />
-              {tx.printBtn}
-            </button>
+                <button
+                  type="button"
+                  onClick={onPrint}
+                  className="w-full justify-center whitespace-normal text-center leading-snug px-2.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs flex items-center gap-1.5 transition border border-white/10"
+                >
+                  <Printer className="w-4 h-4 shrink-0" />
+                  <span>{tx.printBtn}</span>
+                </button>
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={onExportCurrentPagePng}
+                  className="px-4 py-3 rounded-xl bg-blue-800/70 hover:bg-blue-800 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 transition whitespace-nowrap"
+                >
+                  <ImageIcon className="w-4 h-4 shrink-0" />
+                  <span>{tx.savePngBtn}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onPrint}
+                  className="px-4 py-3 rounded-xl bg-blue-800/70 hover:bg-blue-800 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 transition whitespace-nowrap"
+                >
+                  <Printer className="w-4 h-4 shrink-0" />
+                  <span>{tx.printBtn}</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
 

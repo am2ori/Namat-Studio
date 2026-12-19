@@ -74,25 +74,37 @@ export function useViewport({
   // While "fit width" is on, follow the window size and what is shown beside the page.
   useEffect(() => {
     const updateFit = () => {
-      if (isAutoFit) setScale(computeFitScaleForWidth(basePageWidth, pageViewMode));
+      if (!isAutoFit) return;
+      const next = computeFitScaleForWidth(basePageWidth, pageViewMode);
+      if (Math.abs(next - scaleRef.current) >= 0.01) setScale(next);
     };
     updateFit();
     window.addEventListener('resize', updateFit);
     return () => window.removeEventListener('resize', updateFit);
   }, [isAutoFit, basePageWidth, showThumbnailsSidebar, activeTab, pageViewMode, computeFitScaleForWidth]);
 
-  // The width of the page being read decides the fit.
+  // Measure the page width once per document in continuous scroll mode so scrolling never thrashes scale;
+  // in single/two-page modes, follow the current page.
+  const measurePageNumber = pageViewMode === 'continuous' ? 1 : currentPage;
   useEffect(() => {
     if (!pdfDoc) return;
+    let active = true;
     pdfDoc
-      .getPage(currentPage)
+      .getPage(measurePageNumber)
       .then((page) => {
+        if (!active) return;
         const vp = page.getViewport({ scale: 1 });
-        setBasePageWidth(vp.width);
-        if (isAutoFit) setScale(computeFitScaleForWidth(vp.width, pageViewMode));
+        setBasePageWidth((prev) => (Math.abs(prev - vp.width) >= 0.5 ? vp.width : prev));
+        if (isAutoFit) {
+          const next = computeFitScaleForWidth(vp.width, pageViewMode);
+          if (Math.abs(next - scaleRef.current) >= 0.01) setScale(next);
+        }
       })
       .catch(() => {});
-  }, [pdfDoc, currentPage, isAutoFit, pageViewMode, computeFitScaleForWidth]);
+    return () => {
+      active = false;
+    };
+  }, [pdfDoc, measurePageNumber, isAutoFit, pageViewMode, computeFitScaleForWidth]);
 
   // Native-feel two-finger pinch-to-zoom directly on the PDF reading area (re-renders vector PDF crisply
   // without zooming the app's toolbars or status bar).
