@@ -21,6 +21,7 @@
     "prebuild": "node scripts/sync-pdfjs-assets.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "start": "node scripts/serve-cloud-run.mjs",
     "preview": "vite preview",
     "icons": "node scripts/generate-icons.mjs",
     "test:e2e": "playwright test",
