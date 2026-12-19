@@ -5,6 +5,9 @@ name: Desktop (Windows test build)
 
 on:
   workflow_dispatch:
+  push:
+    branches: [claude/busy-bell-kwfqwb]
+    paths: ['.github/workflows/desktop-windows.yml']
 
 permissions:
   contents: read
