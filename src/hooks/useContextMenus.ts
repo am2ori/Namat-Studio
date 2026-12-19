@@ -3,6 +3,8 @@ import {
   Copy,
   FilePlus2,
   Highlighter,
+  Strikethrough,
+  Underline,
   MessageSquare,
   RotateCw,
   Trash2,
@@ -81,6 +83,61 @@ export function useContextMenus({
                   createdAt: Date.now() + idx,
                 };
                 annotationOps.handleAddAnnotation(ann);
+              });
+              window.getSelection()?.removeAllRanges();
+            },
+          });
+        }
+
+        if (!isViewOnlyLocked && selectionRects.length > 0) {
+          items.push({
+            id: 'underline-selection',
+            label: lang === 'ar' ? 'تسطير النص المحدد' : 'Underline Selection',
+            icon: createElement(Underline, { className: 'w-3.5 h-3.5 text-rose-600' }),
+            onSelect: () => {
+              uiActions.setActiveTab('edit');
+              selectionRects.forEach((box, idx) => {
+                annotationOps.handleAddAnnotation({
+                  id: `ann_${Date.now()}_u${idx}`,
+                  pageNumber,
+                  type: 'highlight',
+                  markStyle: 'underline',
+                  x: box.x,
+                  y: box.y,
+                  width: box.width,
+                  height: box.height,
+                  color: '#dc2626',
+                  opacity: 1,
+                  strokeWidth: 2,
+                  fontSize: 16,
+                  createdAt: Date.now() + idx,
+                });
+              });
+              window.getSelection()?.removeAllRanges();
+            },
+          });
+          items.push({
+            id: 'strike-selection',
+            label: lang === 'ar' ? 'شطب النص المحدد' : 'Strikethrough Selection',
+            icon: createElement(Strikethrough, { className: 'w-3.5 h-3.5 text-rose-600' }),
+            onSelect: () => {
+              uiActions.setActiveTab('edit');
+              selectionRects.forEach((box, idx) => {
+                annotationOps.handleAddAnnotation({
+                  id: `ann_${Date.now()}_s${idx}`,
+                  pageNumber,
+                  type: 'highlight',
+                  markStyle: 'strikeout',
+                  x: box.x,
+                  y: box.y,
+                  width: box.width,
+                  height: box.height,
+                  color: '#dc2626',
+                  opacity: 1,
+                  strokeWidth: 2,
+                  fontSize: 16,
+                  createdAt: Date.now() + idx,
+                });
               });
               window.getSelection()?.removeAllRanges();
             },

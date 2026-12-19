@@ -1,11 +1,16 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import type * as pdfjsLib from 'pdfjs-dist';
 import { FilePlus2, RotateCw, X } from 'lucide-react';
 import { getTranslations } from '../i18n/translations';
 import { AppLanguage, PdfAnnotation } from '../types/pdf';
 import { LazyThumbFrame } from './LazyThumbFrame';
+import { OutlinePanel } from './OutlinePanel';
+import { currentOutlineEntry, loadOutline, type OutlineEntry } from '../services/outline';
 
 interface ThumbnailsSidebarProps {
   lang: AppLanguage;
+  /** Used to read the document's own bookmarks. */
+  pdfDoc?: pdfjsLib.PDFDocumentProxy | null;
   thumbnails: string[];
   currentPage: number;
   totalPages: number;
@@ -24,6 +29,7 @@ interface ThumbnailsSidebarProps {
 /** Page list on the side of the workspace: lazy thumbnails, annotation counts, rotate and merge. */
 export const ThumbnailsSidebar: React.FC<ThumbnailsSidebarProps> = ({
   lang,
+  pdfDoc,
   thumbnails,
   currentPage,
   totalPages,
@@ -38,6 +44,25 @@ export const ThumbnailsSidebar: React.FC<ThumbnailsSidebarProps> = ({
   onClose,
 }) => {
   const t = getTranslations(lang);
+  const [outline, setOutline] = useState<OutlineEntry[]>([]);
+  const [showOutline, setShowOutline] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setOutline([]);
+    setShowOutline(false);
+    if (pdfDoc) {
+      void loadOutline(pdfDoc).then((entries) => {
+        if (active) setOutline(entries);
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, [pdfDoc]);
+
+  const currentEntry = useMemo(() => currentOutlineEntry(outline, currentPage), [outline, currentPage]);
+  const outlineVisible = showOutline && outline.length > 0;
 
   // One pass instead of filtering every annotation for every page.
   const annotationCounts = useMemo(() => {
@@ -52,9 +77,32 @@ export const ThumbnailsSidebar: React.FC<ThumbnailsSidebarProps> = ({
 
       <aside className="fixed lg:static top-0 start-0 bottom-0 w-60 sm:w-52 bg-white dark:bg-[#14161D] border-e border-stone-200 dark:border-white/10 flex flex-col z-40 lg:z-20 shadow-2xl lg:shadow-none shrink-0">
         <div className="p-2.5 border-b border-stone-200 dark:border-white/10 flex items-center justify-between">
-          <span className="text-xs font-extrabold text-[#111216] dark:text-slate-200">
-            {t.menuPages} ({totalPages})
-          </span>
+          {outline.length > 0 ? (
+            <div role="tablist" className="flex gap-1 text-xs font-extrabold">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!outlineVisible}
+                onClick={() => setShowOutline(false)}
+                className={`px-2 py-1 rounded-lg ${!outlineVisible ? 'bg-rose-50 text-[#E11D48] dark:bg-rose-950/35' : 'text-slate-500'}`}
+              >
+                {t.menuPages} ({totalPages})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={outlineVisible}
+                onClick={() => setShowOutline(true)}
+                className={`px-2 py-1 rounded-lg ${outlineVisible ? 'bg-rose-50 text-[#E11D48] dark:bg-rose-950/35' : 'text-slate-500'}`}
+              >
+                {lang === 'ar' ? 'الفهرس' : 'Outline'}
+              </button>
+            </div>
+          ) : (
+            <span className="text-xs font-extrabold text-[#111216] dark:text-slate-200">
+              {t.menuPages} ({totalPages})
+            </span>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -65,7 +113,18 @@ export const ThumbnailsSidebar: React.FC<ThumbnailsSidebarProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
+        {outlineVisible && (
+          <OutlinePanel
+            entries={outline}
+            current={currentEntry}
+            onJumpToPage={(page) => {
+              onJumpToPage(page);
+              if (window.innerWidth < 1024) onClose();
+            }}
+          />
+        )}
+
+        <div className={`flex-1 overflow-y-auto p-2.5 space-y-2 ${outlineVisible ? 'hidden' : ''}`}>
           {thumbnails.map((thumb, idx) => {
             const pNum = idx + 1;
             const isCurrent = currentPage === pNum;
@@ -130,7 +189,7 @@ export const ThumbnailsSidebar: React.FC<ThumbnailsSidebarProps> = ({
           })}
         </div>
 
-        {canMerge && (
+        {canMerge && !outlineVisible && (
           <div className="p-2 border-t border-stone-200 dark:border-white/10">
             <label className="w-full py-1.5 px-2.5 rounded-xl bg-stone-100 hover:bg-rose-50 dark:bg-white/5 dark:hover:bg-rose-950/30 text-rose-700 dark:text-rose-400 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition">
               <FilePlus2 className="w-3.5 h-3.5" />

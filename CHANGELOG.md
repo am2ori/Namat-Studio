@@ -5,6 +5,16 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Keyboard: Up/Down arrows scroll the document; Space and Shift+Space scroll a screen.
+- Outline (bookmarks) panel in the pages sidebar for PDFs that have one.
+- Underline and strikethrough for selected text (right-click menu); saved as standard PDF annotations.
+- Tools: extract pages by typed range (`1-3, 5, 8-`) and save a password-protected (AES-256) copy.
+- Manual Windows desktop test build workflow (`desktop-windows.yml`) that uploads an installer artifact.
+
+### Fixed
+- Smoother page navigation on large files (prioritized render queue), page badge reads `7 / 20`, and the Tools drawer buttons no longer overflow.
+
 ### Changed
 - **Visual identity & rebrand to ستوديو نمط (Namat Studio):** imported `docs/brand/` assets, replaced the app icon with the outlined vector **Namat PDF** icon (`public/icon.svg`, regenerated `.ico`, PWA PNGs, and Apple touch icon), applied the shared Studio surface palette (`#FAF9F6` / `#FFFFFF` light, `#0B0C0F` / `#14161D` dark, `#111318` chrome ink, Signature Crimson `#E11D48` and Studio Emerald `#059669`), and updated branding across the UI, manifest, service worker (`namat-studio-*`), PDF metadata, launchers (`Namat-Studio-Mac.command`), docs, and release workflow (with automatic fallback for legacy `uts_pdf_*` settings).
 - Internal: extracted `useAppActions` (menu actions, toolbar actions, shortcut dispatcher), shrinking `src/App.tsx` to **299 lines** (down from 3,339; Phase 1.3 complete), and added Prettier formatting (`npm run format` / `npm run format:check`).

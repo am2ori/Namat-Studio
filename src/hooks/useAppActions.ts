@@ -165,6 +165,11 @@ export function useAppActions({
       case 'goToPage':
         session.jumpToPage(command.page);
         break;
+      case 'scrollPage': {
+        const viewport = session.mainViewportRef.current;
+        viewport?.scrollBy({ top: command.direction * viewport.clientHeight * 0.9, behavior: 'auto' });
+        break;
+      }
       case 'scroll':
         session.mainViewportRef.current?.scrollBy({ top: command.direction * 96, behavior: 'auto' });
         break;

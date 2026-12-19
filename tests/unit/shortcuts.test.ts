@@ -112,3 +112,18 @@ describe('vertical arrow scrolling', () => {
     expect(resolveShortcut(key('ArrowDown'), ctx({ hasDocument: false }))).toBeNull();
   });
 });
+
+describe('space bar paging', () => {
+  it('scrolls a screen down, and up with shift', () => {
+    expect(resolveShortcut(key(' '), ctx())).toEqual({ type: 'scrollPage', direction: 1 });
+    expect(resolveShortcut(key(' ', { shiftKey: true }), ctx())).toEqual({
+      type: 'scrollPage',
+      direction: -1,
+    });
+  });
+
+  it('does not steal the space bar from buttons or text boxes', () => {
+    expect(resolveShortcut(key(' '), ctx({ onInteractive: true }))).toBeNull();
+    expect(resolveShortcut(key(' '), ctx({ inTextField: true }))).toBeNull();
+  });
+});

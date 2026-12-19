@@ -4,20 +4,20 @@ Scope: the everyday reader/editor experience on desktop and mobile. Status value
 
 ## 1. Gap analysis
 
-| Area | Acrobat | Namat PDF today | Gap |
+| Area | Acrobat | Namat PDF now | Status |
 | --- | --- | --- | --- |
-| Reading speed on big files | Instant page switch, page cache | Prioritized render queue, instant jumps (fixed in this round) | Closed |
-| Keyboard | Arrows scroll, PgUp/PgDn page, Home/End, Space, Ctrl+scroll zoom | Left/Right/PgUp/PgDn/Home/End, **Up/Down scroll (added)** | Space / Shift+Space missing |
-| Navigation | Bookmarks/outline panel, thumbnails, go-to-page | Thumbnails, page input | **No bookmarks/outline panel** |
-| View modes | Single, continuous, two-page, fit width/page, rotate view | Single/continuous, two-page, fit width | Fit page, remember zoom per file |
-| Search | Find, case/whole-word, results list | Find with highlight | Results list, match count navigation polish |
-| Annotate | Text, highlight, underline, strike, draw, shapes, notes, stamps, sign | Text, highlight, signature, stamp, image | **Underline, strike, freehand draw, shapes, sticky notes** |
-| Forms | Fill, auto-detect, flatten | Fill text/checkbox/radio/select, flatten | OK |
-| Organize | Reorder, rotate, delete, insert, extract, split, merge | Reorder, rotate, delete, merge | **Extract / split by range** |
-| Export | Save, flatten, PNG, compress, protect | Save, save as, flatten, PNG, print, share | **Compress, password-protect** |
-| OCR / Edit text / Redact | Yes (paid) | No | Out of scope for a free local app (OCR possible later via WASM) |
-| Native feel | Real app | Tauri v2 desktop build, PWA | Ship signed installers, auto-update |
-| Recent files / reopen | Home with recents | Welcome screen | Recent files list |
+| Reading speed on big files | Instant page switch | Prioritized render queue, instant jumps | Done |
+| Keyboard | Arrows, PgUp/PgDn, Home/End, Space | All of these, including Up/Down and Space / Shift+Space | Done |
+| Navigation | Bookmarks panel, thumbnails, go-to-page | Thumbnails, page input, **outline panel (new)** | Done |
+| View modes | Single, continuous, two-page, fit width | Single, continuous, two-page, fit width | Fit page: open |
+| Search | Find with highlights | Find with highlights and next/previous | Results list: open |
+| Annotate | Text, highlight, underline, strike, draw, shapes, notes, stamps, sign | Text, highlight, **underline and strikethrough (new)**, pen, rectangle, circle, arrow, sticky note, whiteout, stamp, signature, image | Done |
+| Forms | Fill, flatten | Fill text/checkbox/radio/select, flatten | Done |
+| Organize | Reorder, rotate, delete, insert, extract, merge | All of these, plus **extract by typed page range (new)** | Done |
+| Export | Save, flatten, PNG, print, password | Save, save as, flatten, PNG, print, share, **password-protected copy, AES-256 (new)** | Compress: open |
+| Recent files | Home with recents | Recent files on the welcome screen | Done |
+| Native feel | Real app | Tauri v2 desktop build (Windows test build via Actions), PWA | Signed installers / auto-update: open |
+| OCR, edit existing text, redact | Yes (paid) | No | Out of scope for now |
 
 ## 2. Roadmap (ordered by value / effort)
 

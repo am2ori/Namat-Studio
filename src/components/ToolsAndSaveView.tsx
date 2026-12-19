@@ -12,6 +12,7 @@ import {
   FileCheck,
   Share2,
 } from 'lucide-react';
+import { DocumentToolsCard } from './DocumentToolsCard';
 import { AppLanguage, WatermarkSettings, PageNumberSettings, PdfDocumentMetadata } from '../types/pdf';
 
 interface ToolsAndSaveViewProps {
@@ -28,6 +29,9 @@ interface ToolsAndSaveViewProps {
   onSharePdf?: () => void;
   onExportCurrentPagePng: () => void;
   onPrint: () => void;
+  totalPages?: number;
+  onExtractRange?: (spec: string) => void;
+  onProtectExport?: (password: string) => void;
   isExporting: boolean;
   /** When true, renders compactly inside the docked live-preview inspector drawer. */
   drawer?: boolean;
@@ -135,6 +139,9 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
   onSharePdf,
   onExportCurrentPagePng,
   onPrint,
+  totalPages = 0,
+  onExtractRange,
+  onProtectExport,
   isExporting,
   drawer = false,
   lang,
@@ -296,6 +303,16 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
             )}
           </div>
         </div>
+
+        {onExtractRange && onProtectExport && (
+          <DocumentToolsCard
+            lang={lang}
+            totalPages={totalPages}
+            disabled={isExporting}
+            onExtractRange={onExtractRange}
+            onProtect={onProtectExport}
+          />
+        )}
 
         <div className={drawer ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-1 md:grid-cols-2 gap-5'}>
           {/* 1. Watermark Card */}

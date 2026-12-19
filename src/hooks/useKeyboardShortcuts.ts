@@ -26,7 +26,9 @@ export function useKeyboardShortcuts(handlers: ShortcutHandlers): void {
       if (paused) return;
       const tag = (event.target as HTMLElement | null)?.tagName;
       const inTextField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
-      const command = resolveShortcut(event, { ...context, inTextField });
+      const onInteractive =
+        tag === 'BUTTON' || tag === 'A' || (event.target as HTMLElement | null)?.isContentEditable === true;
+      const command = resolveShortcut(event, { ...context, inTextField, onInteractive });
       if (!command) return;
       event.preventDefault();
       if (command.type !== 'swallow') run(command);

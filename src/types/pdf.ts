@@ -56,6 +56,8 @@ export interface PdfAnnotation {
   // Pen / highlight: the stroke path. Arrow: [start, end]. They move and scale with the box above
   // (see services/annotationGeometry). Arrows saved by older versions have none.
   points?: NormalizedPoint[];
+  /** Text-selection marks: a plain highlight (default), an underline or a strikethrough line. */
+  markStyle?: 'underline' | 'strikeout';
   createdAt: number;
 }
 

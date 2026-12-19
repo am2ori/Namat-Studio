@@ -12,11 +12,13 @@ import {
   exportEditablePdfBytes,
   exportFlattenedPdfBytes,
   extractPagesBytes,
+  protectPdfBytes,
   InvalidPdfOutputError,
   remapAnnotationsOnPagesExtract,
   renderPageThumbnail,
   verifyPdfOutput,
 } from '../services/pdfEngine';
+import { parsePageRange } from '../services/pageRange';
 import { editSignature } from '../services/dirtyState';
 import { getPlatform, type WritableFileHandle } from '../platform';
 import { showToast } from '../state/uiStore';
@@ -268,6 +270,51 @@ export function useSaveActions({
     }
   };
 
+  const handleExtractRange = async (spec: string) => {
+    const pages = parsePageRange(spec, totalPages);
+    if (pages.length === 0) {
+      showToast(
+        lang === 'ar'
+          ? `اكتب أرقام صحيحة بين 1 و ${totalPages}، مثل 1-3, 5`
+          : `Enter page numbers between 1 and ${totalPages}, like 1-3, 5`
+      );
+      return;
+    }
+    await handleExtractPages(pages);
+  };
+
+  const handleExportProtectedPdf = async (secret: string) => {
+    if (!pdfBytes) return;
+    if (secret.length < 4) {
+      showToast(
+        lang === 'ar' ? 'كلمة السر قصيرة، استخدم 4 أحرف على الأقل' : 'Password is too short (4+ characters)'
+      );
+      return;
+    }
+    setIsExporting(true);
+    try {
+      const finalBytes = await buildVerifiedPdfBytes('flattened');
+      if (!finalBytes) return;
+      const locked = await protectPdfBytes(finalBytes, secret);
+      const cleanName = (fileName || 'Document').replace(/\.pdf$/i, '');
+      const result = await platform.saveAs(
+        locked,
+        lang === 'ar' ? `${cleanName}-محمي.pdf` : `${cleanName}-protected.pdf`
+      );
+      if (result.status === 'cancelled') return;
+      showToast(
+        lang === 'ar'
+          ? 'تم حفظ نسخة محمية بكلمة سر. احتفظ بها، لا يمكن استرجاعها ✓'
+          : 'Saved a password-protected copy. Keep the password, it cannot be recovered ✓'
+      );
+    } catch (err) {
+      console.error('Protect export error:', err);
+      showToast(saveErrorMessage(err, 'تعذّر إنشاء النسخة المحمية', 'Could not create the protected copy'));
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const handleExportCurrentPagePng = async () => {
     if (!pdfDoc) return;
     const dataUrl = await renderPageThumbnail(pdfDoc, currentPage, 1600);
@@ -335,6 +382,8 @@ export function useSaveActions({
     handleExportFlattenedPdf,
     handleSharePdf,
     handleExtractPages,
+    handleExtractRange,
+    handleExportProtectedPdf,
     handleExportCurrentPagePng,
     handlePrintPdf,
   };

@@ -18,6 +18,7 @@ export type ShortcutCommand =
   | { type: 'redo' }
   | { type: 'goToPage'; page: number }
   | { type: 'scroll'; direction: 1 | -1 }
+  | { type: 'scrollPage'; direction: 1 | -1 }
   | { type: 'swallow' };
 
 export interface ShortcutKeyEvent {
@@ -35,6 +36,8 @@ export interface ShortcutContext {
   hasSelectedAnnotation: boolean;
   /** The key was pressed inside a text box, text area or drop-down. */
   inTextField: boolean;
+  /** Focus is on a button or link, which use Space themselves. Optional so older callers keep working. */
+  onInteractive?: boolean;
 }
 
 /**
@@ -92,6 +95,7 @@ export function resolveShortcut(e: ShortcutKeyEvent, ctx: ShortcutContext): Shor
 
   if (goNext) return currentPage < totalPages ? { type: 'goToPage', page: currentPage + 1 } : null;
   if (goPrevious) return currentPage > 1 ? { type: 'goToPage', page: currentPage - 1 } : null;
+  if (e.key === ' ' && !ctx.onInteractive) return { type: 'scrollPage', direction: e.shiftKey ? -1 : 1 };
   if (e.key === 'ArrowDown' && !ctx.hasSelectedAnnotation) return { type: 'scroll', direction: 1 };
   if (e.key === 'ArrowUp' && !ctx.hasSelectedAnnotation) return { type: 'scroll', direction: -1 };
   if (e.key === 'Home') return { type: 'goToPage', page: 1 };

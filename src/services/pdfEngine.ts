@@ -1027,7 +1027,7 @@ async function renderAnnotationsOverlayToPng(
       ctx.fillRect(x, y, w, h);
     } else if (ann.type === 'highlight') {
       ctx.fillStyle = ann.color || '#facc15';
-      ctx.globalAlpha = 0.38;
+      ctx.globalAlpha = ann.markStyle ? 1 : 0.38;
       if (ann.points && ann.points.length > 1) {
         ctx.strokeStyle = ann.color || '#facc15';
         ctx.lineWidth = ann.strokeWidth || 18;
@@ -1040,6 +1040,15 @@ async function renderAnnotationsOverlayToPng(
           if (idx === 0) ctx.moveTo(px, py);
           else ctx.lineTo(px, py);
         });
+        ctx.stroke();
+      } else if (ann.markStyle) {
+        ctx.globalAlpha = 1;
+        const lineY = ann.markStyle === 'strikeout' ? y + h / 2 : y + h;
+        ctx.strokeStyle = ann.color || '#dc2626';
+        ctx.lineWidth = Math.max(1, h * 0.07);
+        ctx.beginPath();
+        ctx.moveTo(x, lineY);
+        ctx.lineTo(x + w, lineY);
         ctx.stroke();
       } else {
         ctx.fillRect(x, y, w, h);
@@ -1679,4 +1688,13 @@ export async function createSamplePdfBytes(): Promise<Uint8Array> {
   agreeCheck.addToPage(page, { x: pageWidth - 58, y: pageHeight - 485, width: 20, height: 20 });
 
   return await pdfDoc.save();
+}
+
+/** Locks a finished PDF behind a password (AES-256): it asks for the password to open, nothing else is restricted. */
+export async function protectPdfBytes(pdfBytes: Uint8Array, password: string): Promise<Uint8Array> {
+  if (!password) throw new Error('A password is required / كلمة السر مطلوبة');
+  const { PDFDocument } = await loadPdfLib();
+  const doc = await PDFDocument.load(pdfBytes, { updateMetadata: false });
+  doc.encrypt({ userPassword: password, ownerPassword: password });
+  return await doc.save();
 }

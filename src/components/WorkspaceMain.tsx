@@ -98,6 +98,7 @@ export function WorkspaceMain({
         {showThumbnailsSidebar && (
           <ThumbnailsSidebar
             lang={lang}
+            pdfDoc={pdfDoc}
             thumbnails={thumbnails}
             currentPage={currentPage}
             totalPages={totalPages}
@@ -191,6 +192,9 @@ export function WorkspaceMain({
                 onSharePdf={saveOps.handleSharePdf}
                 onExportCurrentPagePng={saveOps.handleExportCurrentPagePng}
                 onPrint={saveOps.handlePrintPdf}
+                totalPages={totalPages}
+                onExtractRange={saveOps.handleExtractRange}
+                onProtectExport={saveOps.handleExportProtectedPdf}
                 isExporting={saveOps.isExporting}
                 lang={lang}
               />

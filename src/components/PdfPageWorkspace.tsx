@@ -1201,12 +1201,23 @@ const SinglePageSheet = memo(function SinglePageSheet({
                 />
               )}
 
-              {ann.type === 'highlight' && (!ann.points || ann.points.length <= 1) && (
+              {ann.type === 'highlight' && !ann.markStyle && (!ann.points || ann.points.length <= 1) && (
                 <div
                   className="w-full h-full mix-blend-multiply rounded-sm"
                   style={{
                     backgroundColor: ann.color || '#facc15',
                     opacity: ann.opacity ?? 0.38,
+                  }}
+                />
+              )}
+              {ann.type === 'highlight' && ann.markStyle && (
+                <div
+                  className="absolute inset-x-0"
+                  style={{
+                    top: ann.markStyle === 'strikeout' ? '50%' : undefined,
+                    bottom: ann.markStyle === 'underline' ? 0 : undefined,
+                    height: Math.max(1.5, 1.4 * scale),
+                    backgroundColor: ann.color || '#dc2626',
                   }}
                 />
               )}

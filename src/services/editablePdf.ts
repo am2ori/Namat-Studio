@@ -229,7 +229,13 @@ export async function attachEditableMetadataToPdf(
       const [r, g, b] = hexToPdfRgb(ann.color);
 
       let subtype = 'Square';
-      if (ann.type === 'highlight') subtype = 'Highlight';
+      if (ann.type === 'highlight')
+        subtype =
+          ann.markStyle === 'underline'
+            ? 'Underline'
+            : ann.markStyle === 'strikeout'
+              ? 'StrikeOut'
+              : 'Highlight';
       else if (ann.type === 'pen') subtype = 'Ink';
       else if (ann.type === 'arrow') subtype = 'Line';
       else if (ann.type === 'circle') subtype = 'Circle';
