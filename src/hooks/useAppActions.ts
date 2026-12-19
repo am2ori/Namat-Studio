@@ -165,6 +165,9 @@ export function useAppActions({
       case 'goToPage':
         session.jumpToPage(command.page);
         break;
+      case 'scroll':
+        session.mainViewportRef.current?.scrollBy({ top: command.direction * 96, behavior: 'auto' });
+        break;
     }
   };
 

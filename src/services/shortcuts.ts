@@ -17,6 +17,7 @@ export type ShortcutCommand =
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'goToPage'; page: number }
+  | { type: 'scroll'; direction: 1 | -1 }
   | { type: 'swallow' };
 
 export interface ShortcutKeyEvent {
@@ -91,6 +92,8 @@ export function resolveShortcut(e: ShortcutKeyEvent, ctx: ShortcutContext): Shor
 
   if (goNext) return currentPage < totalPages ? { type: 'goToPage', page: currentPage + 1 } : null;
   if (goPrevious) return currentPage > 1 ? { type: 'goToPage', page: currentPage - 1 } : null;
+  if (e.key === 'ArrowDown' && !ctx.hasSelectedAnnotation) return { type: 'scroll', direction: 1 };
+  if (e.key === 'ArrowUp' && !ctx.hasSelectedAnnotation) return { type: 'scroll', direction: -1 };
   if (e.key === 'Home') return { type: 'goToPage', page: 1 };
   if (e.key === 'End') return { type: 'goToPage', page: totalPages };
   return null;

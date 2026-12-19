@@ -100,3 +100,15 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut(ctrl('s'), typing)).toEqual({ type: 'save' });
   });
 });
+
+describe('vertical arrow scrolling', () => {
+  it('scrolls the document with the up and down arrows', () => {
+    expect(resolveShortcut(key('ArrowDown'), ctx())).toEqual({ type: 'scroll', direction: 1 });
+    expect(resolveShortcut(key('ArrowUp'), ctx())).toEqual({ type: 'scroll', direction: -1 });
+  });
+
+  it('leaves the arrows alone while typing or when no document is open', () => {
+    expect(resolveShortcut(key('ArrowDown'), ctx({ inTextField: true }))).toBeNull();
+    expect(resolveShortcut(key('ArrowDown'), ctx({ hasDocument: false }))).toBeNull();
+  });
+});
