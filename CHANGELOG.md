@@ -6,6 +6,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Hosting: `docs/hosting-cloudflare.md` (permanent Cloudflare Pages setup: build, output, Node 22, production branch,
+  custom subdomain, rollback, checks) and a unit test that guards `public/_headers` (host limits, same CSP as the
+  build, no-store for `sw.js` / `version.json`).
 - Tools: **Compress file** card (High quality / Balanced / Smallest). Shrinks large pictures and re-encodes them as JPEG,
   then saves a separate `-compressed.pdf` copy (your edits are merged in; the original is untouched; nothing leaves the
   device). Only plain JPEG and plain 8-bit RGB/grey pictures are touched; masks, transparency, CMYK, 16-bit, small

@@ -42,7 +42,7 @@ Scope: the everyday reader/editor experience on desktop and mobile. Status value
 
 ### Phase E: distribution
 1. Signed Windows/macOS installers and in-app auto-update (Tauri updater).
-2. Cloudflare Pages as the permanent web host.
+2. Cloudflare Pages as the permanent web host. (repo side done: `docs/hosting-cloudflare.md`; connecting the repo is the owner's step)
 
 ## 3. Principles
 Everything stays local (no uploads), RTL-first, bundle under 230 KB gzip initial JS, eslint 0 warnings, tests for every new feature.

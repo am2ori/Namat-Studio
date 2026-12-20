@@ -6,7 +6,7 @@ Written for the next agent (or person) who picks this project up. Read this firs
 ## 0. Latest session summary (read this first)
 
 Branch `claude/busy-bell-kwfqwb`, everything pushed (see `git log` for the last commit). Checks (verified): format, lint (0 warnings),
-typecheck, 210 unit tests (21 files), 92 e2e tests, bundle 220.9 KB gzip (budget 230 KB).
+typecheck, 217 unit tests (22 files), 92 e2e tests, bundle 220.9 KB gzip (budget 230 KB).
 
 **Done in the latest session**
 - Reader smoothness: prioritized page render queue, instant programmatic jumps, no scale thrashing, memoized pages,
@@ -24,14 +24,18 @@ typecheck, 210 unit tests (21 files), 92 e2e tests, bundle 220.9 KB gzip (budget
 - Compress PDF (`src/services/compressPdf.ts` pure logic with an injected `Rasterizer`, `src/platform/imageRaster.ts` browser
   implementation, card in `DocumentToolsCard`, action `useSaveActions.handleExportCompressedPdf`). Three levels; only
   plain JPEG / plain 8-bit RGB-grey pictures are touched; saves `<name>-compressed.pdf`, never the original.
+- Hosting guide for Cloudflare Pages (`docs/hosting-cloudflare.md`) + `_headers` guard test; verified with the official
+  local emulator (`wrangler pages dev dist`).
 - Docs corrected: stale "in progress" markers in `PLAN.md`, counts in this file, merged `CHANGELOG.md` headings.
 
 **Open items (next steps, in order)** (the numbered phase-7 list in `PLAN.md` tracks the same work)
 1. Native desktop: rebuild the Windows installer with the latest code
    (Actions -> "Desktop (Windows test build)" -> Run workflow on this branch; download artifact `namat-studio-windows`,
    use the `nsis/*.exe`). macOS/Linux builds exist in `release.yml`. Signed installers + auto-update still open.
-2. Permanent web hosting on Cloudflare Pages (owner chose it): connect the repo, build `npm run build`, output `dist`,
-   Node 22, branch `claude/busy-bell-kwfqwb`; custom subdomain via CNAME to `<project>.pages.dev`.
+2. Permanent web hosting on Cloudflare Pages (owner chose it): the repo side is ready (`docs/hosting-cloudflare.md`,
+   `public/_headers` guarded by `tests/unit/hostingHeaders.test.ts`). Still open and owner-only: connect the repo in the
+   Cloudflare dashboard (build `npm run build`, output `dist`, `NODE_VERSION=22`, branch `claude/busy-bell-kwfqwb`),
+   then a custom subdomain via CNAME to `<project>.pages.dev`.
 3. Optional: free `.cloud.run` name for the Cloud Run test deployment (owner has not chosen one; do not map without asking).
 
 **Deployments**

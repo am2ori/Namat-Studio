@@ -24,6 +24,7 @@
 ### خطوات تشغيل الرابط الرسمي للجوال (خلال دقيقتين ومجاناً)
 
 #### الخيار أ: Cloudflare Pages (الموصى به لسرعته وتفعيله التلقائي لملف `public/_headers`)
+الدليل الكامل (الفرع الإنتاجي، النطاق الخاص، التحقق، الرجوع لنسخة سابقة): [`docs/hosting-cloudflare.md`](hosting-cloudflare.md). الخلاصة:
 1. افتح لوحة **Cloudflare Dashboard** ← **Workers & Pages** ← **Create** ← **Pages** ← اربط مستودع GitHub.
 2. إعدادات البناء:
    - **Build command:** `npm run build`

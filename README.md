@@ -83,6 +83,7 @@ bash desktop-host/tests/host-security.sh  # Legacy Windows host security test (n
 See [CONTRIBUTING.md](CONTRIBUTING.md) before sending changes, [SECURITY.md](SECURITY.md) to report a
 vulnerability, [CHANGELOG.md](CHANGELOG.md) for what changed, [docs/architecture.md](docs/architecture.md)
 for how the code is organised, [docs/mobile.md](docs/mobile.md) for the Mobile PWA & future App Store / Google Play roadmap,
+[docs/hosting-cloudflare.md](docs/hosting-cloudflare.md) for the permanent web hosting setup,
 [docs/releasing.md](docs/releasing.md) for the release workflow, and [docs/adr](docs/adr) for architectural decision records.
 
 ### توليد الأيقونات | Regenerating App Icons
