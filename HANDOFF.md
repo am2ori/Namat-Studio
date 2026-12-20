@@ -3,6 +3,38 @@
 Written for the next agent (or person) who picks this project up. Read this first, then `PLAN.md`
 (the Arabic roadmap, phases 0-6) and `docs/architecture.md`.
 
+## 0. Latest session summary (read this first)
+
+Branch `claude/busy-bell-kwfqwb`, last commit `114dd84`, everything pushed. Checks at that commit: format, lint (0 warnings),
+typecheck, 166 unit tests, 83 e2e tests, bundle 215.8 KB gzip (budget 230 KB).
+
+**Done in the latest session**
+- Reader smoothness: prioritized page render queue, instant programmatic jumps, no scale thrashing, memoized pages,
+  badge reads `7 / 20`, Tools drawer buttons stay inside the card, calmer "native feel" toolbar.
+- Keyboard: Up/Down arrows scroll, Space / Shift+Space scroll a screen (`src/services/shortcuts.ts`).
+- Outline (bookmarks) panel in the pages sidebar (`src/services/outline.ts`, `src/components/OutlinePanel.tsx`).
+- Underline / strikethrough for selected text (`markStyle` on a `highlight` annotation; saved as `/Underline` and `/StrikeOut`).
+- Tools drawer card: extract pages by typed range (`src/services/pageRange.ts`) and password-protected copy
+  (`protectPdfBytes`, AES-256) in `src/components/DocumentToolsCard.tsx`.
+- Roadmap and Acrobat comparison: `docs/benchmark-acrobat.md` (status column shows what is done / open).
+
+**Open items (next steps, in order)**
+1. Fit-page zoom option; remember zoom and view mode per file.
+2. Search results list with counts.
+3. Compress PDF (downscale images).
+4. Native desktop: rebuild the Windows installer with the latest code
+   (Actions -> "Desktop (Windows test build)" -> Run workflow on this branch; download artifact `namat-studio-windows`,
+   use the `nsis/*.exe`). macOS/Linux builds exist in `release.yml`. Signed installers + auto-update still open.
+5. Permanent web hosting on Cloudflare Pages (owner chose it): connect the repo, build `npm run build`, output `dist`,
+   Node 22, branch `claude/busy-bell-kwfqwb`; custom subdomain via CNAME to `<project>.pages.dev`.
+6. Optional: free `.cloud.run` name for the Cloud Run test deployment (owner has not chosen one; do not map without asking).
+
+**Deployments**
+- Test web build on Google Cloud Run (service `namat-studio`, region `europe-west3`, revision `namat-studio-00003-74j`):
+  https://namat-studio-6sm6i764ia-ey.a.run.app . Redeploy with `gcloud alpha run deploy` (source upload, Node 22 base
+  image, `--max=1 --no-cpu-boost`) after `npm run build`. `.firebaserc` is gitignored; never commit it.
+- Playwright in this VM needs `PW_CHROMIUM_PATH` pointing at the installed headless shell.
+
 ## 1. What the project is
 
 **Namat Studio (ستوديو نمط)** — Product #1: **Namat PDF (نمط PDF)**. A bilingual (Arabic / English)
