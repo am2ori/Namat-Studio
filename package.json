@@ -1,7 +1,7 @@
 {
   "name": "namat-studio",
   "private": true,
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "Namat Studio (ستوديو نمط) — Bilingual (Arabic/English) offline-ready PDF reader, form filler, signer & presenter",
   "author": "Umar Ali <https://umarali.cc>",
   "license": "Apache-2.0",

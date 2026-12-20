@@ -5,6 +5,15 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-20
+
+### Fixed
+- macOS release build: the Apple signing variables are only passed when the certificate secret exists (empty ones made the
+  bundler try to sign and fail). Re-running a release for the same tag now reuses its draft.
+- The English-mode accessibility test scanned while colours were still transitioning between light and dark and reported
+  a contrast failure that was not real; it now waits for the transitions to finish.
+- Product page share image: the title and logo stay whole in square and 2:1 previews.
+
 ### Changed
 - Release workflow: a push to `main` that raises the version in `package.json` now creates the tag (after the version, CHANGELOG and
   in-app changelog checks pass) and builds the draft release, so a release no longer needs a hand-pushed tag.

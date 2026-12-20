@@ -27,6 +27,14 @@ function trackRuntimeErrors(page: Page) {
   return { consoleErrors, pageErrors, failedRequests };
 }
 
+/**
+ * Colour transitions (theme or language switch) are still running for a moment after the click. Axe would then
+ * measure a colour halfway between light and dark and report a contrast failure that does not exist once settled.
+ */
+async function animationsSettled(page: Page): Promise<void> {
+  await page.waitForFunction(() => document.getAnimations().length === 0);
+}
+
 test.describe('QA Team Full Audit Suite', () => {
   test('1. Zero console/page/network errors across full Arabic editing, tools drawer, organizer & presentation flow', async ({
     page,
@@ -183,6 +191,7 @@ test.describe('QA Team Full Audit Suite', () => {
       .getByRole('button', { name: /EN|English/i })
       .click();
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+    await animationsSettled(page);
 
     // Axe check on English Welcome (light)
     const lightScan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
@@ -190,11 +199,13 @@ test.describe('QA Team Full Audit Suite', () => {
 
     // Switch to Dark mode and check again
     await page.getByTitle('Dark / Light Theme').click();
+    await animationsSettled(page);
     const darkScan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
     expect(darkScan.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
 
     // Open a PDF in English dark mode and check axe
     await openPdf(page, await makeSamplePdf(2), 'english-doc.pdf', 2);
+    await animationsSettled(page);
     const docScan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
     expect(docScan.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
 

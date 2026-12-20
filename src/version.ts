@@ -29,6 +29,18 @@ export interface ChangelogEntry {
 // Newest first
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.2.1',
+    date: '2026-12-20',
+    ar: [
+      'أول نسخة بمثبّتات جاهزة لويندوز وماك ولينكس معاً، مع التحديث التلقائي',
+      'إصلاحات داخلية في بناء الإصدارات وفي اختبارات الوصولية، بدون تغيير في طريقة الاستخدام',
+    ],
+    en: [
+      'The first version with ready installers for Windows, macOS and Linux together, with in-app updates',
+      'Internal fixes to release builds and accessibility tests, with no change to how you use the app',
+    ],
+  },
+  {
     version: '2.2.0',
     date: '2026-12-20',
     ar: [
