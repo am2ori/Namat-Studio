@@ -29,9 +29,11 @@ typecheck, 217 unit tests (22 files), 92 e2e tests, bundle 220.9 KB gzip (budget
 - Docs corrected: stale "in progress" markers in `PLAN.md`, counts in this file, merged `CHANGELOG.md` headings.
 
 **Open items (next steps, in order)** (the numbered phase-7 list in `PLAN.md` tracks the same work)
-1. Native desktop: rebuild the Windows installer with the latest code
-   (Actions -> "Desktop (Windows test build)" -> Run workflow on this branch; download artifact `namat-studio-windows`,
-   use the `nsis/*.exe`). macOS/Linux builds exist in `release.yml`. Signed installers + auto-update still open.
+1. Native desktop: the Windows installer was rebuilt from commit `5bfd523` (workflow run 50582224360, artifact
+   `namat-studio-windows`, use the `nsis/*.exe`, kept until 2027-03-20); not installed on a real Windows machine yet.
+   Re-run: Actions -> "Desktop (Windows test build)" -> Run workflow on this branch (or `gh api -X POST
+   repos/am2ori/UTS-Studio/actions/workflows/desktop-windows.yml/dispatches -f ref=<branch>`). macOS/Linux builds exist in
+   `release.yml`. Signed installers + auto-update still open.
 2. Permanent web hosting on Cloudflare Pages (owner chose it): the repo side is ready (`docs/hosting-cloudflare.md`,
    `public/_headers` guarded by `tests/unit/hostingHeaders.test.ts`). Still open and owner-only: connect the repo in the
    Cloudflare dashboard (build `npm run build`, output `dist`, `NODE_VERSION=22`, branch `claude/busy-bell-kwfqwb`),
