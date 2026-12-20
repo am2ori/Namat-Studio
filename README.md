@@ -1,139 +1,123 @@
-# ستوديو نمط — Namat Studio
+<div align="center">
 
-قارئ ومحرر وموقّع ملفات PDF ثنائي اللغة (**العربية / English**) — منتج **نمط PDF (Namat PDF)** ضمن منظومة **ستوديو نمط (Namat Studio)**، يعمل بالكامل محلياً بدون إنترنت (100% Offline & Privacy-First) كتطبيق سطح مكتب أصلي عبر **Tauri v2** (Windows / macOS / Linux) وتطبيق **PWA** قابل للتثبيت (التفاصيل في [المنصات](#المنصات--platforms) والهوية البصرية في [docs/brand/README.md](docs/brand/README.md)).
+<img src="public/icon.svg" alt="Namat Studio" width="96" height="96">
 
-**Namat Studio** is a bilingual (**Arabic / English**), offline-ready, privacy-first PDF reader, annotator, form filler, signer, and presentation studio built with React, TypeScript, Vite, PDF.js, `@cantoo/pdf-lib`, Zustand, and Tauri v2.
+# Namat Studio
 
-> **⚠️ إشعار أمني | Security notice (Windows, version 2.0.0):** المضيف المكتبي في 2.0.0 كان يسمح لأي موقع مفتوح في المتصفح بقراءة ملفات الجهاز والكتابة فوق ملفات `.pdf` طالما البرنامج شغّال. أُصلح ذلك في **2.1.0**، واستُكمل بتطبيق سطح المكتب الأصلي المستقل **Tauri v2** بدون أي سيرفر محلي.
-> The Windows host in 2.0.0 let any website open in your browser read files on the PC and overwrite `.pdf` files while the app was running. Fixed in **2.1.0**, and superseded by the standalone **Tauri v2** native desktop app (no local HTTP server).
+**A PDF reader and editor that works offline and keeps your files on your computer.**
+Arabic and English, right-to-left and left-to-right.
 
----
+English · [العربية](README.ar.md)
 
-## أبرز المميزات | Key Features
+</div>
 
-- **واجهة ثنائية اللغة بالكامل (العربية / English):** دعم كامل للاتجاهين RTL / LTR واختصارات لوحة المفاتيح الذكية ومعايير إمكانية الوصول **WCAG 2.1 AA**.
-- **خصوصية تامة وعمل بدون إنترنت (100% Local & Offline):** جميع عمليات القراءة والتعديل وفك التشفير والتوقيع والدمج تتم على جهازك مباشرة؛ ملفاتك وكلمات مرورك لا تغادر جهازك أبداً.
-- **حفظ قابل للتعديل + تصدير مسطّح نهائي (Editable Save & Flatten):** الحفظ الافتراضي (`Ctrl+S`) يضمّن تعليقات PDF القياسية (`/Annots`) مع بيانات التعديل لتستكمل تعديلها لاحقاً دون مضاعفة الحجم، مع خيار **تصدير نسخة مسطّحة نهائية** للطباعة والمشاركة الرسمية.
-- **دعم الملفات المحمية بكلمة مرور:** فتح ملفات PDF المشفّرة بنافذة ثنائية اللغة (تبقى كلمة المرور في الذاكرة المؤقتة فقط ولا يتسرّب أي مصغّر أو محتوى مفكوك إلى التخزين المحلي) وحفظ نسخة مفتوحة نظيفة.
-- **طبقة نصوص تفاعلية وبحث مظلّل حي (`Ctrl+F`):** تحديد ونسخ وتظليل النصوص مباشرة فوق الورقة، وبحث فوري يظلل جميع التطابقات مع عدّاد وتنقل بـ `Enter` / `Shift+Enter`.
-- **تجربة مكتبية متكاملة:** لوحة جانبية منزلقة (Inspector Drawer) لمعاينة العلامة المائية وترقيم الصفحات مباشرة، قوائم زر الفأرة الأيمن المخصصة، وتراجع/إعادة شامل (`Ctrl+Z` / `Ctrl+Shift+Z`) يشمل عمليات الصفحات.
-- **تعبئة النماذج التفاعلية والتوقيع والأختام:** دعم نماذج AcroForm، التوقيع اليدوي، الأختام الجاهزة والمخصصة، الملاحظات اللاصقة، والأشكال الهندسية.
-- **تنظيم وأدوات الصفحات + وضع العرض التقديمي (`F5`):** دمج، استخراج، إعادة ترتيب، تدوير، حذف الصفحات، وعرض شرائح كامل مع مؤشر ليزر وقلم شرح وتشغيل تلقائي.
+Namat Studio (ستوديو نمط) opens, annotates, fills, signs and reorganizes PDF files. Nothing is uploaded: reading,
+editing, encrypting and saving all happen on your device, and the app works with no internet connection after the
+first launch. It is free and open source.
 
----
+## What it does
 
-## المنصات | Platforms
+- Read PDFs with a search that highlights every match and lists them by page, one-page, continuous and two-page
+  views, fit-to-width and fit-to-page zoom, an outline panel, and a slideshow mode (F5).
+  Each file remembers how you were viewing it.
+- Annotate: highlight, underline, strike through, draw, shapes and arrows, sticky notes, text, stamps, images
+  and handwritten signatures.
+- Fill in forms, add watermarks and page numbers, and flatten the result when you need a final copy.
+- Organize pages: reorder, rotate, delete, duplicate, insert blank pages, merge files, extract a page range.
+- Save a copy with a password (AES-256), open password-protected files, and make large files smaller by
+  shrinking the images inside them.
+- Full undo and redo, including page operations. Saving over the original keeps your annotations editable
+  when you open the file again.
+- Arabic and English interface, keyboard shortcuts, and accessibility checks against WCAG 2.1 AA.
 
-| المنصة / Platform | كيف يعمل / How it runs | الحفظ فوق الملف الأصلي / Save over the original |
-|---|---|---|
-| **تطبيق سطح المكتب الأصلي — Tauri v2** (Windows `.msi`/`.exe`, macOS `.dmg`, Linux `.AppImage`/`.deb`) | نافذة نظام أصلية خفيفة (`src-tauri/`) بدون متصفح خارجي ولا سيرفر محلي، مع ميزة Single-Instance وربط ملفات `.pdf` | ✓ كتابة ذرّية مباشرة عبر صلاحيات النظام وقائمة مسارات مصرح بها |
-| **Chrome / Edge على الحاسوب** (Windows وmacOS وLinux) | تطبيق PWA قابل للتثبيت، أو فتح الموقع مباشرة | ✓ عبر File System Access API مع التحقق من حجم الكتابة |
-| **Windows (المضيف الكلاسيكي v2.x)** | المضيف `desktop-host/` (C#) يقدّم التطبيق محلياً مع رمز جلسة آمن | ✓ عبر المضيف (ملفات فتحها المضيف فقط) |
-| **Safari وFirefox وAndroid وiOS** | تطبيق PWA (التثبيت على الشاشة الرئيسية) | تنزيل نسخة معدلة (لعدم توفّر File System Access API في هذه المتصفحات) |
+## Download and install
 
-الملفات لا تغادر جهازك في أي منصة. / Files never leave your device on any platform.
+Get the installer from the [Releases page](https://github.com/am2ori/UTS-Studio/releases/latest).
+The app is not code-signed yet, so Windows and macOS will ask for one extra confirmation the first time.
+That is expected; the steps below show where to click.
 
----
+### Windows 10 and 11
 
-## التقنيات المستخدمة | Tech Stack
+1. On the Releases page, under **Assets**, download the file ending in `x64-setup.exe`.
+2. Double-click it. If a blue window says **Windows protected your PC**, click **More info**, then **Run anyway**.
+3. Follow the installer (Next, Install, Finish). Namat Studio appears in the Start menu.
+4. Optional, to open every PDF with it: right-click any PDF, choose **Open with**, **Choose another app**,
+   pick Namat Studio and tick **Always**.
 
-- **Frontend:** React 18, TypeScript, Zustand, Tailwind CSS, Lucide Icons, self-hosted Cairo & Tajawal fonts
-- **PDF Engines:** `pdfjs-dist` (rendering, interactive text layer, forms) & `@cantoo/pdf-lib` (editable/flattened export, password decryption, page organization)
-- **Native Desktop:** Tauri v2 (`src-tauri/`, Rust, least-privilege capabilities, strict CSP) + legacy Windows host (`desktop-host/`)
-- **Build & PWA:** Vite 6 + custom safe Service Worker update flow (`vite.config.ts`, `public/sw.js`)
-- **Quality & Tests:** Vitest + `@vitest/coverage-v8` (148+ unit tests), Playwright + `@axe-core/playwright` (75+ e2e, visual regression, WCAG 2.1 AA, 300-page benchmark), ESLint (0 warnings), Prettier, initial JS bundle budget (< 230 KB gzip)
+Prefer an MSI (for example for a managed PC)? Download the `.msi` file instead.
 
----
+### macOS
 
-## التشغيل والتطوير محلياً | Local Development
+1. Download the file ending in `.dmg`. It runs on both Apple silicon and Intel Macs.
+2. Open it and drag **Namat Studio** into the **Applications** folder.
+3. The first time, do not double-click. Open Applications, **right-click** Namat Studio, choose **Open**,
+   then **Open** again in the dialog.
+4. If macOS still blocks it: open **System Settings**, **Privacy & Security**, scroll down to the message
+   about Namat Studio and click **Open Anyway**.
 
-### المتطلبات | Prerequisites
-- [Node.js](https://nodejs.org/) v22+
-- *(اختياري لتطوير نسخة سطح المكتب محلياً / Optional for local Tauri builds)*: [Rust](https://rustup.rs/) 1.77+
+After the first launch it opens normally.
 
-### التثبيت والتشغيل | Setup & Run
+### Linux
 
-```bash
-# 1. Install dependencies (automatically syncs PDF.js cmaps & standard fonts)
-npm install
+The release also has an `.AppImage` and a `.deb`. They are built automatically but get less testing than the
+Windows build.
 
-# 2. Start development server
-npm run dev
+### In the browser, no install
 
-# 3. Typecheck and build production bundle (outputs to dist/)
-npm run build
+Namat Studio also runs as a web app (a PWA). In Chrome or Edge you can install it from the address bar and use it
+offline. Safari, Firefox and phones can add it to the home screen, but cannot save over the original file;
+they save a new copy instead.
 
-# 4. Preview production build
-npm run preview
-```
+## Your files stay with you
 
-### الاختبارات والجودة | Tests & Quality Gates
+There are no accounts, no analytics and no servers that see your documents. Fonts and PDF.js are bundled with the
+app, so it does not call other websites either. Passwords you type for protected files are kept in memory only.
+If you find a security problem, please read [SECURITY.md](SECURITY.md) and report it privately.
 
-```bash
-npm run format:check                    # Prettier formatting check
-npm run lint                            # ESLint (0 warnings policy)
-npm run typecheck                       # TypeScript strict check
-npm run test:coverage                   # Vitest unit tests + v8 coverage thresholds
-npm run build && npm run check:bundle   # Production build + initial JS budget (< 230 KB gzip)
-npx playwright install chromium         # Once per machine
-npm run build && npm run test:e2e       # End-to-end, visual, performance & WCAG AA tests
-bash desktop-host/tests/host-security.sh  # Legacy Windows host security test (needs mono + curl)
-```
+> **Note for Windows users of version 2.0.0:** that release's launcher let websites open in your browser read files
+> on the PC while it was running. It was fixed in 2.1.0, and the native app that replaced it has no local server.
+> If you still have 2.0.0, please update.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) before sending changes, [SECURITY.md](SECURITY.md) to report a
-vulnerability, [CHANGELOG.md](CHANGELOG.md) for what changed, [docs/architecture.md](docs/architecture.md)
-for how the code is organised, [docs/mobile.md](docs/mobile.md) for the Mobile PWA & future App Store / Google Play roadmap,
-[docs/hosting-cloudflare.md](docs/hosting-cloudflare.md) for the permanent web hosting setup,
-[docs/releasing.md](docs/releasing.md) for the release workflow, and [docs/adr](docs/adr) for architectural decision records.
+## Build it yourself
 
-### توليد الأيقونات | Regenerating App Icons
-لتحديث جميع أيقونات المنصات (PWA, Apple Touch, Windows `.ico`, Tauri `.ico`/`.icns`/PNGs) من الأيقونة الرئيسية `public/icon.svg`:
+You need [Node.js](https://nodejs.org/) 22 or newer. For the desktop app you also need [Rust](https://rustup.rs/).
 
 ```bash
-npm run icons
+npm install        # also copies the PDF.js data files into public/
+npm run dev        # development server
+npm run build      # type-check and production build into dist/
+npx @tauri-apps/cli@2 build   # desktop installer (needs Rust)
 ```
 
----
+Checks that CI runs on every change:
 
-## هيكل المشروع | Project Structure
+```bash
+npm run format:check && npm run lint && npm run typecheck
+npm run test:coverage                  # unit tests
+npm run build && npm run check:bundle  # build and the 230 KB script budget
+npx playwright install chromium        # once
+npm run test:e2e                       # end-to-end tests
+```
+
+## Project layout
 
 ```text
-├── src/
-│   ├── components/       # UI views, modals, PDF workspace, text layer, context menu, presenter
-│   ├── hooks/            # Document session, annotations, page ops, save actions, shortcuts, focus trap
-│   ├── i18n/             # Bilingual Arabic / English translations
-│   ├── platform/         # PlatformAdapter boundary: Tauri v2, legacy desktop host, browser/PWA
-│   ├── services/         # PDF engine, editable PDF format, recent files (IndexedDB v2), geometry
-│   ├── state/            # Zustand UI store & immutable Undo/Redo HistoryManager
-│   ├── types/            # TypeScript interfaces
-│   ├── App.tsx           # Lean application shell (< 350 lines)
-│   └── version.ts        # Version metadata & in-app changelog
-├── src-tauri/            # Tauri v2 native desktop app (Rust backend, capabilities, icons, config)
-├── tests/                # unit/ (Vitest), e2e/ (Playwright + axe-core), and fixtures/
-├── docs/                 # architecture.md, releasing.md, brand/ identity assets, and adr/
-├── public/               # PWA manifest, Service Worker template, outlined master icon.svg
-├── desktop-host/         # Legacy Windows C# launcher + host-security.sh test
-├── scripts/              # Icon generator, PDF.js asset sync, fixtures, bundle-size & release checks
-└── .github/workflows/    # CI, cross-platform Tauri release matrix, and CodeQL
+src/            the app (React, TypeScript): components, hooks, services, state, i18n, platform adapters
+src-tauri/      the native desktop shell (Tauri v2, Rust)
+tests/          unit tests (Vitest) and end-to-end tests (Playwright)
+docs/           architecture, releasing, hosting and design decisions
+site/           the product web page
+desktop-host/   the older Windows launcher, kept while 2.x is supported
+scripts/        build and release helpers
 ```
 
----
+Start with [docs/architecture.md](docs/architecture.md) to see how the pieces fit. To contribute, read
+[CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md), and
+[docs/releasing.md](docs/releasing.md) explains how a release is made.
 
-## استراتيجية الفروع | Branching Strategy
+## Author and license
 
-- **`main`**: الفرع الافتراضي المستقر للإصدارات الرسمية.
-- **`dev`**: فرع التطوير النشط لتكامل الميزات والتحديثات قبل دمجها في `main`.
+Designed and developed by Umar Ali ([umarali.cc](https://umarali.cc)).
 
----
-
-## المطور والحقوق | Author
-
-Designed & developed by **Umar Ali** ([umarali.cc](https://umarali.cc)).
-
----
-
-## الترخيص | License
-
-مرخّص بموجب **Apache License 2.0** (راجع ملف [`LICENSE`](LICENSE)). تراخيص المكتبات والخطوط المضمّنة في [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
-
-Licensed under the **Apache License, Version 2.0** (see [`LICENSE`](LICENSE)). Licenses of bundled libraries and fonts are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+Licensed under the [Apache License 2.0](LICENSE). Libraries and fonts that ship with the app are listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
