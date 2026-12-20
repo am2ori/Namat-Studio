@@ -44,6 +44,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - `LICENSE` (Apache-2.0) and the `license` field in `package.json`: the source is now legally open source.
 
 ### Changed
+- Desktop: `src-tauri/Cargo.lock` is now committed, so the native builds use the same Rust dependency versions every time.
 - **Visual identity & rebrand to ستوديو نمط (Namat Studio):** imported `docs/brand/` assets, replaced the app icon with the outlined vector **Namat PDF** icon (`public/icon.svg`, regenerated `.ico`, PWA PNGs, and Apple touch icon), applied the shared Studio surface palette (`#FAF9F6` / `#FFFFFF` light, `#0B0C0F` / `#14161D` dark, `#111318` chrome ink, Signature Crimson `#E11D48` and Studio Emerald `#059669`), and updated branding across the UI, manifest, service worker (`namat-studio-*`), PDF metadata, launchers (`Namat-Studio-Mac.command`), docs, and release workflow (with automatic fallback for legacy `uts_pdf_*` settings).
 - Internal: extracted `useAppActions` (menu actions, toolbar actions, shortcut dispatcher), shrinking `src/App.tsx` to **299 lines** (down from 3,339; Phase 1.3 complete), and added Prettier formatting (`npm run format` / `npm run format:check`).
 - The arrow keys now follow the reading direction: in the English interface the right arrow goes to the next
