@@ -1,7 +1,7 @@
 # Architecture
 
 A map for contributors: what the pieces are, how data flows, and the rules that keep users' files safe.
-Decisions that were weighed and settled live in [`docs/adr/`](adr/); the roadmap is in `PLAN.md`.
+Decisions that were weighed and settled live in [`docs/adr/`](adr/); the roadmap is in `internal/PLAN.md`.
 
 ## The shape of the app
 
@@ -130,7 +130,7 @@ Habits that have paid off: write the failing test first and confirm it fails for
 guards a bug, break the code on purpose once to see it fail; never assert on a measurement you did not check is
 non-zero. e2e tests run against the **built** `dist/` (`npm run build` first) and use the Arabic UI labels.
 
-## Known debts (tracked in `PLAN.md`)
+## Known debts (tracked in `internal/PLAN.md`)
 
 - `App.tsx` still owns the document state (tabs, bytes, annotations, form fields) and the large handlers (open,
   save, page operations, annotations). Interface state (language, menus, dialogs, view options, toast) already

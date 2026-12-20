@@ -1,6 +1,6 @@
 # 0002 — Choose Tauri v2 over Electron for the Native Desktop App
 
-Status: Accepted (2026-12) · Phase 5 of `PLAN.md`
+Status: Accepted (2026-12) · Phase 5 of `docs/internal/PLAN.md`
 
 ## Context
 

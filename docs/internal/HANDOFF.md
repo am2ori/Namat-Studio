@@ -16,7 +16,7 @@ typecheck, 243 unit tests (25 files), 98 e2e tests, bundle 222.2 KB gzip (budget
 - Underline / strikethrough for selected text (`markStyle` on a `highlight` annotation; saved as `/Underline` and `/StrikeOut`).
 - Tools drawer card: extract pages by typed range (`src/services/pageRange.ts`) and password-protected copy
   (`protectPdfBytes`, AES-256) in `src/components/DocumentToolsCard.tsx`.
-- Roadmap and Acrobat comparison: `docs/benchmark-acrobat.md` (status column shows what is done / open).
+- Roadmap and Acrobat comparison: `docs/internal/benchmark-acrobat.md` (status column shows what is done / open).
 - Fit-page zoom (`fitScaleForPage` in `src/hooks/useViewport.ts`; button in the bottom bar, View menu, right-click menu)
   and a remembered view per file (`src/services/viewPrefs.ts`, applied in `useDocumentSession.applyFileView`).
 - Search results list (`src/components/SearchBar.tsx`, `src/services/searchSummary.ts`); `findSearchMatches` now returns the
@@ -144,7 +144,7 @@ PW_CHROMIUM_PATH=<path to the headless shell> npx playwright test --trace off --
 ## 6. Next steps
 
 See the **Open items** list in section 0 (it is the only list kept up to date). Engineering phases 0-6 of `PLAN.md` are
-all complete; what is left is the Acrobat-parity roadmap in `docs/benchmark-acrobat.md` and the distribution work.
+all complete; what is left is the Acrobat-parity roadmap in `docs/internal/benchmark-acrobat.md` and the distribution work.
 
 ## 7. Things only the owner can do
 
