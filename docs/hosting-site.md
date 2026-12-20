@@ -1,7 +1,11 @@
 # Hosting the product page
 
-The `site/` folder is a small static site (Arabic at `/`, English at `/en/`). It has no build step and no JavaScript. It is
-separate from the app itself (see [hosting-cloudflare.md](hosting-cloudflare.md)), so it gets its own Cloudflare Pages project.
+The `site/` folder is a small static site (Arabic at `/`, English at `/en/`) with no JavaScript. It is separate from the app
+itself (see [hosting-cloudflare.md](hosting-cloudflare.md)), so it gets its own Cloudflare Pages project.
+
+The pages carry search and sharing tags (canonical link, language alternates, Open Graph, structured data, sitemap,
+`robots.txt`, `llms.txt`) that need the real address of the site. The address is not stored in the repository: the build
+step `scripts/build-site.mjs` copies `site/` to `dist-site/` and fills it in from the `SITE_URL` variable.
 
 ## Create the project
 
@@ -9,9 +13,14 @@ separate from the app itself (see [hosting-cloudflare.md](hosting-cloudflare.md)
 2. Production branch: the default branch.
 3. Build settings:
    - Framework preset: **None**
-   - Build command: leave empty
-   - Build output directory: `site`
-4. Save and deploy. `site/_headers` is picked up automatically (strict CSP, no scripts allowed).
+   - Build command: `node scripts/build-site.mjs`
+   - Build output directory: `dist-site`
+   - Root directory: leave empty
+4. Under **Settings → Variables and Secrets** add `SITE_URL` with the final address, for example
+   `https://namat.example.com` (https, no path, no trailing slash). The build fails with a clear message if it is missing.
+5. Save and deploy. `site/_headers` is picked up automatically (strict CSP, no scripts allowed).
+
+To try it on your own machine: `SITE_URL=https://namat.example.com node scripts/build-site.mjs`, then serve `dist-site/`.
 
 ## Put it on a subdomain
 
@@ -27,4 +36,6 @@ separate from the app itself (see [hosting-cloudflare.md](hosting-cloudflare.md)
   repository is public and a release is published.
 - If you add the web app on its own subdomain, add a "Try it in the browser" button to `site/index.html` and
   `site/en/index.html` with that address. Nothing in the page depends on a domain today.
+- After the subdomain is active, submit `<SITE_URL>/sitemap.xml` in Google Search Console and Bing Webmaster Tools.
+- If you ever change the subdomain, change `SITE_URL` and redeploy.
 - Updating the page is just editing files under `site/` and pushing; Pages redeploys on its own.

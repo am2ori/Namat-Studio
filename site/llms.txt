@@ -1,0 +1,22 @@
+# Namat Studio (ستوديو نمط)
+
+> Namat Studio is a free, open-source PDF reader and editor that runs on your own computer, offline. Nothing is uploaded and there is no account. The interface is in Arabic and English. Desktop apps for Windows, macOS and Linux, plus a web app.
+
+## What it does
+- Read PDFs: search with results grouped by page, fit-to-width or whole page, slideshow
+- Annotate and sign: highlight, draw, shapes, notes, stamps, images, handwritten signature
+- Forms: fill fields, watermark, page numbers, flatten
+- Pages: reorder, rotate, delete, duplicate, merge files, extract a range
+- Protect and shrink: save with a password (AES-256), open protected files, compress heavy files
+- Undo and redo for every operation
+
+## Pages
+- [Arabic home page](__SITE_URL__/)
+- [English home page](__SITE_URL__/en/)
+
+## Facts
+- Price: free, no paid version
+- License: Apache-2.0
+- Privacy: files stay on the device; no analytics; the only network call is an optional update check
+- Install: unsigned installers, so Windows SmartScreen and macOS Gatekeeper ask for one extra confirmation
+- Source and downloads: https://github.com/am2ori/UTS-Studio (releases page has the installers)

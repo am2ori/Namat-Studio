@@ -6,8 +6,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- Product page: a small bilingual static site in `site/` (Arabic and English, no JavaScript, strict CSP) with the install steps
-  for Windows and macOS, and `docs/hosting-site.md` for putting it on its own subdomain.
+- Product page: a small bilingual static site in `site/` (Arabic and English, no JavaScript, strict CSP) with picture-based
+  install steps for Windows and macOS, favicon set, share images, structured data (app, website, FAQ), sitemap,
+  `robots.txt`, `llms.txt`, and `docs/hosting-site.md` for putting it on its own subdomain. `scripts/build-site.mjs` fills
+  the real address in at build time, so no domain is stored in the repository.
 - README rewritten in English and Arabic (`README.ar.md`) with clear Windows / macOS / Linux install steps.
 - Desktop releases: `scripts/tauri-updater-config.mjs` and the Release / Windows test workflows turn on in-app updates (signed
   update packages and `latest.json`) when the owner has set the update key; steps in `docs/desktop-signing-updates.md`. The

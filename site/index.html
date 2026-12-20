@@ -3,101 +3,190 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ستوديو نمط: قارئ ومحرر PDF يعمل بدون إنترنت</title>
-  <meta name="description" content="افتح ملفات PDF وعلّق عليها ووقّعها ورتّب صفحاتها على جهازك، بدون رفع شيء للإنترنت. بالعربية والإنجليزية، مجاني ومفتوح المصدر لويندوز وماك.">
+  <title>ستوديو نمط | قارئ ومحرر PDF مجاني يعمل بدون إنترنت</title>
+  <meta name="description" content="ستوديو نمط: قارئ ومحرر PDF مجاني ومفتوح المصدر. وقّع وعلّق ورتّب صفحاتك على جهازك، بدون رفع وبدون إنترنت. لويندوز وماك.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="theme-color" content="#111318">
+  <link rel="canonical" href="__SITE_URL__/">
+  <link rel="alternate" hreflang="ar" href="__SITE_URL__/">
+  <link rel="alternate" hreflang="en" href="__SITE_URL__/en/">
+  <link rel="alternate" hreflang="x-default" href="__SITE_URL__/">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="alternate" hreflang="en" href="en/">
+  <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="icon" href="favicon.ico" sizes="48x48">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ستوديو نمط">
+  <meta property="og:title" content="ستوديو نمط | قارئ ومحرر PDF مجاني يعمل بدون إنترنت">
+  <meta property="og:description" content="ستوديو نمط: قارئ ومحرر PDF مجاني ومفتوح المصدر. وقّع وعلّق ورتّب صفحاتك على جهازك، بدون رفع وبدون إنترنت. لويندوز وماك.">
+  <meta property="og:url" content="__SITE_URL__/">
+  <meta property="og:locale" content="ar_AR">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta property="og:image" content="__SITE_URL__/og-ar.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="ستوديو نمط: قارئ ومحرر PDF يعمل على جهازك">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="ستوديو نمط | قارئ ومحرر PDF مجاني يعمل بدون إنترنت">
+  <meta name="twitter:description" content="ستوديو نمط: قارئ ومحرر PDF مجاني ومفتوح المصدر. وقّع وعلّق ورتّب صفحاتك على جهازك، بدون رفع وبدون إنترنت. لويندوز وماك.">
+  <meta name="twitter:image" content="__SITE_URL__/og-ar.png">
+  <link rel="preload" href="fonts/cairo-arabic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "__SITE_URL__/#site",
+      "url": "__SITE_URL__/",
+      "name": "ستوديو نمط",
+      "inLanguage": "ar"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "__SITE_URL__/#app",
+      "name": "ستوديو نمط",
+      "alternateName": [
+        "ستوديو نمط",
+        "Namat Studio"
+      ],
+      "description": "قارئ ومحرر PDF مجاني ومفتوح المصدر يعمل على جهازك بدون إنترنت.",
+      "url": "__SITE_URL__/",
+      "image": "__SITE_URL__/icon-512.png",
+      "applicationCategory": "UtilitiesApplication",
+      "operatingSystem": "Windows, macOS, Linux, Web",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "license": "https://www.apache.org/licenses/LICENSE-2.0",
+      "isAccessibleForFree": true,
+      "downloadUrl": "https://github.com/am2ori/UTS-Studio/releases/latest",
+      "codeRepository": "https://github.com/am2ori/UTS-Studio",
+      "inLanguage": [
+        "ar",
+        "en"
+      ],
+      "featureList": [
+        "قراءة وبحث",
+        "تعليق وتوقيع",
+        "نماذج",
+        "ترتيب الصفحات",
+        "حماية وضغط",
+        "تراجع وإعادة"
+      ],
+      "author": {
+        "@type": "Person",
+        "name": "Umar Ali"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "ليش يطلع تحذير؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "لأن البرنامج غير موقّع رقمياً بعد، والتوقيع مدفوع. التحذير يطلع لأي برنامج جديد، والكود مفتوح للفحص."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "هل يرسل ملفاتي لأي مكان؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "لا. كل شيء على جهازك. الشيء الوحيد الذي قد يتصل بالإنترنت هو فحص التحديثات، ويمكنك إيقافه."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "هل يشتغل على الجوال؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "نعم كتطبيق ويب تضيفه للشاشة الرئيسية. لكنه يحفظ نسخة جديدة بدل الكتابة فوق الملف."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "كم سعره؟",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "مجاني بالكامل، وما فيه نسخة مدفوعة."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
     <a class="brand" href="./"><img src="icon.svg" alt="" width="34" height="34">ستوديو نمط</a>
-    <nav>
-      <a href="#features">المزايا</a>
-      <a href="#install">التثبيت</a>
-      <a href="#faq">أسئلة</a>
-      <a class="lang" href="en/" lang="en" hreflang="en">English</a>
-    </nav>
+    <nav aria-label="القائمة"><a href="#features">المزايا</a><a href="#install">التثبيت</a><a href="#faq">أسئلة</a><a class="lang" href="en/" lang="en" hreflang="en">English</a></nav>
   </div>
 </header>
-
 <main>
 <div class="hero">
   <div class="wrap">
     <h1>ملفات PDF تبقى على جهازك</h1>
-    <p class="lead">ستوديو نمط يقرأ ملفات PDF ويعلّق عليها ويملأ نماذجها ويوقّعها ويرتّب صفحاتها. كل شيء يتم عندك،
-      بدون حساب وبدون رفع، ويعمل حتى لو انقطع الإنترنت.</p>
+    <p class="lead">اقرأ ووقّع وعدّل ملفاتك. بدون حساب، بدون رفع، وبدون إنترنت.</p>
     <div class="buttons">
-      <a class="btn primary" href="#install">حمّل لويندوز أو ماك</a>
+      <a class="btn primary" href="#install">حمّل البرنامج</a>
       <a class="btn ghost" href="https://github.com/am2ori/UTS-Studio" rel="noopener">الكود المصدري</a>
     </div>
-    <p class="note">مجاني ومفتوح المصدر (Apache 2.0). الواجهة بالعربية والإنجليزية.</p>
-    <div class="shot"><img src="img/app-ar.png" width="1280" height="800" alt="ستوديو نمط وهو يعرض ملف PDF مع لوحة الصفحات المصغّرة وشريط الأدوات"></div>
+    <p class="note">مجاني ومفتوح المصدر · ويندوز وماك ولينكس</p>
+    <div class="shot"><div class="frame"><img src="img/app-ar.webp" width="2200" height="1360" alt="واجهة ستوديو نمط وهي تعرض ملف PDF" fetchpriority="high"></div></div>
   </div>
 </div>
 
 <section id="features">
   <div class="wrap">
-    <h2>ما الذي تستطيع فعله</h2>
-    <p class="sub">الأشياء التي تحتاجها يومياً مع ملفات PDF، في برنامج واحد وخفيف.</p>
-    <div class="grid">
-      <div class="card"><h3>قراءة مريحة</h3><p>بحث يظلّل كل النتائج ويعرضها حسب الصفحة، وتكبير بعرض الصفحة أو بالصفحة كاملة، وعرض شرائح. كل ملف يتذكّر طريقة عرضه.</p></div>
-      <div class="card"><h3>تعليق وتوقيع</h3><p>تظليل وتسطير ورسم بالقلم وأشكال وملاحظات وأختام وصور، وتوقيع بخط اليد.</p></div>
-      <div class="card"><h3>نماذج</h3><p>تعبئة الحقول، وإضافة علامة مائية وترقيم للصفحات، ثم نسخة نهائية مسطّحة للإرسال أو الطباعة.</p></div>
-      <div class="card"><h3>ترتيب الصفحات</h3><p>تغيير الترتيب وتدوير وحذف ونسخ، ودمج ملفات، واستخراج صفحات بكتابة نطاق مثل <bdi>1-3, 5</bdi>.</p></div>
-      <div class="card"><h3>حماية وحجم أصغر</h3><p>احفظ نسخة بكلمة سر (AES-256)، وافتح الملفات المحمية، وصغّر الملفات الثقيلة بتخفيف الصور التي فيها.</p></div>
-      <div class="card"><h3>تراجع عن أي شيء</h3><p>تراجع وإعادة لكل العمليات، وتبقى تعليقاتك قابلة للتعديل عندما تفتح الملف من جديد.</p></div>
-    </div>
+    <h2>ماذا يسوّي؟</h2>
+    <div class="grid"><div class="card"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6a3 3 0 0 1 3 3v11a2 2 0 0 0-2-2H4zM20 5h-6a3 3 0 0 0-3 3v11a2 2 0 0 1 2-2h7z"/></svg><h3>قراءة مريحة</h3><p>بحث بنتائج مرتبة حسب الصفحة وعرض شرائح.</p></div><div class="card"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></svg><h3>تعليق وتوقيع</h3><p>تظليل ورسم وأختام وتوقيع بخط اليد.</p></div><div class="card"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h4"/></svg><h3>نماذج</h3><p>عبّي الحقول وأضف علامة مائية وترقيم.</p></div><div class="card"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="10" height="13" rx="1.5"/><path d="M8 4h11a2 2 0 0 1 2 2v11"/></svg><h3>ترتيب الصفحات</h3><p>دمج وتدوير وحذف واستخراج.</p></div><div class="card"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><h3>حماية وضغط</h3><p>كلمة سر قوية وتصغير للملفات الثقيلة.</p></div><div class="card"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 0 12"/></svg><h3>تراجع دائماً</h3><p>تراجع وإعادة لكل شيء تسويه.</p></div></div>
   </div>
 </section>
 
 <section class="alt" id="privacy">
-  <div class="wrap">
-    <h2>ملفاتك لا تغادر جهازك</h2>
-    <p class="sub">لا يوجد حساب، ولا إحصاءات، ولا خادم يستقبل مستنداتك. الخطوط وقارئ PDF مضمّنة في البرنامج، فلا يتصل بمواقع أخرى.
-      وكلمات سر الملفات المحمية تبقى في الذاكرة فقط. والكود مفتوح، فتستطيع أن تتأكد بنفسك.</p>
+  <div class="wrap center">
+    <h2>ملفاتك ما تطلع من جهازك</h2>
+    <div class="chips"><span class="chip">بدون حساب</span><span class="chip">بدون رفع</span><span class="chip">بدون تتبّع</span></div>
+    <p class="sub">الكود مفتوح، وتقدر تتأكد بنفسك.</p>
   </div>
 </section>
 
 <section id="install">
   <div class="wrap">
-    <h2>التحميل والتثبيت</h2>
-    <p class="sub">البرنامج غير موقّع رقمياً بعد، لذلك سيطلب منك النظام تأكيداً إضافياً في أول مرة فقط. الخطوات أدناه توضّح أين تضغط.</p>
-    <div class="grid">
-      <div class="card">
-        <div class="os"><h3>ويندوز</h3><span class="tag">10 و11</span></div>
-        <ol class="steps">
-          <li>افتح <a href="https://github.com/am2ori/UTS-Studio/releases/latest" rel="noopener">صفحة الإصدارات</a>، وحمّل من قسم <span class="ui">Assets</span> الملف الذي ينتهي بـ <bdi dir="ltr">x64-setup.exe</bdi>.</li>
-          <li>اضغط عليه مرتين. إذا ظهرت نافذة زرقاء مكتوب فيها <span class="ui" dir="ltr">Windows protected your PC</span> فاضغط <span class="ui" dir="ltr">More info</span> ثم <span class="ui" dir="ltr">Run anyway</span>.</li>
-          <li>أكمل المثبّت: <span class="ui" dir="ltr">Next</span> ثم <span class="ui" dir="ltr">Install</span> ثم <span class="ui" dir="ltr">Finish</span>. ستجد البرنامج في قائمة ابدأ.</li>
-          <li>اختياري: لتفتح به كل ملفات PDF، اضغط على أي ملف بزر الفأرة الأيمن ثم <span class="ui" dir="ltr">Open with</span> ثم <span class="ui" dir="ltr">Choose another app</span>، اختر ستوديو نمط وفعّل <span class="ui" dir="ltr">Always</span>.</li>
-        </ol>
-      </div>
-      <div class="card">
-        <div class="os"><h3>ماك</h3><span class="tag">Apple silicon وIntel</span></div>
-        <ol class="steps">
-          <li>من <a href="https://github.com/am2ori/UTS-Studio/releases/latest" rel="noopener">صفحة الإصدارات</a> حمّل الملف الذي ينتهي بـ <bdi dir="ltr">.dmg</bdi>.</li>
-          <li>افتحه واسحب <span class="ui" dir="ltr">Namat Studio</span> إلى مجلد <span class="ui" dir="ltr">Applications</span>.</li>
-          <li>في أول مرة لا تضغط عليه مرتين. اضغط عليه <strong>بزر الفأرة الأيمن</strong> واختر <span class="ui" dir="ltr">Open</span>، ثم <span class="ui" dir="ltr">Open</span> مرة ثانية في النافذة.</li>
-          <li>إذا بقي ماك يمنعه: <span class="ui" dir="ltr">System Settings</span> ثم <span class="ui" dir="ltr">Privacy &amp; Security</span>، وانزل إلى رسالة Namat Studio واضغط <span class="ui" dir="ltr">Open Anyway</span>.</li>
-        </ol>
-      </div>
-    </div>
-    <div class="callout">لا تريد تثبيتاً؟ ستوديو نمط يعمل أيضاً في المتصفح، ويمكن تثبيته من Chrome أو Edge كتطبيق. وهناك ملفات لينكس
-      (<bdi dir="ltr">.AppImage</bdi> و<bdi dir="ltr">.deb</bdi>) في صفحة الإصدارات أيضاً.</div>
+    <h2>التثبيت</h2>
+    <p class="sub">البرنامج غير موقّع بعد، فيطلب منك النظام تأكيداً مرة وحدة. اتبع الصور.</p>
+    <div class="os"><h3>ويندوز</h3><span class="tag"><bdi dir="ltr">10 / 11</bdi></span></div>
+    <ol class="steps"><li class="step"><div class="num">1</div><div class="mock" dir="ltr" aria-hidden="true"><div class="m-win"><div class="m-bar"><i></i><i></i><i></i><b>Assets</b></div>
+<div class="m-row">Source code (zip)</div><div class="m-row">Namat Studio_x64_en-US.msi</div><div class="m-row hl">Namat Studio_x64-setup.exe</div></div></div><p>حمّل الملف الذي ينتهي بـ <bdi dir="ltr">x64-setup.exe</bdi></p></li>
+<li class="step"><div class="num">2</div><div class="mock" dir="ltr" aria-hidden="true"><div class="m-win m-blue"><div class="m-t">Windows protected your PC</div>
+<div class="m-small">Microsoft Defender SmartScreen prevented an unrecognized app from starting.</div>
+<div class="m-flow"><span class="m-link hl"><em>1</em>More info</span><span class="m-arrow">&rarr;</span><span class="m-btn hl"><em>2</em>Run anyway</span></div></div></div><p>شغّله. إذا ظهر تحذير اضغط <bdi dir="ltr">More info</bdi> ثم <bdi dir="ltr">Run anyway</bdi></p></li>
+<li class="step"><div class="num">3</div><div class="mock" dir="ltr" aria-hidden="true"><div class="m-win"><div class="m-bar"><i></i><i></i><i></i><b>Setup</b></div>
+<div class="m-flow m-pad"><span class="m-btn hl">Next</span><span class="m-arrow">&rarr;</span><span class="m-btn hl">Install</span><span class="m-arrow">&rarr;</span><span class="m-btn hl">Finish</span></div></div></div><p>اضغط <bdi dir="ltr">Next</bdi> إلى أن ينتهي</p></li></ol>
+    <div class="os"><h3>ماك</h3><span class="tag"><bdi dir="ltr">Apple / Intel</bdi></span></div>
+    <ol class="steps"><li class="step"><div class="num">1</div><div class="mock" dir="ltr" aria-hidden="true"><div class="m-flow m-center"><span class="m-app"><img src="icon.svg" alt="" width="52" height="52"></span><span class="m-arrow big">&rarr;</span><span class="m-folder"><svg viewBox="0 0 24 24" width="52" height="52"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="#5aa7f0"/></svg><small>Applications</small></span></div></div><p>حمّل ملف <bdi dir="ltr">.dmg</bdi> واسحب البرنامج إلى <bdi dir="ltr">Applications</bdi></p></li>
+<li class="step"><div class="num">2</div><div class="mock" dir="ltr" aria-hidden="true"><div class="m-ctxwrap"><span class="m-app"><img src="icon.svg" alt="" width="52" height="52"></span>
+<div class="m-menu"><div class="hl">Open</div><div>Get Info</div><div>Move to Trash</div></div></div></div><p>أول مرة: كليك يمين على البرنامج ثم <bdi dir="ltr">Open</bdi></p></li>
+<li class="step"><div class="num">3</div><div class="mock" dir="ltr" aria-hidden="true"><div class="m-win"><div class="m-bar"><i></i><i></i><i></i><b>Privacy &amp; Security</b></div>
+<div class="m-small m-pad2">&ldquo;Namat Studio&rdquo; was blocked to protect your Mac.</div>
+<div class="m-pad2"><span class="m-btn hl">Open Anyway</span></div></div></div><p>إذا منعه: افتح <bdi dir="ltr">Privacy &amp; Security</bdi> ثم <bdi dir="ltr">Open Anyway</bdi></p></li></ol>
+    <p class="center"><a class="btn primary" href="https://github.com/am2ori/UTS-Studio/releases/latest" rel="noopener">صفحة التحميل</a></p>
+    <p class="note2">تفضّل المتصفح؟ يشتغل أيضاً بدون تثبيت. وملفات لينكس في صفحة التحميل.</p>
   </div>
 </section>
 
 <section class="alt" id="faq">
-  <div class="wrap">
-    <h2>أسئلة شائعة</h2>
-    <details><summary>لماذا تظهر رسالة تحذير عند التثبيت؟</summary><p>لأن البرنامج لم يُوقَّع رقمياً بعد، والتوقيع يكلّف مالاً. الرسالة تظهر لأي برنامج جديد غير موقّع. الكود مفتوح ويمكن فحصه، والملف يُبنى تلقائياً من المستودع نفسه.</p></details>
-    <details><summary>هل يرسل البرنامج ملفاتي إلى أي مكان؟</summary><p>لا. القراءة والتعديل والحفظ كلها على جهازك. الشيء الوحيد الذي قد يتصل بالإنترنت هو البحث عن تحديث جديد للتطبيق، ويطلب رقم الإصدار فقط، ويمكنك إيقافه من «حول البرنامج».</p></details>
-    <details><summary>هل يعمل على الجوال؟</summary><p>يعمل كتطبيق ويب يمكن إضافته إلى الشاشة الرئيسية في أندرويد وآيفون. هناك فرق واحد: المتصفحات على الجوال لا تسمح بالحفظ فوق الملف الأصلي، فيحفظ نسخة جديدة.</p></details>
-    <details><summary>كم يكلّف؟</summary><p>لا شيء. ولا توجد نسخة مدفوعة.</p></details>
-    <details><summary>وجدت خطأً أو عندي اقتراح</summary><p>اكتب لنا في <a href="https://github.com/am2ori/UTS-Studio/issues" rel="noopener">صفحة المشاكل على GitHub</a>. وإذا كانت مشكلة أمنية فاقرأ <a href="https://github.com/am2ori/UTS-Studio/blob/main/SECURITY.md" rel="noopener">سياسة الإبلاغ</a> وأرسلها بشكل خاص.</p></details>
+  <div class="wrap narrow">
+    <h2>أسئلة</h2>
+    <details><summary>ليش يطلع تحذير؟</summary><p>لأن البرنامج غير موقّع رقمياً بعد، والتوقيع مدفوع. التحذير يطلع لأي برنامج جديد، والكود مفتوح للفحص.</p></details><details><summary>هل يرسل ملفاتي لأي مكان؟</summary><p>لا. كل شيء على جهازك. الشيء الوحيد الذي قد يتصل بالإنترنت هو فحص التحديثات، ويمكنك إيقافه.</p></details><details><summary>هل يشتغل على الجوال؟</summary><p>نعم كتطبيق ويب تضيفه للشاشة الرئيسية. لكنه يحفظ نسخة جديدة بدل الكتابة فوق الملف.</p></details><details><summary>كم سعره؟</summary><p>مجاني بالكامل، وما فيه نسخة مدفوعة.</p></details>
   </div>
 </section>
 </main>
@@ -105,7 +194,7 @@
 <footer>
   <div class="wrap">
     <span>ستوديو نمط · تصميم وتطوير <bdi>Umar Ali</bdi></span>
-    <span><a href="https://github.com/am2ori/UTS-Studio" rel="noopener">GitHub</a> · مرخّص بـ Apache 2.0</span>
+    <span><a href="https://github.com/am2ori/UTS-Studio" rel="noopener">GitHub</a> · <a href="https://github.com/am2ori/UTS-Studio/issues" rel="noopener">الإبلاغ عن مشكلة</a> · Apache 2.0</span>
   </div>
 </footer>
 </body>
