@@ -8,6 +8,7 @@ import { FormFieldsBanner } from './components/FormFieldsBanner';
 import { HelperBanner } from './components/HelperBanner';
 import { SearchBar } from './components/SearchBar';
 import { UpdateBanner } from './components/UpdateBanner';
+import { DesktopUpdateBanner } from './components/DesktopUpdateBanner';
 import { canRedo, canUndo } from './state/history';
 import { ToastHost, DropOverlay } from './components/ToastHost';
 import { uiActions, useUiStore } from './state/uiStore';
@@ -311,6 +312,7 @@ export function App() {
       )}
 
       <UpdateBanner lang={lang} hasUnsavedChanges={session.unsavedTabIds.size > 0} />
+      <DesktopUpdateBanner lang={lang} hasUnsavedChanges={session.unsavedTabIds.size > 0} />
 
       <ModalsHost
         pdfDoc={session.pdfDoc}

@@ -99,6 +99,13 @@ checks for the image on the page or re-opens the saved file and looks at the pix
   implementation is `platform/imageRaster.ts` (`createImageBitmap` + canvas, `imageOrientation: 'none'`). pdf-lib is
   loaded lazily, so the initial bundle is unchanged. The input is the flattened export (edits merged), the output is
   checked with `verifyPdfOutput` before saving.
+- **Desktop self-update** (Tauri only; `src-tauri/src/lib.rs`, `state/desktopUpdateStore.ts`, `DesktopUpdateBanner`, the
+  Updates section in `AboutVersionModal`). Rust owns the work: `check_for_update` asks the endpoints, `install_update`
+  downloads, **verifies the signature against the public key embedded in the build**, installs and restarts; progress
+  reaches the page as `namat:update-progress` window events. The plugin is registered only when the build config has a
+  `plugins.updater` section (key + endpoints), so test/web/unsigned builds are inert and `updater_enabled` is false. The
+  page never sees the key or the file. Settings (`namat_auto_update_check`, `namat_last_update_check`) are in local storage.
+  The start-up check runs 4 s after launch, at most once a day, and stays silent when offline.
 - No account, no network calls for data: files never leave the device. Fonts (Cairo, Tajawal) are bundled.
 
 ## Offline, updates and security

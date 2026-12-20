@@ -6,7 +6,7 @@ Written for the next agent (or person) who picks this project up. Read this firs
 ## 0. Latest session summary (read this first)
 
 Branch `claude/busy-bell-kwfqwb`, everything pushed (see `git log` for the last commit). Checks (verified): format, lint (0 warnings),
-typecheck, 217 unit tests (22 files), 92 e2e tests, bundle 220.9 KB gzip (budget 230 KB).
+typecheck, 236 unit tests (24 files), 98 e2e tests, bundle 222.2 KB gzip (budget 230 KB).
 
 **Done in the latest session**
 - Reader smoothness: prioritized page render queue, instant programmatic jumps, no scale thrashing, memoized pages,
@@ -24,6 +24,9 @@ typecheck, 217 unit tests (22 files), 92 e2e tests, bundle 220.9 KB gzip (budget
 - Compress PDF (`src/services/compressPdf.ts` pure logic with an injected `Rasterizer`, `src/platform/imageRaster.ts` browser
   implementation, card in `DocumentToolsCard`, action `useSaveActions.handleExportCompressedPdf`). Three levels; only
   plain JPEG / plain 8-bit RGB-grey pictures are touched; saves `<name>-compressed.pdf`, never the original.
+- In-app updates for the Tauri desktop app (`src-tauri/src/lib.rs` commands, `src/state/desktopUpdateStore.ts`,
+  `DesktopUpdateBanner`, Updates section in About). Dormant until the build config has `plugins.updater` (public key +
+  endpoints): the pipeline step that writes it (`scripts/tauri-updater-config.mjs`) is the next task (PLAN 7.7).
 - Hosting guide for Cloudflare Pages (`docs/hosting-cloudflare.md`) + `_headers` guard test; verified with the official
   local emulator (`wrangler pages dev dist`).
 - Docs corrected: stale "in progress" markers in `PLAN.md`, counts in this file, merged `CHANGELOG.md` headings.

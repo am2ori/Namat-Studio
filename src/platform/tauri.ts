@@ -1,6 +1,6 @@
 import { requestConfirm } from './confirmHost';
 import { triggerDownload } from './browser';
-import type { FileSource, OpenedFile, PlatformAdapter, SaveResult } from './types';
+import type { AppUpdateInfo, AppUpdater, FileSource, OpenedFile, PlatformAdapter, SaveResult } from './types';
 
 /** Minimal surface of Tauri v2's injected IPC bridge (`window.__TAURI_INTERNALS__`). */
 export interface TauriInternals {
@@ -58,6 +58,34 @@ export class TauriPlatform implements PlatformAdapter {
 
   /** Paths already delivered to `onExternalFileOpen`, avoiding duplicates across re-subscriptions. */
   private readonly deliveredKeys = new Set<string>();
+
+  /**
+   * Updates run in Rust (`check_for_update`, `install_update`): the signature is verified there
+   * against the public key baked into the build, never in the page.
+   */
+  readonly updates: AppUpdater = {
+    isEnabled: async () => {
+      try {
+        return (await invokeTauri<boolean>('updater_enabled')) === true;
+      } catch {
+        return false;
+      }
+    },
+    check: async () => (await invokeTauri<AppUpdateInfo | null>('check_for_update')) ?? null,
+    install: async (onProgress) => {
+      const listener = (event: Event) => {
+        const detail = (event as CustomEvent<{ downloaded?: number; total?: number | null }>).detail;
+        if (detail && typeof detail.downloaded === 'number')
+          onProgress(detail.downloaded, detail.total ?? null);
+      };
+      window.addEventListener('namat:update-progress', listener);
+      try {
+        await invokeTauri<void>('install_update');
+      } finally {
+        window.removeEventListener('namat:update-progress', listener);
+      }
+    },
+  };
 
   async openFiles(): Promise<OpenedFile[] | 'unsupported'> {
     const files = await invokeTauri<TauriFilePayload[]>('open_pdf_files');

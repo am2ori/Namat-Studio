@@ -45,6 +45,31 @@ export type SaveResult =
 
 export type ShareResult = 'shared' | 'cancelled' | 'unsupported';
 
+/** A newer version the update server announced. */
+export interface AppUpdateInfo {
+  version: string;
+  currentVersion: string;
+  /** Release notes written by the publisher, when the server sent any. */
+  notes?: string | null;
+  date?: string | null;
+}
+
+/**
+ * In-app updates of the native desktop app. Only the Tauri shell has this; the web app updates through
+ * its service worker and the legacy host through its installer.
+ */
+export interface AppUpdater {
+  /** False when this build carries no updater configuration (test builds, unsigned builds). */
+  isEnabled(): Promise<boolean>;
+  /** The newer version, or `null` when this one is current. Rejects when the server cannot be reached. */
+  check(): Promise<AppUpdateInfo | null>;
+  /**
+   * Downloads, verifies the signature, installs and restarts the app. It does not return when it
+   * succeeds. `total` is `null` when the server did not announce a size.
+   */
+  install(onProgress: (downloaded: number, total: number | null) => void): Promise<void>;
+}
+
 export interface PlatformAdapter {
   /**
    * - `browser`: web tab or installed mobile/desktop PWA
@@ -53,6 +78,9 @@ export interface PlatformAdapter {
    * - `mobile-native`: reserved for future App Store / Google Play native wrapper (Capacitor / Tauri Mobile)
    */
   readonly kind: 'browser' | 'desktop-host' | 'tauri' | 'mobile-native';
+
+  /** Present only where the app can replace itself (the Tauri desktop shell). */
+  readonly updates?: AppUpdater;
 
   /**
    * Shows the native "open" dialog. Resolves to the chosen files (empty when the user cancelled), or

@@ -6,6 +6,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Desktop app: in-app updates. A banner offers a newer signed version ("Version X is ready to install") with a progress bar, and
+  About has an Updates section with "Check for updates" and a switch for the automatic check (once a day on start, on by
+  default; only the version number is requested, never your files). Installing is blocked while any document has unsaved
+  changes, because the app restarts. The updater is off in builds that carry no update key (web, test builds): they make no
+  request at all.
 - Hosting: `docs/hosting-cloudflare.md` (permanent Cloudflare Pages setup: build, output, Node 22, production branch,
   custom subdomain, rollback, checks) and a unit test that guards `public/_headers` (host limits, same CSP as the
   build, no-store for `sw.js` / `version.json`).

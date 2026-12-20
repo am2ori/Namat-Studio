@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { notifyWentOffline, uiActions, useUiStore, type BeforeInstallPromptEvent } from './uiStore';
+import { desktopUpdateActions } from './desktopUpdateStore';
 
 /**
  * Connects the interface state to the page around it (the `<html>` element, local storage, the
@@ -27,6 +28,13 @@ export function useUiEffects(): void {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
+
+  // The native desktop app looks for an update a few seconds after start, once the first screen is up.
+  // Web and unsigned builds have no updater, so this does nothing there.
+  useEffect(() => {
+    const timer = window.setTimeout(() => void desktopUpdateActions.init(), 4000);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Top menus close when anything else is clicked.
   useEffect(() => {

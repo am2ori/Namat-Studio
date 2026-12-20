@@ -16,7 +16,7 @@ Scope: the everyday reader/editor experience on desktop and mobile. Status value
 | Organize | Reorder, rotate, delete, insert, extract, merge | All of these, plus **extract by typed page range (new)** | Done |
 | Export | Save, flatten, PNG, print, password | Save, save as, flatten, PNG, print, share, **password-protected copy, AES-256 (new)**, **compressed copy, image downscale (new)** | Done |
 | Recent files | Home with recents | Recent files on the welcome screen | Done |
-| Native feel | Real app | Tauri v2 desktop build (Windows test build via Actions), PWA | Signed installers / auto-update: open |
+| Native feel | Real app | Tauri v2 desktop build (Windows test build via Actions), PWA, **in-app update check and installer (code ready, needs the release key)** | Signed installers: open; auto-update: waiting for the key |
 | OCR, edit existing text, redact | Yes (paid) | No | Out of scope for now |
 
 ## 2. Roadmap (ordered by value / effort)

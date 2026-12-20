@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import { X, Globe, ShieldCheck, CheckCircle2, Sparkles, ExternalLink, Award } from 'lucide-react';
 import { AppLanguage } from '../types/pdf';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import { desktopUpdateActions, useDesktopUpdateStore } from '../state/desktopUpdateStore';
 import {
   getAppName,
   APP_VERSION,
@@ -18,8 +19,113 @@ interface AboutVersionModalProps {
   lang: AppLanguage;
 }
 
+const UPDATE_TEXT = {
+  ar: {
+    title: 'التحديثات',
+    check: 'ابحث عن تحديث',
+    checking: 'جارٍ البحث عن تحديث…',
+    upToDate: 'أنت على أحدث إصدار',
+    idle: 'لم يُبحث عن تحديث في هذه الجلسة',
+    available: (v: string) => `الإصدار ${v} جاهز للتثبيت`,
+    show: 'عرض التحديث',
+    installing: 'جارٍ تنزيل التحديث وتثبيته…',
+    error: 'تعذّر البحث عن تحديث',
+    auto: 'ابحث عن التحديثات تلقائياً عند التشغيل (مرة في اليوم)',
+    privacy: 'يتصل التطبيق بخادم التحديثات ليعرف رقم أحدث إصدار فقط، ولا يُرسل ملفاتك ولا محتواها.',
+  },
+  en: {
+    title: 'Updates',
+    check: 'Check for updates',
+    checking: 'Checking for updates…',
+    upToDate: 'You have the latest version',
+    idle: 'No update check yet in this session',
+    available: (v: string) => `Version ${v} is ready to install`,
+    show: 'Show update',
+    installing: 'Downloading and installing the update…',
+    error: 'Could not check for updates',
+    auto: 'Check for updates automatically on start (once a day)',
+    privacy:
+      'The app contacts the update server only to learn the newest version number. Your files and their content are never sent.',
+  },
+};
+
+/** Desktop app only: shown when this build can update itself. */
+const UpdatesSection: React.FC<{ lang: AppLanguage; onClose: () => void }> = ({ lang, onClose }) => {
+  const status = useDesktopUpdateStore((s) => s.status);
+  const info = useDesktopUpdateStore((s) => s.info);
+  const error = useDesktopUpdateStore((s) => s.error);
+  const autoCheck = useDesktopUpdateStore((s) => s.autoCheck);
+  if (status === 'unavailable') return null;
+  const tx = UPDATE_TEXT[lang];
+  const busy = status === 'checking' || status === 'installing';
+
+  const line =
+    status === 'checking'
+      ? tx.checking
+      : status === 'installing'
+        ? tx.installing
+        : status === 'uptodate'
+          ? tx.upToDate
+          : status === 'available' && info
+            ? tx.available(info.version)
+            : status === 'error'
+              ? tx.error
+              : tx.idle;
+
+  return (
+    <div
+      data-testid="about-updates"
+      className="p-4 rounded-2xl border border-stone-200 dark:border-white/10 space-y-3"
+    >
+      <h4 className="text-xs font-extrabold text-slate-600 dark:text-slate-400 uppercase">{tx.title}</h4>
+      <p role="status" className="text-sm font-bold text-slate-800 dark:text-slate-200">
+        {line}
+      </p>
+      {status === 'error' && error && (
+        <p dir="ltr" className="text-xs text-rose-700 dark:text-rose-300 break-words">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void desktopUpdateActions.check()}
+          className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-700 dark:bg-white/10 dark:hover:bg-white/20 text-white disabled:opacity-40 text-xs font-extrabold transition"
+        >
+          {tx.check}
+        </button>
+        {status === 'available' && (
+          <button
+            type="button"
+            onClick={() => {
+              desktopUpdateActions.showBanner();
+              onClose();
+            }}
+            className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold transition"
+          >
+            {tx.show}
+          </button>
+        )}
+      </div>
+      <label className="flex items-start gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={autoCheck}
+          onChange={(e) => desktopUpdateActions.setAutoCheck(e.target.checked)}
+          className="mt-0.5"
+        />
+        <span>{tx.auto}</span>
+      </label>
+      <p className="text-[11px] text-slate-600 dark:text-slate-400">{tx.privacy}</p>
+    </div>
+  );
+};
+
 export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({ isOpen, onClose, lang }) => {
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const updateAvailable = useDesktopUpdateStore((s) => s.status === 'available');
+  const newerVersion = useDesktopUpdateStore((s) => s.info?.version);
   useFocusTrap(dialogRef, isOpen, onClose);
 
   if (!isOpen) return null;
@@ -110,18 +216,30 @@ export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({ isOpen, on
             </a>
           </div>
 
+          <UpdatesSection lang={lang} onClose={onClose} />
+
           {/* Version Status Pill */}
-          <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 text-xs font-extrabold text-emerald-800 dark:text-emerald-300">
-            <span className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0" />
-              {lang === 'ar'
-                ? `أنت تستخدم أحدث إصدار مستقر (الإصدار v${APP_VERSION})`
-                : `You are running the latest stable release (v${APP_VERSION})`}
-            </span>
-            <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-emerald-700 text-white">
-              v{APP_VERSION}
-            </span>
-          </div>
+          {updateAvailable ? (
+            <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/70 text-xs font-extrabold text-amber-900 dark:text-amber-200">
+              <span>
+                {lang === 'ar'
+                  ? `يتوفر إصدار أحدث (v${newerVersion}) وأنت على v${APP_VERSION}`
+                  : `A newer version (v${newerVersion}) is available; you are on v${APP_VERSION}`}
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 text-xs font-extrabold text-emerald-800 dark:text-emerald-300">
+              <span className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0" />
+                {lang === 'ar'
+                  ? `أنت تستخدم أحدث إصدار مستقر (الإصدار v${APP_VERSION})`
+                  : `You are running the latest stable release (v${APP_VERSION})`}
+              </span>
+              <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-emerald-700 text-white">
+                v{APP_VERSION}
+              </span>
+            </div>
+          )}
 
           {/* Release Notes / Changelog */}
           <div className="space-y-3">

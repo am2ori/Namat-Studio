@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, FilePath};
+use tauri_plugin_updater::UpdaterExt;
 
 /// Canonical `.pdf` paths explicitly approved by the user in this session.
 struct AllowedPaths(Mutex<HashSet<PathBuf>>);
@@ -160,6 +161,90 @@ fn notify_frontend_open(app: &AppHandle) {
         let _ = window.set_focus();
         let _ = window.eval("window.dispatchEvent(new CustomEvent('namat:open-file'))");
     }
+}
+
+/// True when this build carries an updater configuration (public key + endpoints under
+/// `plugins.updater`). Release builds get it from `scripts/tauri-updater-config.mjs`; ordinary and
+/// test builds have none, so the updater stays completely off (no plugin, no network).
+fn updater_configured(app: &AppHandle) -> bool {
+    app.config().plugins.0.contains_key("updater")
+}
+
+fn notify_update_progress(app: &AppHandle, downloaded: u64, total: Option<u64>) {
+    if let Some(window) = app.get_webview_window("main") {
+        let total = total.map_or_else(|| "null".to_string(), |t| t.to_string());
+        let _ = window.eval(format!(
+            "window.dispatchEvent(new CustomEvent('namat:update-progress', {{ detail: {{ downloaded: {downloaded}, total: {total} }} }}))"
+        ));
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateInfo {
+    version: String,
+    current_version: String,
+    notes: Option<String>,
+    date: Option<String>,
+}
+
+#[tauri::command]
+fn updater_enabled(app: AppHandle) -> bool {
+    updater_configured(&app)
+}
+
+/// Asks the update server whether a newer, correctly signed version exists.
+#[tauri::command]
+async fn check_for_update(app: AppHandle) -> Result<Option<UpdateInfo>, String> {
+    if !updater_configured(&app) {
+        return Err("Updates are not configured in this build".to_string());
+    }
+    let update = app
+        .updater()
+        .map_err(|e| e.to_string())?
+        .check()
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(update.map(|u| UpdateInfo {
+        version: u.version,
+        current_version: u.current_version,
+        notes: u.body,
+        date: u.date.map(|d| d.to_string()),
+    }))
+}
+
+/// Downloads the newer version, verifies its signature against the embedded public key, installs
+/// it and restarts. Progress is sent to the page as `namat:update-progress` events.
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    if !updater_configured(&app) {
+        return Err("Updates are not configured in this build".to_string());
+    }
+    let Some(update) = app
+        .updater()
+        .map_err(|e| e.to_string())?
+        .check()
+        .await
+        .map_err(|e| e.to_string())?
+    else {
+        return Err("No update is available".to_string());
+    };
+
+    let progress_app = app.clone();
+    let mut downloaded: u64 = 0;
+    update
+        .download_and_install(
+            move |chunk, total| {
+                downloaded += chunk as u64;
+                notify_update_progress(&progress_app, downloaded, total);
+            },
+            || {},
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+
+    // On Windows the installer has already taken over and ended this process; elsewhere restart.
+    app.restart()
 }
 
 #[tauri::command]
@@ -314,7 +399,17 @@ pub fn run() {
             }
             notify_frontend_open(app);
         }))
+        .setup(|app| {
+            if updater_configured(app.handle()) {
+                app.handle()
+                    .plugin(tauri_plugin_updater::Builder::new().build())?;
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
+            updater_enabled,
+            check_for_update,
+            install_update,
             open_pdf_files,
             read_opened_file,
             drain_pending_files,

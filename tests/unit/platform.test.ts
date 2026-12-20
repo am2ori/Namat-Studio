@@ -304,6 +304,63 @@ describe('TauriPlatform', () => {
     return { invoke, dispatch, addEventListener, removeEventListener };
   }
 
+  describe('updates', () => {
+    it('asks Rust whether this build can update itself, and says no when the command is missing', async () => {
+      const { invoke } = stubTauri(async (cmd) => (cmd === 'updater_enabled' ? true : null));
+      expect(await new TauriPlatform().updates.isEnabled()).toBe(true);
+      expect(invoke).toHaveBeenCalledWith('updater_enabled', undefined);
+
+      stubTauri(async () => {
+        throw new Error('unknown command');
+      });
+      expect(await new TauriPlatform().updates.isEnabled()).toBe(false);
+      stubTauri(async () => 'yes');
+      expect(await new TauriPlatform().updates.isEnabled()).toBe(false); // only a real `true` counts
+    });
+
+    it('returns the announced version, or null when the app is current', async () => {
+      const info = { version: '2.2.0', currentVersion: '2.1.0', notes: 'n', date: null };
+      stubTauri(async () => info);
+      expect(await new TauriPlatform().updates.check()).toEqual(info);
+      const { invoke } = stubTauri(async () => null);
+      expect(await new TauriPlatform().updates.check()).toBeNull();
+      expect(invoke).toHaveBeenCalledWith('check_for_update', undefined);
+    });
+
+    it('relays progress events while installing and stops listening afterwards', async () => {
+      const { addEventListener, removeEventListener, invoke } = stubTauri(async () => {
+        const listener = addEventListener.mock.calls.find(
+          ([name]) => name === 'namat:update-progress'
+        )?.[1] as (e: unknown) => void;
+        listener({ detail: { downloaded: 50, total: 200 } });
+        listener({ detail: { downloaded: 80, total: null } });
+        listener({ detail: { oops: true } }); // not a progress event: ignored
+      });
+      const seen: [number, number | null][] = [];
+      await new TauriPlatform().updates.install((downloaded, total) => seen.push([downloaded, total]));
+      expect(invoke).toHaveBeenCalledWith('install_update', undefined);
+      expect(seen).toEqual([
+        [50, 200],
+        [80, null],
+      ]);
+      expect(removeEventListener).toHaveBeenCalledWith('namat:update-progress', expect.any(Function));
+    });
+
+    it('stops listening and passes the error on when the install fails', async () => {
+      const { removeEventListener } = stubTauri(async () => {
+        throw 'signature mismatch';
+      });
+      await expect(new TauriPlatform().updates.install(() => {})).rejects.toBe('signature mismatch');
+      expect(removeEventListener).toHaveBeenCalledWith('namat:update-progress', expect.any(Function));
+    });
+
+    it('is only offered by the native shell, not by the browser or the legacy host', () => {
+      stubBrowser();
+      expect(new BrowserPlatform().updates).toBeUndefined();
+      expect(new DesktopHostPlatform().updates).toBeUndefined();
+    });
+  });
+
   it('detects the Tauri runtime via window.__TAURI_INTERNALS__', () => {
     stubBrowser();
     expect(isTauriRuntime()).toBe(false);

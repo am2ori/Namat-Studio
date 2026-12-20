@@ -1,0 +1,128 @@
+import { test, expect, type Page } from '@playwright/test';
+import { makeSamplePdf, openPdf } from './helpers';
+
+/**
+ * The native desktop app updates itself through Rust commands. Here a fake `__TAURI_INTERNALS__` plays
+ * the Rust side, so the page's behaviour (banner, progress, About section, unsaved-work guard, what is
+ * remembered) can be checked in a plain browser. The check starts ~4 s after the app opens.
+ */
+interface FakeShell {
+  enabled: boolean;
+  update: { version: string; currentVersion: string; notes: string | null; date: string | null } | null;
+}
+
+const NEWER = { version: '2.2.0', currentVersion: '2.1.0', notes: null, date: null };
+const BANNER = '[data-testid="desktop-update-banner"]';
+const START_UP_CHECK_MS = 12_000;
+
+async function installFakeShell(page: Page, shell: FakeShell) {
+  await page.addInitScript((cfg: FakeShell) => {
+    const w = window as unknown as { __invokes: string[]; __TAURI_INTERNALS__: unknown };
+    w.__invokes = [];
+    w.__TAURI_INTERNALS__ = {
+      invoke: async (cmd: string) => {
+        w.__invokes.push(cmd);
+        switch (cmd) {
+          case 'updater_enabled':
+            return cfg.enabled;
+          case 'check_for_update':
+            return cfg.update;
+          case 'install_update':
+            window.dispatchEvent(
+              new CustomEvent('namat:update-progress', { detail: { downloaded: 40, total: 100 } })
+            );
+            return new Promise(() => {}); // the real command restarts the app, so it never answers
+          case 'drain_pending_files':
+            return [];
+          default:
+            return null;
+        }
+      },
+    };
+  }, shell);
+}
+
+const invokes = (page: Page) => page.evaluate(() => (window as unknown as { __invokes: string[] }).__invokes);
+
+test.describe('desktop self-update', () => {
+  test('announces a newer version, then downloads it with a visible progress bar', async ({ page }) => {
+    await installFakeShell(page, { enabled: true, update: NEWER });
+    await page.goto('/');
+    const banner = page.locator(BANNER);
+    await expect(banner).toBeVisible({ timeout: START_UP_CHECK_MS });
+    await expect(banner).toContainText('الإصدار 2.2.0 جاهز للتثبيت');
+
+    await banner.getByRole('button', { name: 'حدّث الآن' }).click();
+    const bar = banner.getByRole('progressbar');
+    await expect(bar).toBeVisible();
+    await expect(bar).toHaveAttribute('aria-valuenow', '40');
+    expect(await invokes(page)).toContain('install_update');
+  });
+
+  test('"Later" hides the offer for this session', async ({ page }) => {
+    await installFakeShell(page, { enabled: true, update: NEWER });
+    await page.goto('/');
+    const banner = page.locator(BANNER);
+    await expect(banner).toBeVisible({ timeout: START_UP_CHECK_MS });
+    await banner.getByRole('button', { name: 'لاحقاً' }).click();
+    await expect(banner).toHaveCount(0);
+  });
+
+  test('will not restart the app over unsaved work', async ({ page }) => {
+    await installFakeShell(page, { enabled: true, update: NEWER });
+    await openPdf(page, await makeSamplePdf(3));
+    await page.getByRole('button', { name: 'أدوات وحفظ' }).first().click();
+    await page.locator('input[type=checkbox]').nth(0).check(); // watermark on = unsaved change
+    await page.getByPlaceholder('مثال: نسخة أصلية - سري للغاية').fill('DRAFT');
+    await expect(page.getByTestId('unsaved-dot')).toHaveCount(1);
+
+    const banner = page.locator(BANNER);
+    await expect(banner).toBeVisible({ timeout: START_UP_CHECK_MS });
+    await expect(banner).toContainText('احفظ تعديلاتك أولاً');
+    await expect(banner.getByRole('button', { name: 'حدّث الآن' })).toBeDisabled();
+    expect(await invokes(page)).not.toContain('install_update');
+  });
+
+  test('About shows the update status and remembers that automatic checks were turned off', async ({
+    page,
+  }) => {
+    await installFakeShell(page, { enabled: true, update: null });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'حول البرنامج' }).click();
+    const section = page.getByTestId('about-updates');
+    await expect(section).toBeVisible();
+    await expect(section).toContainText('أنت على أحدث إصدار', { timeout: START_UP_CHECK_MS });
+
+    const auto = section.getByRole('checkbox');
+    await expect(auto).toBeChecked();
+    await auto.uncheck();
+
+    await page.reload();
+    await page.waitForTimeout(START_UP_CHECK_MS / 2);
+    await page.getByRole('button', { name: 'حول البرنامج' }).click();
+    await expect(page.getByTestId('about-updates').getByRole('checkbox')).not.toBeChecked();
+    expect(await invokes(page)).not.toContain('check_for_update'); // switched off: no start-up request
+
+    await page.getByTestId('about-updates').getByRole('button', { name: 'ابحث عن تحديث' }).click();
+    await expect(page.getByTestId('about-updates')).toContainText('أنت على أحدث إصدار');
+    expect(await invokes(page)).toContain('check_for_update'); // a manual check still works
+  });
+
+  test('a build without an updater shows nothing and never asks the server', async ({ page }) => {
+    await installFakeShell(page, { enabled: false, update: NEWER });
+    await page.goto('/');
+    await page.waitForTimeout(START_UP_CHECK_MS / 2);
+    await expect(page.locator(BANNER)).toHaveCount(0);
+    expect(await invokes(page)).not.toContain('check_for_update');
+    await page.getByRole('button', { name: 'حول البرنامج' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.getByTestId('about-updates')).toHaveCount(0);
+  });
+
+  test('the web app has no update section in About', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'حول البرنامج' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.getByTestId('about-updates')).toHaveCount(0);
+  });
+});
