@@ -1,6 +1,6 @@
 # 0001 — Keep `pdf-lib` 1.17.1 for now; the maintained fork is a verified drop-in
 
-Status: Accepted (2026-12) · Phase 2.0 of `docs/internal/PLAN.md`
+Status: Accepted (2026-12)
 
 ## Context
 

@@ -36,4 +36,4 @@ CI runs the same checks.
 - **Privacy:** no network calls with document content and no analytics.
 - **Security:** read [SECURITY.md](SECURITY.md); report vulnerabilities privately.
 
-The roadmap is in [docs/internal/PLAN.md](docs/internal/PLAN.md).
+Open issues on GitHub show what is planned and what needs help.

@@ -110,6 +110,7 @@ section .sub { color: var(--ink-soft); margin: 0 0 28px; max-width: 60ch; }
 .m-arrow.big { font-size: 28px; }
 .m-btn { background: #e8e6df; border: 1px solid #aaa597; border-radius: 4px; padding: 4px 10px; font-weight: 600; color: #222; }
 .m-blue .m-btn { background: #fff; color: #1c5fa8; border-color: #fff; }
+.m-sub { display: block; font-size: 10px; font-weight: 600; color: #555; text-align: center; }
 .m-link { text-decoration: underline; }
 .hl { outline: 2.5px solid var(--rose); outline-offset: 2px; }
 .m-row.hl { outline-offset: -2px; }
