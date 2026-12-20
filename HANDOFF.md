@@ -25,7 +25,8 @@ typecheck, 243 unit tests (25 files), 98 e2e tests, bundle 222.2 KB gzip (budget
   implementation, card in `DocumentToolsCard`, action `useSaveActions.handleExportCompressedPdf`). Three levels; only
   plain JPEG / plain 8-bit RGB-grey pictures are touched; saves `<name>-compressed.pdf`, never the original.
 - In-app updates for the Tauri desktop app (`src-tauri/src/lib.rs` commands, `src/state/desktopUpdateStore.ts`,
-  `DesktopUpdateBanner`, Updates section in About). Dormant until the build config has `plugins.updater` (public key +
+  `DesktopUpdateBanner`, Updates section in About; the Windows packaging with a throwaway key was verified in CI, run
+  50613734507: both installers get a `.sig`). Dormant until the build config has `plugins.updater` (public key +
   endpoints): the pipeline step that writes it (`scripts/tauri-updater-config.mjs`) is the next task (PLAN 7.7).
 - Hosting guide for Cloudflare Pages (`docs/hosting-cloudflare.md`) + `_headers` guard test; verified with the official
   local emulator (`wrangler pages dev dist`).
