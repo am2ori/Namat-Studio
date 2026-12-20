@@ -8,11 +8,21 @@ name: Release
 #     update key (variable TAURI_UPDATER_PUBKEY + secret TAURI_SIGNING_PRIVATE_KEY)
 #   - release notes extracted from CHANGELOG.md
 # It always stays a DRAFT until a maintainer reviews and publishes it.
+#
+# Three ways to start it:
+#   - push a tag such as v2.3.0;
+#   - push to main with a new "version" in package.json: the tag is then created here, after the version, CHANGELOG and
+#     in-app changelog have been checked (a push that does not change the version does nothing);
+#   - run it by hand with an existing tag.
 
 on:
   push:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+*'
+    branches:
+      - main
+    paths:
+      - package.json
   workflow_dispatch:
     inputs:
       tag:
@@ -28,11 +38,54 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  prepare:
+    name: Decide the tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write      # create the tag when a version bump lands on main
+    outputs:
+      tag: ${{ steps.decide.outputs.tag }}
+      build: ${{ steps.decide.outputs.build }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Work out the tag, and create it for a version bump on main
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [ -n "${INPUT_TAG}" ]; then
+            TAG="${INPUT_TAG}"
+          else
+            TAG="v$(node -p "require('./package.json').version")"
+            if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
+              echo "Tag ${TAG} already exists, so this push is not a new release."
+              echo "build=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            node scripts/release-notes.mjs "${TAG}" --notes "${RUNNER_TEMP}/notes.md"
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/${TAG}" -f sha="${GITHUB_SHA}"
+            echo "Created tag ${TAG} at ${GITHUB_SHA}."
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "build=true" >> "$GITHUB_OUTPUT"
+
   release:
     name: Build web bundle and draft release
+    needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     runs-on: ubuntu-latest
     env:
-      TAG: ${{ inputs.tag || github.ref_name }}
+      TAG: ${{ needs.prepare.outputs.tag }}
     permissions:
       contents: write      # create the draft release
       id-token: write      # sign the provenance attestation

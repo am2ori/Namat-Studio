@@ -5,6 +5,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Release workflow: a push to `main` that raises the version in `package.json` now creates the tag (after the version, CHANGELOG and
+  in-app changelog checks pass) and builds the draft release, so a release no longer needs a hand-pushed tag.
+
 ## [2.2.0] - 2026-12-20
 
 ### Added

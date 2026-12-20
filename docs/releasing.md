@@ -11,7 +11,9 @@ publishes.
 3. Set `"version": "X.Y.Z"` in `package.json` (and the lock file: `npm install --package-lock-only`), and add an
    entry for `X.Y.Z` at the top of `CHANGELOG` in `src/version.ts` (the changelog shown inside the app, Arabic and English).
 4. Check it locally: `node scripts/release-notes.mjs vX.Y.Z` prints the notes, or lists what is missing.
-5. Merge to `main`, then tag that commit and push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+5. Merge to `main`. When the push changes `version` in `package.json`, the Release workflow checks the version,
+   CHANGELOG and in-app changelog, creates the tag `vX.Y.Z` itself and builds the draft. (Pushing the tag by hand,
+   `git tag vX.Y.Z && git push origin vX.Y.Z`, works too.)
 6. The workflow re-runs lint, unit tests, the build, the bundle budget and the end-to-end tests, then creates a
    draft release containing the web build (`.zip`), `SHA256SUMS.txt`, a CycloneDX SBOM and signed build-provenance
    attestations, with the CHANGELOG section as notes. A tag containing `-` (for example `v3.0.0-rc.1`) is marked as a pre-release.
