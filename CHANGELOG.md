@@ -11,24 +11,6 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Underline and strikethrough for selected text (right-click menu); saved as standard PDF annotations.
 - Tools: extract pages by typed range (`1-3, 5, 8-`) and save a password-protected (AES-256) copy.
 - Manual Windows desktop test build workflow (`desktop-windows.yml`) that uploads an installer artifact.
-
-### Fixed
-- Smoother page navigation on large files (prioritized render queue), page badge reads `7 / 20`, and the Tools drawer buttons no longer overflow.
-
-### Changed
-- **Visual identity & rebrand to ستوديو نمط (Namat Studio):** imported `docs/brand/` assets, replaced the app icon with the outlined vector **Namat PDF** icon (`public/icon.svg`, regenerated `.ico`, PWA PNGs, and Apple touch icon), applied the shared Studio surface palette (`#FAF9F6` / `#FFFFFF` light, `#0B0C0F` / `#14161D` dark, `#111318` chrome ink, Signature Crimson `#E11D48` and Studio Emerald `#059669`), and updated branding across the UI, manifest, service worker (`namat-studio-*`), PDF metadata, launchers (`Namat-Studio-Mac.command`), docs, and release workflow (with automatic fallback for legacy `uts_pdf_*` settings).
-- Internal: extracted `useAppActions` (menu actions, toolbar actions, shortcut dispatcher), shrinking `src/App.tsx` to **299 lines** (down from 3,339; Phase 1.3 complete), and added Prettier formatting (`npm run format` / `npm run format:check`).
-
-### Fixed
-- Switching back to another document tab now restores the exact page you left it on instead of jumping to the top.
-- Adding a blank page at the end of a document now opens that newly inserted page instead of clamping to the previous page count.
-- **QA & 360° Team Audit fixes:**
-  - **Privacy & Security:** password-protected PDFs no longer render plaintext page thumbnails or store decrypted bytes/edits in `Recent Files` IndexedDB after page mutations — reopening from Recent Files always prompts for the password.
-  - **PDF Engine:** page operations (`loadDocForPageOp`) and `handleExtractPages` now pass the active password cleanly and add defensive error handling for merge failures.
-  - **Tauri v2 Desktop & DevOps:** `handleTriggerOpenFilePicker` and `useSaveActions` now preserve and update `desktopFilePath` (`fullPath`) across native Open and Save As dialogs; Web/Tauri CSP now permits Tauri's `ipc:` / `http://ipc.localhost` bridge while blocking all external hosts; `scripts/generate-icons.mjs` now builds Apple Retina `src-tauri/icons/icon.icns` (`16..1024px`) for macOS `.dmg`/`.app` releases.
-  - **Brand, Accessibility & Docs:** outlined «نمط» wordmark paths across all 5 `docs/brand/namat-studio/*.svg` assets; fixed WCAG 2.1 AA contrast across toolbar, modals (`AboutVersionModal`), `PageOrganizerView`, and `PresentationModeModal`; added bilingual `aria-label`/`title` to shape buttons; updated `README.md` and `THIRD_PARTY_NOTICES.md`.
-
-### Added
 - **Editable save format vs. Flatten & Export (Phase 2.2):** `Ctrl+S` (Save) and Save As now embed standard PDF `/Annots` (`Square`, `Circle`, `Line` with arrows, `Ink`, `Highlight`, `Text`, `FreeText`) plus a schema-versioned `namat-studio-edits.v1.json` attachment and tagged `/NamatOverlay` streams, so reopening the file on any device restores all annotations, form field values, watermarks, and page numbers without duplicating visuals. A dedicated **Flatten & Export Final PDF** (`تصدير نسخة مسطّحة نهائية`) option burns everything permanently for official sharing and printing.
 - **Visual regression, 300-page benchmark & fixtures (Phase 2.6):** added `tests/e2e/editable-save.spec.ts`, `tests/e2e/visual-regression.spec.ts`, `tests/e2e/performance-300p.spec.ts`, and `scripts/generate-fixtures.mjs` (`tests/fixtures/`).
 - **Selectable text layer & live search highlights (Phases 4.1–4.2):** mounted PDF.js `TextLayer` (`src/components/PdfTextLayer.tsx`) while reading/selecting without blocking form fields or annotations; search now yields every occurrence per page, highlights matches inline (`namat-search-mark` / active match), displays a live counter (`X من Y`), and supports `Enter` / `Shift+Enter` / `Escape` navigation; background text extraction yields to idle (`requestIdleCallback` fallback) for smoother long-document scrolling (Phase 3.3).
@@ -40,8 +22,14 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - **Mobile PWA Experience & Store-Ready Architecture:** extended `PlatformAdapter` (`kind: 'mobile-native'`, `canShareFiles()`, `shareFile()`) so future App Store / Google Play wrappers (Capacitor or Tauri Mobile) plug in with zero UI rewrites; added native iOS/Android PDF Share Sheet integration (`Web Share API Level 2` — WhatsApp, Mail, AirDrop, "Save to Files") in the toolbar, File menu, and Tools sheet; added smooth two-finger vector `Pinch-to-Zoom` (`pinchScale` in `useViewport.ts`), iOS `viewport-fit=cover` + `safe-area-inset-*` padding, full-screen mobile Tools sheet with Back button, standalone PWA install-prompt auto-hide (`isStandalonePwa()`), CDN security/caching `public/_headers`, manual GitHub Pages deploy workflow (`.github/workflows/deploy-pages.yml`), and `docs/mobile.md` (`tests/e2e/mobile-pwa.spec.ts`).
 - Keyboard: Ctrl+F opens the search bar with the cursor in it; Ctrl+P prints the edited document; Ctrl+= / Ctrl+- /
   Ctrl+0 zoom and fit the width; Ctrl+Tab / Ctrl+W switch and close files; Ctrl+Shift+Z redoes.
+- Undo / redo now covers page operations (rotate, delete, duplicate, move, insert blank, merge), form field
+  values, and dragging / resizing / typing in annotations (one step per gesture, not per mouse move). Undo and
+  redo buttons also appear in the Pages tab. Undoing every change clears the "unsaved" dot.
+- `LICENSE` (Apache-2.0) and the `license` field in `package.json`: the source is now legally open source.
 
 ### Changed
+- **Visual identity & rebrand to ستوديو نمط (Namat Studio):** imported `docs/brand/` assets, replaced the app icon with the outlined vector **Namat PDF** icon (`public/icon.svg`, regenerated `.ico`, PWA PNGs, and Apple touch icon), applied the shared Studio surface palette (`#FAF9F6` / `#FFFFFF` light, `#0B0C0F` / `#14161D` dark, `#111318` chrome ink, Signature Crimson `#E11D48` and Studio Emerald `#059669`), and updated branding across the UI, manifest, service worker (`namat-studio-*`), PDF metadata, launchers (`Namat-Studio-Mac.command`), docs, and release workflow (with automatic fallback for legacy `uts_pdf_*` settings).
+- Internal: extracted `useAppActions` (menu actions, toolbar actions, shortcut dispatcher), shrinking `src/App.tsx` to **299 lines** (down from 3,339; Phase 1.3 complete), and added Prettier formatting (`npm run format` / `npm run format:check`).
 - The arrow keys now follow the reading direction: in the English interface the right arrow goes to the next
   page (in Arabic it is still the left arrow).
 - Internal: interface state (language, menus, dialogs, view options) moved from `App.tsx` into a small
@@ -49,13 +37,17 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Internal: annotation, form-field and undo/redo actions moved from `App.tsx` into the
   `useAnnotationActions` hook, the open documents / tabs / search into `useDocumentSession` and `useSearch`, and the
   main work area and all dialogs into the `WorkspaceMain` and `ModalsHost` components
-  (`App.tsx` is now 478 lines, down from 3,339); no change in behaviour.
+  (`App.tsx` ends at 299 lines, down from 3,339); no change in behaviour.
 
-### Added
-- Undo / redo now covers page operations (rotate, delete, duplicate, move, insert blank, merge), form field
-  values, and dragging / resizing / typing in annotations (one step per gesture, not per mouse move). Undo and
-  redo buttons also appear in the Pages tab. Undoing every change clears the "unsaved" dot.
-- `LICENSE` (Apache-2.0) and the `license` field in `package.json`: the source is now legally open source.
+### Fixed
+- Smoother page navigation on large files (prioritized render queue), page badge reads `7 / 20`, and the Tools drawer buttons no longer overflow.
+- Switching back to another document tab now restores the exact page you left it on instead of jumping to the top.
+- Adding a blank page at the end of a document now opens that newly inserted page instead of clamping to the previous page count.
+- **QA & 360° Team Audit fixes:**
+  - **Privacy & Security:** password-protected PDFs no longer render plaintext page thumbnails or store decrypted bytes/edits in `Recent Files` IndexedDB after page mutations — reopening from Recent Files always prompts for the password.
+  - **PDF Engine:** page operations (`loadDocForPageOp`) and `handleExtractPages` now pass the active password cleanly and add defensive error handling for merge failures.
+  - **Tauri v2 Desktop & DevOps:** `handleTriggerOpenFilePicker` and `useSaveActions` now preserve and update `desktopFilePath` (`fullPath`) across native Open and Save As dialogs; Web/Tauri CSP now permits Tauri's `ipc:` / `http://ipc.localhost` bridge while blocking all external hosts; `scripts/generate-icons.mjs` now builds Apple Retina `src-tauri/icons/icon.icns` (`16..1024px`) for macOS `.dmg`/`.app` releases.
+  - **Brand, Accessibility & Docs:** outlined «نمط» wordmark paths across all 5 `docs/brand/namat-studio/*.svg` assets; fixed WCAG 2.1 AA contrast across toolbar, modals (`AboutVersionModal`), `PageOrganizerView`, and `PresentationModeModal`; added bilingual `aria-label`/`title` to shape buttons; updated `README.md` and `THIRD_PARTY_NOTICES.md`.
 
 ## [2.1.0] - 2026-12-17
 

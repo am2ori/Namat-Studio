@@ -1,6 +1,6 @@
 # Benchmark: Namat PDF vs Adobe Acrobat (and what to improve)
 
-Scope: the everyday reader/editor experience on desktop and mobile. Status values are from the code as of v2.1.0.
+Scope: the everyday reader/editor experience on desktop and mobile. Status values follow the working branch (they are updated with every step), not only the v2.1.0 tag.
 
 ## 1. Gap analysis
 

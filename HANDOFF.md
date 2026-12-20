@@ -5,8 +5,8 @@ Written for the next agent (or person) who picks this project up. Read this firs
 
 ## 0. Latest session summary (read this first)
 
-Branch `claude/busy-bell-kwfqwb`, last commit `114dd84`, everything pushed. Checks at that commit: format, lint (0 warnings),
-typecheck, 166 unit tests, 83 e2e tests, bundle 215.8 KB gzip (budget 230 KB).
+Branch `claude/busy-bell-kwfqwb`, everything pushed (see `git log` for the last commit). Checks (verified): format, lint (0 warnings),
+typecheck, 166 unit tests (18 files), 83 e2e tests, bundle 215.8 KB gzip (budget 230 KB).
 
 **Done in the latest session**
 - Reader smoothness: prioritized page render queue, instant programmatic jumps, no scale thrashing, memoized pages,
@@ -60,9 +60,9 @@ native Tauri v2 desktop app (`src-tauri/`). The repository is `am2ori/UTS-Studio
 ## 3. Current state (all engineering phases 0–6 complete)
 
 Branch `claude/busy-bell-kwfqwb`, all pushed. Verified: `prettier --check` clean, `eslint` clean (0 warnings),
-`tsc -b` clean, **152 unit tests** (15 files) with v8 coverage thresholds passing, **79 e2e tests** passing
+`tsc -b` clean, **166 unit tests** (18 files) with v8 coverage thresholds passing, **83 e2e tests** passing
 (including Mobile PWA Share/Tools sheet, 360° QA & privacy audit, WCAG 2.1 AA axe in Arabic & English light/dark + modals, password PDFs + page ops/extract, editable save, flatten, visual regression, 300-page performance), initial JS
-bundle **~212.7 KB gzip** (budget 230 KB, `npm run check:bundle`).
+bundle **215.8 KB gzip** (budget 230 KB, `npm run check:bundle`).
 
 | Phase / item | State |
 | --- | --- |
@@ -99,16 +99,17 @@ npm ci                      # also syncs the PDF.js assets (postinstall)
 npm run format:check        # Prettier check
 npm run lint                # eslint, must stay at 0 warnings
 npm run typecheck           # tsc -b
-npm run test:coverage       # unit tests + v8 coverage thresholds (147 tests)
+npm run test:coverage       # unit tests + v8 coverage thresholds
 npm run build               # tsc -b && vite build
 npm run check:bundle        # initial JS must stay under the 230 KB gzip budget
-PW_CHROMIUM_PATH=/usr/bin/google-chrome npx playwright test --trace off --reporter=line --workers=4
+PW_CHROMIUM_PATH=<path to the headless shell> npx playwright test --trace off --reporter=line --workers=4
+# in the cloud VM: PW_CHROMIUM_PATH=/opt/pw-browsers/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell
 ```
 
 - The e2e suite runs against the **built** `dist/` served by `vite preview`: run `npm run build` first, or the
   web server times out ("Timed out waiting 60000ms from config.webServer").
-- `PW_CHROMIUM_PATH` points at the pre-installed Chromium of the cloud container; on another machine drop it and
-  use `npx playwright install chromium`.
+- `PW_CHROMIUM_PATH` points at the pre-installed Chromium headless shell of the cloud container (path above; the
+  version folder can change); on another machine drop it and use `npx playwright install chromium`.
 - e2e tests use the **Arabic UI labels**. Helpers are in `tests/e2e/helpers.ts` (`makeSamplePdf`, `openPdf`).
 
 ## 5. Gotchas learned the hard way
@@ -123,24 +124,10 @@ PW_CHROMIUM_PATH=/usr/bin/google-chrome npx playwright test --trace off --report
 - New tests get a **mutation check**: break the code, confirm the test fails, restore it.
 - Keep each extraction behaviour-preserving: run the e2e suite before and after.
 
-## 6. Next steps, in priority order
+## 6. Next steps
 
-1. **Finish 1.3 (App.tsx < 350 lines).** Remaining weight is the two `actions` objects passed to `AppMenuBar` and
-   `WorkspaceToolbar`, the `useKeyboardShortcuts` `run` switch, and the store selector block. Suggested: a
-   `useAppActions` hook that builds the menu / toolbar action objects, and move the shortcut `run` switch next to
-   `resolveShortcut`. Then run Prettier once over the repo as its own commit (it was deferred until the split).
-2. **Phase 2 leftovers.**
-   - 2.2: editable save format (standard PDF annotations plus embedded JSON, per decision #2).
-   - 2.6: visual regression tests; also add password-protected and rotated fixture PDFs, and move the 300-page
-     performance fixture into `tests/fixtures/`.
-3. **Phase 4** (see `PLAN.md` 4.1-4.6): text layer selection / copy / highlight; search highlight with a counter
-   and Enter / Shift+Enter; context menu, inspector drawer, hide the PWA-install item on desktop; presentation mode
-   showing every annotation type; accessibility (aria-labels, focus trap, axe-core in e2e); password-protected
-   PDFs (needs `@cantoo/pdf-lib` per `docs/adr/0001-pdf-lib-or-maintained-fork.md` to save an unlocked copy). Also
-   use `requestIdleCallback` for text indexing and replace `window.confirm` with a custom dialog.
-4. **Phases 5-6**: write an ADR comparing Tauri v2 and Electron, scaffold the native wrapper behind
-   `PlatformAdapter`, add coverage thresholds, add the desktop release workflow. Code signing needs the owner's
-   credentials and decision #6, so stop and ask before that part.
+See the **Open items** list in section 0 (it is the only list kept up to date). Engineering phases 0-6 of `PLAN.md` are
+all complete; what is left is the Acrobat-parity roadmap in `docs/benchmark-acrobat.md` and the distribution work.
 
 ## 7. Things only the owner can do
 
