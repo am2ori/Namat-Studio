@@ -15,11 +15,13 @@ import {
   Info,
   Maximize2,
   Minimize2,
+  MoveHorizontal,
   Moon,
   PanelRight,
   Plus,
   Presentation,
   Printer,
+  Scan,
   Save,
   ScrollText,
   Share2,
@@ -52,6 +54,8 @@ export interface AppMenuActions {
   clearRecent: () => Promise<void>;
   closeActiveTab: () => void;
   setViewMode: (mode: PageViewMode) => void;
+  fitWidth: () => void;
+  fitPage: () => void;
   startSlideshow: () => void;
   toggleFullscreen: () => void;
   toggleSidebar: () => void;
@@ -402,6 +406,37 @@ export const AppMenuBar: React.FC<AppMenuBarProps> = ({
               </button>
 
               <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
+
+              {hasDocument && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      actions.fitWidth();
+                      setOpenMenuId(null);
+                    }}
+                    className="w-full px-3.5 py-2 text-start hover:bg-blue-50 dark:hover:bg-slate-800 flex items-center justify-between gap-3 font-bold whitespace-nowrap"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <MoveHorizontal className="w-4 h-4 text-rose-600 shrink-0" />
+                      <span>{t.fitWidth}</span>
+                    </span>
+                    <span className="text-[10px] font-mono shrink-0">Ctrl+0</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      actions.fitPage();
+                      setOpenMenuId(null);
+                    }}
+                    className="w-full px-3.5 py-2 text-start hover:bg-blue-50 dark:hover:bg-slate-800 flex items-center gap-2.5 font-bold whitespace-nowrap"
+                  >
+                    <Scan className="w-4 h-4 text-rose-600 shrink-0" />
+                    <span>{t.fitPage}</span>
+                  </button>
+                  <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
+                </>
+              )}
 
               {hasDocument && (
                 <button

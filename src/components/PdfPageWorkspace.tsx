@@ -21,6 +21,7 @@ import {
   resizeAnnotationPatch,
 } from '../services/annotationGeometry';
 import { PdfTextLayer } from './PdfTextLayer';
+import { TWO_PAGE_SCALE_FACTOR } from '../hooks/useViewport';
 
 const EMPTY_ANNOTATIONS: PdfAnnotation[] = [];
 const EMPTY_FORM_FIELDS: PdfFormField[] = [];
@@ -1549,7 +1550,8 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
     pagesToDisplay = startPage + 1 <= totalPages ? [startPage, startPage + 1] : [startPage];
   }
 
-  const effectiveScale = pageViewMode === 'two-page' ? Math.max(0.32, +(scale * 0.78).toFixed(2)) : scale;
+  const effectiveScale =
+    pageViewMode === 'two-page' ? Math.max(0.32, +(scale * TWO_PAGE_SCALE_FACTOR).toFixed(2)) : scale;
 
   return (
     <div

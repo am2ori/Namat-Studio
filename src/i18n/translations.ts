@@ -36,6 +36,7 @@ export const UI_TEXT = {
     nightPaper: 'وضع راحة العين للورقة',
     darkMode: 'المظهر الليلي / النهاري',
     fitWidth: 'ملاءمة عرض الشاشة',
+    fitPage: 'ملاءمة الصفحة كاملة',
     // Main Mode Tabs (Compact & Clean)
     tabRead: 'قراءة وتعبئة',
     tabEdit: 'تعديل وتوقيع',
@@ -141,6 +142,7 @@ export const UI_TEXT = {
     nightPaper: 'Eye Comfort Paper Mode',
     darkMode: 'Dark / Light Theme',
     fitWidth: 'Fit to Screen Width',
+    fitPage: 'Fit Whole Page',
     // Main Mode Tabs (Compact & Clean)
     tabRead: 'Read & Fill',
     tabEdit: 'Edit & Sign',

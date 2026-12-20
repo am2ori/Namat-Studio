@@ -62,6 +62,8 @@ export function useAppActions({
     clearRecent: session.clearRecent,
     closeActiveTab: () => session.handleCloseDocumentTab(null, session.activeDocId),
     setViewMode: setPageViewMode,
+    fitWidth: session.fitWidth,
+    fitPage: session.fitPage,
     startSlideshow: () => setIsPresentationOpen(true),
     toggleFullscreen,
     toggleSidebar: () => setShowThumbnailsSidebar((s) => !s),

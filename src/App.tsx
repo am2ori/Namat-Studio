@@ -299,10 +299,11 @@ export function App() {
               onOpenAbout={() => setIsAboutModalOpen(true)}
               onStartPresentation={() => setIsPresentationOpen(true)}
               scale={session.scale}
-              isAutoFit={session.isAutoFit}
+              zoomMode={session.zoomMode}
               onZoomOut={() => session.zoomBy(-0.12)}
               onZoomIn={() => session.zoomBy(0.12)}
               onFitWidth={session.fitWidth}
+              onFitPage={session.fitPage}
             />
           )}
         </>

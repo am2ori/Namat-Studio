@@ -12,7 +12,7 @@ Decisions that were weighed and settled live in [`docs/adr/`](adr/); the roadmap
         │
    ┌────┴─────────────────────────────┐
    │ src/services   (logic)           │  pdfEngine, annotationGeometry, textLayout, dirtyState,
-   │                                  │  recentFilesDb, fileFingerprint, thumbnailQueue, fonts…
+   │                                  │  recentFilesDb, fileFingerprint, viewPrefs, thumbnailQueue, fonts…
    │ src/platform   (where files      │  PlatformAdapter: open / save over the original / save as /
    │  come from and go to)            │  download / print / confirm
    └────┬──────────────────┬──────────┘
@@ -88,6 +88,11 @@ checks for the image on the page or re-opens the saved file and looks at the pix
   edits) and `recent_blobs` (the PDF bytes, read only when a file is reopened). A file's key is its path (desktop
   host) or `file_<name>_<size>-<SHA-256 prefix>` (`fileFingerprint.ts`), fixed when its tab opens. The app asks the
   browser for persistent storage once per page load.
+- **View per file** (`viewPrefs.ts`, local storage key `namat_view_prefs`): the layout (one page / continuous / two
+  pages) and zoom (`width` / `page` / `custom` + scale) of each file, keyed by the same id as its Recent files entry.
+  A list of at most 64 entries (newest kept); written ~0.4 s after a change and on `pagehide`; applied by
+  `useDocumentSession.applyFileView` when a file opens and when a tab is switched; removed with the file's Recent
+  files entry. The global `namat_view_mode` is only the default for files that have no saved view.
 - No account, no network calls for data: files never leave the device. Fonts (Cairo, Tajawal) are bundled.
 
 ## Offline, updates and security

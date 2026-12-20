@@ -6,6 +6,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Zoom: a "Fit whole page" option (bottom bar button, View menu, page right-click menu) that shows the entire
+  page, width and height, and follows the window size.
+- Every file remembers how it was shown (one page / continuous / two pages, and fit width / fit page / your own zoom)
+  and gets it back when reopened from Recent files and when switching tabs. Removing a file from Recent files, or
+  clearing the list, also forgets its view. Stored only in this browser's local storage.
 - Keyboard: Up/Down arrows scroll the document; Space and Shift+Space scroll a screen.
 - Outline (bookmarks) panel in the pages sidebar for PDFs that have one.
 - Underline and strikethrough for selected text (right-click menu); saved as standard PDF annotations.

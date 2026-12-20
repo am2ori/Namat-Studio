@@ -6,7 +6,7 @@ Written for the next agent (or person) who picks this project up. Read this firs
 ## 0. Latest session summary (read this first)
 
 Branch `claude/busy-bell-kwfqwb`, everything pushed (see `git log` for the last commit). Checks (verified): format, lint (0 warnings),
-typecheck, 166 unit tests (18 files), 83 e2e tests, bundle 215.8 KB gzip (budget 230 KB).
+typecheck, 179 unit tests (19 files), 87 e2e tests, bundle 217.2 KB gzip (budget 230 KB).
 
 **Done in the latest session**
 - Reader smoothness: prioritized page render queue, instant programmatic jumps, no scale thrashing, memoized pages,
@@ -17,17 +17,19 @@ typecheck, 166 unit tests (18 files), 83 e2e tests, bundle 215.8 KB gzip (budget
 - Tools drawer card: extract pages by typed range (`src/services/pageRange.ts`) and password-protected copy
   (`protectPdfBytes`, AES-256) in `src/components/DocumentToolsCard.tsx`.
 - Roadmap and Acrobat comparison: `docs/benchmark-acrobat.md` (status column shows what is done / open).
+- Fit-page zoom (`fitScaleForPage` in `src/hooks/useViewport.ts`; button in the bottom bar, View menu, right-click menu)
+  and a remembered view per file (`src/services/viewPrefs.ts`, applied in `useDocumentSession.applyFileView`).
+- Docs corrected: stale "in progress" markers in `PLAN.md`, counts in this file, merged `CHANGELOG.md` headings.
 
-**Open items (next steps, in order)**
-1. Fit-page zoom option; remember zoom and view mode per file.
-2. Search results list with counts.
-3. Compress PDF (downscale images).
-4. Native desktop: rebuild the Windows installer with the latest code
+**Open items (next steps, in order)** (the numbered phase-7 list in `PLAN.md` tracks the same work)
+1. Search results list with counts.
+2. Compress PDF (downscale images).
+3. Native desktop: rebuild the Windows installer with the latest code
    (Actions -> "Desktop (Windows test build)" -> Run workflow on this branch; download artifact `namat-studio-windows`,
    use the `nsis/*.exe`). macOS/Linux builds exist in `release.yml`. Signed installers + auto-update still open.
-5. Permanent web hosting on Cloudflare Pages (owner chose it): connect the repo, build `npm run build`, output `dist`,
+4. Permanent web hosting on Cloudflare Pages (owner chose it): connect the repo, build `npm run build`, output `dist`,
    Node 22, branch `claude/busy-bell-kwfqwb`; custom subdomain via CNAME to `<project>.pages.dev`.
-6. Optional: free `.cloud.run` name for the Cloud Run test deployment (owner has not chosen one; do not map without asking).
+5. Optional: free `.cloud.run` name for the Cloud Run test deployment (owner has not chosen one; do not map without asking).
 
 **Deployments**
 - Test web build on Google Cloud Run (service `namat-studio`, region `europe-west3`, revision `namat-studio-00003-74j`):

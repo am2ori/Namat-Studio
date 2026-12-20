@@ -9,7 +9,7 @@ Scope: the everyday reader/editor experience on desktop and mobile. Status value
 | Reading speed on big files | Instant page switch | Prioritized render queue, instant jumps | Done |
 | Keyboard | Arrows, PgUp/PgDn, Home/End, Space | All of these, including Up/Down and Space / Shift+Space | Done |
 | Navigation | Bookmarks panel, thumbnails, go-to-page | Thumbnails, page input, **outline panel (new)** | Done |
-| View modes | Single, continuous, two-page, fit width | Single, continuous, two-page, fit width | Fit page: open |
+| View modes | Single, continuous, two-page, fit width, fit page | Single, continuous, two-page, fit width, **fit page (new)**; each file remembers its view | Done |
 | Search | Find with highlights | Find with highlights and next/previous | Results list: open |
 | Annotate | Text, highlight, underline, strike, draw, shapes, notes, stamps, sign | Text, highlight, **underline and strikethrough (new)**, pen, rectangle, circle, arrow, sticky note, whiteout, stamp, signature, image | Done |
 | Forms | Fill, flatten | Fill text/checkbox/radio/select, flatten | Done |
@@ -21,11 +21,11 @@ Scope: the everyday reader/editor experience on desktop and mobile. Status value
 
 ## 2. Roadmap (ordered by value / effort)
 
-### Phase A: quick wins (small, low risk)
-1. Space / Shift+Space page-sized scroll.
-2. Remember zoom and view mode per file.
-3. Fit-page zoom option.
-4. Recent files list on the welcome screen (names only; handles on desktop).
+### Phase A: quick wins (small, low risk) — done
+1. Space / Shift+Space page-sized scroll. (done)
+2. Remember zoom and view mode per file. (done)
+3. Fit-page zoom option. (done)
+4. Recent files list on the welcome screen (names only; handles on desktop). (done)
 
 ### Phase B: reading and navigation
 1. Outline/bookmarks panel from the PDF's own outline.

@@ -26,6 +26,7 @@ import {
   saveRecentFileRecord,
 } from '../services/recentFilesDb';
 import { makeRecentFileId } from '../services/fileFingerprint';
+import { loadViewPrefs, removeViewPrefs, saveViewPrefs, type FileViewPrefs } from '../services/viewPrefs';
 import { editSignature, hasUnsavedChanges } from '../services/dirtyState';
 import { APP_AUTHOR, APP_WEBSITE_LABEL } from '../version';
 import { getPlatform, type WritableFileHandle } from '../platform';
@@ -186,12 +187,15 @@ export function useDocumentSession() {
     mainViewportRef,
     scale,
     setScale,
+    zoomMode,
+    setZoomMode,
     isAutoFit,
-    setIsAutoFit,
     setBasePageWidth,
-    computeFitScaleForWidth,
+    setBasePageHeight,
+    computeFitScale,
     zoomBy,
     fitWidth,
+    fitPage,
   } = useViewport({ pdfDoc, currentPage, pageViewMode, showThumbnailsSidebar, activeTab });
 
   // Keep active tab synced inside openDocs array whenever active state changes
@@ -254,6 +258,51 @@ export function useDocumentSession() {
     isPasswordProtected: Boolean(activePassword),
   });
 
+  // How the active file is shown (layout + zoom) is remembered per file, in the browser's local storage,
+  // a moment after it changes. `pendingViewPrefsRef` holds the latest value so it can be written at once
+  // before switching files or closing the page.
+  const pendingViewPrefsRef = useRef<{ fileId: string; prefs: FileViewPrefs } | null>(null);
+  const flushViewPrefs = useCallback(() => {
+    const pending = pendingViewPrefsRef.current;
+    if (pending) saveViewPrefs(pending.fileId, pending.prefs);
+  }, []);
+
+  useEffect(() => {
+    const fileId = activeDocId ? recentIdByTabRef.current.get(activeDocId) : undefined;
+    if (!fileId || !pdfDoc) {
+      pendingViewPrefsRef.current = null;
+      return;
+    }
+    pendingViewPrefsRef.current = { fileId, prefs: { viewMode: pageViewMode, zoomMode, scale } };
+    const timer = window.setTimeout(flushViewPrefs, 400);
+    return () => window.clearTimeout(timer);
+  }, [activeDocId, pdfDoc, pageViewMode, zoomMode, scale, recentIdByTabRef, flushViewPrefs]);
+
+  useEffect(() => {
+    window.addEventListener('pagehide', flushViewPrefs);
+    return () => window.removeEventListener('pagehide', flushViewPrefs);
+  }, [flushViewPrefs]);
+
+  /**
+   * Shows a file the way it was last shown (page layout and zoom), or in the default way (fit width, the layout
+   * in use) when it has no saved view. `pageWidthPt` / `pageHeightPt` are the size of its current page.
+   */
+  const applyFileView = useCallback(
+    (fileId: string | undefined, pageWidthPt: number, pageHeightPt: number) => {
+      const saved = fileId ? loadViewPrefs(fileId) : null;
+      const layout = saved?.viewMode ?? pageViewMode;
+      const mode = saved?.zoomMode ?? 'width';
+      if (layout !== pageViewMode) uiActions.setPageViewMode(layout);
+      setBasePageWidth(pageWidthPt);
+      setBasePageHeight(pageHeightPt);
+      setZoomMode(mode);
+      setScale(
+        saved && mode === 'custom' ? saved.scale : computeFitScale(pageWidthPt, pageHeightPt, mode, layout)
+      );
+    },
+    [pageViewMode, setBasePageWidth, setBasePageHeight, setZoomMode, setScale, computeFitScale]
+  );
+
   // Free the previous PDF.js document whenever it is replaced (page edit, tab switch) or closed.
   // Every page component has already aborted its render by the time this effect runs.
   const previousPdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
@@ -277,8 +326,9 @@ export function useDocumentSession() {
         setTotalPages(doc.numPages);
         setCurrentPage((prev) => Math.min(Math.max(1, prev), doc.numPages));
         setBasePageWidth(vp.width);
-        if (isAutoFit) {
-          setScale(computeFitScaleForWidth(vp.width, pageViewMode));
+        setBasePageHeight(vp.height);
+        if (zoomMode !== 'custom') {
+          setScale(computeFitScale(vp.width, vp.height, zoomMode, pageViewMode));
         }
 
         populateThumbnailsAndText(doc);
@@ -292,12 +342,13 @@ export function useDocumentSession() {
     [
       activePassword,
       currentPage,
-      isAutoFit,
+      zoomMode,
       setBasePageWidth,
+      setBasePageHeight,
       setScale,
       populateThumbnailsAndText,
       useVectorFontEngine,
-      computeFitScaleForWidth,
+      computeFitScale,
       pageViewMode,
       lang,
     ]
@@ -306,6 +357,7 @@ export function useDocumentSession() {
   // Create and activate a brand new Document Tab safely (and save to Recent Files)
   const openNewDocumentTab = useCallback(
     async (bytes: Uint8Array, name: string, options?: OpenDocumentOptions) => {
+      flushViewPrefs(); // the file being left keeps the view it had
       try {
         // Open with PDF.js first so password-protected PDFs trigger the bilingual prompt (Phase 4.6)
         // and normal PDFs never download the lazy pdf-lib chunk.
@@ -410,9 +462,7 @@ export function useDocumentSession() {
         setTotalPages(doc.numPages);
         setCurrentPage(startPage);
         setPageInputText(String(startPage));
-        setBasePageWidth(vp.width);
-        setScale(computeFitScaleForWidth(vp.width, pageViewMode));
-        setIsAutoFit(true);
+        applyFileView(recId, vp.width, vp.height);
         setAnnotations(initialAnns);
         setFormFields(extractedFields);
         setHistory(emptyHistory());
@@ -469,11 +519,8 @@ export function useDocumentSession() {
     [
       populateThumbnailsAndText,
       useVectorFontEngine,
-      computeFitScaleForWidth,
-      setBasePageWidth,
-      setIsAutoFit,
-      setScale,
-      pageViewMode,
+      applyFileView,
+      flushViewPrefs,
       lang,
       refreshRecentFiles,
       persistedRecentBytesRef,
@@ -488,6 +535,8 @@ export function useDocumentSession() {
     if (tabId === activeDocId) return;
     const target = openDocs.find((d) => d.id === tabId);
     if (!target) return;
+
+    flushViewPrefs(); // the file being left keeps the view it had
 
     try {
       const doc = await loadPdfJsDocument(target.pdfBytes, useVectorFontEngine, target.password);
@@ -505,8 +554,7 @@ export function useDocumentSession() {
       setTotalPages(doc.numPages);
       setCurrentPage(target.currentPage);
       setPageInputText(String(target.currentPage));
-      setBasePageWidth(vp.width);
-      setScale(computeFitScaleForWidth(vp.width, pageViewMode));
+      applyFileView(recentIdByTabRef.current.get(target.id), vp.width, vp.height);
       setAnnotations(target.annotations);
       setFormFields(target.formFields || []);
       setHistory(target.history);
@@ -548,6 +596,7 @@ export function useDocumentSession() {
           : `The stored copy of "${rec.fileName}" is gone, so it was removed from the list`
       );
       await removeRecentFileRecord(rec.id);
+      removeViewPrefs(rec.id);
       refreshRecentFiles();
       return;
     }
@@ -792,9 +841,11 @@ export function useDocumentSession() {
     // zoom
     mainViewportRef,
     scale,
+    zoomMode,
     isAutoFit,
     zoomBy,
     fitWidth,
+    fitPage,
   };
 }
 export type DocumentSession = ReturnType<typeof useDocumentSession>;

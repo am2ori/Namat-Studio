@@ -14,6 +14,7 @@ import {
   ZoomIn,
   ZoomOut,
   Maximize2,
+  Scan,
   ArrowRightCircle,
 } from 'lucide-react';
 import type { ContextMenuItem, ContextMenuState } from '../components/ContextMenu';
@@ -228,6 +229,12 @@ export function useContextMenus({
           label: lang === 'ar' ? 'ملاءمة العرض' : 'Fit Width',
           icon: createElement(Maximize2, { className: 'w-3.5 h-3.5' }),
           onSelect: () => session.fitWidth(),
+        },
+        {
+          id: 'fit-page',
+          label: lang === 'ar' ? 'ملاءمة الصفحة كاملة' : 'Fit Whole Page',
+          icon: createElement(Scan, { className: 'w-3.5 h-3.5' }),
+          onSelect: () => session.fitPage(),
         }
       );
 

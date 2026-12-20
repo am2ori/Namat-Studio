@@ -7,6 +7,7 @@ import {
   saveRecentFileRecord,
   updateRecentFileMeta,
 } from '../services/recentFilesDb';
+import { clearViewPrefs, removeViewPrefs } from '../services/viewPrefs';
 
 export interface ActiveDocumentForRecents {
   activeDocId: string;
@@ -100,6 +101,7 @@ export function useRecentFiles(active: ActiveDocumentForRecents) {
   const removeRecent = useCallback(
     async (id: string) => {
       await removeRecentFileRecord(id);
+      removeViewPrefs(id);
       await refreshRecentFiles();
     },
     [refreshRecentFiles]
@@ -107,6 +109,7 @@ export function useRecentFiles(active: ActiveDocumentForRecents) {
 
   const clearRecent = useCallback(async () => {
     await clearAllRecentFiles();
+    clearViewPrefs();
     await refreshRecentFiles();
   }, [refreshRecentFiles]);
 

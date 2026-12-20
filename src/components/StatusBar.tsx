@@ -6,11 +6,13 @@ import {
   ChevronsRight,
   PanelRight,
   Presentation,
+  Scan,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { getTranslations } from '../i18n/translations';
 import { AppLanguage } from '../types/pdf';
+import type { ZoomMode } from '../services/viewPrefs';
 import { APP_VERSION, APP_AUTHOR } from '../version';
 
 interface StatusBarProps {
@@ -26,10 +28,11 @@ interface StatusBarProps {
   onOpenAbout: () => void;
   onStartPresentation: () => void;
   scale: number;
-  isAutoFit: boolean;
+  zoomMode: ZoomMode;
   onZoomOut: () => void;
   onZoomIn: () => void;
   onFitWidth: () => void;
+  onFitPage: () => void;
 }
 
 /** Bottom bar: page navigation (buttons, number box, slider), zoom, slideshow and sidebar toggle. */
@@ -45,10 +48,11 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   onOpenAbout,
   onStartPresentation,
   scale,
-  isAutoFit,
+  zoomMode,
   onZoomOut,
   onZoomIn,
   onFitWidth,
+  onFitPage,
 }) => {
   const t = getTranslations(lang);
 
@@ -207,11 +211,12 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           type="button"
           onClick={onFitWidth}
           className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-extrabold whitespace-nowrap transition ${
-            isAutoFit
+            zoomMode === 'width'
               ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400'
               : 'bg-stone-100 dark:bg-white/5 text-slate-700 dark:text-slate-300'
           }`}
           title={t.fitWidth}
+          aria-pressed={zoomMode === 'width'}
         >
           <span>{Math.round(scale * 100)}%</span>
         </button>
@@ -224,6 +229,21 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           aria-label={lang === 'ar' ? 'تكبير' : 'Zoom In'}
         >
           <ZoomIn className="w-4 h-4" />
+        </button>
+
+        <button
+          type="button"
+          onClick={onFitPage}
+          className={`p-1.5 rounded-xl transition ${
+            zoomMode === 'page'
+              ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400'
+              : 'bg-stone-100 dark:bg-white/5 hover:bg-stone-200 dark:hover:bg-white/10'
+          }`}
+          title={t.fitPage}
+          aria-label={t.fitPage}
+          aria-pressed={zoomMode === 'page'}
+        >
+          <Scan className="w-4 h-4" />
         </button>
       </div>
     </footer>
