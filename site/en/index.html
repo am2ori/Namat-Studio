@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Namat Studio: a PDF reader and editor that works offline</title>
+  <meta name="description" content="Read, annotate, sign and reorganise PDFs on your own computer, with nothing uploaded. Arabic and English interface. Free and open source for Windows and macOS.">
+  <meta name="theme-color" content="#111318">
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="alternate" hreflang="ar" href="../">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="../icon.svg" alt="" width="34" height="34">Namat Studio</a>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a href="#faq">FAQ</a>
+      <a class="lang" href="../" lang="ar" hreflang="ar">العربية</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="hero">
+  <div class="wrap">
+    <h1>Your PDFs stay on your computer</h1>
+    <p class="lead">Namat Studio reads PDFs, annotates them, fills in forms, signs and reorganises pages. It all happens on your machine, with no account and no upload, and it keeps working when the internet doesn't.</p>
+    <div class="buttons">
+      <a class="btn primary" href="#install">Download for Windows or Mac</a>
+      <a class="btn ghost" href="https://github.com/am2ori/UTS-Studio" rel="noopener">Source code</a>
+    </div>
+    <p class="note">Free and open source (Apache 2.0). Interface in Arabic and English.</p>
+    <div class="shot"><img src="../img/app-ar.png" width="1280" height="800" alt="Namat Studio showing a PDF with the page thumbnails panel and the toolbar (Arabic interface)"></div>
+  </div>
+</div>
+
+<section id="features">
+  <div class="wrap">
+    <h2>What you can do</h2>
+    <p class="sub">The everyday things people need from a PDF app, in one light program.</p>
+    <div class="grid">
+      <div class="card"><h3>Comfortable reading</h3><p>Search highlights every hit and lists them by page. Fit to width or whole page, slideshow mode, and each file remembers how you were viewing it.</p></div>
+      <div class="card"><h3>Annotate and sign</h3><p>Highlight, underline, draw, add shapes, notes, stamps and images, and sign by hand.</p></div>
+      <div class="card"><h3>Forms</h3><p>Fill in fields, add a watermark or page numbers, then flatten the result for sending or printing.</p></div>
+      <div class="card"><h3>Page tools</h3><p>Reorder, rotate, delete and duplicate pages, merge files, and extract a range such as <bdi>1-3, 5</bdi>.</p></div>
+      <div class="card"><h3>Protect and shrink</h3><p>Save a copy with a password (AES-256), open protected files, and make heavy files smaller by reducing the images inside.</p></div>
+      <div class="card"><h3>Undo anything</h3><p>Undo and redo for every operation. Your annotations stay editable when you reopen the file.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="privacy">
+  <div class="wrap">
+    <h2>Your files never leave your device</h2>
+    <p class="sub">No account, no analytics, no server that receives your documents. The fonts and the PDF engine ship inside the app, so it doesn't contact other sites. Passwords for protected files stay in memory only. The code is open, so you can check all of this yourself.</p>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <h2>Download and install</h2>
+    <p class="sub">The app isn't code-signed yet, so your system will ask for an extra confirmation the first time. The steps below show where to click.</p>
+    <div class="grid">
+      <div class="card">
+        <div class="os"><h3>Windows</h3><span class="tag">10 and 11</span></div>
+        <ol class="steps">
+          <li>Open the <a href="https://github.com/am2ori/UTS-Studio/releases/latest" rel="noopener">releases page</a> and, under <span class="ui">Assets</span>, download the file ending in <bdi>x64-setup.exe</bdi>.</li>
+          <li>Double-click it. If a blue window says <span class="ui">Windows protected your PC</span>, click <span class="ui">More info</span>, then <span class="ui">Run anyway</span>.</li>
+          <li>Follow the installer: <span class="ui">Next</span>, <span class="ui">Install</span>, <span class="ui">Finish</span>. You'll find the app in the Start menu.</li>
+          <li>Optional: to open every PDF with it, right-click any PDF, choose <span class="ui">Open with</span>, then <span class="ui">Choose another app</span>, pick Namat Studio and turn on <span class="ui">Always</span>.</li>
+        </ol>
+      </div>
+      <div class="card">
+        <div class="os"><h3>macOS</h3><span class="tag">Apple silicon and Intel</span></div>
+        <ol class="steps">
+          <li>From the <a href="https://github.com/am2ori/UTS-Studio/releases/latest" rel="noopener">releases page</a>, download the file ending in <bdi>.dmg</bdi>.</li>
+          <li>Open it and drag <span class="ui">Namat Studio</span> into the <span class="ui">Applications</span> folder.</li>
+          <li>The first time, don't double-click. <strong>Right-click</strong> the app, choose <span class="ui">Open</span>, then <span class="ui">Open</span> again in the dialog.</li>
+          <li>If macOS still blocks it: <span class="ui">System Settings</span>, then <span class="ui">Privacy &amp; Security</span>, scroll to the message about Namat Studio and click <span class="ui">Open Anyway</span>.</li>
+        </ol>
+      </div>
+    </div>
+    <div class="callout">Prefer not to install anything? Namat Studio also runs in the browser, and Chrome or Edge can install it as an app. Linux packages (<bdi>.AppImage</bdi>, <bdi>.deb</bdi>) are on the releases page too.</div>
+  </div>
+</section>
+
+<section class="alt" id="faq">
+  <div class="wrap">
+    <h2>Questions</h2>
+    <details><summary>Why do I see a warning when installing?</summary><p>The app hasn't been code-signed yet, and signing costs money. Windows and macOS show that warning for any new unsigned program. The code is open to inspect, and the installers are built automatically from the repository.</p></details>
+    <details><summary>Does it send my files anywhere?</summary><p>No. Reading, editing and saving all happen on your device. The only thing that may touch the internet is the check for a new app version, which asks for the version number and nothing else. You can turn it off in the About dialog.</p></details>
+    <details><summary>Does it work on a phone?</summary><p>It runs as a web app you can add to your home screen on Android and iPhone. One difference: mobile browsers can't overwrite the original file, so it saves a new copy instead.</p></details>
+    <details><summary>How much does it cost?</summary><p>Nothing. There is no paid version.</p></details>
+    <details><summary>I found a bug or have an idea</summary><p>Open an issue on <a href="https://github.com/am2ori/UTS-Studio/issues" rel="noopener">GitHub</a>. For security problems, please read the <a href="https://github.com/am2ori/UTS-Studio/blob/main/SECURITY.md" rel="noopener">reporting policy</a> and report privately.</p></details>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Namat Studio · designed and built by <bdi>Umar Ali</bdi></span>
+    <span><a href="https://github.com/am2ori/UTS-Studio" rel="noopener">GitHub</a> · Apache 2.0</span>
+  </div>
+</footer>
+</body>
+</html>
