@@ -8,6 +8,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ### Changed
 - Dependabot: version-update pull requests are off (they kept failing their own checks); security updates still arrive. CI end-to-end tests retry once
   on a shared runner, so a timing hiccup no longer fails a build.
+- Product page: says the mobile version (Android and iPhone) is coming soon, replacing the web-app answer in the FAQ.
 
 ## [2.2.1] - 2026-12-20
 
