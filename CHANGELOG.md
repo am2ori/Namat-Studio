@@ -6,6 +6,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Search: a results list ("Results list" button in the search bar) with every hit grouped by page, its surrounding text
+  with the word marked, and a count ("12 results on 3 pages", with correct Arabic plurals). Clicking a result jumps
+  to it; "Show more" loads long lists in steps of 200.
 - Zoom: a "Fit whole page" option (bottom bar button, View menu, page right-click menu) that shows the entire
   page, width and height, and follows the window size.
 - Every file remembers how it was shown (one page / continuous / two pages, and fit width / fit page / your own zoom)
@@ -45,6 +48,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
   (`App.tsx` ends at 299 lines, down from 3,339); no change in behaviour.
 
 ### Fixed
+- Search result text was cut at the wrong place in Arabic text with diacritics or letter variants (alef forms, teh
+  marbuta); the matched word is now cut out exactly as written in the file.
 - Smoother page navigation on large files (prioritized render queue), page badge reads `7 / 20`, and the Tools drawer buttons no longer overflow.
 - Switching back to another document tab now restores the exact page you left it on instead of jumping to the top.
 - Adding a blank page at the end of a document now opens that newly inserted page instead of clamping to the previous page count.

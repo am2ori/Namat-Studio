@@ -270,6 +270,7 @@ export function App() {
               onJumpToPage={session.jumpToPage}
               onNextMatch={session.nextMatch}
               onPrevMatch={session.prevMatch}
+              onSelectMatch={session.selectMatch}
               onClose={() => setShowSearchBar(false)}
               focusRequest={session.searchFocusRequest}
             />

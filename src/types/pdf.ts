@@ -119,6 +119,8 @@ export interface SearchMatch {
   snippet: string;
   /** 0-based index of this occurrence within `pageNumber` (Phase 4.2). */
   occurrenceIndexInPage?: number;
+  /** Where the hit sits inside `snippet` (character offsets, end exclusive); absent when it cannot be told. */
+  snippetHighlight?: { start: number; end: number };
 }
 
 /** What undo can restore: the PDF itself (page operations replace it) and the edits drawn on it. */

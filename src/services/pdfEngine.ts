@@ -402,8 +402,33 @@ export async function extractAllPagesText(
 }
 
 /**
+ * Maps every character of the normalised page text (`normalizeArabicText(raw).toLowerCase()`) back to its index in
+ * the raw text, so a match found in the normalised text can be cut out of, and highlighted in, the text as it is
+ * written in the PDF (with its diacritics and letter variants). Returns null when the two cannot be paired
+ * reliably (a character that normalises together with its neighbours); callers then fall back to plain indexes.
+ */
+function normalizedToRawIndex(raw: string, normalized: string): number[] | null {
+  const map: number[] = [];
+  let built = '';
+  let rawIndex = 0;
+  for (const ch of raw) {
+    const n = normalizeArabicText(ch);
+    for (let k = 0; k < n.length; k++) map.push(rawIndex);
+    built += n;
+    rawIndex += ch.length;
+  }
+  return built.length === normalized.length && built.toLowerCase() === normalized ? map : null;
+}
+
+/** Words of context kept around a match in the result list (in characters, before and after). */
+const SNIPPET_BEFORE = 25;
+const SNIPPET_AFTER = 35;
+const SNIPPET_MARK = '...';
+
+/**
  * Finds EVERY occurrence of `query` across all pages (Arabic-normalised, case-insensitive; also tries
- * the reversed query because some PDFs store Arabic in visual order). Pure: used by search and unit tests.
+ * the reversed query because some PDFs store Arabic in visual order). Each hit carries a snippet of the page
+ * text around it and where the hit sits inside that snippet. Pure: used by search and unit tests.
  */
 export function findSearchMatches(query: string, pagesText: Map<number, string>): SearchMatch[] {
   if (!query.trim()) return [];
@@ -416,36 +441,40 @@ export function findSearchMatches(query: string, pagesText: Map<number, string>)
   for (const pageNumber of sortedPages) {
     const rawText = pagesText.get(pageNumber) ?? '';
     const normPageText = normalizeArabicText(rawText).toLowerCase();
-    let occ = 0;
-    let from = 0;
-    while (from <= normPageText.length - normQuery.length) {
-      const idx = normPageText.indexOf(normQuery, from);
-      if (idx === -1) break;
-      const start = Math.max(0, idx - 25);
-      const end = Math.min(rawText.length, idx + normQuery.length + 35);
-      results.push({
-        pageNumber,
-        snippet: '...' + rawText.slice(start, end) + '...',
-        occurrenceIndexInPage: occ++,
-      });
-      from = idx + Math.max(1, normQuery.length);
-    }
+    let toRaw: number[] | null | undefined; // built on the first hit of the page only
+    const rawIndexOf = (normIndex: number): number => {
+      if (toRaw === undefined) toRaw = normalizedToRawIndex(rawText, normPageText);
+      if (!toRaw) return Math.min(normIndex, rawText.length);
+      return normIndex < toRaw.length ? toRaw[normIndex] : rawText.length;
+    };
 
-    if (occ === 0 && reversedQuery.length > 1 && reversedQuery !== normQuery) {
-      let rFrom = 0;
-      while (rFrom <= normPageText.length - reversedQuery.length) {
-        const idx = normPageText.indexOf(reversedQuery, rFrom);
+    let occ = 0;
+    const collect = (needle: string) => {
+      let from = 0;
+      while (from <= normPageText.length - needle.length) {
+        const idx = normPageText.indexOf(needle, from);
         if (idx === -1) break;
-        const start = Math.max(0, idx - 25);
-        const end = Math.min(rawText.length, idx + reversedQuery.length + 35);
+        const rawStart = rawIndexOf(idx);
+        const rawEnd = Math.min(rawText.length, Math.max(rawStart + 1, rawIndexOf(idx + needle.length)));
+        const snippetStart = Math.max(0, rawStart - SNIPPET_BEFORE);
+        const snippetEnd = Math.min(rawText.length, rawEnd + SNIPPET_AFTER);
         results.push({
           pageNumber,
-          snippet: '...' + rawText.slice(start, end) + '...',
+          snippet: SNIPPET_MARK + rawText.slice(snippetStart, snippetEnd) + SNIPPET_MARK,
           occurrenceIndexInPage: occ++,
+          snippetHighlight: toRaw
+            ? {
+                start: SNIPPET_MARK.length + rawStart - snippetStart,
+                end: SNIPPET_MARK.length + rawEnd - snippetStart,
+              }
+            : undefined,
         });
-        rFrom = idx + Math.max(1, reversedQuery.length);
+        from = idx + Math.max(1, needle.length);
       }
-    }
+    };
+
+    collect(normQuery);
+    if (occ === 0 && reversedQuery.length > 1 && reversedQuery !== normQuery) collect(reversedQuery);
   }
   return results;
 }

@@ -12,7 +12,7 @@ Decisions that were weighed and settled live in [`docs/adr/`](adr/); the roadmap
         │
    ┌────┴─────────────────────────────┐
    │ src/services   (logic)           │  pdfEngine, annotationGeometry, textLayout, dirtyState,
-   │                                  │  recentFilesDb, fileFingerprint, viewPrefs, thumbnailQueue, fonts…
+   │                                  │  recentFilesDb, fileFingerprint, viewPrefs, searchSummary, thumbnailQueue, fonts…
    │ src/platform   (where files      │  PlatformAdapter: open / save over the original / save as /
    │  come from and go to)            │  download / print / confirm
    └────┬──────────────────┬──────────┘

@@ -10,7 +10,7 @@ Scope: the everyday reader/editor experience on desktop and mobile. Status value
 | Keyboard | Arrows, PgUp/PgDn, Home/End, Space | All of these, including Up/Down and Space / Shift+Space | Done |
 | Navigation | Bookmarks panel, thumbnails, go-to-page | Thumbnails, page input, **outline panel (new)** | Done |
 | View modes | Single, continuous, two-page, fit width, fit page | Single, continuous, two-page, fit width, **fit page (new)**; each file remembers its view | Done |
-| Search | Find with highlights | Find with highlights and next/previous | Results list: open |
+| Search | Find with highlights, results panel | Find with highlights, next/previous, **results list with counts (new)** | Done |
 | Annotate | Text, highlight, underline, strike, draw, shapes, notes, stamps, sign | Text, highlight, **underline and strikethrough (new)**, pen, rectangle, circle, arrow, sticky note, whiteout, stamp, signature, image | Done |
 | Forms | Fill, flatten | Fill text/checkbox/radio/select, flatten | Done |
 | Organize | Reorder, rotate, delete, insert, extract, merge | All of these, plus **extract by typed page range (new)** | Done |
@@ -27,9 +27,9 @@ Scope: the everyday reader/editor experience on desktop and mobile. Status value
 3. Fit-page zoom option. (done)
 4. Recent files list on the welcome screen (names only; handles on desktop). (done)
 
-### Phase B: reading and navigation
-1. Outline/bookmarks panel from the PDF's own outline.
-2. Search results list with counts.
+### Phase B: reading and navigation — done
+1. Outline/bookmarks panel from the PDF's own outline. (done)
+2. Search results list with counts. (done)
 
 ### Phase C: annotation parity
 1. Underline and strikethrough (reuse highlight pipeline).
