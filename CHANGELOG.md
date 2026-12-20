@@ -5,6 +5,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-20
+
 ### Added
 - Product page: a small bilingual static site in `site/` (Arabic and English, no JavaScript, strict CSP) with picture-based
   install steps for Windows and macOS, favicon set, share images, structured data (app, website, FAQ), sitemap,

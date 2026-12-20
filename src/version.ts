@@ -29,6 +29,22 @@ export interface ChangelogEntry {
 // Newest first
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.2.0',
+    date: '2026-12-20',
+    ar: [
+      'التكبير بملاءمة الصفحة كاملة، وكل ملف يتذكّر تكبيره ووضع عرضه',
+      'قائمة نتائج البحث: كل النتائج مجمّعة حسب الصفحة مع العدد، وتضغط لتنتقل إليها',
+      'ضغط الملف: تصغير الصور الثقيلة بثلاثة مستويات وحفظ نسخة جديدة دون المساس بالأصل',
+      'التحديث التلقائي في نسخة سطح المكتب: إشعار بنسخة جديدة موقّعة مع شريط تقدّم، ويمكن إيقاف الفحص من «حول البرنامج»',
+    ],
+    en: [
+      'Fit-to-page zoom, and each file remembers its zoom and view mode',
+      'Search results list: every hit grouped by page with a count; click to jump to it',
+      'Compress file: shrink heavy images at three levels and save a new copy, leaving the original untouched',
+      'In-app updates on desktop: a notice for a new signed version with a progress bar; the check can be turned off in About',
+    ],
+  },
+  {
     version: '2.1.0',
     date: '2026-12-17',
     ar: [
