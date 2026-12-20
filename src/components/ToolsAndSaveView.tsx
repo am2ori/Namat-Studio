@@ -13,6 +13,7 @@ import {
   Share2,
 } from 'lucide-react';
 import { DocumentToolsCard } from './DocumentToolsCard';
+import type { CompressionLevel, CompressionSummary } from '../services/compressPdf';
 import { AppLanguage, WatermarkSettings, PageNumberSettings, PdfDocumentMetadata } from '../types/pdf';
 
 interface ToolsAndSaveViewProps {
@@ -32,6 +33,10 @@ interface ToolsAndSaveViewProps {
   totalPages?: number;
   onExtractRange?: (spec: string) => void;
   onProtectExport?: (password: string) => void;
+  onCompress?: (
+    level: CompressionLevel,
+    onProgress?: (done: number, total: number) => void
+  ) => Promise<CompressionSummary | null>;
   isExporting: boolean;
   /** When true, renders compactly inside the docked live-preview inspector drawer. */
   drawer?: boolean;
@@ -142,6 +147,7 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
   totalPages = 0,
   onExtractRange,
   onProtectExport,
+  onCompress,
   isExporting,
   drawer = false,
   lang,
@@ -304,13 +310,14 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
           </div>
         </div>
 
-        {onExtractRange && onProtectExport && (
+        {onExtractRange && onProtectExport && onCompress && (
           <DocumentToolsCard
             lang={lang}
             totalPages={totalPages}
             disabled={isExporting}
             onExtractRange={onExtractRange}
             onProtect={onProtectExport}
+            onCompress={onCompress}
           />
         )}
 

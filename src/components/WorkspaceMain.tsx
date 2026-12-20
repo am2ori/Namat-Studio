@@ -195,6 +195,7 @@ export function WorkspaceMain({
                 totalPages={totalPages}
                 onExtractRange={saveOps.handleExtractRange}
                 onProtectExport={saveOps.handleExportProtectedPdf}
+                onCompress={saveOps.handleExportCompressedPdf}
                 isExporting={saveOps.isExporting}
                 lang={lang}
               />

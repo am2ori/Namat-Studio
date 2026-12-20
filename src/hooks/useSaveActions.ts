@@ -19,6 +19,12 @@ import {
   verifyPdfOutput,
 } from '../services/pdfEngine';
 import { parsePageRange } from '../services/pageRange';
+import {
+  formatFileSize,
+  percentSaved,
+  type CompressionLevel,
+  type CompressionSummary,
+} from '../services/compressPdf';
 import { editSignature } from '../services/dirtyState';
 import { getPlatform, type WritableFileHandle } from '../platform';
 import { showToast } from '../state/uiStore';
@@ -315,6 +321,62 @@ export function useSaveActions({
     }
   };
 
+  /**
+   * Saves a lighter copy: large pictures are scaled down and re-saved as JPEG (the heavy code loads only now).
+   * Resolves with what happened so the Tools card can show it; null when there is nothing to compress.
+   */
+  const handleExportCompressedPdf = async (
+    level: CompressionLevel,
+    onProgress?: (done: number, total: number) => void
+  ): Promise<CompressionSummary | null> => {
+    if (!pdfBytes) return null;
+    setIsExporting(true);
+    try {
+      const finalBytes = await buildVerifiedPdfBytes('flattened');
+      if (!finalBytes) return null;
+      const [{ compressPdfBytes }, { browserRasterizer }] = await Promise.all([
+        import('../services/compressPdf'),
+        import('../platform/imageRaster'),
+      ]);
+      const result = await compressPdfBytes(finalBytes, level, browserRasterizer, onProgress);
+      const summary: CompressionSummary = {
+        before: result.before,
+        after: result.after,
+        imagesFound: result.imagesFound,
+        imagesShrunk: result.imagesShrunk,
+        saved: false,
+      };
+      // nothing worth keeping: say so instead of saving a file that is no lighter
+      if (result.imagesShrunk === 0 || percentSaved(result.before, result.after) < 3) {
+        showToast(
+          lang === 'ar'
+            ? 'لا توجد صور كبيرة يمكن تصغيرها، الملف خفيف أصلاً'
+            : 'No large pictures to shrink: the file is already light'
+        );
+        return summary;
+      }
+      await verifyPdfOutput(result.bytes, pdfDoc?.numPages);
+      const cleanName = (fileName || 'Document').replace(/\.pdf$/i, '');
+      const saved = await platform.saveAs(
+        result.bytes,
+        lang === 'ar' ? `${cleanName}-مضغوط.pdf` : `${cleanName}-compressed.pdf`
+      );
+      if (saved.status === 'cancelled') return summary;
+      showToast(
+        lang === 'ar'
+          ? `تم حفظ نسخة أخف: من ${formatFileSize(result.before)} إلى ${formatFileSize(result.after)} ✓`
+          : `Saved a lighter copy: ${formatFileSize(result.before)} → ${formatFileSize(result.after)} ✓`
+      );
+      return { ...summary, saved: true };
+    } catch (err) {
+      console.error('Compress export error:', err);
+      showToast(saveErrorMessage(err, 'تعذّر ضغط الملف', 'Could not compress the file'));
+      return null;
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const handleExportCurrentPagePng = async () => {
     if (!pdfDoc) return;
     const dataUrl = await renderPageThumbnail(pdfDoc, currentPage, 1600);
@@ -384,6 +446,7 @@ export function useSaveActions({
     handleExtractPages,
     handleExtractRange,
     handleExportProtectedPdf,
+    handleExportCompressedPdf,
     handleExportCurrentPagePng,
     handlePrintPdf,
   };

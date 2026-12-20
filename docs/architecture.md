@@ -12,7 +12,7 @@ Decisions that were weighed and settled live in [`docs/adr/`](adr/); the roadmap
         │
    ┌────┴─────────────────────────────┐
    │ src/services   (logic)           │  pdfEngine, annotationGeometry, textLayout, dirtyState,
-   │                                  │  recentFilesDb, fileFingerprint, viewPrefs, searchSummary, thumbnailQueue, fonts…
+   │                                  │  recentFilesDb, fileFingerprint, viewPrefs, searchSummary, compressPdf, thumbnailQueue, fonts…
    │ src/platform   (where files      │  PlatformAdapter: open / save over the original / save as /
    │  come from and go to)            │  download / print / confirm
    └────┬──────────────────┬──────────┘
@@ -93,6 +93,12 @@ checks for the image on the page or re-opens the saved file and looks at the pix
   A list of at most 64 entries (newest kept); written ~0.4 s after a change and on `pagehide`; applied by
   `useDocumentSession.applyFileView` when a file opens and when a tab is switched; removed with the file's Recent
   files entry. The global `namat_view_mode` is only the default for files that have no saved view.
+- **Compress** (`services/compressPdf.ts`, UI in `DocumentToolsCard`, action `useSaveActions.handleExportCompressedPdf`):
+  walks the PDF's image objects, shrinks and re-encodes the eligible ones as JPEG and returns new bytes plus a
+  summary. The pixel work is injected as a `Rasterizer` so the service stays pure and unit-testable; the browser
+  implementation is `platform/imageRaster.ts` (`createImageBitmap` + canvas, `imageOrientation: 'none'`). pdf-lib is
+  loaded lazily, so the initial bundle is unchanged. The input is the flattened export (edits merged), the output is
+  checked with `verifyPdfOutput` before saving.
 - No account, no network calls for data: files never leave the device. Fonts (Cairo, Tajawal) are bundled.
 
 ## Offline, updates and security

@@ -6,6 +6,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Tools: **Compress file** card (High quality / Balanced / Smallest). Shrinks large pictures and re-encodes them as JPEG,
+  then saves a separate `-compressed.pdf` copy (your edits are merged in; the original is untouched; nothing leaves the
+  device). Only plain JPEG and plain 8-bit RGB/grey pictures are touched; masks, transparency, CMYK, 16-bit, small
+  pictures and photos stored with an EXIF rotation are left alone, and a picture is only replaced when it gets at least
+  10% lighter. When there is nothing heavy to shrink, the app says so and writes no file.
 - Search: a results list ("Results list" button in the search bar) with every hit grouped by page, its surrounding text
   with the word marked, and a count ("12 results on 3 pages", with correct Arabic plurals). Clicking a result jumps
   to it; "Show more" loads long lists in steps of 200.

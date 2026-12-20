@@ -14,7 +14,7 @@ Scope: the everyday reader/editor experience on desktop and mobile. Status value
 | Annotate | Text, highlight, underline, strike, draw, shapes, notes, stamps, sign | Text, highlight, **underline and strikethrough (new)**, pen, rectangle, circle, arrow, sticky note, whiteout, stamp, signature, image | Done |
 | Forms | Fill, flatten | Fill text/checkbox/radio/select, flatten | Done |
 | Organize | Reorder, rotate, delete, insert, extract, merge | All of these, plus **extract by typed page range (new)** | Done |
-| Export | Save, flatten, PNG, print, password | Save, save as, flatten, PNG, print, share, **password-protected copy, AES-256 (new)** | Compress: open |
+| Export | Save, flatten, PNG, print, password | Save, save as, flatten, PNG, print, share, **password-protected copy, AES-256 (new)**, **compressed copy, image downscale (new)** | Done |
 | Recent files | Home with recents | Recent files on the welcome screen | Done |
 | Native feel | Real app | Tauri v2 desktop build (Windows test build via Actions), PWA | Signed installers / auto-update: open |
 | OCR, edit existing text, redact | Yes (paid) | No | Out of scope for now |
@@ -38,7 +38,7 @@ Scope: the everyday reader/editor experience on desktop and mobile. Status value
 
 ### Phase D: document tools
 1. Extract pages / split by range.
-2. Compress (image downscale) and password protect.
+2. Compress (image downscale) and password protect. (done)
 
 ### Phase E: distribution
 1. Signed Windows/macOS installers and in-app auto-update (Tauri updater).
