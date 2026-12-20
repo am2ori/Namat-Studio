@@ -1,16 +1,28 @@
 version: 2
 updates:
+  # Monthly and without major versions: a major bump (Tailwind, Vite, PDF.js, GitHub Actions) needs a planned migration,
+  # not an automatic pull request that fails its checks. Minor and patch updates arrive as one grouped pull request.
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
+      interval: monthly
+    open-pull-requests-limit: 2
     target-branch: dev
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
+    open-pull-requests-limit: 2
     target-branch: dev
+    groups:
+      actions:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
