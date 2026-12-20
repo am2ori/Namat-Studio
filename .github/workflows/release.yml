@@ -151,11 +151,17 @@ jobs:
         run: |
           FLAGS=""
           case "$TAG" in *-*) FLAGS="--prerelease" ;; esac
-          gh release create "$TAG" release/* \
-            --draft $FLAGS \
-            --title "Namat Studio ${TAG}" \
-            --notes-file release-notes.md \
-            --verify-tag
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # A re-run for the same tag: keep the draft and replace its web assets.
+            gh release upload "$TAG" release/* --clobber
+            gh release edit "$TAG" --notes-file release-notes.md
+          else
+            gh release create "$TAG" release/* \
+              --draft $FLAGS \
+              --title "Namat Studio ${TAG}" \
+              --notes-file release-notes.md \
+              --verify-tag
+          fi
           RELEASE_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --jq ".[] | select(.tag_name == \"${TAG}\" and .draft == true) | .id" | head -n 1)"
           echo "release_id=${RELEASE_ID}" >> "$GITHUB_OUTPUT"
 
@@ -183,6 +189,7 @@ jobs:
             args: ''
     runs-on: ${{ matrix.platform }}
     env:
+      HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' }}
       TAG: ${{ needs.release.outputs.tag }}
 
     steps:
@@ -226,13 +233,15 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: node scripts/tauri-updater-config.mjs
 
-      - name: Build Tauri v2 desktop bundle and attach to draft release
+      # Two copies of the same step: with empty APPLE_* variables the macOS bundler still tries to sign and fails,
+      # so the Apple variables are only passed when the certificate secret exists.
+      - name: Build Tauri v2 desktop bundle and attach to draft release (signed for Apple)
+        if: env.HAS_APPLE_CERT == 'true'
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Update-signing key (minisign): signs the update packages so installed apps trust them. Without it the
-          # build has no in-app updates. Apple secrets: when absent the macOS build is unsigned. Windows Authenticode
-          # is not wired up (docs/desktop-signing-updates.md).
+          # build has no in-app updates. Windows Authenticode is not wired up (docs/desktop-signing-updates.md).
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -241,6 +250,21 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          releaseId: ${{ needs.release.outputs.release_id }}
+          args: ${{ matrix.args }} ${{ steps.updater.outputs.args }}
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true
+
+      - name: Build Tauri v2 desktop bundle and attach to draft release
+        if: env.HAS_APPLE_CERT != 'true'
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Update-signing key (minisign): signs the update packages so installed apps trust them. Without it the
+          # build has no in-app updates. Windows Authenticode is not wired up (docs/desktop-signing-updates.md).
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           releaseId: ${{ needs.release.outputs.release_id }}
           args: ${{ matrix.args }} ${{ steps.updater.outputs.args }}
