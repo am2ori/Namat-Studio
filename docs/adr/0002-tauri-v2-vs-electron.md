@@ -48,5 +48,5 @@ Phase 5 replaces the local HTTP host with a true native desktop shell, plugged i
 
 - `src-tauri/` holds the Rust shell (`Cargo.toml`, `tauri.conf.json`, `capabilities/default.json`, `src/main.rs`, `src/lib.rs`).
 - `src/platform/tauri.ts` implements `PlatformAdapter` (`kind: 'tauri'`) using `window.__TAURI_INTERNALS__.invoke`, keeping the web initial bundle budget (< 230 KB gzip) untouched.
-- Code signing (Windows Authenticode + Apple Developer notarization) requires paid owner certificates; CI produces unsigned draft installers until signing secrets are configured, then signs automatically when secrets are present.
+- Code signing (Windows Authenticode + Apple Developer notarization) requires paid owner certificates; CI produces unsigned draft installers. macOS signing activates with the Apple secrets; Windows signing still needs a `signCommand` for the chosen service, and update signing needs the owner's minisign key (`docs/desktop-signing-updates.md`).
 - Legacy `desktop-host/` remains in the repository during the v2.x → v3.0 transition and is removed/cleaned up by the Tauri installer on upgrade.

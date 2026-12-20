@@ -3,7 +3,9 @@ name: Release
 # Pushing a tag such as v2.1.0 or v3.0.0 builds the web bundle and native Tauri v2 desktop installers
 # (Windows .msi/.exe, macOS .dmg, Linux .AppImage/.deb), checks everything, and prepares a DRAFT GitHub release:
 #   - web zip, SHA-256 sums, CycloneDX SBOM, and build-provenance attestation (when repo is public)
-#   - native desktop installers (automatically signed when signing secrets are configured; unsigned draft otherwise)
+#   - native desktop installers: macOS ones are signed and notarized when the APPLE_* secrets exist; Windows ones are NOT
+#     code-signed yet (see docs/desktop-signing-updates.md); in-app updates are built in only when the owner has set the
+#     update key (variable TAURI_UPDATER_PUBKEY + secret TAURI_SIGNING_PRIVATE_KEY)
 #   - release notes extracted from CHANGELOG.md
 # It always stays a DRAFT until a maintainer reviews and publishes it.
 
@@ -162,12 +164,22 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Prepare in-app updates (only when the update key is set)
+        id: updater
+        shell: bash
+        env:
+          TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          TAURI_UPDATER_ENDPOINT: ${{ vars.TAURI_UPDATER_ENDPOINT }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: node scripts/tauri-updater-config.mjs
+
       - name: Build Tauri v2 desktop bundle and attach to draft release
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Optional code-signing secrets: when absent, Tauri builds unsigned draft artifacts.
-          # When configured by the repository owner, Windows Authenticode & Apple notarization activate automatically.
+          # Update-signing key (minisign): signs the update packages so installed apps trust them. Without it the
+          # build has no in-app updates. Apple secrets: when absent the macOS build is unsigned. Windows Authenticode
+          # is not wired up (docs/desktop-signing-updates.md).
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -178,4 +190,6 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
           releaseId: ${{ needs.release.outputs.release_id }}
-          args: ${{ matrix.args }}
+          args: ${{ matrix.args }} ${{ steps.updater.outputs.args }}
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true

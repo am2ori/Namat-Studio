@@ -5,6 +5,11 @@ name: Desktop (Windows test build)
 
 on:
   workflow_dispatch:
+    inputs:
+      updater_dry_run:
+        description: 'Check the update packaging with a throwaway key (the installer from this run cannot update real installs)'
+        type: boolean
+        default: false
   push:
     branches: [claude/busy-bell-kwfqwb]
     paths: ['.github/workflows/desktop-windows.yml']
@@ -26,11 +31,45 @@ jobs:
         with:
           workspaces: './src-tauri -> target'
       - run: npm ci
-      - run: npx --yes @tauri-apps/cli@2 build
+      - name: Prepare in-app updates (real key if the owner set one, throwaway key for a dry run)
+        id: updater
+        shell: bash
+        env:
+          DRY_RUN: ${{ inputs.updater_dry_run }}
+          REAL_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          REAL_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          REAL_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_UPDATER_ENDPOINT: ${{ vars.TAURI_UPDATER_ENDPOINT }}
+        run: |
+          set -euo pipefail
+          if [ "$DRY_RUN" = "true" ]; then
+            npx --yes @tauri-apps/cli@2 signer generate --ci -w "$RUNNER_TEMP/dry.key"
+            PUBKEY="$(cat "$RUNNER_TEMP/dry.key.pub")"
+            PRIVATE_KEY="$(cat "$RUNNER_TEMP/dry.key")"
+            PASSWORD=""
+          else
+            PUBKEY="$REAL_PUBKEY"
+            PRIVATE_KEY="$REAL_PRIVATE_KEY"
+            PASSWORD="$REAL_PASSWORD"
+          fi
+          if [ -n "$PRIVATE_KEY" ]; then echo "::add-mask::$PRIVATE_KEY"; fi
+          TAURI_UPDATER_PUBKEY="$PUBKEY" TAURI_SIGNING_PRIVATE_KEY="$PRIVATE_KEY" node scripts/tauri-updater-config.mjs
+          if grep -q '^enabled=true' "$GITHUB_OUTPUT"; then
+            echo "TAURI_SIGNING_PRIVATE_KEY=$PRIVATE_KEY" >> "$GITHUB_ENV"
+            echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
+          fi
+      - run: npx --yes @tauri-apps/cli@2 build ${{ steps.updater.outputs.args }}
+      - name: Check that the update packages were signed
+        if: steps.updater.outputs.enabled == 'true'
+        shell: bash
+        run: |
+          ls -l src-tauri/target/release/bundle/nsis/*.sig src-tauri/target/release/bundle/msi/*.sig
       - uses: actions/upload-artifact@v4
         with:
-          name: namat-studio-windows
+          name: ${{ inputs.updater_dry_run && 'namat-studio-windows-updater-dry-run' || 'namat-studio-windows' }}
           path: |
             src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/nsis/*.sig
             src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/bundle/msi/*.sig
           if-no-files-found: error

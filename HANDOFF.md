@@ -6,7 +6,7 @@ Written for the next agent (or person) who picks this project up. Read this firs
 ## 0. Latest session summary (read this first)
 
 Branch `claude/busy-bell-kwfqwb`, everything pushed (see `git log` for the last commit). Checks (verified): format, lint (0 warnings),
-typecheck, 236 unit tests (24 files), 98 e2e tests, bundle 222.2 KB gzip (budget 230 KB).
+typecheck, 243 unit tests (25 files), 98 e2e tests, bundle 222.2 KB gzip (budget 230 KB).
 
 **Done in the latest session**
 - Reader smoothness: prioritized page render queue, instant programmatic jumps, no scale thrashing, memoized pages,
@@ -68,8 +68,9 @@ native Tauri v2 desktop app (`src-tauri/`). The repository is `am2ori/UTS-Studio
   unclear, ask rather than assume.
 - Do not put the owner's personal details (name, email) in commits, issues or any external request.
 - Decisions taken: #1 `Apache-2.0`, #2 standard `/Annots` + embedded JSON editable save + Flatten & Export,
-  #3 Zustand, #4 `@cantoo/pdf-lib`, #5 Tauri v2 (ADR 0002). Decision #6 (code signing certs) is wired in CI to
-  sign automatically once owner secrets are added.
+  #3 Zustand, #4 `@cantoo/pdf-lib`, #5 Tauri v2 (ADR 0002). Decision #6 (code signing): update signing works once the
+  owner adds the minisign key (see `docs/desktop-signing-updates.md`); macOS signing is wired to the `APPLE_*` secrets;
+  Windows Authenticode is NOT wired (needs a `signCommand`, waiting for the owner's choice of signing service).
 
 ## 3. Current state (all engineering phases 0–6 complete)
 
@@ -95,7 +96,8 @@ bundle **215.8 KB gzip** (budget 230 KB, `npm run check:bundle`).
 - Configure branch protection on `main`.
 - Create `good first issue` labels / roadmap milestones in GitHub Issues.
 - Review and publish the `v2.1.0` draft release when ready.
-- Purchase and add Windows Authenticode & Apple Developer signing secrets in GitHub Actions Secrets before `v3.0.0`.
+- Owner: generate the update key and add it to GitHub (`docs/desktop-signing-updates.md` section 1); choose a Windows signing
+  option (section 3); add Apple Developer secrets for macOS signing, before `v3.0.0`.
 
 ### How `src/` is organised now
 

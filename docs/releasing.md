@@ -36,5 +36,7 @@ gh attestation verify namat-studio-web-X.Y.Z.zip --repo am2ori/UTS-Studio   # on
 
 `.github/workflows/release.yml` includes a `desktop-build` matrix (`windows-latest`, `macos-latest`, `ubuntu-22.04`) using `tauri-apps/tauri-action` that attaches native installers (`.msi` / `.exe`, `.dmg`, `.AppImage` / `.deb`) directly to the draft release.
 
-- **Without signing secrets:** the workflow builds unsigned draft installers so releases can be tested immediately.
-- **With signing secrets:** once the owner configures `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and Apple notarization secrets (`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`), signed installers are produced automatically with no workflow edits needed.
+- **Without any secrets:** the workflow builds unsigned draft installers (no in-app updates) so releases can be tested immediately.
+- **In-app updates:** with the variable `TAURI_UPDATER_PUBKEY` and the secrets `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, `scripts/tauri-updater-config.mjs` turns the updater on, the installers get `.sig` files and `latest.json` is attached to the release. Steps for the owner: [`desktop-signing-updates.md`](desktop-signing-updates.md).
+- **macOS signing:** the Apple secrets (`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`) sign and notarize the macOS build.
+- **Windows Authenticode is not set up**: secrets alone do not sign it; it needs a `signCommand` for the chosen signing service (see the same guide).
