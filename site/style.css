@@ -91,6 +91,7 @@ section .sub { color: var(--ink-soft); margin: 0 0 28px; max-width: 60ch; }
 
 /* mini screens: always left-to-right, they imitate the system UI */
 .mock { background: #efece4; border-radius: 10px; height: 168px; display: grid; place-items: center; padding: 12px; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 12px; color: #222; text-align: left; overflow: hidden; }
+.mock [dir="rtl"] { text-align: right; }
 .m-win { width: 100%; background: #fff; border: 1px solid #cfcabd; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 14px rgba(0,0,0,.08); }
 .m-bar { display: flex; align-items: center; gap: 5px; background: #e4e1d8; padding: 6px 8px; }
 .m-bar i { width: 8px; height: 8px; border-radius: 50%; background: #b9b4a6; }
