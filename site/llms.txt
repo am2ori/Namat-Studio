@@ -19,4 +19,4 @@
 - License: Apache-2.0
 - Privacy: files stay on the device; no analytics; the only network call is an optional update check
 - Install: unsigned installers, so Windows SmartScreen and macOS Gatekeeper ask for one extra confirmation
-- Source and downloads: https://github.com/am2ori/UTS-Studio (releases page has the installers)
+- Source and downloads: https://github.com/am2ori/Namat-Studio (releases page has the installers)

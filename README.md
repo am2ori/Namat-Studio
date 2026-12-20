@@ -32,7 +32,7 @@ first launch. It is free and open source.
 
 ## Download and install
 
-Get the installer from the [Releases page](https://github.com/am2ori/UTS-Studio/releases/latest).
+Get the installer from the [Releases page](https://github.com/am2ori/Namat-Studio/releases/latest).
 The app is not code-signed yet, so Windows and macOS will ask for one extra confirmation the first time.
 That is expected; the steps below show where to click.
 

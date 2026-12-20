@@ -17,7 +17,7 @@
 
 ## الإعداد (مرة واحدة، من لوحة Cloudflare)
 
-1. **Workers & Pages** ← **Create** ← **Pages** ← **Connect to Git** ← اختر المستودع `am2ori/UTS-Studio`.
+1. **Workers & Pages** ← **Create** ← **Pages** ← **Connect to Git** ← اختر المستودع `am2ori/Namat-Studio`.
 2. **Production branch:** `claude/busy-bell-kwfqwb` (بعد دمجه في `main` غيّرها إلى `main`).
 3. **Build settings:**
    - Framework preset: `None`

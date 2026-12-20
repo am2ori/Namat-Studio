@@ -8,10 +8,10 @@
   "homepage": "https://umarali.cc",
   "repository": {
     "type": "git",
-    "url": "https://github.com/am2ori/UTS-Studio.git"
+    "url": "https://github.com/am2ori/Namat-Studio.git"
   },
   "bugs": {
-    "url": "https://github.com/am2ori/UTS-Studio/issues"
+    "url": "https://github.com/am2ori/Namat-Studio/issues"
   },
   "type": "module",
   "scripts": {
