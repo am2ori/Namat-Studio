@@ -29,6 +29,24 @@ export interface ChangelogEntry {
 // Newest first
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.2.2',
+    date: '2026-12-21',
+    ar: [
+      'اضغط اسم «ستوديو نمط» للرجوع للصفحة الرئيسية وملفاتك الأخيرة، حتى وملف مفتوح',
+      'التكبير بحركة الإصبعين على لوحة اللمس صار سلساً',
+      'أسهم لوحة المفاتيح تنقلك بين الصفحات من شريط الصفحات الجانبي',
+      'تحديد النص العربي بلا مستطيل أحمر غامق فوق الصفحة',
+      'نافذة «حول البرنامج» أقصر، وسجل الإصدارات القديمة مطوي',
+    ],
+    en: [
+      'Click the «Namat Studio» name to return to the start page and your recent files, even with a file open',
+      'Two-finger trackpad zoom is now smooth',
+      'Arrow keys move between pages in the pages sidebar',
+      'Selecting Arabic text no longer paints a dark red block over the page',
+      'The About dialog is shorter and older releases are collapsed',
+    ],
+  },
+  {
     version: '2.2.1',
     date: '2026-12-20',
     ar: [

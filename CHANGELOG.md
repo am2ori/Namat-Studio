@@ -5,6 +5,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.2] - 2026-12-21
+
 ### Fixed
 
 - Selecting text no longer paints an opaque rose block with garbled glyphs over Arabic pages (the app-wide selection colour is now a plain CSS rule and the text layer's highlight can no longer be overridden).
