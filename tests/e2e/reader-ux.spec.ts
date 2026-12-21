@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
-import { openPdf } from './helpers';
+import { makeSamplePdf, openPdf } from './helpers';
 
 async function makeSearchablePdf(): Promise<Buffer> {
   const doc = await PDFDocument.create();
@@ -88,4 +88,24 @@ test.describe('Phase 4.1–4.4 reader, search, drawer, context menus & presentat
     await expect(page.getByTestId('slide-ann-note')).toHaveCount(1);
     await page.keyboard.press('Escape');
   });
+});
+
+test('a trackpad pinch (many tiny Ctrl+wheel events) zooms the page smoothly', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await openPdf(page, await makeSamplePdf(3));
+  const zoom = page.getByTestId('zoom-percent');
+  const before = parseInt((await zoom.textContent()) ?? '0', 10);
+  for (let i = 0; i < 30; i++) {
+    await page.evaluate(() =>
+      window.dispatchEvent(new WheelEvent('wheel', { deltaY: -4, ctrlKey: true, cancelable: true }))
+    );
+  }
+  await expect.poll(async () => parseInt((await zoom.textContent()) ?? '0', 10)).toBeGreaterThan(before + 5);
+  const afterIn = parseInt((await zoom.textContent()) ?? '0', 10);
+  for (let i = 0; i < 30; i++) {
+    await page.evaluate(() =>
+      window.dispatchEvent(new WheelEvent('wheel', { deltaY: 4, ctrlKey: true, cancelable: true }))
+    );
+  }
+  await expect.poll(async () => parseInt((await zoom.textContent()) ?? '0', 10)).toBeLessThan(afterIn - 5);
 });

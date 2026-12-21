@@ -226,7 +226,7 @@ export function useViewport({
 
   const zoomBy = useCallback((delta: number) => {
     setZoomMode('custom');
-    setScale((s) => Math.max(MIN_SCALE, Math.min(MAX_SCALE, +(s + delta).toFixed(2))));
+    setScale((s) => Math.max(MIN_SCALE, Math.min(MAX_SCALE, +(s + delta).toFixed(3))));
   }, []);
 
   const fitWidth = useCallback(() => {

@@ -73,3 +73,33 @@ test('menu bar: edit menu picks a tool, language and theme switches', async ({ p
   await bar.getByRole('button', { name: 'العربية' }).click();
   await expect(bar.getByRole('button', { name: 'ملف', exact: true })).toBeVisible();
 });
+
+test('the brand button goes to the start page (recent files) even with a file open, and a tab returns to it', async ({
+  page,
+}) => {
+  await openPdf(page, await makeSamplePdf(3));
+  const header = page.getByText('الملفات المفتوحة مؤخراً', { exact: false }).first();
+  await expect(header).toHaveCount(0);
+  await page.getByTestId('brand-home').click();
+  await expect(header).toBeVisible();
+  // the About dialog is not what the brand button opens
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // clicking the open file's tab goes back to it
+  await page.locator('[data-testid^="doc-tab-"] button').first().click();
+  await expect(page.getByText('1 / 3').first()).toBeVisible();
+  await expect(header).toHaveCount(0);
+});
+
+test('About: header stays put, only the newest release is open, and the dialog is not full height', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'حول البرنامج' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  const open = dialog.locator('details[open]');
+  await expect(open).toHaveCount(1);
+  expect(await dialog.locator('details').count()).toBeGreaterThan(1);
+  const h = (await dialog.boundingBox())!.height;
+  expect(h).toBeLessThanOrEqual(900 * 0.8 + 1);
+});

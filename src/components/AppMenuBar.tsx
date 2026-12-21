@@ -83,6 +83,8 @@ interface AppMenuBarProps {
   openMenuId: MenuId | null;
   setOpenMenuId: React.Dispatch<React.SetStateAction<MenuId | null>>;
   actions: AppMenuActions;
+  /** Brand button: back to the start page (recent files, open, new). */
+  onGoHome: () => void;
 }
 
 /** Top menu bar of the app: File / View / Edit menus, slideshow, about, language, fullscreen, theme. */
@@ -97,6 +99,7 @@ export const AppMenuBar: React.FC<AppMenuBarProps> = ({
   openMenuId,
   setOpenMenuId,
   actions,
+  onGoHome,
 }) => {
   const t = getTranslations(lang);
 
@@ -114,9 +117,10 @@ export const AppMenuBar: React.FC<AppMenuBarProps> = ({
         {/* Unified App Icon + Brand + Version Badge (Matches Taskbar & PDF File Icon!) */}
         <button
           type="button"
-          onClick={() => actions.openAbout()}
+          data-testid="brand-home"
+          onClick={() => onGoHome()}
           className="flex items-center gap-1.5 pe-2 ps-1 py-0.5 rounded-lg hover:bg-white/10 transition shrink-0"
-          title={`${t.welcomeTitle} v${APP_VERSION} — ${APP_AUTHOR} (${APP_WEBSITE_LABEL})`}
+          title={`${t.welcomeTitle} v${APP_VERSION}`}
         >
           <img src="/icon.svg" alt={t.brandShort} className="w-5 h-5 rounded-md shadow-sm shrink-0" />
           <span className="font-black text-xs text-white whitespace-nowrap">{t.brandShort}</span>

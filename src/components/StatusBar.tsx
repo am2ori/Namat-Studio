@@ -218,7 +218,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           title={t.fitWidth}
           aria-pressed={zoomMode === 'width'}
         >
-          <span>{Math.round(scale * 100)}%</span>
+          <span data-testid="zoom-percent">{Math.round(scale * 100)}%</span>
         </button>
 
         <button

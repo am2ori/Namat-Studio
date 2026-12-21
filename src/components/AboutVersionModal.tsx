@@ -1,5 +1,14 @@
 import React, { useRef } from 'react';
-import { X, Globe, ShieldCheck, CheckCircle2, Sparkles, ExternalLink, Award } from 'lucide-react';
+import {
+  X,
+  Globe,
+  ShieldCheck,
+  CheckCircle2,
+  Sparkles,
+  ExternalLink,
+  Award,
+  ChevronDown,
+} from 'lucide-react';
 import { AppLanguage } from '../types/pdf';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { desktopUpdateActions, useDesktopUpdateStore } from '../state/desktopUpdateStore';
@@ -149,10 +158,10 @@ export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({ isOpen, on
         aria-labelledby="about-modal-title"
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-[#14161D] rounded-t-3xl sm:rounded-3xl shadow-2xl w-full max-w-lg max-h-[92dvh] overflow-y-auto border border-stone-200 dark:border-white/10 animate-in fade-in zoom-in-95 duration-150 focus:outline-none"
+        className="bg-white dark:bg-[#14161D] rounded-t-3xl sm:rounded-3xl shadow-2xl w-full max-w-md max-h-[80dvh] flex flex-col overflow-hidden border border-stone-200 dark:border-white/10 animate-in fade-in zoom-in-95 duration-150 focus:outline-none"
       >
         {/* Top Hero Header */}
-        <div className="relative bg-gradient-to-br from-[#111318] via-[#171923] to-[#26121A] text-white p-6 flex items-center justify-between gap-4">
+        <div className="relative shrink-0 bg-gradient-to-br from-[#111318] via-[#171923] to-[#26121A] text-white p-4 sm:p-5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <img
               src="/icon.svg"
@@ -187,7 +196,7 @@ export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({ isOpen, on
           </button>
         </div>
 
-        <div className="p-5 space-y-5">
+        <div className="p-5 pb-6 space-y-5 flex-1 min-h-0 overflow-y-auto overscroll-contain [scrollbar-width:thin] [scrollbar-gutter:stable]">
           {/* Creator & Copyright Attribution Card */}
           <div className="p-4 rounded-2xl bg-gradient-to-r from-[#FAF9F6] to-rose-50/70 dark:from-white/5 dark:to-rose-950/30 border border-rose-200/70 dark:border-white/10 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -250,23 +259,28 @@ export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({ isOpen, on
 
             <div className="space-y-3">
               {CHANGELOG.map((entry, idx) => (
-                <div
+                <details
                   key={entry.version}
-                  className={`p-4 rounded-2xl border ${
+                  open={idx === 0}
+                  className={`group rounded-2xl border ${
                     idx === 0
                       ? 'bg-[#FAF9F6] dark:bg-white/5 border-rose-200 dark:border-rose-900/50'
                       : 'bg-stone-50/50 dark:bg-white/[0.02] border-stone-200 dark:border-white/10'
-                  } space-y-2`}
+                  }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-black text-xs sm:text-sm text-rose-700 dark:text-rose-400">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-3.5 [&::-webkit-details-marker]:hidden">
+                    <span className="flex items-center gap-2 font-black text-xs sm:text-sm text-rose-700 dark:text-rose-400">
+                      <ChevronDown
+                        className="w-3.5 h-3.5 transition group-open:rotate-180"
+                        aria-hidden="true"
+                      />
                       {lang === 'ar' ? `الإصدار v${entry.version}` : `Version v${entry.version}`}
                     </span>
                     <span className="text-[11px] text-slate-600 dark:text-slate-400 font-mono">
                       {entry.date}
                     </span>
-                  </div>
-                  <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300 font-medium">
+                  </summary>
+                  <ul className="space-y-1.5 px-4 pb-4 text-xs text-slate-700 dark:text-slate-300 font-medium">
                     {(lang === 'ar' ? entry.ar : entry.en).map((item, i) => (
                       <li key={i} className="flex items-start gap-2">
                         <span className="text-rose-700 dark:text-rose-400 font-black mt-0.5">•</span>
@@ -274,7 +288,7 @@ export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({ isOpen, on
                       </li>
                     ))}
                   </ul>
-                </div>
+                </details>
               ))}
             </div>
           </div>

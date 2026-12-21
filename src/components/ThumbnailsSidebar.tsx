@@ -124,7 +124,32 @@ export const ThumbnailsSidebar: React.FC<ThumbnailsSidebarProps> = ({
           />
         )}
 
-        <div className={`flex-1 overflow-y-auto p-2.5 space-y-2 ${outlineVisible ? 'hidden' : ''}`}>
+        <div
+          tabIndex={0}
+          role="group"
+          aria-label={t.menuPages}
+          data-testid="thumbnails-list"
+          onKeyDown={(e) => {
+            const next =
+              e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'ArrowUp'
+                ? currentPage +
+                  (e.key === 'ArrowDown' || e.key === (lang === 'ar' ? 'ArrowLeft' : 'ArrowRight') ? 1 : -1)
+                : e.key === 'Home'
+                  ? 1
+                  : e.key === 'End'
+                    ? totalPages
+                    : null;
+            if (next === null) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const target = Math.min(totalPages, Math.max(1, next));
+            if (target !== currentPage) onJumpToPage(target);
+            document
+              .querySelector(`[data-testid="thumbnail-page-${target}"]`)
+              ?.scrollIntoView({ block: 'nearest' });
+          }}
+          className={`flex-1 overflow-y-auto p-2.5 space-y-2 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-rose-400 ${outlineVisible ? 'hidden' : ''}`}
+        >
           {thumbnails.map((thumb, idx) => {
             const pNum = idx + 1;
             const isCurrent = currentPage === pNum;

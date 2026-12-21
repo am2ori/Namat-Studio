@@ -72,6 +72,13 @@
   background: rgba(148, 163, 184, 0.5);
 }
 
+/* App-wide selection colour. Kept here, not as Tailwind `selection:` utilities on <body>: those apply to every
+   descendant and, in some browsers, painted an opaque rose block with white text over the PDF text layer. */
+::selection {
+  background: #e11d48;
+  color: #fff;
+}
+
 /* PDF.js interactive TextLayer (Phase 4.1) & search highlights (Phase 4.2) */
 .namat-text-layer {
   text-align: initial;
@@ -93,9 +100,13 @@
   transform-origin: 0% 0%;
 }
 
-.namat-text-layer ::selection {
-  background: rgba(225, 29, 72, 0.28);
-  color: transparent;
+.namat-text-layer ::selection,
+.namat-text-layer span::selection {
+  /* !important: the body's Tailwind `selection:` utilities (solid rose + white text) would otherwise win and
+     paint the mis-measured Arabic glyphs over the page. Only a translucent highlight should show. */
+  background: rgba(225, 29, 72, 0.28) !important;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
 }
 
 .namat-text-layer .endOfContent {

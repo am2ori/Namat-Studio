@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DocumentTabsBar } from './components/DocumentTabsBar';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { StatusBar } from './components/StatusBar';
@@ -55,6 +55,9 @@ export function App() {
 
   const session = useDocumentSession();
   const [defaultColor] = useState<string>('#E11D48');
+  // Start page shown on demand (brand button) even while documents are open.
+  const [showHome, setShowHome] = useState(false);
+  useEffect(() => setShowHome(false), [session.activeDocId]);
   const imageUploadInputRef = useRef<HTMLInputElement | null>(null);
 
   const annotationOps = useAnnotationActions({
@@ -135,7 +138,7 @@ export function App() {
       hasSelectedAnnotation: !!session.selectedAnnotationId,
     },
     paused: isPresentationOpen,
-    zoomByWheel: (direction) => session.zoomBy(direction * 0.1),
+    zoomByWheel: (delta) => session.zoomBy(delta),
     run: runShortcut,
   });
 
@@ -201,6 +204,7 @@ export function App() {
         openMenuId={openMenuId}
         setOpenMenuId={setOpenMenuId}
         actions={menuActions}
+        onGoHome={() => setShowHome(true)}
       />
 
       <DocumentTabsBar
@@ -208,20 +212,26 @@ export function App() {
         docs={session.openDocs}
         activeDocId={session.activeDocId}
         unsavedTabIds={session.unsavedTabIds}
-        onSwitch={session.handleSwitchDocumentTab}
+        onSwitch={(id) => {
+          setShowHome(false);
+          return session.handleSwitchDocumentTab(id);
+        }}
         onClose={session.handleCloseDocumentTab}
         onOpenNew={session.handleTriggerOpenFilePicker}
         onTabContextMenu={openTabContextMenu}
       />
 
-      {!session.pdfDoc ? (
+      {!session.pdfDoc || showHome ? (
         <WelcomeScreen
           lang={lang}
           recentFiles={session.recentFiles}
           onOpenFilePicker={session.handleTriggerOpenFilePicker}
           onCreateBlankPdf={session.handleCreateBlankPdf}
           onLoadSample={session.handleLoadSampleDocument}
-          onOpenRecent={session.handleOpenRecentFile}
+          onOpenRecent={(rec) => {
+            setShowHome(false);
+            return session.handleOpenRecentFile(rec);
+          }}
           onRemoveRecent={session.removeRecent}
           onClearRecent={session.clearRecent}
           onOpenInstall={() => setIsInstallModalOpen(true)}

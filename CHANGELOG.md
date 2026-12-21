@@ -5,7 +5,17 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Selecting text no longer paints an opaque rose block with garbled glyphs over Arabic pages (the app-wide selection colour is now a plain CSS rule and the text layer's highlight can no longer be overridden).
+- The pages sidebar can be navigated with the keyboard: Up/Down (or Left/Right), Home and End move between pages.
+
+- The «ستوديو نمط» name in the top bar now opens the start page (with the recent files) even while a file is open; a tab takes you back. «About» keeps its own menu button.
+- A trackpad pinch zooms smoothly: zoom follows the size of the gesture instead of a fixed step, and small steps are no longer rounded away.
+- «About» dialog: the dark header stays fixed, only the scroll area scrolls (inside the rounded corners), older releases are collapsed, and the dialog is shorter.
+
 ### Changed
+
 - Dependabot: version-update pull requests are off (they kept failing their own checks); security updates still arrive. CI end-to-end tests retry once
   on a shared runner, so a timing hiccup no longer fails a build.
 - Product page: says the mobile version (Android and iPhone) is coming soon, replacing the web-app answer in the FAQ.
@@ -13,6 +23,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ## [2.2.1] - 2026-12-20
 
 ### Fixed
+
 - macOS release build: the Apple signing variables are only passed when the certificate secret exists (empty ones made the
   bundler try to sign and fail). Re-running a release for the same tag now reuses its draft.
 - The English-mode accessibility test scanned while colours were still transitioning between light and dark and reported
@@ -20,12 +31,14 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Product page share image: the title and logo stay whole in square and 2:1 previews.
 
 ### Changed
+
 - Release workflow: a push to `main` that raises the version in `package.json` now creates the tag (after the version, CHANGELOG and
   in-app changelog checks pass) and builds the draft release, so a release no longer needs a hand-pushed tag.
 
 ## [2.2.0] - 2026-12-20
 
 ### Added
+
 - Product page: a small bilingual static site in `site/` (Arabic and English, no JavaScript, strict CSP) with picture-based
   install steps for Windows and macOS, favicon set, share images, structured data (app, website, FAQ), sitemap,
   `robots.txt`, `llms.txt`, and `docs/hosting-site.md` for putting it on its own subdomain. `scripts/build-site.mjs` fills
@@ -77,6 +90,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - `LICENSE` (Apache-2.0) and the `license` field in `package.json`: the source is now legally open source.
 
 ### Changed
+
 - Internal working notes (plan, handoff, benchmark, old launchers) are no longer part of the repository.
 - Desktop: `src-tauri/Cargo.lock` is now committed, so the native builds use the same Rust dependency versions every time.
 - **Visual identity & rebrand to ستوديو نمط (Namat Studio):** imported `docs/brand/` assets, replaced the app icon with the outlined vector **Namat PDF** icon (`public/icon.svg`, regenerated `.ico`, PWA PNGs, and Apple touch icon), applied the shared Studio surface palette (`#FAF9F6` / `#FFFFFF` light, `#0B0C0F` / `#14161D` dark, `#111318` chrome ink, Signature Crimson `#E11D48` and Studio Emerald `#059669`), and updated branding across the UI, manifest, service worker (`namat-studio-*`), PDF metadata, launchers (`Namat-Studio-Mac.command`), docs, and release workflow (with automatic fallback for legacy `uts_pdf_*` settings).
@@ -91,6 +105,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
   (`App.tsx` ends at 299 lines, down from 3,339); no change in behaviour.
 
 ### Fixed
+
 - Search result text was cut at the wrong place in Arabic text with diacritics or letter variants (alef forms, teh
   marbuta); the matched word is now cut out exactly as written in the file.
 - Smoother page navigation on large files (prioritized render queue), page badge reads `7 / 20`, and the Tools drawer buttons no longer overflow.
@@ -105,6 +120,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ## [2.1.0] - 2026-12-17
 
 ### Security
+
 - Windows desktop host: any website open in another browser tab could read any file on the PC and
   overwrite `.pdf` files while the app was running. The host now requires a per-run token, checks
   `Host`/`Origin`, sends no CORS headers, serves only files inside `dist/`, accepts only `.pdf`
@@ -113,6 +129,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Updated Vite to a patched version.
 
 ### Changed
+
 - The README now says honestly where each platform stands (Windows host, desktop Chrome/Edge, macOS launcher, other browsers as a PWA that downloads the edited copy) and how to run the tests. Every `any` in the code and tests was replaced with a real type, and ESLint now rejects new ones.
 - App updates no longer switch the open page underneath you: a banner offers "Update now" (disabled
   while there are unsaved changes) and only that page reloads. The previous version's files are kept
@@ -129,6 +146,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
   automatically).
 
 ### Fixed
+
 - The offline cache was never renamed between versions (the version number was injected into a comment
   instead of the code), so old files piled up. Caches now follow the build, the build fails if the
   injection ever breaks again, and a half-downloaded update can no longer be activated.
@@ -167,6 +185,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
   from its edge when it overflows.
 
 ### Added
+
 - Release automation: pushing a version tag builds, tests and checks the web version and prepares a draft
   release with a zip, SHA-256 sums, a software bill of materials (SBOM) and a signed build-provenance
   attestation, using the notes from this file (see `docs/releasing.md`).
@@ -185,4 +204,5 @@ and the project follows [Semantic Versioning](https://semver.org/).
   pull request templates.
 
 ## [2.0.0]
+
 - Initial public release.
