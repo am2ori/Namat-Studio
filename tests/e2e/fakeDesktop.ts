@@ -30,7 +30,10 @@ export class FakeDesktop {
   private readonly allowed = new Set<string>();
   private readonly known = new Set<string>();
 
-  constructor(private readonly page: Page) {}
+  constructor(
+    private readonly page: Page,
+    private readonly system: 'Windows NT 10.0; Win64; x64' | 'X11; Linux x86_64'
+  ) {}
 
   async install(): Promise<void> {
     await this.page.exposeFunction(
@@ -46,7 +49,9 @@ export class FakeDesktop {
         }
       }
     );
-    await this.page.addInitScript(() => {
+    await this.page.addInitScript((system) => {
+      const userAgent = navigator.userAgent.replace(/\(.*?\)/, `(${system})`);
+      Object.defineProperty(navigator, 'userAgent', { get: () => userAgent });
       // `page.pdf()` sends this event too, while the print dialog is still "open".
       window.addEventListener('afterprint', (event) => {
         if (event.isTrusted) event.stopImmediatePropagation();
@@ -76,7 +81,7 @@ export class FakeDesktop {
           return Uint8Array.from(atob(answer.bytes), (c) => c.charCodeAt(0)).buffer;
         },
       };
-    });
+    }, this.system);
   }
 
   private info(path: string) {
@@ -163,9 +168,10 @@ export class FakeDesktop {
 export async function startDesktop(
   page: Page,
   files: Record<string, Buffer> = {},
-  open: string[] = Object.keys(files)
+  open: string[] = Object.keys(files),
+  { linux = false } = {}
 ): Promise<FakeDesktop> {
-  const desktop = new FakeDesktop(page);
+  const desktop = new FakeDesktop(page, linux ? 'X11; Linux x86_64' : 'Windows NT 10.0; Win64; x64');
   for (const [path, content] of Object.entries(files)) desktop.disk.set(path, content);
   desktop.pending = [...open];
   await desktop.install();

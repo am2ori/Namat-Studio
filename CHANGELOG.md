@@ -11,6 +11,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
   previous one.
 - Desktop app: PDF files can be dropped on the window. Other files are refused with an explanation.
 - Desktop app: work that was not saved when the app or the computer stopped comes back when the file is opened again.
+- Links inside a document work: web and mail addresses open in the browser or mail program, and links to another page of
+  the document (a table of contents, for example) go there. Pointing at a link shows where it leads.
 - Pressing the middle mouse button on a tab closes it.
 
 ### Fixed
@@ -55,6 +57,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Desktop app on Linux: copy, cut, paste, select all and undo work in every text box with an Arabic keyboard.
 - Desktop app, first start: the whole window is on the screen, in its middle. On a laptop its lower part, with the page
   numbers and the zoom, was behind the task bar.
+- Desktop app on Ubuntu 22.04 (WebKitGTK 2.50): full screen and the slideshow no longer end the app.
+- Desktop app: closed in full screen, the window has its old size at the next start. It started as large as the screen.
 - Desktop app on Linux and macOS: a read-only file is left alone, and the app asks for another place.
 - Files under «Recent files» can be reached and opened with the keyboard.
 - Buttons that are switched on (tool, view, colour) and the fields under «Tools & Save» tell screen readers what they are.

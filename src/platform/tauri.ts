@@ -67,6 +67,8 @@ function onShellEvent<T>(name: string, callback: (detail: T) => void): () => voi
   return () => window.removeEventListener(name, listener);
 }
 
+const isLinux = () => /Linux/.test(navigator.userAgent);
+
 const desktop: DesktopShell = {
   setUnsavedChanges: (unsaved) => {
     void invokeTauri('set_unsaved_changes', { unsaved }).catch(() => {});
@@ -80,8 +82,12 @@ const desktop: DesktopShell = {
   closeWindow: () => invokeTauri<void>('close_window'),
   onFileDrag: (callback) => onShellEvent<FileDragState>('namat:drag', callback),
   get editText() {
-    if (!/Linux/.test(navigator.userAgent)) return undefined;
+    if (!isLinux()) return undefined;
     return (command: EditingCommand) => invokeTauri<void>('edit_text', { command });
+  },
+  get setFullscreen() {
+    if (!isLinux()) return undefined;
+    return (full: boolean) => invokeTauri<void>('set_fullscreen', { full });
   },
   openExternal: (url) => invokeTauri<void>('open_external', { url }),
   reopenFile: async (fullPath) => {

@@ -16,7 +16,7 @@ box.add(Gtk.Label(label="files"))
 window.add(box)
 box.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, [], Gdk.DragAction.COPY)
 box.drag_source_add_uri_targets()
-uris = [pathlib.Path(name).as_uri() for name in sys.argv[1:]]
+uris = [pathlib.Path(sys.argv[1]).as_uri()]
 box.connect("drag-data-get", lambda _w, _c, data, _i, _t: data.set_uris(uris))
 box.connect("drag-end", lambda *_: Gtk.main_quit())
 window.show_all()

@@ -166,9 +166,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| match event {
-            WindowEvent::CloseRequested { api, .. } => {
-                closing::close_requested(window.app_handle(), api)
-            }
+            WindowEvent::CloseRequested { api, .. } => closing::close_requested(window, api),
             WindowEvent::DragDrop(event) => dragged(window.app_handle(), event),
             _ => {}
         })
@@ -186,6 +184,7 @@ pub fn run() {
             closing::set_unsaved_changes,
             closing::close_question_shown,
             closing::close_window,
+            closing::set_fullscreen,
             editing::edit_text,
             links::open_external,
             printing::print_pdf,

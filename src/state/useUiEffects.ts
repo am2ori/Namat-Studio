@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { notifyWentOffline, uiActions, useUiStore, type BeforeInstallPromptEvent } from './uiStore';
 import { desktopUpdateActions } from './desktopUpdateStore';
+import { isFullscreen } from '../services/fullscreen';
 
 /**
  * Connects the interface state to the page around it (the `<html>` element, local storage, the
@@ -45,7 +46,7 @@ export function useUiEffects(): void {
   }, [openMenuId]);
 
   useEffect(() => {
-    const onFullscreenChange = () => uiActions.setIsFullscreen(Boolean(document.fullscreenElement));
+    const onFullscreenChange = () => uiActions.setIsFullscreen(isFullscreen());
     document.addEventListener('fullscreenchange', onFullscreenChange);
     return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
   }, []);

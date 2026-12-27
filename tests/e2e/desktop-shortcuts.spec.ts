@@ -177,3 +177,26 @@ test('the slideshow keys work on an Arabic keyboard, and one Escape ends it', as
   await page.evaluate(() => document.exitFullscreen()); // what the browser does with Escape in fullscreen
   await expect(page.getByText('الشريحة 2 / 3')).toHaveCount(0);
 });
+
+test('on Linux the window fills the screen, not the page, and Escape leaves it as everywhere', async ({
+  page,
+}) => {
+  const desktop = await startDesktop(page, { [FILE]: await makeSamplePdf(3) }, [FILE], { linux: true });
+  await pageShown(page, '1 / 3');
+  const windowIsFull = () => desktop.last('set_fullscreen')?.args?.full ?? false;
+  const pageIsFull = () => page.evaluate(() => Boolean(document.fullscreenElement));
+
+  await page.keyboard.press('F11');
+  await expect.poll(windowIsFull).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect.poll(windowIsFull).toBe(false);
+
+  await page.keyboard.press('F5');
+  await expect(page.getByText('الشريحة 1 / 3')).toBeVisible();
+  await expect.poll(windowIsFull).toBe(true);
+  expect(await pageIsFull()).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('الشريحة 1 / 3')).toHaveCount(0);
+  await expect.poll(windowIsFull).toBe(false);
+  expect(desktop.count('set_fullscreen')).toBe(4);
+});

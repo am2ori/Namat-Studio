@@ -178,25 +178,21 @@ export async function windowsComputer({ program }) {
       await ask({ do: 'keyup', key: keyNumber(held) });
       await sleep(300);
     },
-    /** Drags files from a window that plays Explorer onto the app. */
-    async drop(files, look = () => {}) {
+    /** Drags a file from a window that plays Explorer onto the app. */
+    async drop(file, look = () => {}) {
       const at = await origin();
-      const list = files.map((file) => `'${file}'`).join(',');
+      const script = join(HERE, 'windows-dragged-file.ps1');
+      const place = ['-X', at.x, '-Y', at.y + 300].map(String);
       const explorer = spawn(
         'powershell.exe',
-        [
-          '-NoProfile',
-          '-ExecutionPolicy',
-          'Bypass',
-          '-Command',
-          `& '${join(HERE, 'windows-dragged-file.ps1')}' -Files ${list} -X ${at.x} -Y ${at.y + 300}`,
-        ],
+        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-Document', file, ...place],
         { stdio: 'inherit' }
       );
       const source = await until('the window to drag from', 20, async () =>
         (await windows()).find((w) => w.title === 'NamatDragSource')
       );
-      await sleep(1000);
+      await sleep(2500); // until it is painted
+      console.log(`      drags from ${JSON.stringify(source)}`);
       await look('source');
       await move(70, 70, { from: source });
       await ask({ do: 'down', button: 'left' });

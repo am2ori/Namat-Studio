@@ -99,6 +99,8 @@ export interface DesktopShell {
   onFileDrag(callback: (state: FileDragState) => void): () => void;
   /** Present only where the web view has to be told what a key does to text (Linux, see `editingCommand`). */
   readonly editText?: (command: EditingCommand) => Promise<void>;
+  /** Present only where the window has to fill the screen because the page must not (Linux, see `fullscreen.ts`). */
+  readonly setFullscreen?: (full: boolean) => Promise<void>;
   /** Opens a web page or mail address in the user's own browser or mail program. */
   openExternal(url: string): Promise<void>;
   /**

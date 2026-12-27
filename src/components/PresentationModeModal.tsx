@@ -28,6 +28,7 @@ import {
 import { getPlatform } from '../platform';
 import { renderPageToCanvas } from '../services/pdfEngine';
 import { shortcutKey } from '../services/shortcuts';
+import { isFullscreen as isFullscreenNow, setFullscreen } from '../services/fullscreen';
 import { computeArrowGeometry, getArrowEndpoints } from '../services/annotationGeometry';
 import { LazyThumbFrame } from './LazyThumbFrame';
 import { getTranslations } from '../i18n/translations';
@@ -109,17 +110,17 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
     }
   }, [currentPage, onChangePage]);
 
-  // Enter native browser Fullscreen when opened (only if the user wasn't already in fullscreen).
+  // Fill the screen when opened (only if the user wasn't already in fullscreen).
   useEffect(() => {
     if (!isOpen) return;
     setElapsedSeconds(0);
     setZoomOffset(0);
     setIsBlackScreen(false);
 
-    const wasAlreadyFullscreen = Boolean(document.fullscreenElement);
+    const wasAlreadyFullscreen = isFullscreenNow();
     enteredFullscreenRef.current = !wasAlreadyFullscreen;
     if (!wasAlreadyFullscreen) {
-      document.documentElement.requestFullscreen?.().catch(() => {
+      setFullscreen(true).catch(() => {
         enteredFullscreenRef.current = false;
       });
     }
@@ -130,20 +131,15 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
 
     return () => {
       window.clearInterval(timer);
-      if (enteredFullscreenRef.current && document.fullscreenElement) {
-        document.exitFullscreen?.().catch(() => {});
-      }
+      if (enteredFullscreenRef.current) setFullscreen(false).catch(() => {});
       enteredFullscreenRef.current = false;
     };
   }, [isOpen]);
 
   const toggleFullscreen = useCallback(() => {
-    if (document.fullscreenElement) {
-      staysWithoutFullscreenRef.current = true;
-      document.exitFullscreen?.().catch(() => {});
-    } else {
-      document.documentElement.requestFullscreen?.().catch(() => {});
-    }
+    const isFull = isFullscreenNow();
+    if (isFull) staysWithoutFullscreenRef.current = true;
+    setFullscreen(!isFull).catch(() => {});
   }, []);
 
   // In fullscreen the browser takes the Escape key for itself and only leaves fullscreen. The user meant to leave the
@@ -152,12 +148,12 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const onFullscreenChange = () => {
-      const isFull = Boolean(document.fullscreenElement);
+      const isFull = isFullscreenNow();
       setIsFullscreen(isFull);
       if (!isFull && !staysWithoutFullscreenRef.current) onClose();
       staysWithoutFullscreenRef.current = false;
     };
-    setIsFullscreen(Boolean(document.fullscreenElement));
+    setIsFullscreen(isFullscreenNow());
     document.addEventListener('fullscreenchange', onFullscreenChange);
     return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
   }, [isOpen, onClose]);

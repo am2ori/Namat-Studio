@@ -4,13 +4,19 @@
 //! the page asks what to do, and calls `close_window` when the answer is to close.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use tauri::{AppHandle, CloseRequestApi, Manager, State};
+use std::time::Duration;
+use tauri::{AppHandle, CloseRequestApi, Manager, State, Window};
+
+/// How long a window takes to get its old size back. On a Mac it slides there.
+const LEAVES_FULLSCREEN: Duration =
+    Duration::from_millis(if cfg!(target_os = "macos") { 1500 } else { 300 });
 
 #[derive(Default)]
 pub struct CloseGuard {
     unsaved: AtomicBool,
     /// The page was asked and has not reacted yet.
     waiting: AtomicBool,
+    leaving_fullscreen: AtomicBool,
 }
 
 impl CloseGuard {
@@ -21,11 +27,24 @@ impl CloseGuard {
     }
 }
 
-pub fn close_requested(app: &AppHandle, api: &CloseRequestApi) {
-    if app.state::<CloseGuard>().holds() {
+pub fn close_requested(window: &Window, api: &CloseRequestApi) {
+    let app = window.app_handle();
+    let guard = app.state::<CloseGuard>();
+    if guard.holds() {
         api.prevent_close();
         crate::show_window(app);
         crate::tell_page(app, "namat:close-requested", "null");
+    } else if window.is_fullscreen().unwrap_or(false)
+        && !guard.leaving_fullscreen.swap(true, Ordering::SeqCst)
+    {
+        // The window remembers its last size: closed in full screen, it would start as large as the screen next time.
+        api.prevent_close();
+        let _ = window.set_fullscreen(false);
+        let window = window.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(LEAVES_FULLSCREEN);
+            let _ = window.close();
+        });
     }
 }
 
@@ -33,6 +52,12 @@ pub fn close_requested(app: &AppHandle, api: &CloseRequestApi) {
 pub fn set_unsaved_changes(unsaved: bool, guard: State<'_, CloseGuard>) {
     guard.unsaved.store(unsaved, Ordering::SeqCst);
     guard.waiting.store(false, Ordering::SeqCst);
+}
+
+/// On Linux the page asks the window to fill the screen, see `src/services/fullscreen.ts`.
+#[tauri::command]
+pub fn set_fullscreen(full: bool, window: tauri::WebviewWindow) -> Result<(), String> {
+    window.set_fullscreen(full).map_err(|e| e.to_string())
 }
 
 /// The page shows the question.

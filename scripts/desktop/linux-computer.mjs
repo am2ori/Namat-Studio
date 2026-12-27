@@ -170,10 +170,10 @@ export async function linuxComputer({ program, work }) {
       await sleep(300);
     },
     /** Drags files from a window that plays the file manager onto the app. */
-    async drop(files, look = () => {}) {
+    async drop(file, look = () => {}) {
       const manager = spawn(
         process.env.PYTHON_WITH_GTK ?? 'python3',
-        [join(HERE, 'linux-dragged-file.py'), ...files],
+        [join(HERE, 'linux-dragged-file.py'), file],
         {
           env,
           stdio: ['ignore', 'ignore', 'inherit'],

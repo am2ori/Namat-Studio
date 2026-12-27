@@ -28,7 +28,7 @@ interface WorkspaceMainProps {
 
 /**
  * The main area under the toolbars: the page organizer, or the reader (thumbnails sidebar + pages)
- * paired with a live-preview Tools & Save inspector drawer when the tools tab is active.
+ * paired with a live-preview Tools & Export inspector drawer when the tools tab is active.
  */
 export function WorkspaceMain({
   pdfDoc,
@@ -128,6 +128,7 @@ export function WorkspaceMain({
             pageViewMode={pageViewMode}
             scrollToPageSignal={session.scrollToPageSignal}
             onPageVisibleInScroll={session.setCurrentPage}
+            onJumpToPage={jumpToPage}
             scale={session.scale}
             nightPaperMode={nightPaperMode}
             activeTool={reading ? 'hand' : activeTool}
@@ -160,7 +161,7 @@ export function WorkspaceMain({
         {showToolsDrawer && (
           <aside
             data-testid="tools-inspector-drawer"
-            aria-label={lang === 'ar' ? 'أدوات وحفظ' : 'Tools & Save'}
+            aria-label={lang === 'ar' ? 'أدوات وحفظ' : 'Tools & Export'}
             className="fixed inset-0 md:static md:inset-auto w-full md:w-[360px] lg:w-[380px] border-s border-stone-200 dark:border-white/10 bg-[#FAF9F6] dark:bg-[#14161D] flex flex-col shrink-0 z-40 md:z-20 shadow-2xl md:shadow-xl"
           >
             <div className="flex md:hidden items-center justify-between px-4 py-2.5 bg-[#111318] text-white border-b border-white/10 shrink-0 pt-safe">

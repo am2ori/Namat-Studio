@@ -8,7 +8,7 @@ import { startDesktop, type FakeDesktop } from './fakeDesktop';
  * then what appears because of it: menus, dialogs, the buttons in them. Fails when one of them does nothing, when
  * something breaks, or when words of the other language show.
  *
- * What each control did is written to `test-results/controls/*.md`, to be read by a person: a test cannot know whether
+ * What each control did is written to `controls-report/*.md`, to be read by a person: a test cannot know whether
  * the effect is the right one.
  */
 
@@ -65,7 +65,7 @@ const PLACES: Record<string, { files?: string[]; go?: (page: Page, lang: Lang) =
     go: (page, lang) => tab(page, lang, 'الصفحات', 'Pages'),
   },
   'document, tools': {
-    go: (page, lang) => tab(page, lang, 'أدوات وحفظ', 'Tools & Save'),
+    go: (page, lang) => tab(page, lang, 'أدوات وحفظ', 'Tools & Export'),
   },
   'two documents': { files: [FILE, SECOND] },
   'menu of the page': {
@@ -93,6 +93,7 @@ const controls = (page: Page): Promise<Control[]> =>
     const seen = new Map<string, number>();
     const list: Control[] = [];
     const menu = document.querySelector('[role="menu"]'); // scrolling closes it, as it should
+    const dialog = [...document.querySelectorAll('[role="dialog"]')].pop(); // nobody can scroll what is behind it
     document.querySelectorAll('[data-control]').forEach((el) => el.removeAttribute('data-control'));
     const all = document.querySelectorAll<HTMLElement>(
       'button, a[href], input, select, textarea, label:has(input[type="file"]), [role="button"], [role="menuitem"]'
@@ -105,7 +106,8 @@ const controls = (page: Page): Promise<Control[]> =>
         const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
         return Boolean(top) && (el.contains(top) || Boolean(top!.contains(el)));
       };
-      if (!inFront() && !menu) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (!inFront() && !menu && (!dialog || dialog.contains(el)))
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       if (!inFront()) continue;
       const name = (
         el.getAttribute('aria-label') ||
@@ -136,11 +138,12 @@ const controls = (page: Page): Promise<Control[]> =>
                 ? 'link'
                 : el.tagName.toLowerCase(),
         chosen:
-          /\S.*✓$/.test(el.innerText.trim()) ||
+          /\S\s*✓$/.test(el.innerText.trim()) ||
           ['aria-pressed', 'aria-current', 'aria-selected', 'aria-checked'].some(
             (name) => !['false', null].includes(el.getAttribute(name))
           ),
-        disabled: (el as HTMLButtonElement).disabled === true,
+        disabled:
+          (el as HTMLButtonElement).disabled === true || (el as HTMLTextAreaElement).readOnly === true,
         onTop: (function above(node: Element | null): boolean {
           if (!node || node === document.body) return false;
           const { position, zIndex } = getComputedStyle(node);
@@ -235,24 +238,31 @@ async function settle(page: Page, desktop: FakeDesktop, before?: Look): Promise<
 
 /** Words of the other language on the screen, also in the hints of buttons. */
 const wrongWords = (page: Page, before: Lang): Promise<string[]> =>
-  page.evaluate((before) => {
-    const { lang } = document.documentElement; // one of the controls changes it
-    const texts: string[] = [];
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const parent = node.parentElement!;
-      if (parent.closest('style, script, .textLayer, [data-annotation-id]')) continue;
-      if (lang !== before && parent.closest('[data-testid="toast"]')) continue; // said before it was changed
-      if (parent.getClientRects().length) texts.push(node.textContent!.trim());
-    }
-    document.querySelectorAll('[title], [aria-label], [placeholder]').forEach((el) => {
-      for (const name of ['title', 'aria-label', 'placeholder']) texts.push(el.getAttribute(name) ?? '');
-    });
-    const names =
-      /Switch to English|التبديل إلى العربية|(?:حقل|Field): \S+|ستوديو نمط|نمط PDF|نمط|العربية|عربي|Namat Studio|Namat|Umar Ali|umarali\.cc|English|\S*\.(?:pdf|png)|\bPDF\b|\bPNG\b|\bJPG\b|\bAES(?:-\d+)?\b|\bCtrl\b|\bShift\b|\bEsc\b|\bEnter\b|\bTab\b|\bDel(?:ete)?\b|\bF\d+\b|\bA[45]\b|\bLetter\b|\b[KM]B\b|\bv\d[\d.]*/g;
-    const other = lang === 'ar' ? /[A-Za-z]{3,}/ : /[\u0621-\u064A]/;
-    return [...new Set(texts.filter((text) => other.test(text.replace(names, ''))))];
-  }, before);
+  page.evaluate(
+    ([before, onPaper]) => {
+      const { lang } = document.documentElement; // one of the controls changes it
+      const texts: string[] = [];
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const parent = node.parentElement!;
+        if (parent.closest('style, script, textarea, .textLayer, [data-annotation-id]')) continue;
+        if (lang !== before && parent.closest('[data-testid="toast"]')) continue; // said before it was changed
+        if (parent.getClientRects().length) texts.push(node.textContent!.trim());
+      }
+      document.querySelectorAll('[title], [aria-label], [placeholder]').forEach((el) => {
+        for (const name of ['title', 'aria-label', 'placeholder']) texts.push(el.getAttribute(name) ?? '');
+      });
+      const names =
+        /Switch to English|التبديل إلى العربية|(?:حقل|Field): \S+|ستوديو نمط|نمط PDF|نمط|العربية|عربي|Namat Studio|Namat|Umar Ali|umarali\.cc|English|\S*\.(?:pdf|png)|\bPDF\b|\bPNG\b|\bJPG\b|\bAES(?:-\d+)?\b|\bCtrl\b|\bShift\b|\bEsc\b|\bEnter\b|\bTab\b|\bDel(?:ete)?\b|\bF\d+\b|\bA[45]\b|\bLetter\b|\b[KM]B\b|\bv\d[\d.]*/g;
+      const other = lang === 'ar' ? /[A-Za-z]{3,}/ : /[\u0621-\u064A]/;
+      return [
+        ...new Set(
+          texts.filter((text) => other.test(text.replace(names, '').replace(new RegExp(onPaper, 'g'), '')))
+        ),
+      ];
+    },
+    [before, ON_PAPER] as const
+  );
 
 interface Row {
   path: string[];
@@ -280,8 +290,8 @@ async function openPlace(page: Page, lang: Lang, place: string): Promise<FakeDes
   return desktop;
 }
 
-/** Uses the control as its kind is meant to be used, and says what a click alone would not show. */
-async function press(page: Page, { key, kind }: Control): Promise<string> {
+/** Uses the control as its kind is meant to be used. */
+async function press(page: Page, { key, kind }: Control): Promise<void> {
   const target = page.locator(`[data-control=${JSON.stringify(key)}]`).first();
   switch (kind) {
     case 'text':
@@ -289,11 +299,11 @@ async function press(page: Page, { key, kind }: Control): Promise<string> {
     case 'password':
     case 'textarea':
       await target.fill('123');
-      return '';
+      return;
     case 'number':
       await target.fill('2');
       await target.press('Enter');
-      return '';
+      return;
     case 'range': {
       const { min, max, value } = await target.evaluate((el: HTMLInputElement) => ({
         min: el.min,
@@ -301,39 +311,24 @@ async function press(page: Page, { key, kind }: Control): Promise<string> {
         value: el.value,
       }));
       await target.fill(value === max ? min : max);
-      return '';
+      return;
     }
     case 'color':
       await target.fill('#123456');
-      return '';
+      return;
     case 'date':
       await target.fill('2026-01-02');
-      return '';
+      return;
     case 'select': {
       const others = await target.evaluate((el: HTMLSelectElement) =>
         [...el.options].filter((option) => !option.selected && !option.disabled).map((option) => option.value)
       );
       if (others[0] !== undefined) await target.selectOption(others[0]);
-      return '';
-    }
-    case 'file': {
-      const [chooser] = await Promise.all([
-        page.waitForEvent('filechooser', { timeout: 5000 }),
-        target.click(),
-      ]);
-      const takesPictures = await chooser
-        .element()
-        .evaluate((el) => /image/.test((el as HTMLInputElement).accept));
-      await chooser.setFiles(
-        takesPictures
-          ? { name: 'logo.png', mimeType: 'image/png', buffer: PIXEL }
-          : { name: 'second.pdf', mimeType: 'application/pdf', buffer: secondPdf }
-      );
-      return 'asks for a file; ';
+      return;
     }
     default:
       await target.click({ timeout: 3000 });
-      return '';
+      return;
   }
 }
 const PIXEL = Buffer.from(
@@ -341,8 +336,14 @@ const PIXEL = Buffer.from(
   'base64'
 );
 
-/** Closing is all that these are for. */
-const CLOSES = /إغلاق|إلغاء|رجوع|خروج|Close|Cancel|Back|Exit|Not now/i;
+/**
+ * After these everything rightly looks as it did before the menu or dialog was opened: they only close it, or ask for what
+ * is there already (the text as it was, the open file, the zoom a document starts with).
+ */
+const CLOSES =
+  /إغلاق|إلغاء|رجوع|خروج|إنهاء|Close|Cancel|Back|Exit|حفظ النص على الورقة|Save Text on Page|^report\.pdf|ملاءمة عرض الشاشة|Fit to Screen Width|^\d+%$/i;
+/** Words that are meant for the paper, whatever the language of the app. */
+const ON_PAPER = '\\b(?:APPROVED|TOP SECRET|VERIFIED|PRIORITY|PAID|DRAFT)\\b|صفحة 1 من 5 \\(Arabic\\)';
 
 function describeChange(before: Look, after: Look): string {
   const added = after.lines.filter((line) => !before.lines.includes(line));
@@ -389,6 +390,21 @@ for (const lang of ['ar', 'en'] as const) {
           }
         });
         const page = await context.newPage();
+        page.setDefaultTimeout(8000);
+        let chosenFiles = 0;
+        page.on('filechooser', (chooser) => {
+          chosenFiles += 1;
+          void chooser
+            .element()
+            .evaluate((el) => /image/.test((el as HTMLInputElement).accept))
+            .then((isPicture) =>
+              chooser.setFiles(
+                isPicture
+                  ? { name: 'logo.png', mimeType: 'image/png', buffer: PIXEL }
+                  : { name: 'second.pdf', mimeType: 'application/pdf', buffer: secondPdf }
+              )
+            );
+        });
         const problems: string[] = [];
         page.on('pageerror', (error) => problems.push(`breaks: ${error.message}`));
         page.on('console', (message) => {
@@ -399,15 +415,22 @@ for (const lang of ['ar', 'en'] as const) {
           const looks = [await settle(page, desktop)];
           let did = '';
           for (const [i, control] of path.entries()) {
-            await controls(page); // marks them
-            const asked = await press(page, control);
+            const here = await controls(page); // marks them
+            if (!here.some(({ key }) => key === control.key))
+              return { did: '(shows for a moment only)', problems, now: [] };
+            chosenFiles = 0;
+            await page.mouse.move(700, 400); // the bar of the slideshow hides from a mouse that rests
+            await page.mouse.move(702, 400);
+            await press(page, control);
             const before = looks[i];
-            const after = await settle(page, desktop, before);
+            let after = await settle(page, desktop, before);
+            // A menu closes at once; what its entry does may take a moment longer.
+            const isBack = () => looks.slice(0, i).some((earlier) => sameLook(earlier, after));
+            if (isBack()) after = await settle(page, desktop, after);
             looks.push(after);
             if (i < path.length - 1) continue;
-            did = asked + describeChange(before, after);
-            const goesBack = looks.slice(0, i).some((earlier) => sameLook(earlier, after));
-            if (goesBack && !control.chosen && !CLOSES.test(control.name))
+            did = (chosenFiles ? 'asks for a file; ' : '') + describeChange(before, after);
+            if (isBack() && !control.chosen && !CLOSES.test(control.name))
               problems.push('does nothing but close the menu or dialog it is in');
           }
           (await wrongWords(page, lang)).forEach((text) => strange.add(text));
@@ -463,9 +486,9 @@ for (const lang of ['ar', 'en'] as const) {
       await Promise.all([work(), work(), work()]);
 
       const cell = (text: string) => text.replaceAll('|', '\\|');
-      mkdirSync('test-results/controls', { recursive: true });
+      mkdirSync('controls-report', { recursive: true });
       writeFileSync(
-        `test-results/controls/${lang} ${place}.md`,
+        `controls-report/${lang} ${place}.md`,
         [
           `| ${place} (${lang}) | what it did |`,
           '| --- | --- |',

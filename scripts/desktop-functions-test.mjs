@@ -20,7 +20,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, write
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { PDFDocument, rgb } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFString, rgb } from 'pdf-lib';
 import { until } from './desktop/until.mjs';
 
 const option = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
@@ -457,15 +457,49 @@ check(
 );
 
 check(
+  'links inside a document: a web page opens in the browser, a page of the document comes up',
+  async () => {
+    const path = await makePdf('links.pdf');
+    const doc = await PDFDocument.load(readFileSync(path));
+    const [first, , third] = doc.getPages();
+    const link = (y, more) =>
+      first.node.addAnnot(
+        doc.context.register(
+          doc.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [40, y, 240, y + 40], ...more })
+        )
+      );
+    const URI = PDFString.of('https://example.com/namat');
+    link(700, { A: { Type: 'Action', S: 'URI', URI } });
+    link(640, { Dest: [third.ref, PDFName.of('Fit')] });
+    writeFileSync(path, await doc.save());
+    await start([path]);
+    await click('الانتقال إلى صفحة 3');
+    await until('page 3 on the screen', 5, () =>
+      computer.page(() => {
+        const { top, bottom } = document.querySelector('[data-page-number="3"]').getBoundingClientRect();
+        return top < window.innerHeight / 2 && bottom > 200;
+      })
+    );
+    await computer.page(() => document.querySelector('[data-page-number="1"]').scrollIntoView());
+    await computer.forgetLinks();
+    await click('https://example.com/namat');
+    await until('the web page in the browser', 15, async () =>
+      (await computer.link())?.startsWith('https://example.com/namat')
+    );
+  },
+  'nothing happens'
+);
+
+check(
   'a PDF dropped on the window opens, another file is explained',
   async () => {
     const pdf = await makePdf('ملف مسحوب.pdf');
     const other = join(work, 'notes.txt');
     writeFileSync(other, 'no PDF');
     await start();
-    await computer.drop([other], (stage) => computer.picture(join(shots, `drop-other-${stage}.png`)));
+    await computer.drop(other, (stage) => computer.picture(join(shots, `drop-other-${stage}.png`)));
     await until('an explanation', 5, async () => (await toast()).includes('PDF'));
-    await computer.drop([pdf], (stage) => computer.picture(join(shots, `drop-${stage}.png`)));
+    await computer.drop(pdf, (stage) => computer.picture(join(shots, `drop-${stage}.png`)));
     await tabCount(1);
   },
   'nothing happens'
@@ -490,15 +524,19 @@ check(
 
 check('copying text: selected on the page, and the whole page', async () => {
   await start([await makePdf('copy.pdf')], { arabic: true });
-  const word = await until('text that can be selected', 10, () =>
-    computer.page(() => {
+  let seen;
+  const word = await until('text that can be selected, at rest', 10, async () => {
+    const now = await computer.page(() => {
       const span = [...document.querySelectorAll('.textLayer span')].find((el) =>
         /Hello/.test(el.textContent)
       );
       const r = span?.getBoundingClientRect();
       return r && r.width > 20 ? { left: r.left, right: r.right, y: r.y + r.height / 2 } : null;
-    })
-  );
+    });
+    const isAtRest = now && JSON.stringify(now) === seen; // the page fits itself into the window first
+    seen = JSON.stringify(now);
+    return isAtRest && now;
+  });
   await computer.emptyClipboard();
   await computer.select({ x: word.left + 1, y: word.y }, { x: word.right + 8, y: word.y });
   await computer.press('Control+KeyC');
@@ -507,7 +545,7 @@ check('copying text: selected on the page, and the whole page', async () => {
   );
   await computer.emptyClipboard();
   await click('نسخ النص');
-  await click('نسخ النص كاملاً', { exact: false }).catch(() => click('نسخ', { exact: false, nth: -1 }));
+  await click('نسخ النص بالكامل', { exact: false });
   await until('the text of the page on the clipboard', 5, async () =>
     /Hello page 1/.test(await computer.clipboard())
   );
@@ -593,6 +631,29 @@ check('zoom keys and Ctrl + wheel size the document, not the interface', async (
   say('Ctrl and the wheel make the page larger', wheel.page > smaller.page);
   say('the interface keeps its size', wheel.bar === first.bar && wheel.ratio === first.ratio);
 });
+
+check(
+  'closed in full screen, the window has its old size at the next start',
+  async () => {
+    const file = await makePdf('full.pdf');
+    await start([file]);
+    const before = await computer.size();
+    await computer.press('F11');
+    await until('full screen', 5, async () => (await computer.size()).height > before.height);
+    await sleep(500);
+    await computer.press('Alt+F4');
+    await until('the program to end', 10, async () => !(await computer.running()));
+    await computer.open([file]);
+    await until('the interface', 30, () => place('app-menu-bar'));
+    await sleep(700);
+    const after = await computer.size();
+    say(
+      `${after.width}x${after.height} instead of ${before.width}x${before.height}`,
+      Math.abs(after.width - before.width) < 3 && Math.abs(after.height - before.height) < 3
+    );
+  },
+  'as large as the screen'
+);
 
 check('closing the window: at once without changes', async () => {
   await start([await makePdf('close.pdf')]);

@@ -18,7 +18,7 @@ interface RawOutlineNode {
 const MAX_DEPTH = 6;
 const MAX_ENTRIES = 600;
 
-async function resolvePageNumber(
+export async function resolvePageNumber(
   doc: pdfjsLib.PDFDocumentProxy,
   dest: RawOutlineNode['dest']
 ): Promise<number | null> {

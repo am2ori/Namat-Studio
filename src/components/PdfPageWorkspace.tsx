@@ -22,6 +22,7 @@ import {
 } from '../services/annotationGeometry';
 import { TextEditDialog } from './TextEditDialog';
 import { PdfTextLayer } from './PdfTextLayer';
+import { PdfLinkLayer } from './PdfLinkLayer';
 import { TWO_PAGE_SCALE_FACTOR } from '../hooks/useViewport';
 
 const EMPTY_ANNOTATIONS: PdfAnnotation[] = [];
@@ -44,6 +45,7 @@ interface PdfPageWorkspaceProps {
   pageViewMode: PageViewMode;
   scrollToPageSignal: { page: number; seq: number } | null;
   onPageVisibleInScroll: (pageNumber: number) => void;
+  onJumpToPage: (page: number) => void;
   scale: number;
   nightPaperMode: boolean;
   activeTool: ToolType;
@@ -182,6 +184,7 @@ interface SinglePageSheetProps {
   defaultColor: string;
   searchQuery?: string;
   activeSearchMatch?: SearchMatch | null;
+  onJumpToPage: (page: number) => void;
   onPageContextMenu?: (payload: PageContextMenuPayload) => void;
   registerPageRef?: (pageNumber: number, el: HTMLDivElement | null) => void;
   lang: AppLanguage;
@@ -215,6 +218,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
   defaultColor,
   searchQuery,
   activeSearchMatch,
+  onJumpToPage,
   onPageContextMenu,
   registerPageRef,
   lang,
@@ -705,6 +709,10 @@ const SinglePageSheet = memo(function SinglePageSheet({
         isActiveSearchPage={activeSearchMatch?.pageNumber === pageNumber}
         activeOccurrenceOnPage={activeSearchMatch?.occurrenceIndexInPage ?? 0}
       />
+
+      {shouldRender && canSelectText && (
+        <PdfLinkLayer pdfDoc={pdfDoc} pageNumber={pageNumber} onJumpToPage={onJumpToPage} lang={lang} />
+      )}
 
       {/* Watermark Live Preview Layer */}
       {watermark.enabled && watermark.text.trim() && (
@@ -1402,6 +1410,7 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
   defaultColor,
   searchQuery,
   activeSearchMatch,
+  onJumpToPage,
   onPageContextMenu,
   lang,
 }) => {
@@ -1584,6 +1593,7 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
           defaultColor={defaultColor}
           searchQuery={searchQuery}
           activeSearchMatch={activeSearchMatch}
+          onJumpToPage={onJumpToPage}
           onPageContextMenu={onPageContextMenu}
           registerPageRef={registerPageRef}
           lang={lang}

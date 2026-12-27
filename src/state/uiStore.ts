@@ -6,6 +6,7 @@
 import { create } from 'zustand';
 import type { AppLanguage, AppWorkspaceTab, PageViewMode, ToolType } from '../types/pdf';
 import type { MenuId } from '../components/AppMenuBar';
+import { isFullscreen, setFullscreen } from '../services/fullscreen';
 
 /** Chrome's "install this app" event: not part of the standard DOM typings. */
 export interface BeforeInstallPromptEvent extends Event {
@@ -145,11 +146,7 @@ export function showToast(message: string, tone: ToastTone = 'done'): void {
 }
 
 export function toggleFullscreen(): void {
-  if (document.fullscreenElement) {
-    document.exitFullscreen?.().catch(() => {});
-  } else {
-    document.documentElement.requestFullscreen?.().catch(() => {});
-  }
+  setFullscreen(!isFullscreen()).catch(() => {});
 }
 
 /** Shows the browser's own "install" prompt that was kept for later. */
