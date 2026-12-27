@@ -85,6 +85,36 @@ test('Ctrl+Tab switches between open files and Ctrl+W closes the active one', as
   await expect(page.getByText('1 / 2').first()).toBeVisible();
 });
 
+test('Ctrl+W twice in a row closes two files, held down it closes one', async ({ page }) => {
+  await openPdf(page, await makeSamplePdf(2), 'first.pdf', 2);
+  for (const [name, pages] of [
+    ['second.pdf', 4],
+    ['third.pdf', 3],
+  ] as const) {
+    await page.setInputFiles('input[type=file][accept="application/pdf"]', {
+      name,
+      mimeType: 'application/pdf',
+      buffer: await makeSamplePdf(pages),
+    });
+    await expect(page.getByText(`1 / ${pages}`).first()).toBeVisible();
+  }
+
+  await page.keyboard.down('Control');
+  for (let i = 0; i < 4; i++) await page.keyboard.down('w'); // held: the last three are repeats
+  await page.keyboard.up('w');
+  await expect(page.getByRole('button', { name: 'third.pdf', exact: true })).toHaveCount(0);
+  await expect(page.getByText('1 / 4').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'second.pdf', exact: true })).toHaveCount(1);
+
+  await page.keyboard.press('w');
+  await page.keyboard.press('w');
+  await page.keyboard.up('Control');
+  // The start page, with all three among the recent files.
+  await expect(page.getByTitle(/^(إغلاق التبويب الحالي|Close Current Tab)$/i)).toHaveCount(0);
+  for (const name of ['first.pdf', 'second.pdf', 'third.pdf'])
+    await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+});
+
 test('typing in the page box does not trigger page shortcuts', async ({ page }) => {
   await openPdf(page, await makeSamplePdf(3));
   const pageBox = page.locator('footer input[inputmode="numeric"]');

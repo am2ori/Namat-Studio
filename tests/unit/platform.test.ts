@@ -511,14 +511,11 @@ describe('TauriPlatform', () => {
     expect(states).toEqual(['over', 'dropped']);
   });
 
-  it('prints the PDF itself on a Mac, and has the pages laid out elsewhere', async () => {
-    stubTauri(async () => true);
-    expect(await new TauriPlatform().print(BYTES)).toBe('done');
-    const { invoke, dispatch } = stubTauri(async (cmd) => (cmd === 'print_pdf' ? false : undefined));
+  it('asks the system how to print, and knows when the dialog of the web view is closed', async () => {
+    const { invoke, dispatch } = stubTauri(async (cmd) => (cmd === 'print_pdf' ? 'pages' : undefined));
     expect(await new TauriPlatform().print(BYTES)).toBe('pages');
+    expect(invoke).toHaveBeenCalledWith('print_pdf', BYTES, undefined);
 
-    // Windows: the print dialog is open until the web view says so
-    vi.stubGlobal('navigator', { userAgent: 'Windows NT 10.0' });
     let closed = false;
     const printing = new TauriPlatform().printWindow().then(() => (closed = true));
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('print_window', undefined, undefined));
@@ -526,9 +523,27 @@ describe('TauriPlatform', () => {
     expect(closed).toBe(false);
     dispatch('afterprint');
     await printing;
+  });
 
-    // Linux: the command itself lasts as long as the dialog
-    vi.stubGlobal('navigator', { userAgent: 'X11; Linux x86_64' });
-    await new TauriPlatform().printWindow();
+  it('hands pictures of the pages over in one block, with a list in front', async () => {
+    const { invoke } = stubTauri(async () => undefined);
+    await new TauriPlatform().printPictures(
+      [
+        { file: new Blob([Uint8Array.of(1, 2)]), width: 595, height: 842 },
+        { file: new Blob([Uint8Array.of(3)]), width: 842, height: 595 },
+      ],
+      'تقرير.pdf'
+    );
+    const body = invoke.mock.calls[0][1] as unknown as Uint8Array;
+    expect(invoke.mock.calls[0][0]).toBe('print_pictures');
+    const length = new DataView(body.buffer).getUint32(0);
+    expect(JSON.parse(new TextDecoder().decode(body.subarray(4, 4 + length)))).toEqual({
+      jobName: 'تقرير.pdf',
+      pages: [
+        { width: 595, height: 842, length: 2 },
+        { width: 842, height: 595, length: 1 },
+      ],
+    });
+    expect(Array.from(body.subarray(4 + length))).toEqual([1, 2, 3]);
   });
 });

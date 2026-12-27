@@ -377,19 +377,17 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
   const handlePrintPdf = () =>
     run({ log: 'Print', ar: 'تعذرت طباعة المستند', en: 'Could not print the document' }, async (tab) => {
       const finalBytes = await buildPdfBytes(tab, 'flattened', tab.password);
-      if ((await platform.print(finalBytes)) === 'done') return;
-      const { printPages } = await import('../services/pagePictures');
+      const how = await platform.print(finalBytes);
+      if (how === 'done') return;
+      const { drawPagesForPaper, printInThisWindow } = await import('../services/pagePictures');
       const stop = new AbortController();
-      try {
-        await printPages(finalBytes, {
-          openDialog: () => platform.printWindow(),
-          signal: stop.signal,
-          onProgress: (done, total) =>
-            uiActions.setPrintProgress(done < total ? { done, total, cancel: () => stop.abort() } : null),
-        });
-      } finally {
-        uiActions.setPrintProgress(null);
-      }
+      const pages = await drawPagesForPaper(finalBytes, {
+        signal: stop.signal,
+        onProgress: (done, total) => uiActions.setPrintProgress({ done, total, cancel: () => stop.abort() }),
+      }).finally(() => uiActions.setPrintProgress(null));
+      if (!pages) return;
+      if (how === 'pictures' && platform.printPictures) await platform.printPictures(pages, tab.fileName);
+      else await printInThisWindow(pages, () => platform.printWindow());
     });
 
   const isBusy = useCallback(() => busyRef.current, []);

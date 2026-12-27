@@ -13,8 +13,9 @@ interface CloseActionsDeps {
 
 /** Closing one tab, the other tabs, or everything. Unsaved work is never lost without the user saying so. */
 export function useCloseActions({ session, saveTabBeforeClosing, lang }: CloseActionsDeps) {
-  const { getDocs, closeTabs, forgetUnsavedEdits } = session;
+  const { getDocs, getActiveDoc, closeTabs, forgetUnsavedEdits } = session;
   const askingRef = useRef(false);
+  const lastJobRef = useRef<Promise<void>>(Promise.resolve());
 
   /** What to do with the unsaved changes in `docs`; null means that nothing may be closed. */
   const settleUnsaved = async (docs: OpenPdfDocumentTab[]): Promise<'nothing-lost' | 'discard' | null> => {
@@ -23,6 +24,7 @@ export function useCloseActions({ session, saveTabBeforeClosing, lang }: CloseAc
 
     const names = unsaved.map((d) => `«${d.fileName}»`).join(lang === 'ar' ? '، ' : ', ');
     const isOne = unsaved.length === 1;
+    askingRef.current = true;
     const answer = await askQuestion({
       title: lang === 'ar' ? 'تعديلات غير محفوظة' : 'Unsaved changes',
       message:
@@ -41,6 +43,8 @@ export function useCloseActions({ session, saveTabBeforeClosing, lang }: CloseAc
           tone: 'main',
         },
       ],
+    }).finally(() => {
+      askingRef.current = false;
     });
     if (answer === null) return null;
     if (answer === 'discard') return 'discard';
@@ -50,34 +54,41 @@ export function useCloseActions({ session, saveTabBeforeClosing, lang }: CloseAc
     return 'nothing-lost';
   };
 
-  /** Runs one closing at a time: a second click on X must not ask the same question again. */
-  const once = async (job: () => Promise<void>): Promise<void> => {
-    if (askingRef.current) return;
-    askingRef.current = true;
-    try {
-      await job();
-    } finally {
-      askingRef.current = false;
-    }
+  /**
+   * One closing after the other, so that pressing Ctrl+W twice closes two tabs. While the user is being asked, more of
+   * them are dropped: a second click on X must not ask the same question again.
+   */
+  const inTurn = (job: () => Promise<void>): Promise<void> => {
+    if (askingRef.current) return Promise.resolve();
+    const run = lastJobRef.current.then(job);
+    lastJobRef.current = run.catch(() => {});
+    return run;
   };
 
-  const closeSome = (ids: string[]) =>
-    once(async () => {
+  /** `which` is asked when it is this closing's turn, not when the key was pressed. */
+  const closeSome = (which: () => string[]) =>
+    inTurn(async () => {
+      const ids = which();
       const answer = await settleUnsaved(getDocs().filter((d) => ids.includes(d.id)));
       if (answer) await closeTabs(ids, { discardChanges: answer === 'discard' });
     });
 
   return {
-    closeTab: (tabId: string) => closeSome([tabId]),
+    closeTab: (tabId: string) => closeSome(() => [tabId]),
+    closeActiveTab: () =>
+      closeSome(() => {
+        const active = getActiveDoc();
+        return active ? [active.id] : [];
+      }),
     closeOtherTabs: (keepTabId: string) =>
-      closeSome(
+      closeSome(() =>
         getDocs()
           .map((d) => d.id)
           .filter((id) => id !== keepTabId)
       ),
     /** The whole window is about to close: `close` runs when no work is lost, or the user lets it go. */
     closeEverything: (close: () => Promise<void>) =>
-      once(async () => {
+      inTurn(async () => {
         const answer = await settleUnsaved(getDocs());
         if (!answer) return;
         if (answer === 'discard') await forgetUnsavedEdits(getDocs().map((d) => d.id));

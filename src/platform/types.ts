@@ -6,6 +6,8 @@
  * environment testable on its own, and is where a future native shell (Tauri/Electron) plugs in.
  */
 
+import type { EditingCommand } from '../services/shortcuts';
+
 /** A file the user can write back to (File System Access API). */
 export interface WritableFileHandle {
   readonly name?: string;
@@ -95,6 +97,8 @@ export interface DesktopShell {
   onCloseRequested(callback: () => void): () => void;
   closeWindow(): Promise<void>;
   onFileDrag(callback: (state: FileDragState) => void): () => void;
+  /** Present only where the web view has to be told what a key does to text (Linux, see `editingCommand`). */
+  readonly editText?: (command: EditingCommand) => Promise<void>;
   /** Opens a web page or mail address in the user's own browser or mail program. */
   openExternal(url: string): Promise<void>;
   /**
@@ -104,6 +108,14 @@ export interface DesktopShell {
   reopenFile(fullPath: string): Promise<OpenedFile | 'missing' | 'unknown'>;
   /** The user removed files from "Recent files" (`null`: all of them). */
   forgetFiles(fullPaths: string[] | null): Promise<void>;
+}
+
+/** One page of a document, drawn for the printer. */
+export interface PagePicture {
+  file: Blob;
+  /** Size of the page in points, as in the PDF. */
+  width: number;
+  height: number;
 }
 
 export interface PlatformAdapter {
@@ -146,10 +158,14 @@ export interface PlatformAdapter {
   shareFile(bytes: Uint8Array, fileName: string, title?: string): Promise<ShareResult>;
 
   /**
-   * Prints a PDF with the print dialog of the system or browser. `'pages'` when nothing here can print a PDF file: the
-   * caller lays its pages out in this window and calls `printWindow`.
+   * Prints a PDF with the print dialog of the system or browser. When nothing here can print a PDF file, the caller
+   * makes a picture of every page: `'pages'` to lay them out in this window and call `printWindow`, `'pictures'` to hand
+   * them to `printPictures`.
    */
-  print(bytes: Uint8Array): Promise<'done' | 'pages'>;
+  print(bytes: Uint8Array): Promise<'done' | 'pages' | 'pictures'>;
+
+  /** Prints one picture on each sheet; resolves when the dialog is closed and everything was sent to the printer. */
+  printPictures?(pages: PagePicture[], jobName: string): Promise<void>;
 
   /** Opens the print dialog for what this window shows on paper; resolves when the dialog is closed. */
   printWindow(): Promise<void>;

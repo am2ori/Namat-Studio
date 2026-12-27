@@ -1,8 +1,9 @@
 /**
- * Pages of a finished PDF as pictures: one page as a PNG file, or all of them laid out for the printer where nothing
- * can print a PDF file itself (the desktop app on Windows and Linux). Loaded only when it is needed.
+ * Pages of a finished PDF as pictures: one page as a PNG file, or all of them for the printer where nothing can print a
+ * PDF file itself (the desktop app on Windows and Linux). Loaded only when it is needed.
  */
 import * as pdfjsLib from 'pdfjs-dist';
+import type { PagePicture } from '../platform/types';
 import { destroyPdfDocument, loadPdfJsDocument } from './pdfEngine';
 
 const POINTS_PER_INCH = 72;
@@ -60,11 +61,7 @@ export function printResolution(pageCount: number): number {
   return pageCount <= 150 ? 200 : 150;
 }
 
-export interface PaperSize {
-  /** In points, as in the PDF. */
-  width: number;
-  height: number;
-}
+type PaperSize = Pick<PagePicture, 'width' | 'height'>;
 
 /** The rules that put one page on each sheet, at its own size, and hide the rest of the app on paper. */
 export function printStyle(sizes: PaperSize[]): string {
@@ -78,51 +75,63 @@ export function printStyle(sizes: PaperSize[]): string {
     `    margin: 0 !important; padding: 0 !important; overflow: visible !important; background: #fff !important; }`,
     `  body > *:not(#print-pages) { display: none !important; }`,
     `  #print-pages { display: block; }`,
-    `  #print-pages img { display: block; margin: 0 auto; max-width: 100%; max-height: 100vh; object-fit: contain;`,
-    `    break-inside: avoid; }`,
+    `  #print-pages img { display: block; break-inside: avoid; }`,
     `  #print-pages img + img { break-before: page; }`,
+    // A hair smaller than the sheet: rounded up, the page would need a second one.
     ...sizes.map(
       ({ width, height }, i) =>
-        `  #print-pages img[data-paper="${i}"] { page: paper${i}; width: ${width}pt; height: ${height}pt; }`
+        `  #print-pages img[data-paper="${i}"] { page: paper${i}; width: ${width}pt; height: calc(${height}pt - 1px); }`
     ),
     `}`,
   ].join('\n');
 }
 
-export interface PrintOptions {
-  /** Opens the print dialog for this window; resolves when it is closed. */
-  openDialog: () => Promise<void>;
+export interface DrawOptions {
   signal: AbortSignal;
   onProgress: (done: number, total: number) => void;
 }
 
-/** Lays the pages of a PDF out in this window and prints them. Does nothing more once `signal` is aborted. */
-export async function printPages(
+/** Every page of a PDF, drawn for the printer. Null once `signal` is aborted. */
+export async function drawPagesForPaper(
   pdfBytes: Uint8Array,
-  { openDialog, signal, onProgress }: PrintOptions
+  { signal, onProgress }: DrawOptions
+): Promise<PagePicture[] | null> {
+  const doc = await loadPdfJsDocument(pdfBytes, false);
+  try {
+    const scale = printResolution(doc.numPages) / POINTS_PER_INCH;
+    const pages: PagePicture[] = [];
+    onProgress(0, doc.numPages);
+    for (let number = 1; number <= doc.numPages; number++) {
+      if (signal.aborted) return null;
+      const page = await doc.getPage(number);
+      const { width, height } = page.getViewport({ scale: 1 });
+      const file = await toFile(await drawPage(page, scale, 'print'), 'image/jpeg', 0.95);
+      page.cleanup();
+      pages.push({ file, width: +width.toFixed(2), height: +height.toFixed(2) });
+      onProgress(number, doc.numPages);
+    }
+    return signal.aborted ? null : pages;
+  } finally {
+    await destroyPdfDocument(doc);
+  }
+}
+
+/** Shows the pages on paper instead of the app while `openDialog` prints this window. */
+export async function printInThisWindow(
+  pages: PagePicture[],
+  openDialog: () => Promise<void>
 ): Promise<void> {
   document.getElementById('print-pages')?.remove(); // of an earlier print that never reported its end
   const container = document.createElement('div');
   container.id = 'print-pages';
   container.setAttribute('aria-hidden', 'true');
-  const style = document.createElement('style');
   const urls: string[] = [];
   const sizes: PaperSize[] = [];
-
-  const doc = await loadPdfJsDocument(pdfBytes, false);
   try {
-    const scale = printResolution(doc.numPages) / POINTS_PER_INCH;
-    onProgress(0, doc.numPages);
-    for (let number = 1; number <= doc.numPages; number++) {
-      if (signal.aborted) return;
-      const page = await doc.getPage(number);
-      const { width, height } = page.getViewport({ scale: 1 });
+    for (const { file, width, height } of pages) {
       let paper = sizes.findIndex((s) => Math.abs(s.width - width) < 1 && Math.abs(s.height - height) < 1);
-      if (paper < 0) paper = sizes.push({ width: +width.toFixed(2), height: +height.toFixed(2) }) - 1;
-
-      const picture = await toFile(await drawPage(page, scale, 'print'), 'image/jpeg', 0.95);
-      page.cleanup();
-      const url = URL.createObjectURL(picture);
+      if (paper < 0) paper = sizes.push({ width, height }) - 1;
+      const url = URL.createObjectURL(file);
       urls.push(url);
       const img = document.createElement('img');
       img.src = url;
@@ -130,16 +139,14 @@ export async function printPages(
       img.dataset.paper = String(paper);
       container.append(img);
       await img.decode();
-      onProgress(number, doc.numPages);
     }
-
+    const style = document.createElement('style');
     style.textContent = printStyle(sizes);
     container.prepend(style);
     document.body.append(container);
-    if (!signal.aborted) await openDialog();
+    await openDialog();
   } finally {
     container.remove();
     urls.forEach((url) => URL.revokeObjectURL(url));
-    await destroyPdfDocument(doc);
   }
 }

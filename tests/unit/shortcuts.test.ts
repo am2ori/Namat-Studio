@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  editingCommand,
   resolveShortcut,
   shortcutKey,
   type ShortcutContext,
@@ -24,6 +25,40 @@ const key = (k: string, mods: Partial<ShortcutKeyEvent> = {}): ShortcutKeyEvent 
   ...mods,
 });
 const ctrl = (k: string, mods: Partial<ShortcutKeyEvent> = {}) => key(k, { ctrlKey: true, ...mods });
+
+describe('editingCommand', () => {
+  it('does for Arabic letters what the web view of Linux does for Latin ones only', () => {
+    const arabic = { ش: 'KeyA', ؤ: 'KeyC', ء: 'KeyX', ر: 'KeyV' };
+    expect(Object.entries(arabic).map(([k, code]) => editingCommand(ctrl(k, { code }), false))).toEqual([
+      'SelectAll',
+      'Copy',
+      'Cut',
+      'Paste',
+    ]);
+    for (const [k, code] of [
+      ['a', 'KeyA'],
+      ['c', 'KeyC'],
+      ['X', 'KeyX'],
+      ['v', 'KeyV'],
+    ])
+      expect(editingCommand(ctrl(k, { code }), true)).toBeNull();
+  });
+
+  it('gives text boxes an undo, and leaves the document its own', () => {
+    expect(editingCommand(ctrl('z'), true)).toBe('Undo');
+    expect(editingCommand(ctrl('ئ', { code: 'KeyZ' }), true)).toBe('Undo');
+    expect(editingCommand(ctrl('Z', { shiftKey: true }), true)).toBe('Redo');
+    expect(editingCommand(ctrl('y'), true)).toBe('Redo');
+    expect(editingCommand(ctrl('z'), false)).toBeNull();
+    expect(editingCommand(ctrl('ئ', { code: 'KeyZ' }), false)).toBeNull();
+  });
+
+  it('needs Ctrl alone', () => {
+    expect(editingCommand(key('ؤ', { code: 'KeyC' }), true)).toBeNull();
+    expect(editingCommand(ctrl('ؤ', { code: 'KeyC', altKey: true }), true)).toBeNull();
+    expect(editingCommand(ctrl('}', { code: 'KeyC', shiftKey: true }), true)).toBeNull();
+  });
+});
 
 describe('resolveShortcut', () => {
   it('save, save as and open', () => {
@@ -309,5 +344,19 @@ describe('an open dialog', () => {
   it('leaves undo to the box the user types in', () => {
     expect(resolveShortcut(ctrl('z'), dialog)).toBeNull();
     expect(resolveShortcut(ctrl('y'), dialog)).toBeNull();
+  });
+});
+
+describe('a key that is held down', () => {
+  it('closes, saves, prints and creates once, and goes on turning pages and zooming', () => {
+    const held = { repeat: true };
+    for (const k of ['w', 's', 'p', 'n', 'o']) {
+      expect(resolveShortcut(ctrl(k), ctx())?.type).not.toBe('swallow');
+      expect(resolveShortcut(ctrl(k, held), ctx())).toEqual({ type: 'swallow' });
+    }
+    expect(resolveShortcut(key('F11', held), ctx())).toEqual({ type: 'swallow' });
+    expect(resolveShortcut(key('PageDown', held), ctx())).toEqual({ type: 'goToPage', page: 4 });
+    expect(resolveShortcut(ctrl('+', held), ctx())).toEqual({ type: 'zoom', direction: 1 });
+    expect(resolveShortcut(ctrl('z', held), ctx())).toEqual({ type: 'undo' });
   });
 });

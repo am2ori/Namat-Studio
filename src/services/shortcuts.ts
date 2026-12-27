@@ -32,6 +32,8 @@ export interface ShortcutKeyEvent {
   metaKey: boolean;
   shiftKey: boolean;
   altKey?: boolean;
+  /** The key is being held down. */
+  repeat?: boolean;
 }
 
 export interface ShortcutContext {
@@ -57,6 +59,18 @@ export interface ShortcutContext {
   /** Focus is on a button or link, which use Space themselves. Optional so older callers keep working. */
   onInteractive?: boolean;
 }
+
+/** What holding a key down does again and again. Anything else happens once: Ctrl+W held a moment too long closes one file. */
+const REPEATABLE = new Set<ShortcutCommand['type']>([
+  'findNext',
+  'zoom',
+  'cycleTab',
+  'undo',
+  'redo',
+  'goToPage',
+  'scroll',
+  'scrollPage',
+]);
 
 const PUNCTUATION: Record<string, string> = {
   Equal: '=',
@@ -84,6 +98,22 @@ export function shortcutKey(e: Pick<ShortcutKeyEvent, 'key' | 'code'>): string {
   return printed ?? key;
 }
 
+export type EditingCommand = 'Undo' | 'Redo' | 'SelectAll' | 'Copy' | 'Cut' | 'Paste';
+
+/**
+ * What a key does to text, where the web view of Linux (WebKitGTK) does nothing by itself: it knows the letters of
+ * Ctrl+A, C, X and V only while the keyboard types Latin ones, and has no undo for a text box at all.
+ * `inOwnBox`: the focus is in a text box that is not part of the document (that one has the undo of the app).
+ */
+export function editingCommand(e: ShortcutKeyEvent, inOwnBox: boolean): EditingCommand | null {
+  if (!e.ctrlKey || e.metaKey || e.altKey) return null;
+  const key = shortcutKey(e);
+  if (inOwnBox && key === 'z') return e.shiftKey ? 'Redo' : 'Undo';
+  if (inOwnBox && key === 'y') return 'Redo';
+  if (e.shiftKey || e.key.toLowerCase() === key) return null;
+  return ({ a: 'SelectAll', c: 'Copy', x: 'Cut', v: 'Paste' } as const)[key] ?? null;
+}
+
 /** Keys that a web view answers itself: reload, find, print, history, source, caret browsing. */
 function belongsToTheWebView(key: string, e: ShortcutKeyEvent, mod: boolean, ctx: ShortcutContext): boolean {
   if (/^F[357]$/.test(key) || key.startsWith('Browser')) return true;
@@ -102,7 +132,9 @@ export function resolveShortcut(e: ShortcutKeyEvent, ctx: ShortcutContext): Shor
   const key = shortcutKey(e);
   // AltGr types characters and arrives as Ctrl+Alt: never a shortcut.
   const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
-  const command = resolveCommand(key, e, mod, ctx);
+  const meant = resolveCommand(key, e, mod, ctx);
+  const command: ShortcutCommand | null =
+    meant && e.repeat && !REPEATABLE.has(meant.type) ? { type: 'swallow' } : meant;
 
   const swallow: ShortcutCommand | null =
     ctx.ownWindow && belongsToTheWebView(key, e, mod, ctx) ? { type: 'swallow' } : null;

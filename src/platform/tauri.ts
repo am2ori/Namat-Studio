@@ -1,3 +1,4 @@
+import type { EditingCommand } from '../services/shortcuts';
 import { requestConfirm } from './confirmHost';
 import { printThisWindow } from './browser';
 import type {
@@ -7,6 +8,7 @@ import type {
   FileDragState,
   FileSource,
   OpenedFile,
+  PagePicture,
   PlatformAdapter,
   SaveResult,
 } from './types';
@@ -77,6 +79,10 @@ const desktop: DesktopShell = {
     }),
   closeWindow: () => invokeTauri<void>('close_window'),
   onFileDrag: (callback) => onShellEvent<FileDragState>('namat:drag', callback),
+  get editText() {
+    if (!/Linux/.test(navigator.userAgent)) return undefined;
+    return (command: EditingCommand) => invokeTauri<void>('edit_text', { command });
+  },
   openExternal: (url) => invokeTauri<void>('open_external', { url }),
   reopenFile: async (fullPath) => {
     let info: TauriFileInfo | null;
@@ -188,20 +194,28 @@ export class TauriPlatform implements PlatformAdapter {
     return 'unsupported';
   }
 
-  /** A Mac prints the PDF itself. On Windows and Linux the page lays it out. */
-  async print(bytes: Uint8Array): Promise<'done' | 'pages'> {
-    return (await invokeTauri<boolean>('print_pdf', bytes)) ? 'done' : 'pages';
+  /** A Mac prints the PDF itself, Linux takes pictures of the pages, and on Windows this window shows them on paper. */
+  print(bytes: Uint8Array): Promise<'done' | 'pages' | 'pictures'> {
+    return invokeTauri('print_pdf', bytes);
   }
 
+  /** The command returns at once, and the web view says when the dialog is closed. */
   printWindow(): Promise<void> {
-    // On Linux the command returns when the dialog is closed; on Windows it returns at once and the web view
-    // sends `afterprint`.
-    return new Promise((resolve, reject) => {
-      const isLinux = /Linux/.test(navigator.userAgent);
-      const command = () => invokeTauri<void>('print_window');
-      if (isLinux) command().then(resolve, reject);
-      else printThisWindow(command).then(resolve, reject);
-    });
+    return printThisWindow(() => invokeTauri<void>('print_window'));
+  }
+
+  /** Sends one block of bytes: the length of the list, the list as JSON, and the pictures one after the other. */
+  async printPictures(pages: PagePicture[], jobName: string): Promise<void> {
+    const list = new TextEncoder().encode(
+      JSON.stringify({
+        jobName,
+        pages: pages.map(({ file, width, height }) => ({ width, height, length: file.size })),
+      })
+    );
+    const start = new Uint8Array(4);
+    new DataView(start.buffer).setUint32(0, list.length);
+    const body = new Blob([start, list, ...pages.map((page) => page.file)]);
+    await invokeTauri<void>('print_pictures', new Uint8Array(await body.arrayBuffer()));
   }
 
   /**

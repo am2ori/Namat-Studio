@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { getPlatform } from '../platform';
+import { editingCommand } from '../services/shortcuts';
 import { showToast, uiActions, useUiStore } from '../state/uiStore';
 import { useLatest } from './useLatest';
 
@@ -17,7 +18,8 @@ const isTextBox = (target: EventTarget | null): boolean =>
 
 /**
  * What a browser does around a web page, and the desktop app has to do itself: asking before the window closes over
- * unsaved work, opening links, showing that a file can be dropped, and keeping the web view's own menu away.
+ * unsaved work, opening links, showing that a file can be dropped, and keeping the web view's own menu away. On Linux
+ * also the keys that edit text.
  */
 export function useDesktopShell({ hasUnsavedChanges, onCloseRequested }: DesktopShellDeps): void {
   const { desktop } = getPlatform();
@@ -58,16 +60,28 @@ export function useDesktopShell({ hasUnsavedChanges, onCloseRequested }: Desktop
       if (!isTextBox(event.target)) event.preventDefault();
     };
 
+    const onKeyDown = (event: KeyboardEvent) => {
+      const inOwnBox =
+        isTextBox(event.target) && !(event.target as HTMLElement).closest('[data-page-number]');
+      const command = desktop.editText && editingCommand(event, inOwnBox);
+      if (!command) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void desktop.editText?.(command).catch(() => {});
+    };
+
     // In the capture phase: dialogs keep clicks to themselves.
     document.addEventListener('click', onClick, true);
     document.addEventListener('auxclick', onClick, true); // the middle button
     document.addEventListener('contextmenu', onContextMenu, true);
+    document.addEventListener('keydown', onKeyDown, true);
     return () => {
       stopClose();
       stopDrag();
       document.removeEventListener('click', onClick, true);
       document.removeEventListener('auxclick', onClick, true);
       document.removeEventListener('contextmenu', onContextMenu, true);
+      document.removeEventListener('keydown', onKeyDown, true);
     };
   }, [desktop, latestOnCloseRequested]);
 }

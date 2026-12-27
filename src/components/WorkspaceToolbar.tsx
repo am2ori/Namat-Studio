@@ -126,6 +126,7 @@ export function WorkspaceToolbar({
                 type="button"
                 title={tab.label}
                 aria-label={tab.label}
+                aria-pressed={active}
                 onClick={() => actions.setActiveTab(tab.id as AppWorkspaceTab)}
                 className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-xs font-extrabold whitespace-nowrap shrink-0 transition ${
                   active
@@ -157,6 +158,7 @@ export function WorkspaceToolbar({
               <div className="flex items-center bg-stone-100 dark:bg-[#0B0C0F] p-0.5 rounded-xl shrink-0">
                 <button
                   type="button"
+                  aria-pressed={pageViewMode === 'continuous'}
                   onClick={() => actions.setViewMode('continuous')}
                   className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-extrabold whitespace-nowrap transition ${
                     pageViewMode === 'continuous'
@@ -170,6 +172,7 @@ export function WorkspaceToolbar({
                 </button>
                 <button
                   type="button"
+                  aria-pressed={pageViewMode === 'single'}
                   onClick={() => actions.setViewMode('single')}
                   className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-extrabold whitespace-nowrap transition ${
                     pageViewMode === 'single'
@@ -183,6 +186,7 @@ export function WorkspaceToolbar({
                 </button>
                 <button
                   type="button"
+                  aria-pressed={pageViewMode === 'two-page'}
                   onClick={() => actions.setViewMode('two-page')}
                   className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-extrabold whitespace-nowrap transition ${
                     pageViewMode === 'two-page'
@@ -209,6 +213,7 @@ export function WorkspaceToolbar({
 
               <button
                 type="button"
+                aria-pressed={showSearchBar}
                 onClick={actions.toggleSearch}
                 className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition ${
                   showSearchBar
@@ -253,6 +258,7 @@ export function WorkspaceToolbar({
             <>
               <button
                 type="button"
+                aria-pressed={activeTool === 'select'}
                 onClick={() => actions.setActiveTool('select')}
                 className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 transition ${
                   activeTool === 'select'
@@ -266,6 +272,7 @@ export function WorkspaceToolbar({
 
               <button
                 type="button"
+                aria-pressed={activeTool === 'hand'}
                 onClick={() => actions.setActiveTool('hand')}
                 className={`flex items-center gap-1 px-2 py-1 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition ${
                   activeTool === 'hand'
@@ -279,6 +286,7 @@ export function WorkspaceToolbar({
 
               <button
                 type="button"
+                aria-pressed={activeTool === 'text'}
                 onClick={() => actions.setActiveTool('text')}
                 className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 transition ${
                   activeTool === 'text'
@@ -338,6 +346,7 @@ export function WorkspaceToolbar({
 
               <button
                 type="button"
+                aria-pressed={activeTool === 'highlight'}
                 onClick={() => actions.setActiveTool('highlight')}
                 className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 transition ${
                   activeTool === 'highlight'
@@ -351,6 +360,7 @@ export function WorkspaceToolbar({
 
               <button
                 type="button"
+                aria-pressed={activeTool === 'pen'}
                 onClick={() => actions.setActiveTool('pen')}
                 className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 transition ${
                   activeTool === 'pen'
@@ -364,6 +374,7 @@ export function WorkspaceToolbar({
 
               <button
                 type="button"
+                aria-pressed={activeTool === 'whiteout'}
                 onClick={() => actions.setActiveTool('whiteout')}
                 className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 transition ${
                   activeTool === 'whiteout'
@@ -377,6 +388,7 @@ export function WorkspaceToolbar({
 
               <button
                 type="button"
+                aria-pressed={activeTool === 'note'}
                 onClick={() => actions.setActiveTool('note')}
                 className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 transition ${
                   activeTool === 'note'
@@ -400,6 +412,7 @@ export function WorkspaceToolbar({
               <div className="flex items-center gap-0.5 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl shrink-0">
                 <button
                   type="button"
+                  aria-pressed={activeTool === 'rect'}
                   onClick={() => actions.setActiveTool('rect')}
                   title={lang === 'ar' ? 'مستطيل' : 'Rectangle'}
                   aria-label={lang === 'ar' ? 'مستطيل' : 'Rectangle'}
@@ -411,6 +424,7 @@ export function WorkspaceToolbar({
                 </button>
                 <button
                   type="button"
+                  aria-pressed={activeTool === 'circle'}
                   onClick={() => actions.setActiveTool('circle')}
                   title={lang === 'ar' ? 'دائرة' : 'Circle'}
                   aria-label={lang === 'ar' ? 'دائرة' : 'Circle'}
@@ -422,6 +436,7 @@ export function WorkspaceToolbar({
                 </button>
                 <button
                   type="button"
+                  aria-pressed={activeTool === 'arrow'}
                   onClick={() => actions.setActiveTool('arrow')}
                   title={lang === 'ar' ? 'سهم' : 'Arrow'}
                   aria-label={lang === 'ar' ? 'سهم' : 'Arrow'}

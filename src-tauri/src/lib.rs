@@ -14,6 +14,7 @@
 //!   IndexedDB recent-files store (which remains under `uts_pdf_studio_db` for compatibility).
 
 mod closing;
+mod editing;
 mod files;
 mod links;
 mod printing;
@@ -185,8 +186,10 @@ pub fn run() {
             closing::set_unsaved_changes,
             closing::close_question_shown,
             closing::close_window,
+            editing::edit_text,
             links::open_external,
             printing::print_pdf,
+            printing::print_pictures,
             printing::print_window
         ]);
 

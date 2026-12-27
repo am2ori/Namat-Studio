@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import { normalizeArabicText } from '../services/pdfEngine';
+import { steadySelection } from '../services/textSelection';
 
 interface PdfTextLayerProps {
   pdfDoc: pdfjsLib.PDFDocumentProxy;
@@ -110,6 +111,7 @@ export function PdfTextLayer({
 
     let cancelled = false;
     let textLayer: pdfjsLib.TextLayer | null = null;
+    let releaseSelection = () => {};
 
     const render = async () => {
       try {
@@ -132,6 +134,8 @@ export function PdfTextLayer({
           if (span.textContent) span.dataset.rawText = span.textContent;
         });
 
+        releaseSelection = steadySelection(container);
+
         const q = queryRef.current;
         if (q.searchQuery.trim()) {
           applySearchHighlights(container, q.searchQuery, q.isActiveSearchPage, q.activeOccurrenceOnPage);
@@ -147,6 +151,7 @@ export function PdfTextLayer({
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      releaseSelection();
       try {
         textLayer?.cancel();
       } catch {

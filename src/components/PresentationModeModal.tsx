@@ -847,6 +847,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
           </button>
           <button
             type="button"
+            aria-pressed={zoomOffset === 0}
             onClick={() => setZoomOffset(0)}
             className="px-1.5 text-[11px] font-bold hover:text-blue-400"
             title={lang === 'ar' ? 'ملاءمة الشريحة' : 'Fit slide'}

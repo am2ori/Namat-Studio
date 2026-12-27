@@ -19,7 +19,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
   letter did nothing there, and neither did B, L and P in the slideshow. Latin keyboards that place the letters elsewhere
   (French, German, Dvorak) keep their own places.
 - Desktop app, printing: the document is printed, with its edits, each page at its own size. The printer used to get a
-  picture of the app's window on Windows, and nothing at all on Linux.
+  picture of the app's window on Windows, and nothing at all on Linux. On Linux, wide pages are turned to fit the paper.
 - Desktop app, closing the window with unsaved changes: the app asks whether to save them. They were lost without a word.
   Closing a tab offers to save as well, and changes that were let go no longer come back from «Recent files».
 - Desktop app: links open in the user's own browser or mail program. They did nothing.
@@ -40,12 +40,21 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Ctrl+Z works right after adding a text, check mark or date, while the cursor is still in it.
 - Messages about something that failed look like a warning and stay longer. They had the green check mark of success.
 - Highlighting, underlining or striking out several lines marks all of them. Only the last one stayed.
+- Pressing Ctrl+W twice quickly closes two files (the second one was ignored). A shortcut that is held down a moment too long
+  runs once: it no longer creates, saves or closes several times.
 - Fast clicks on tabs or page operations (rotate, move, delete) no longer mix up documents or pages.
 - «Copy text» says so when copying did not work, and no longer claims that it did.
 - One Escape leaves the slideshow in fullscreen (it took two), a click goes to the next slide with the laser pointer on, and
   its zoom buttons are in Arabic.
 - The same file can be merged twice in a row, and selected pages no longer point to other pages after a page was moved or
   deleted.
+- Desktop app: a failed update no longer says in «About» that looking for one failed, and «Try again» without a connection
+  keeps saying so instead of disappearing.
+- Selecting text on a page with the mouse no longer jumps to the next line, or lets go of the text, when the pointer passes
+  the end of the line.
+- Desktop app on Linux: copy, cut, paste, select all and undo work in every text box with an Arabic keyboard.
+- Files under «Recent files» can be reached and opened with the keyboard.
+- Buttons that are switched on (tool, view, colour) and the fields under «Tools & Save» tell screen readers what they are.
 
 ### Changed
 
@@ -54,11 +63,6 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Desktop app, «About»: an update that was found is now installed right there, with one «Update now» button and the
   progress in the same place. «Show update» only closed the window and pointed to a banner in the corner, so it looked as
   if nothing happened. The banner steps aside while «About» is open.
-
-### Fixed
-
-- Desktop app: a failed update no longer says in «About» that looking for one failed, and «Try again» without a connection
-  keeps saying so instead of disappearing.
 
 ## [2.2.3] - 2026-12-27
 

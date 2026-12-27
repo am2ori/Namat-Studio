@@ -52,7 +52,7 @@ export function useAppActions({
   } = uiActions;
 
   const closeActiveTab = () => {
-    if (session.activeDocId) void closeOps.closeTab(session.activeDocId);
+    void closeOps.closeActiveTab();
   };
 
   const menuActions: AppMenuActions = {

@@ -1096,6 +1096,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
                           }`}
                           style={{ backgroundColor: c }}
                           title={tx.changeColorTitle}
+                          aria-pressed={ann.color === c}
                         />
                       ))}
                     </div>

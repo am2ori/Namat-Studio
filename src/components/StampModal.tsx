@@ -217,6 +217,7 @@ export const StampModal: React.FC<StampModalProps> = ({ isOpen, onClose, onSelec
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <input
                 type="text"
+                aria-label={tx.titlePlaceholder}
                 value={customTitle}
                 onChange={(e) => setCustomTitle(e.target.value)}
                 placeholder={tx.titlePlaceholder}
@@ -224,6 +225,7 @@ export const StampModal: React.FC<StampModalProps> = ({ isOpen, onClose, onSelec
               />
               <input
                 type="text"
+                aria-label={tx.subtitlePlaceholder}
                 value={customSubtitle}
                 onChange={(e) => setCustomSubtitle(e.target.value)}
                 placeholder={tx.subtitlePlaceholder}

@@ -210,6 +210,7 @@ test.describe('printing', () => {
 
     let sheets: { width: number; height: number }[] = [];
     let shownOnPaper: string[] = [];
+    let pictures: number[][] = [];
     let ink = 0;
     desktop.whilePrinting = async () => {
       const paper = await PDFDocument.load(await page.pdf({ preferCSSPageSize: true }));
@@ -219,6 +220,12 @@ test.describe('printing', () => {
         Array.from(document.body.children)
           .filter((el) => getComputedStyle(el).display !== 'none')
           .map((el) => el.id)
+      );
+      pictures = await page.locator('#print-pages img').evaluateAll((all) =>
+        all.map((img) => {
+          const { width, height } = img.getBoundingClientRect();
+          return [Math.round(width * 0.75), Math.round(height * 0.75)]; // in points
+        })
       );
       // the watermark crosses the middle of the page, where the document itself is empty
       ink = await page.evaluate(() => {
@@ -254,6 +261,10 @@ test.describe('printing', () => {
       [842, 595],
       [595, 842],
     ]);
+    // every page fills its own sheet, whatever the size of the first one or of the window
+    expect(pictures.map(([width]) => width)).toEqual([595, 842, 595]);
+    for (const [i, height] of [842, 595, 842].entries())
+      expect(Math.abs(pictures[i][1] - height)).toBeLessThanOrEqual(1);
     await expect(page.locator('#print-pages')).toHaveCount(0); // cleaned up afterwards
     await expect(page.getByTestId('print-progress')).toHaveCount(0);
   });

@@ -47,6 +47,10 @@ export class FakeDesktop {
       }
     );
     await this.page.addInitScript(() => {
+      // `page.pdf()` sends this event too, while the print dialog is still "open".
+      window.addEventListener('afterprint', (event) => {
+        if (event.isTrusted) event.stopImmediatePropagation();
+      });
       type Answer = { value?: unknown; bytes?: string; error?: string };
       const w = window as unknown as {
         __fakeRust: (cmd: string, args: unknown, headers: unknown, body?: string) => Promise<Answer>;
@@ -113,10 +117,13 @@ export class FakeDesktop {
         return { status: 'saved', ...this.info(target) };
       }
       case 'print_pdf':
+        return 'pages'; // as on Windows
       case 'updater_enabled':
         return false;
       case 'print_window':
-        await this.whilePrinting();
+        void this.whilePrinting().then(() =>
+          this.page.evaluate(() => window.dispatchEvent(new CustomEvent('afterprint')))
+        );
         return null;
       default:
         return null;

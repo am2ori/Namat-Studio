@@ -396,6 +396,7 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
             <div className="space-y-3">
               <input
                 type="text"
+                aria-label={tx.typePlaceholder}
                 value={typedName}
                 onChange={(e) => setTypedName(e.target.value)}
                 placeholder={tx.typePlaceholder}

@@ -155,7 +155,6 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
               {recentFiles.map((rec) => (
                 <div
                   key={rec.id}
-                  onClick={() => onOpenRecent(rec)}
                   className="group relative flex items-center gap-3 p-2.5 rounded-2xl border border-stone-200 dark:border-white/10 hover:border-rose-500 dark:hover:border-rose-400 bg-[#FAF9F6] dark:bg-white/[0.03] hover:bg-rose-50/40 dark:hover:bg-rose-950/20 cursor-pointer transition"
                 >
                   <div className="w-12 h-16 rounded-lg bg-white border border-stone-200 dark:border-white/10 overflow-hidden shrink-0 flex items-center justify-center shadow-sm">
@@ -170,9 +169,15 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="font-extrabold text-xs text-[#111216] dark:text-white truncate">
+                    {/* The whole card opens the file; the button inside makes it reachable with the keyboard. */}
+                    <button
+                      type="button"
+                      onClick={() => onOpenRecent(rec)}
+                      title={rec.fileName}
+                      className="block w-full text-start font-extrabold text-xs text-[#111216] dark:text-white truncate after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-rose-500"
+                    >
                       {rec.fileName}
-                    </p>
+                    </button>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                       {rec.totalPages} {t.pagesUnit} • {t.lastPageLabel} {rec.lastPage || 1}
                     </p>
@@ -182,12 +187,10 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void onRemoveRecent(rec.id);
-                    }}
-                    className="opacity-0 group-hover:opacity-100 p-1 rounded-lg hover:bg-rose-100 text-slate-400 hover:text-rose-600 transition shrink-0"
+                    onClick={() => void onRemoveRecent(rec.id)}
+                    className="relative opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1 rounded-lg hover:bg-rose-100 text-slate-400 hover:text-rose-600 transition shrink-0"
                     title={t.removeFromRecent}
+                    aria-label={`${t.removeFromRecent}: ${rec.fileName}`}
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>

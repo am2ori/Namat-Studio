@@ -9,7 +9,7 @@ describe('printing pages as pictures', () => {
     ]);
     expect(css).toContain('@page { size: 595pt 842pt; margin: 0; }');
     expect(css).toContain('@page paper1 { size: 842pt 595pt; margin: 0; }');
-    expect(css).toContain('img[data-paper="1"] { page: paper1; width: 842pt; height: 595pt; }');
+    expect(css).toContain('img[data-paper="1"] { page: paper1; width: 842pt; height: calc(595pt - 1px); }');
   });
 
   it('hides the app on paper and the pages on the screen', () => {

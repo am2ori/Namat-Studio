@@ -57,7 +57,7 @@ const TEXT = {
     shareBtn: 'مشاركة الملف',
     savePngBtn: 'حفظ الصفحة كصورة',
     printBtn: 'طباعة',
-    wmTitle: 'العلامة المائية (Watermark)',
+    wmTitle: 'العلامة المائية',
     wmSub: 'تظهر خلفية شفافة على جميع صفحات المستند',
     wmLabel: 'نص العلامة المائية (أو اختر جاهزاً):',
     wmPlaceholder: 'مثال: نسخة أصلية - سري للغاية',
@@ -76,7 +76,7 @@ const TEXT = {
       { id: 'bottom-left', label: 'أسفل يسار الصفحة' },
       { id: 'top-center', label: 'أعلى وسط الصفحة' },
     ],
-    metaTitle: 'خصائص ومعلومات ملف الـ PDF (Metadata)',
+    metaTitle: 'خصائص ومعلومات ملف الـ PDF',
     metaSub: 'تعديل اسم الوثيقة والمؤلف والموضوع داخل خصائص الملف',
     docTitleLabel: 'عنوان المستند:',
     docTitlePlaceholder: 'عنوان الملف',
@@ -118,7 +118,7 @@ const TEXT = {
       { id: 'bottom-left', label: 'Bottom Left' },
       { id: 'top-center', label: 'Top Center' },
     ],
-    metaTitle: 'PDF Document Properties (Metadata)',
+    metaTitle: 'PDF Document Properties',
     metaSub: 'Edit document title, author, and subject embedded inside the PDF',
     docTitleLabel: 'Document Title:',
     docTitlePlaceholder: 'Document title',
@@ -336,6 +336,7 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
               </div>
               <input
                 type="checkbox"
+                aria-label={tx.wmTitle}
                 checked={watermark.enabled}
                 onChange={(e) => onChangeWatermark({ ...watermark, enabled: e.target.checked })}
                 className="w-5 h-5 accent-blue-600 rounded cursor-pointer"
@@ -349,6 +350,7 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
                 </label>
                 <input
                   type="text"
+                  aria-label={tx.wmLabel}
                   value={watermark.text}
                   onChange={(e) => onChangeWatermark({ ...watermark, text: e.target.value, enabled: true })}
                   placeholder={tx.wmPlaceholder}
@@ -375,6 +377,7 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
                   </label>
                   <input
                     type="range"
+                    aria-label={tx.wmOpacity(Math.round(watermark.opacity * 100))}
                     min="0.08"
                     max="0.5"
                     step="0.02"
@@ -395,6 +398,7 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
                   </label>
                   <input
                     type="range"
+                    aria-label={tx.wmFontSize(watermark.fontSize)}
                     min="28"
                     max="80"
                     step="4"
@@ -427,6 +431,7 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
               </div>
               <input
                 type="checkbox"
+                aria-label={tx.pgTitle}
                 checked={pageNumbers.enabled}
                 onChange={(e) => onChangePageNumbers({ ...pageNumbers, enabled: e.target.checked })}
                 className="w-5 h-5 accent-emerald-600 rounded cursor-pointer"
@@ -514,6 +519,7 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
               </label>
               <input
                 type="text"
+                aria-label={tx.docTitleLabel}
                 value={metadata.title}
                 onChange={(e) => onChangeMetadata({ ...metadata, title: e.target.value })}
                 placeholder={tx.docTitlePlaceholder}
@@ -526,6 +532,7 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
               </label>
               <input
                 type="text"
+                aria-label={tx.docAuthorLabel}
                 value={metadata.author}
                 onChange={(e) => onChangeMetadata({ ...metadata, author: e.target.value })}
                 placeholder={tx.docAuthorPlaceholder}
@@ -538,6 +545,7 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
               </label>
               <input
                 type="text"
+                aria-label={tx.docSubjectLabel}
                 value={metadata.subject}
                 onChange={(e) => onChangeMetadata({ ...metadata, subject: e.target.value })}
                 placeholder={tx.docSubjectPlaceholder}

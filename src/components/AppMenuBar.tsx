@@ -118,6 +118,7 @@ export const AppMenuBar: React.FC<AppMenuBarProps> = ({
         <button
           type="button"
           data-testid="brand-home"
+          aria-current={hasDocument ? undefined : 'page'}
           onClick={() => onGoHome()}
           className="flex items-center gap-1.5 pe-2 ps-1 py-0.5 rounded-lg hover:bg-white/10 transition shrink-0"
           title={`${t.welcomeTitle} v${APP_VERSION}`}

@@ -115,7 +115,13 @@
   inset: 100% 0 0;
   z-index: -1;
   cursor: default;
+  -webkit-user-select: none;
   user-select: none;
+}
+
+/* See services/textSelection.ts. */
+.namat-text-layer.selecting .endOfContent {
+  top: 0;
 }
 
 .namat-search-mark {
