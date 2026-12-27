@@ -102,7 +102,7 @@ jobs:
         include:
           - who: normal user # what people have
             webview: newest
-            options: --as-user
+            options: --normal-user
           - who: administrator
             webview: image
             options: ''
@@ -138,6 +138,7 @@ jobs:
         shell: bash
         env:
           FROM: ${{ inputs.upgrade_from || 'latest' }}
+          WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: --remote-debugging-port=9333
         run: |
           set -euo pipefail
           for VERSION in $FROM; do
@@ -159,7 +160,7 @@ jobs:
         include:
           - who: normal user # what people have
             webview: newest
-            options: --as-user
+            options: --normal-user
           - who: administrator
             webview: image
             options: ''
@@ -188,6 +189,8 @@ jobs:
           Start-Process $setup '/silent /install' -Wait
           Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application' -Directory | Select-Object -ExpandProperty Name
       - run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from 2.2.1 --to 2.2.2 --expect-fault --shots shots ${{ matrix.options }}
+        env:
+          WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: --remote-debugging-port=9333
       - uses: actions/upload-artifact@v4
         if: always()
         with:

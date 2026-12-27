@@ -3,11 +3,12 @@
  * Upgrades a real Windows installation and checks what the user then sees.
  *
  *   node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from latest --to new-setup.exe
- *     [--as-user] [--expect-fault] [--shots <folder>]
+ *     [--normal-user] [--expect-fault] [--shots <folder>]
  *
  * `--from` / `--to` take the path of an installer, a published version (2.2.1) or `latest`. `--shots` saves a picture of
- * the window at every stage. `--as-user` starts the app without administrator rights, like people do: CI machines run
- * everything as administrator, and WebView2 treats such an app differently.
+ * the window at every stage. `--normal-user` starts the app without administrator rights, like people do: CI machines
+ * run everything as administrator, and WebView2 treats such an app differently. The caller then opens the debug port with
+ * WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333, which WebView2 ignores for an administrator.
  *
  * Installs the old version, uses it (opens a PDF, starts it once more), installs the new one over it the way the in-app
  * updater does, and starts it by "double-clicking" another PDF. It passes only when:
@@ -23,7 +24,15 @@
  */
 /* global document, caches -- used inside page.evaluate(), which runs in the app window */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -116,37 +125,26 @@ function install(installer, extra = []) {
   const run = spawnSync(installer, ['/S', ...extra], { stdio: 'inherit', timeout: 180_000 });
   if (run.status !== 0) fail(`${installer} ended with ${run.status ?? run.error?.message}`);
   if (!existsSync(PROGRAM)) fail(`${PROGRAM} is missing after installing ${installer}`);
+  if (NORMAL_USER) removeAdministratorRights(PROGRAM);
   return programVersion();
 }
 
-function launch(program, args) {
-  if (!process.argv.includes('--as-user')) {
-    spawn(program, args, { detached: true, stdio: 'ignore' }).unref();
-    return;
-  }
-  // "Basic user": the same account without its administrator rights. runas wants one argument with \" inside.
-  const command = [program, ...args].map((part) => (/\s/.test(part) ? `\\"${part}\\"` : part)).join(' ');
-  const run = spawnSync('runas.exe', ['/machine:amd64', '/trustlevel:0x20000', `"${command}"`], {
-    windowsVerbatimArguments: true,
-    encoding: 'utf8',
-  });
-  if (run.status !== 0) fail(`runas ended with ${run.status}: ${run.stdout}${run.stderr}`);
+const NORMAL_USER = process.argv.includes('--normal-user');
+
+/** Windows starts a program with the lower of two levels: its caller's and the one on its file. */
+function removeAdministratorRights(program) {
+  const run = spawnSync('icacls.exe', [program, '/setintegritylevel', 'medium'], { encoding: 'utf8' });
+  if (run.status !== 0) fail(`icacls failed for ${program}: ${run.stdout}${run.stderr}`);
 }
 
-/** Whether a program started by launch() has administrator rights: measured, not assumed. */
-async function runsAsAdministrator(work) {
-  const report = join(work, 'groups.txt');
-  const script = join(work, 'groups.cmd');
-  writeFileSync(
-    script,
-    `@C:\\Windows\\System32\\whoami.exe /groups > "${report}.part"\r\n@move "${report}.part" "${report}" > nul\r\n`
-  );
-  launch(join('C:\\Windows', 'System32', 'cmd.exe'), ['/c', script]);
-  const groups = await until(
-    'the permission level',
-    20,
-    () => existsSync(report) && readFileSync(report, 'utf8')
-  );
+/** Whether the app gets administrator rights here: measured with a program started the same way, not assumed. */
+function isAdministrator(work) {
+  const probe = join(work, 'probe.exe');
+  copyFileSync(process.execPath, probe);
+  if (NORMAL_USER) removeAdministratorRights(probe);
+  // The full path, because Git brings another whoami.
+  const ask = `require('child_process').spawnSync('C:/Windows/System32/whoami.exe', ['/groups'], { stdio: 'inherit' })`;
+  const groups = spawnSync(probe, ['-e', ask], { encoding: 'utf8' }).stdout;
   const level = /S-1-16-(\d+)/.exec(groups) ?? fail('whoami shows no integrity level');
   return Number(level[1]) >= 12288; // 8192 is a normal program, 12288 an elevated one
 }
@@ -156,7 +154,7 @@ async function runsAsAdministrator(work) {
  * and change the very thing this test looks at. Only then it is photographed, and only then connected to.
  */
 async function start(stage, files = [], { mayBeBroken = false } = {}) {
-  launch(PROGRAM, files);
+  spawn(PROGRAM, files, { detached: true, stdio: 'ignore' }).unref();
   await until('the app window', 60, async () => {
     const targets = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json();
     return targets.some((target) => target.type === 'page' && target.url.includes('tauri.localhost'));
@@ -290,12 +288,13 @@ async function main() {
   await samplePdf(first, 3);
   await samplePdf(second, 5);
   for (const dir of APP_DATA) rmSync(dir, { recursive: true, force: true });
-  const administrator = await runsAsAdministrator(work);
-  console.log('the app runs as administrator:', administrator);
-  if (process.argv.includes('--as-user') && administrator)
-    fail('--as-user did not remove the administrator rights');
-  armed = true;
-  openDebugPort();
+  const administrator = isAdministrator(work);
+  console.log('the app has administrator rights:', administrator);
+  if (administrator && NORMAL_USER) fail('--normal-user did not remove the administrator rights');
+  if (administrator) {
+    armed = true;
+    openDebugPort();
+  }
 
   const oldVersion = install(from);
   let app = await start(`1-installed-${oldVersion}`, [first]);
@@ -358,7 +357,7 @@ try {
   await main();
 } catch (error) {
   console.error(`FAILED: ${error.message}`);
-  if (armed) console.error(processes());
+  if (process.platform === 'win32') console.error(processes());
   process.exitCode = 1;
 } finally {
   if (armed) closeDebugPort();
