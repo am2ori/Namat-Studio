@@ -276,6 +276,4 @@ jobs:
       - name: Update the published release with this installer and look at the window
         if: matrix.platform == 'windows-latest'
         shell: bash
-        env:
-          WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: --remote-debugging-port=9333
         run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from latest --to "$(ls src-tauri/target/release/bundle/nsis/*-setup.exe)"

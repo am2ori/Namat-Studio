@@ -91,18 +91,56 @@ jobs:
             src-tauri/target/release/bundle/msi/*.msi
             src-tauri/target/release/bundle/msi/*.sig
           if-no-files-found: error
-      - name: Control, the upgrade test must see the fault of 2.2.1 -> 2.2.2
-        if: inputs.control
-        env:
-          WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: --remote-debugging-port=9333
-        run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from 2.2.1 --to 2.2.2 --expect-stale
-      - name: Update the published release with this installer and look at the window
+
+  # On its own clean machine, without the signing key of the build job.
+  upgrade:
+    name: Update the published release and look at the window
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.updater_dry_run && 'namat-studio-windows-updater-dry-run' || 'namat-studio-windows' }}
+          path: new-build
+      - name: Update with the new installer
         shell: bash
         env:
-          WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: --remote-debugging-port=9333
           FROM: ${{ inputs.upgrade_from || 'latest' }}
         run: |
           set -euo pipefail
           for VERSION in $FROM; do
-            node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from "$VERSION" --to "$(ls src-tauri/target/release/bundle/nsis/*-setup.exe)"
+            node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from "$VERSION" --to "$(ls new-build/nsis/*-setup.exe)" --shots shots
           done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: upgrade-pictures
+          path: shots
+          if-no-files-found: ignore
+
+  control:
+    name: Control, the upgrade test must see the fault of 2.2.1 -> 2.2.2
+    if: inputs.control
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from 2.2.1 --to 2.2.2 --expect-stale --shots shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: control-pictures
+          path: shots
+          if-no-files-found: ignore

@@ -2,9 +2,11 @@
 /**
  * Upgrades a real Windows installation and checks what the user then sees.
  *
- *   node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from latest --to new-setup.exe [--expect-stale]
+ *   node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from latest --to new-setup.exe
+ *     [--expect-stale] [--shots <folder>]
  *
- * `--from` / `--to` take the path of an installer, a published version (2.2.1) or `latest`.
+ * `--from` / `--to` take the path of an installer, a published version (2.2.1) or `latest`. `--shots` saves a picture of
+ * the window at every stage.
  *
  * Installs the old version, uses it (opens a PDF), installs the new one over it the way the in-app updater does,
  * and starts it by "double-clicking" another PDF. It passes only when:
@@ -16,11 +18,11 @@
  * test sees the fault (2.2.1 -> 2.2.2 has it).
  *
  * It installs and changes the real app and deletes its data, so it is meant for throwaway CI machines and refuses to
- * start without `--wipe-this-machine`. The caller sets WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS to open the debug port.
+ * start without `--wipe-this-machine`.
  */
 /* global document, caches -- used inside page.evaluate(), which runs in the app window */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -31,6 +33,9 @@ const RELEASES = 'https://github.com/am2ori/Namat-Studio/releases';
 const DEBUG_PORT = 9333;
 const LOCAL = join(homedir(), 'AppData', 'Local');
 const PROGRAM = join(LOCAL, 'Namat Studio', 'namat-studio.exe');
+// CI runs as administrator, and for such a process WebView2 ignores the WEBVIEW2_* environment variables: only a machine
+// policy can open the debug port (Microsoft Edge docs, "Develop secure WebView2 apps"). Removed again at the end.
+const DEBUG_POLICY = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments';
 const APP_DATA = [join(LOCAL, 'studio.namat.pdf'), join(homedir(), 'AppData', 'Roaming', 'studio.namat.pdf')];
 
 function fail(message) {
@@ -53,6 +58,25 @@ const runningCount = () =>
     powershell(
       `@(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'namat-studio.exe' -or ($_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -match 'studio\\.namat\\.pdf') }).Count`
     )
+  );
+
+function openDebugPort() {
+  powershell(
+    `if (-not (Test-Path '${DEBUG_POLICY}')) { New-Item -Path '${DEBUG_POLICY}' -Force | Out-Null }; ` +
+      `Set-ItemProperty -Path '${DEBUG_POLICY}' -Name 'namat-studio.exe' -Value '--remote-debugging-port=${DEBUG_PORT}'`
+  );
+}
+
+function closeDebugPort() {
+  powershell(
+    `Remove-ItemProperty -Path '${DEBUG_POLICY}' -Name 'namat-studio.exe' -ErrorAction SilentlyContinue; exit 0`
+  );
+}
+
+/** For a failure: is the app running, and with which web view arguments? */
+const processes = () =>
+  powershell(
+    `Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'namat-studio.exe', 'msedgewebview2.exe' } | ForEach-Object { $_.Name + ' ' + $_.CommandLine } | Out-String -Width 1500`
   );
 
 async function until(what, seconds, probe) {
@@ -133,6 +157,16 @@ async function look(page) {
   return { ...shown, embedded: readFileSync(PROGRAM).includes(shown.script) };
 }
 
+/** Pictures help to understand a result; a missing one never decides it. */
+async function shoot(page, name) {
+  if (!process.argv.includes('--shots')) return;
+  const folder = resolve(option('--shots'));
+  mkdirSync(folder, { recursive: true });
+  await page
+    .screenshot({ path: join(folder, `${name}.png`), timeout: 15_000 })
+    .catch((error) => console.log(`no picture "${name}": ${error.message.split('\n')[0]}`));
+}
+
 async function samplePdf(path, pages) {
   const doc = await PDFDocument.create();
   for (let i = 0; i < pages; i += 1) doc.addPage([400, 300]);
@@ -160,10 +194,13 @@ async function main() {
   await samplePdf(first, 3);
   await samplePdf(second, 5);
   for (const dir of APP_DATA) rmSync(dir, { recursive: true, force: true });
+  armed = true;
+  openDebugPort();
 
   const oldVersion = install(from);
   let app = await start([first]);
   await opened(app.page, 3);
+  await shoot(app.page, `1-installed-${oldVersion}`);
   const before = await look(app.page);
   console.log(`old program ${oldVersion}:`, before);
   if (!before.embedded) fail('The old version does not show its own interface on a clean machine');
@@ -174,6 +211,7 @@ async function main() {
   app = await start([second]);
   const after = await look(app.page);
   console.log(`updated program ${newVersion}:`, after);
+  await shoot(app.page, `2-updated-${oldVersion}-to-${newVersion}`);
 
   if (expectStale) {
     const reach = await app.page.evaluate(async () => {
@@ -205,6 +243,7 @@ async function main() {
   app = await start();
   const again = await look(app.page);
   console.log('next start:', again);
+  await shoot(app.page, `3-next-start-${oldVersion}-to-${newVersion}`);
   if (!again.embedded || again.version !== newVersion || again.workers || again.caches.length) {
     fail(`The next start is not clean: ${JSON.stringify(again)}`);
   }
@@ -215,10 +254,14 @@ async function main() {
   console.log(`UPGRADE OK: ${oldVersion} -> ${newVersion}, recent files kept`);
 }
 
-main().then(
-  () => process.exit(0),
-  (error) => {
-    console.error(`FAILED: ${error.message}`);
-    process.exit(1);
-  }
-);
+let armed = false;
+try {
+  await main();
+} catch (error) {
+  console.error(`FAILED: ${error.message}`);
+  if (armed) console.error(processes());
+  process.exitCode = 1;
+} finally {
+  if (armed) closeDebugPort();
+}
+process.exit();
