@@ -4,7 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'test-results', 'playwright-report', 'public/pdfjs', 'public/sw.js'] },
+  { ignores: ['dist', 'src-tauri/target', 'node_modules', 'test-results', 'playwright-report', 'public/pdfjs', 'public/sw.js'] },
   {
     files: ['src/**/*.{ts,tsx}', 'tests/**/*.ts', '*.ts'],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
@@ -16,6 +16,13 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
     },
+  },
+  {
+    // Injected into the desktop window before any page script, so it is a plain script.
+    files: ['src-tauri/src/*.js'],
+    extends: [js.configs.recommended],
+    languageOptions: { ecmaVersion: 2022, sourceType: 'script', globals: { ...globals.browser } },
+    rules: { 'no-unused-vars': ['error', { caughtErrorsIgnorePattern: '^_' }] },
   },
   {
     files: ['scripts/**/*.mjs', '*.js'],

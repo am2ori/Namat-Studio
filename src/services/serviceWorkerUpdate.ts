@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { isTauriRuntime } from '../platform/tauri';
 
 /**
  * Service-worker registration and the "new version available" flow.
@@ -43,6 +44,9 @@ function watch(reg: ServiceWorkerRegistration) {
 
 export function registerServiceWorker(): void {
   if (!('serviceWorker' in navigator)) return;
+  // The native desktop app carries its interface inside the program file. A worker there would keep showing the
+  // interface it cached first, even after the program was updated (`src-tauri/src/shell-init.js` cleans up old ones).
+  if (isTauriRuntime()) return;
   window.addEventListener('load', () => {
     // On 127.0.0.1 (the Windows desktop host) files are served from disk, so a worker would only add
     // stale caches: remove any left over from earlier versions.

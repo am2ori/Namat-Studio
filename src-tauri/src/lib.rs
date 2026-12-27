@@ -170,6 +170,14 @@ fn updater_configured(app: &AppHandle) -> bool {
     app.config().plugins.0.contains_key("updater")
 }
 
+/// Keeps the window on the interface embedded in this program file: no service worker, and the ones that versions
+/// up to 2.2.2 left behind are removed before their cached (old) interface can run. See `shell-init.js`.
+fn embedded_interface_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::new("namat-embedded-interface")
+        .js_init_script(include_str!("shell-init.js").to_string())
+        .build()
+}
+
 fn notify_update_progress(app: &AppHandle, downloaded: u64, total: Option<u64>) {
     if let Some(window) = app.get_webview_window("main") {
         let total = total.map_or_else(|| "null".to_string(), |t| t.to_string());
@@ -386,6 +394,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(AllowedPaths(Mutex::new(HashSet::new())))
         .manage(PendingFiles(Mutex::new(initial_pdfs)))
+        .plugin(embedded_interface_plugin())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {

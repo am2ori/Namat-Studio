@@ -113,6 +113,13 @@ checks for the image on the page or re-opens the saved file and looks at the pix
 - `public/sw.js` precaches the build. A new version waits in the background; the page offers "Update now" and only
   switches after unsaved work is saved (`serviceWorkerUpdate.ts`, `UpdateBanner`). The previous build's cache is
   kept so a window nobody reloaded still finds its lazy chunks.
+- **The Tauri desktop app has no service worker.** Its interface is embedded in the program file, and a worker would keep
+  answering with the interface it cached first, so an updated program would show the old window (this happened up to
+  2.2.2). `registerServiceWorker` does nothing there, and `src-tauri/src/shell-init.js`, injected by `lib.rs` before any
+  page script, removes a worker left by an older version: it stops the cached page before it runs (so it cannot take the
+  file the user double-clicked), removes the worker and its caches, and reloads. It has to live in the shell: the cached
+  page is old code that cannot repair itself. Tests: `tests/e2e/desktop-stale-interface.spec.ts` in a browser, and
+  `scripts/desktop-upgrade-test.mjs` with real installers on Windows (Release and Desktop workflows).
 - A strict Content-Security-Policy ships in `index.html` (no `unsafe-eval`, no inline scripts; PDF.js runs with
   `isEvalSupported: false`). `tests/e2e/csp.spec.ts` fails on any violation.
 - Windows host: bound to `127.0.0.1`, per-run token on every API call, `Host`/`Origin` checks, no CORS headers,
