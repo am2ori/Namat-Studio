@@ -5,7 +5,8 @@
  *   node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from latest --to new-setup.exe
  *     [--by-button] [--normal-user] [--expect-fault old|empty] [--shots <folder>]
  *
- * `--from` / `--to` take the path of an installer, a published version (2.2.1) or `latest`. `--from 2.2.1,2.2.2` is a
+ * `--from` / `--to` take the path of an installer, a published version (2.2.1) or `latest`; `--from latest`
+ * is the release before, when `--to` is published already. `--from 2.2.1,2.2.2` is a
  * computer that went through both: up to 2.2.2 its window still shows 2.2.1. `--shots` saves a picture of
  * the window at every stage.
  * `--by-button` updates with the button inside the app, from the real update server, so `--to` must be what that server
@@ -45,8 +46,8 @@ import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
+import { RELEASES, latestVersion, versionToUpdate } from './published-release.mjs';
 
-const RELEASES = 'https://github.com/am2ori/Namat-Studio/releases';
 const DEBUG_PORT = 9333;
 const LOCAL = join(homedir(), 'AppData', 'Local');
 const PROGRAM = join(LOCAL, 'Namat Studio', 'namat-studio.exe');
@@ -122,12 +123,7 @@ async function until(what, seconds, probe) {
 /** A local installer as it is; a published version is downloaded from its (public) release. */
 async function installerFor(source, work) {
   if (existsSync(source)) return resolve(source);
-  let version = source;
-  if (source === 'latest') {
-    const feed = await fetch(`${RELEASES}/latest/download/latest.json`); // the file the in-app updater reads
-    if (!feed.ok) fail(`latest.json answered ${feed.status}`);
-    version = (await feed.json()).version;
-  }
+  const version = source === 'latest' ? await latestVersion() : source;
   if (!/^\d+\.\d+\.\d+$/.test(version)) fail(`"${source}" is neither a file, a version nor "latest"`);
   const res = await fetch(`${RELEASES}/download/v${version}/Namat.Studio_${version}_x64-setup.exe`);
   if (!res.ok) fail(`The installer of ${version} answered ${res.status}`);
@@ -377,13 +373,10 @@ async function main() {
   const expectFault = process.argv.includes('--expect-fault') && option('--expect-fault');
   if (expectFault && !['old', 'empty'].includes(expectFault)) fail('--expect-fault takes "old" or "empty"');
   const work = mkdtempSync(join(tmpdir(), 'namat-upgrade-'));
-  const [from, ...later] = await Promise.all(
-    option('--from')
-      .split(',')
-      .map((source) => installerFor(source, work))
-  );
   const to = await installerFor(option('--to'), work);
   const target = versionOf(to);
+  const source = option('--from') === 'latest' ? await versionToUpdate(target) : option('--from');
+  const [from, ...later] = await Promise.all(source.split(',').map((version) => installerFor(version, work)));
   const byButton = process.argv.includes('--by-button');
   const first = join(work, 'before-update.pdf');
   const second = join(work, 'after-update.pdf');

@@ -44,6 +44,7 @@ on:
       - '.github/workflows/desktop-windows.yml'
       - '.github/actions/**'
       - 'scripts/desktop-upgrade-test*.mjs'
+      - 'scripts/published-release.mjs'
       - 'src-tauri/**'
       - 'public/sw.js'
       - 'src/main.tsx'

@@ -29,8 +29,8 @@ import {
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { RELEASES, versionToUpdate } from './published-release.mjs';
 
-const RELEASES = 'https://github.com/am2ori/Namat-Studio/releases';
 const VERSION = /^\d+\.\d+\.\d+$/;
 const MAC = process.platform === 'darwin';
 const APP = MAC ? '/Applications/Namat Studio.app' : join(homedir(), 'Applications', 'Namat-Studio.AppImage');
@@ -77,12 +77,9 @@ const workerFiles = () =>
   );
 
 /** A local build as it is; a published version is downloaded from its (public) release. */
-async function appFor(source, name) {
-  if (existsSync(source)) return resolve(source);
-  let version = source;
-  if (source === 'latest')
-    version = (await (await fetch(`${RELEASES}/latest/download/latest.json`)).json()).version;
-  if (!VERSION.test(version)) fail(`"${source}" is neither a file, a version nor "latest"`);
+async function appFor(version, name) {
+  if (existsSync(version)) return resolve(version);
+  if (!VERSION.test(version)) fail(`"${version}" is neither a file nor a version`);
   const file = MAC ? 'Namat.Studio_universal.app.tar.gz' : `Namat.Studio_${version}_amd64.AppImage`;
   const res = await fetch(`${RELEASES}/download/v${version}/${file}`);
   if (!res.ok) fail(`${file} of ${version} answered ${res.status}`);
@@ -158,11 +155,12 @@ async function main() {
       'This replaces the installed app and deletes its data: only for a throwaway macOS or Linux machine.'
     );
   }
-  const from = await appFor(option('--from'), 'old');
-  const to = await appFor(option('--to'), 'new');
   const target = VERSION.test(option('--to'))
     ? option('--to')
     : JSON.parse(readFileSync('package.json', 'utf8')).version;
+  const source = option('--from') === 'latest' ? await versionToUpdate(target) : option('--from');
+  const from = await appFor(source, 'old');
+  const to = await appFor(option('--to'), 'new');
   for (const folder of dataFolders()) rmSync(folder, { recursive: true, force: true });
 
   putInPlace(from);
