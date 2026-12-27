@@ -28,6 +28,10 @@ on:
         description: 'That latest version is known to have the fault (2.2.2)'
         type: boolean
         default: false
+      only_published:
+        description: 'Build nothing: only the control and the button, with published versions'
+        type: boolean
+        default: false
       trial:
         description: 'Trying things out: a failed test is only in its log, the run stays green and nobody is mailed'
         type: boolean
@@ -53,7 +57,7 @@ permissions:
 
 jobs:
   windows:
-    if: github.event_name != 'release'
+    if: github.event_name != 'release' && !inputs.only_published
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -177,6 +181,18 @@ jobs:
       # People have the newest WebView2, the runner image an older one.
       - if: matrix.webview == 'newest'
         uses: ./.github/actions/newest-webview2
+      - name: Who answers on port 80
+        shell: powershell
+        run: |
+          Get-NetTCPConnection -LocalPort 80 -State Listen -ErrorAction SilentlyContinue | Format-Table LocalAddress, OwningProcess | Out-String
+          Get-Service W3SVC, WAS, Apache, nginx -ErrorAction SilentlyContinue | Format-Table Name, Status | Out-String
+          netsh http show servicestate view=requestq | Select-Object -First 60 | Out-String
+          foreach ($url in 'http://127.0.0.1/', 'http://tauri.localhost/') {
+            try { $r = Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 5; "$url -> $($r.StatusCode) $($r.Headers['Server']) length $($r.Content.Length)" } catch { "$url -> $($_.Exception.Message)" }
+          }
+          Get-Service W3SVC, WAS -ErrorAction SilentlyContinue | Stop-Service -Force -ErrorAction SilentlyContinue
+          'after stopping:'; Get-NetTCPConnection -LocalPort 80 -State Listen -ErrorAction SilentlyContinue | Format-Table LocalAddress, OwningProcess | Out-String
+          exit 0
       - run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from 2.2.1 --to 2.2.2 --expect-fault --shots shots ${{ matrix.args }}
       - uses: actions/upload-artifact@v4
         if: always()
@@ -187,7 +203,7 @@ jobs:
 
   mac-linux:
     name: Update the published release and look at the screen (${{ matrix.system }})
-    if: github.event_name != 'release'
+    if: github.event_name != 'release' && !inputs.only_published
     continue-on-error: ${{ inputs.trial == true }}
     strategy:
       fail-fast: false
