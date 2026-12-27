@@ -9,6 +9,8 @@ import { makeSamplePdf, openPdf } from './helpers';
 interface FakeShell {
   enabled: boolean;
   update: { version: string; currentVersion: string; notes: string | null; date: string | null } | null;
+  /** The update server does not answer until the test calls `window.__answerCheck()`. */
+  holdCheck?: boolean;
 }
 
 const NEWER = { version: '2.2.0', currentVersion: '2.1.0', notes: null, date: null };
@@ -17,7 +19,12 @@ const START_UP_CHECK_MS = 12_000;
 
 async function installFakeShell(page: Page, shell: FakeShell) {
   await page.addInitScript((cfg: FakeShell) => {
-    const w = window as unknown as { __invokes: string[]; __TAURI_INTERNALS__: unknown };
+    const w = window as unknown as {
+      __invokes: string[];
+      __answerCheck: () => void;
+      __TAURI_INTERNALS__: unknown;
+    };
+    const answered = new Promise<void>((ok) => (w.__answerCheck = ok));
     w.__invokes = [];
     w.__TAURI_INTERNALS__ = {
       invoke: async (cmd: string) => {
@@ -26,6 +33,7 @@ async function installFakeShell(page: Page, shell: FakeShell) {
           case 'updater_enabled':
             return cfg.enabled;
           case 'check_for_update':
+            if (cfg.holdCheck) await answered;
             return cfg.update;
           case 'install_update':
             window.dispatchEvent(
@@ -101,11 +109,28 @@ test.describe('desktop self-update', () => {
     await page.waitForTimeout(START_UP_CHECK_MS / 2);
     await page.getByRole('button', { name: 'حول البرنامج' }).click();
     await expect(page.getByTestId('about-updates').getByRole('checkbox')).not.toBeChecked();
+    await expect(page.getByTestId('about-version-status')).toHaveAttribute('data-standing', 'unverified');
     expect(await invokes(page)).not.toContain('check_for_update'); // switched off: no start-up request
 
     await page.getByTestId('about-updates').getByRole('button', { name: 'ابحث عن تحديث' }).click();
     await expect(page.getByTestId('about-updates')).toContainText('أنت على أحدث إصدار');
     expect(await invokes(page)).toContain('check_for_update'); // a manual check still works
+  });
+
+  test('About calls this version the latest only after the update server said so', async ({ page }) => {
+    await installFakeShell(page, { enabled: true, update: null, holdCheck: true });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'حول البرنامج' }).click();
+    const standing = page.getByTestId('about-version-status');
+    await expect(page.getByTestId('about-updates')).toContainText('جارٍ البحث', {
+      timeout: START_UP_CHECK_MS,
+    });
+    await expect(standing).toHaveAttribute('data-standing', 'unverified');
+    await expect(standing).not.toContainText('أحدث');
+
+    await page.evaluate(() => (window as unknown as { __answerCheck: () => void }).__answerCheck());
+    await expect(standing).toHaveAttribute('data-standing', 'latest');
+    await expect(standing).toContainText('أحدث إصدار');
   });
 
   test('a build without an updater shows nothing and never asks the server', async ({ page }) => {
@@ -119,10 +144,13 @@ test.describe('desktop self-update', () => {
     await expect(page.getByTestId('about-updates')).toHaveCount(0);
   });
 
-  test('the web app has no update section in About', async ({ page }) => {
+  test('the web app has no update section in About, and does not claim to be the latest version', async ({
+    page,
+  }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'حول البرنامج' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await expect(page.getByTestId('about-updates')).toHaveCount(0);
+    await expect(page.getByTestId('about-version-status')).toHaveAttribute('data-standing', 'unverified');
   });
 });

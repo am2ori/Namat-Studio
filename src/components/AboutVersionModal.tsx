@@ -12,6 +12,8 @@ import {
 import { AppLanguage } from '../types/pdf';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { desktopUpdateActions, useDesktopUpdateStore } from '../state/desktopUpdateStore';
+import { useServiceWorkerUpdateReady } from '../services/serviceWorkerUpdate';
+import { versionStanding } from '../services/versionStanding';
 import {
   getAppName,
   APP_VERSION,
@@ -56,6 +58,61 @@ const UPDATE_TEXT = {
     privacy:
       'The app contacts the update server only to learn the newest version number. Your files and their content are never sent.',
   },
+};
+
+/** Says "latest" only when the update server just confirmed it; otherwise it only names the version. */
+const VersionStatus: React.FC<{ lang: AppLanguage }> = ({ lang }) => {
+  const status = useDesktopUpdateStore((s) => s.status);
+  const newerVersion = useDesktopUpdateStore((s) => s.info?.version);
+  const webUpdateReady = useServiceWorkerUpdateReady();
+  const standing = versionStanding({ status, newerVersion, webUpdateReady });
+  const ar = lang === 'ar';
+
+  if (standing === 'outdated') {
+    const newer = newerVersion ? ` (v${newerVersion})` : '';
+    return (
+      <div
+        data-testid="about-version-status"
+        data-standing={standing}
+        className="flex items-center justify-between px-4 py-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/70 text-xs font-extrabold text-amber-900 dark:text-amber-200"
+      >
+        <span>
+          {ar
+            ? `يتوفر إصدار أحدث${newer} وأنت على v${APP_VERSION}`
+            : `A newer version${newer} is available; you are on v${APP_VERSION}`}
+        </span>
+      </div>
+    );
+  }
+
+  const confirmed = standing === 'latest';
+  return (
+    <div
+      data-testid="about-version-status"
+      data-standing={standing}
+      className={`flex items-center justify-between px-4 py-3 rounded-2xl border text-xs font-extrabold ${
+        confirmed
+          ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70 text-emerald-800 dark:text-emerald-300'
+          : 'bg-stone-50 dark:bg-white/5 border-stone-200 dark:border-white/10 text-slate-700 dark:text-slate-300'
+      }`}
+    >
+      <span className="flex items-center gap-2">
+        {confirmed && <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0" />}
+        {confirmed
+          ? ar
+            ? 'أنت تستخدم أحدث إصدار مستقر'
+            : 'You are running the latest stable release'
+          : ar
+            ? 'الإصدار الحالي'
+            : 'Installed version'}
+      </span>
+      <span
+        className={`font-mono text-[11px] px-2 py-0.5 rounded text-white ${confirmed ? 'bg-emerald-700' : 'bg-slate-700'}`}
+      >
+        v{APP_VERSION}
+      </span>
+    </div>
+  );
 };
 
 /** Desktop app only: shown when this build can update itself. */
@@ -133,8 +190,6 @@ const UpdatesSection: React.FC<{ lang: AppLanguage; onClose: () => void }> = ({ 
 
 export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({ isOpen, onClose, lang }) => {
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  const updateAvailable = useDesktopUpdateStore((s) => s.status === 'available');
-  const newerVersion = useDesktopUpdateStore((s) => s.info?.version);
   useFocusTrap(dialogRef, isOpen, onClose);
 
   if (!isOpen) return null;
@@ -227,28 +282,7 @@ export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({ isOpen, on
 
           <UpdatesSection lang={lang} onClose={onClose} />
 
-          {/* Version Status Pill */}
-          {updateAvailable ? (
-            <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/70 text-xs font-extrabold text-amber-900 dark:text-amber-200">
-              <span>
-                {lang === 'ar'
-                  ? `يتوفر إصدار أحدث (v${newerVersion}) وأنت على v${APP_VERSION}`
-                  : `A newer version (v${newerVersion}) is available; you are on v${APP_VERSION}`}
-              </span>
-            </div>
-          ) : (
-            <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 text-xs font-extrabold text-emerald-800 dark:text-emerald-300">
-              <span className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0" />
-                {lang === 'ar'
-                  ? `أنت تستخدم أحدث إصدار مستقر (الإصدار v${APP_VERSION})`
-                  : `You are running the latest stable release (v${APP_VERSION})`}
-              </span>
-              <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-emerald-700 text-white">
-                v{APP_VERSION}
-              </span>
-            </div>
-          )}
+          <VersionStatus lang={lang} />
 
           {/* Release Notes / Changelog */}
           <div className="space-y-3">
