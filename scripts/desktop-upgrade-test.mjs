@@ -29,6 +29,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -82,6 +83,13 @@ function closeDebugPort() {
     `Remove-ItemProperty -Path '${DEBUG_POLICY}' -Name 'namat-studio.exe' -ErrorAction SilentlyContinue; exit 0`
   );
 }
+
+/** What the app itself says, such as a panic, and what Windows wrote down about crashes. */
+const APP_LOG = join(mkdtempSync(join(tmpdir(), 'namat-log-')), 'app.log');
+const crashes = () =>
+  powershell(
+    `Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1, 2; StartTime = (Get-Date).AddMinutes(-10) } -MaxEvents 8 -ErrorAction SilentlyContinue | ForEach-Object { $_.ProviderName + ': ' + $_.Message } | Out-String -Width 600; exit 0`
+  );
 
 /** For a failure: is the app running, and with which web view arguments? */
 const processes = () =>
@@ -154,7 +162,10 @@ function isAdministrator(work) {
  * and change the very thing this test looks at. Only then it is photographed, and only then connected to.
  */
 async function start(stage, files = [], { mayBeBroken = false } = {}) {
-  spawn(PROGRAM, files, { detached: true, stdio: 'ignore' }).unref();
+  const log = openSync(APP_LOG, 'a');
+  const app = spawn(PROGRAM, files, { detached: true, stdio: ['ignore', log, log] });
+  app.on('exit', (code) => console.log(`${stage}: the app ended with ${code}`));
+  app.unref();
   await until('the app window', 60, async () => {
     const targets = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json();
     return targets.some((target) => target.type === 'page' && target.url.includes('tauri.localhost'));
@@ -357,7 +368,11 @@ try {
   await main();
 } catch (error) {
   console.error(`FAILED: ${error.message}`);
-  if (process.platform === 'win32') console.error(processes());
+  if (existsSync(APP_LOG)) {
+    console.error(`the app wrote:\n${readFileSync(APP_LOG, 'utf8')}`);
+    console.error(`running:\n${processes()}`);
+    console.error(`errors in the Windows log:\n${crashes()}`);
+  }
   process.exitCode = 1;
 } finally {
   if (armed) closeDebugPort();
