@@ -32,6 +32,10 @@ on:
         description: 'Build nothing: only the control and the button, with published versions'
         type: boolean
         default: false
+      probe:
+        description: 'Only try what this published version does on Windows (scripts/desktop/probe.mjs)'
+        type: string
+        default: ''
       trial:
         description: 'Trying things out: a failed test is only in its log, the run stays green and nobody is mailed'
         type: boolean
@@ -57,6 +61,27 @@ permissions:
   contents: read
 
 jobs:
+  probe:
+    if: inputs.probe
+    continue-on-error: true
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: ./.github/actions/newest-webview2
+      - uses: ./.github/actions/no-web-server
+      - run: node scripts/desktop/probe.mjs ${{ inputs.probe }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-pictures
+          path: shots
+
   windows:
     if: github.event_name != 'release' && !inputs.only_published
     runs-on: windows-latest
