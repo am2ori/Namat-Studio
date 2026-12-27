@@ -17,6 +17,12 @@ const layerOf = (node: Node): HTMLElement | null => {
 function putAway(sheet: HTMLElement, layer: HTMLElement): void {
   if (layer.lastElementChild !== sheet) layer.append(sheet);
   layer.classList.remove('selecting');
+  letSelect(sheet, false);
+}
+
+/** Next to the word that was reached, the sheet takes part in the selection: then the word is selected to its end. */
+function letSelect(sheet: HTMLElement, yes: boolean): void {
+  sheet.style.userSelect = sheet.style.webkitUserSelect = yes ? 'text' : '';
 }
 
 const putAllAway = () => layers.forEach(putAway);
@@ -61,6 +67,7 @@ function listen(signal: AbortSignal): void {
       while (word.parentNode && word.parentNode !== layer) word = word.parentNode;
       const next = movesStart ? word : word.nextSibling;
       if (next !== sheet) layer.insertBefore(sheet, next);
+      letSelect(sheet, true);
     },
     { signal }
   );
