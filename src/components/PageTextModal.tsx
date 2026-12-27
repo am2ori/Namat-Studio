@@ -128,6 +128,7 @@ export const PageTextModal: React.FC<PageTextModalProps> = ({
             <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-900 p-1 rounded-xl">
               <button
                 type="button"
+                aria-pressed={scope === 'page'}
                 onClick={() => setScope('page')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition ${
                   scope === 'page'
@@ -139,6 +140,7 @@ export const PageTextModal: React.FC<PageTextModalProps> = ({
               </button>
               <button
                 type="button"
+                aria-pressed={scope === 'all'}
                 onClick={() => setScope('all')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition ${
                   scope === 'all'
@@ -164,6 +166,7 @@ export const PageTextModal: React.FC<PageTextModalProps> = ({
           <textarea
             readOnly
             dir="auto"
+            aria-label={tx.title}
             value={displayedText.trim() ? displayedText : tx.noText}
             className="flex-1 w-full min-h-[260px] p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-sm font-medium leading-relaxed resize-none focus:outline-none select-text"
           />

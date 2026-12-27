@@ -7,7 +7,8 @@ $form.Add_MouseDown({
   $list = New-Object System.Collections.Specialized.StringCollection
   $Files | ForEach-Object { [void]$list.Add($_) }
   $data.SetFileDropList($list)
-  [void]$form.DoDragDrop($data, [System.Windows.Forms.DragDropEffects]::Copy)
+  $effect = $form.DoDragDrop($data, [System.Windows.Forms.DragDropEffects]::Copy)
+  Write-Host "      the drag ended: $effect"
   $form.Close()
 })
 [void]$form.ShowDialog()

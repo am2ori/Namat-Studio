@@ -57,6 +57,9 @@ export async function windowsComputer({ program }) {
       `Set-ItemProperty -Path '${DEBUG_POLICY}' -Name '${image}' -Value '--remote-debugging-port=${DEBUG_PORT}'`
   );
 
+  // Both languages, as on a computer of a user who types both.
+  powershell('Set-WinUserLanguageList en-US, ar-SA -Force');
+
   const hands = spawn('powershell.exe', script('windows-hands.ps1'), { stdio: ['pipe', 'pipe', 'inherit'] });
   const waiting = [];
   createInterface({ input: hands.stdout }).on('line', (line) => {
@@ -105,16 +108,20 @@ export async function windowsComputer({ program }) {
     for (const key of keys.reverse()) await ask({ do: 'keyup', key });
     await sleep(350);
   };
+  /** Changes the language as the user does, with the Windows key and Space. */
   const keyboard = async (language) => {
-    const window = await main();
-    if (!window) return;
-    const [layout, answer] = language === 'ar' ? ['00000401', 0x401] : ['00000409', 0x409];
-    await ask({ do: 'layout', layout, id: window.id });
-    await until(
-      `the ${language} keyboard`,
-      5,
-      async () => (await ask({ do: 'layoutof', id: window.id })) === answer
-    );
+    const wanted = language === 'ar' ? 0x01 : 0x09; // whatever the country
+    let answer;
+    for (let i = 0; i < 6; i += 1) {
+      answer = await ask({ do: 'language' });
+      if ((answer & 0x3ff) === wanted) return;
+      await ask({ do: 'keydown', key: 0x5b });
+      await ask({ do: 'keydown', key: 0x20 });
+      await ask({ do: 'keyup', key: 0x20 });
+      await ask({ do: 'keyup', key: 0x5b });
+      await sleep(1800); // the list of languages goes away again
+    }
+    throw new Error(`the keyboard stays at language 0x${answer.toString(16)}`);
   };
 
   const computer = {
@@ -189,7 +196,8 @@ export async function windowsComputer({ program }) {
       const source = await until('the window to drag from', 20, async () =>
         (await windows()).find((w) => w.title === 'NamatDragSource')
       );
-      await sleep(500);
+      await sleep(1000);
+      await look('source');
       await move(70, 70, { from: source });
       await ask({ do: 'down', button: 'left' });
       for (let i = 1; i <= 12; i += 1) {
@@ -222,6 +230,11 @@ export async function windowsComputer({ program }) {
       await sleep(1500);
     },
     others,
+    /** For the log, when a check fails. */
+    describe: async () =>
+      (await windows())
+        .map((w) => `${w.kind} «${w.title}» ${w.width}x${w.height} at ${w.x},${w.y}`)
+        .join('; '),
     title: async () => (await main())?.title,
     size: main,
     fileDialog: async () => (await others()).find((w) => w.kind === '#32770'),

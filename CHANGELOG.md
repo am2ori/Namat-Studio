@@ -53,6 +53,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Selecting text on a page with the mouse no longer jumps to the next line, or lets go of the text, when the pointer passes
   the end of the line.
 - Desktop app on Linux: copy, cut, paste, select all and undo work in every text box with an Arabic keyboard.
+- Desktop app, first start: the whole window is on the screen, in its middle. On a laptop its lower part, with the page
+  numbers and the zoom, was behind the task bar.
+- Desktop app on Linux and macOS: a read-only file is left alone, and the app asks for another place.
 - Files under «Recent files» can be reached and opened with the keyboard.
 - Buttons that are switched on (tool, view, colour) and the fields under «Tools & Save» tell screen readers what they are.
 

@@ -304,6 +304,9 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
   return (
     <div
       ref={containerRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label={lang === 'ar' ? 'عرض الشرائح' : 'Slideshow'}
       onMouseMove={wakeControls}
       onPointerDown={wakeControls}
       className="fixed inset-0 z-[100] bg-[#070b14] text-white flex flex-col items-center justify-center overflow-hidden select-none"
@@ -763,6 +766,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
         {/* Laser Pointer Toggle */}
         <button
           type="button"
+          aria-pressed={interactionTool === 'laser'}
           onClick={() => setInteractionTool((prev) => (prev === 'laser' ? 'none' : 'laser'))}
           className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition shrink-0 ${
             interactionTool === 'laser'
@@ -777,6 +781,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
         {/* Live Slide Pen Toggle */}
         <button
           type="button"
+          aria-pressed={interactionTool === 'pen'}
           onClick={() => setInteractionTool((prev) => (prev === 'pen' ? 'none' : 'pen'))}
           className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition shrink-0 ${
             interactionTool === 'pen'
@@ -808,6 +813,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
         <div className="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded-xl shrink-0">
           <button
             type="button"
+            aria-pressed={isAutoPlaying}
             onClick={() => setIsAutoPlaying((prev) => !prev)}
             className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-extrabold whitespace-nowrap transition ${
               isAutoPlaying ? 'bg-emerald-700 text-white' : 'hover:bg-slate-700 text-slate-300'

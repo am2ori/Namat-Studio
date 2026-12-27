@@ -446,6 +446,7 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
+                    aria-pressed={pageNumbers.enabled && pageNumbers.format === 'arabic'}
                     onClick={() => onChangePageNumbers({ ...pageNumbers, format: 'arabic', enabled: true })}
                     className={`py-2 px-3 rounded-xl text-xs font-bold border transition ${
                       pageNumbers.format === 'arabic'
@@ -457,6 +458,7 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
                   </button>
                   <button
                     type="button"
+                    aria-pressed={pageNumbers.enabled && pageNumbers.format === 'numeric'}
                     onClick={() => onChangePageNumbers({ ...pageNumbers, format: 'numeric', enabled: true })}
                     className={`py-2 px-3 rounded-xl text-xs font-bold border transition ${
                       pageNumbers.format === 'numeric'

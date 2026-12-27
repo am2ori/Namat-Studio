@@ -840,9 +840,11 @@ export function useDocumentSession() {
         Pick<OpenPdfDocumentTab, 'fileName' | 'desktopFilePath' | 'fileHandle' | 'diskFingerprint'>
       >
     ) => {
+      // What is not known about the new place stays as it was: a file that is written over keeps its name.
+      const known = Object.fromEntries(Object.entries(place).filter(([, value]) => value !== undefined));
       setOpenDocs((prev) =>
         prev.map((d) =>
-          d.id === tabId ? { ...d, ...place, savedState: saved, savedSignature: editSignature(saved) } : d
+          d.id === tabId ? { ...d, ...known, savedState: saved, savedSignature: editSignature(saved) } : d
         )
       );
       if (tabId !== activeDocIdRef.current) return;

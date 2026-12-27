@@ -55,9 +55,11 @@ async function probe(place, layout, spec) {
           if (cmd === 'drain_pending_files') {
             if (!first) return [];
             first = false;
-            return [{ name: 'x.pdf', fullPath: 'C:/x.pdf', bytes: pdf }];
+            return [{ name: 'x.pdf', fullPath: 'C:/x.pdf' }];
           }
+          if (cmd === 'read_opened_file') return new Uint8Array(pdf).buffer;
           window.__did.push(cmd);
+          if (cmd === 'print_pdf') return 'pages'; // as on Windows
           return cmd === 'open_pdf_files' ? [] : cmd === 'updater_enabled' ? false : null;
         },
       };

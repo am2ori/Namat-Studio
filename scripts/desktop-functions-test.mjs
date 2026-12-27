@@ -282,6 +282,12 @@ for (const arabic of [false, true]) {
       await until('the changed file on the disk', 10, () => !readFileSync(file).equals(before));
       say('the saved file has its 3 pages', (await saved(file)) === 3);
       await nothingElseOpens('Ctrl+S');
+      say('the tab keeps its name', (await tabs())[0]?.includes('save.pdf'));
+      const once = readFileSync(file);
+      await click('أضف علامة صح'); // more work, saved to the same place without a question
+      await computer.press('Control+KeyS');
+      await until('the file changed again', 10, () => !readFileSync(file).equals(once));
+      await nothingElseOpens('the second Ctrl+S');
       await computer.press('Control+Shift+KeyS');
       await computer.chooseFile(copy);
       await until('the copy on the disk', 10, () => existsSync(copy));
@@ -728,6 +734,17 @@ check('a file of 60 MB opens and saves without a long wait', async () => {
 });
 
 check(
+  'the whole window is on the screen when the app starts for the first time',
+  async () => {
+    await start([await makePdf('first.pdf')]);
+    const { y, height } = await computer.size();
+    const room = await computer.page(() => window.screen.availTop + window.screen.availHeight);
+    say(`the window ends at ${y + height}, the free screen at ${room}`, y >= -1 && y + height <= room + 10);
+  },
+  WINDOWS ? 'its lower part is behind the task bar' : null
+);
+
+check(
   'About: the version and whether there is a newer one, no history',
   async () => {
     await start();
@@ -752,6 +769,8 @@ for (const { name, body, fault } of checks.filter((c) => only.test(c.name))) {
     await body();
   } catch (error) {
     problem = error.message.split('\n')[0];
+    if (!computer.running()) problem += `; the program is gone. ${computer.lastWords?.() ?? ''}`;
+    else if (computer.describe) console.log(`      windows: ${await computer.describe()}`);
     await computer.picture(join(shots, `FAILED ${name.replace(/[^\w+ -]/g, '')}.png`));
   }
   await computer.kill().catch((error) => (problem ??= `did not end: ${error.message}`));

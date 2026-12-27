@@ -191,6 +191,13 @@ fn validate(bytes: &[u8], kind: Kind) -> Result<(), String> {
 /// Atomic write: temp file in the same directory -> flush & sync -> size check -> rename.
 fn atomic_write(target: &Path, bytes: &[u8], kind: Kind) -> Result<(), String> {
     validate(bytes, kind)?;
+    // Unix lets a file be replaced that may not be written into. Who made it read-only does not expect that.
+    if target.exists() {
+        fs::OpenOptions::new()
+            .write(true)
+            .open(target)
+            .map_err(|e| format!("The file is write-protected: {e}"))?;
+    }
     let parent = target
         .parent()
         .ok_or_else(|| "Target path has no parent directory".to_string())?;
@@ -507,6 +514,24 @@ mod tests {
         assert_eq!(fs::read(&file).unwrap(), new);
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1); // nothing left behind
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn leaves_a_read_only_file_alone() {
+        let file = std::env::temp_dir().join(format!("namat-locked-{}.pdf", std::process::id()));
+        let old = b"%PDF-1.7 the old one %%EOF";
+        fs::write(&file, old).unwrap();
+        let open = fs::metadata(&file).unwrap().permissions();
+        let mut locked = open.clone();
+        locked.set_readonly(true);
+        fs::set_permissions(&file, locked).unwrap();
+        // The administrator of a Unix computer may write into it all the same.
+        if fs::OpenOptions::new().write(true).open(&file).is_err() {
+            assert!(atomic_write(&file, b"%PDF-1.7 the new one %%EOF", Kind::Pdf).is_err());
+            assert_eq!(fs::read(&file).unwrap(), old);
+        }
+        fs::set_permissions(&file, open).unwrap();
+        fs::remove_file(&file).unwrap();
     }
 
     #[test]

@@ -135,7 +135,7 @@ checks for the image on the page or re-opens the saved file and looks at the pix
 |---|---|
 | a pure function (geometry, text layout, fingerprint, page remapping, engine byte functions) | `tests/unit/` (Vitest, no browser) |
 | anything that needs a canvas, the DOM, IndexedDB in a real browser, or the saved file's pixels | `tests/e2e/` (Playwright; `helpers.ts` builds PDFs in memory and fakes the save picker) |
-| a new button, menu entry or dialog | nothing: `npm run test:controls` finds it, presses it in Arabic and English, fails if it does nothing, and writes what it did to `test-results/controls/` |
+| a new button, menu entry or dialog | nothing: `npm run test:controls` finds it, presses it in Arabic and English, fails if it does nothing, and writes what it did to `controls-report/` |
 | what only the real desktop program can show (system dialogs, printing, keyboard layouts, closing, links, dropping) | `scripts/desktop-functions-test.mjs` (Desktop workflow, on Windows and Linux) |
 | the Windows host | `desktop-host/tests/host-security.sh` |
 

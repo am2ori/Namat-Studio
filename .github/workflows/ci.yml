@@ -94,4 +94,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-results-${{ strategy.job-index }}
-          path: test-results/
+          path: |
+            test-results/
+            controls-report/

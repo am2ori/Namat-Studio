@@ -291,6 +291,7 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
           <div className="grid grid-cols-3 gap-1.5 bg-slate-100 dark:bg-slate-900 p-1.5 rounded-xl">
             <button
               type="button"
+              aria-pressed={mode === 'draw'}
               onClick={() => setMode('draw')}
               className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs sm:text-sm font-bold transition ${
                 mode === 'draw'
@@ -303,6 +304,7 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
             </button>
             <button
               type="button"
+              aria-pressed={mode === 'type'}
               onClick={() => setMode('type')}
               className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs sm:text-sm font-bold transition ${
                 mode === 'type'
@@ -315,6 +317,7 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
             </button>
             <button
               type="button"
+              aria-pressed={mode === 'upload'}
               onClick={() => setMode('upload')}
               className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs sm:text-sm font-bold transition ${
                 mode === 'upload'
@@ -336,6 +339,7 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
                   <button
                     key={c.value}
                     type="button"
+                    aria-pressed={penColor === c.value}
                     onClick={() => setPenColor(c.value)}
                     className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border transition ${
                       penColor === c.value
@@ -373,8 +377,9 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
                 )}
                 <button
                   type="button"
+                  disabled={!hasDrawn}
                   onClick={initCanvas}
-                  className="absolute top-2 end-2 flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition"
+                  className="absolute top-2 end-2 flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition disabled:opacity-40"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   {tx.clearBtn}

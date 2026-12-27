@@ -4,7 +4,16 @@
  * dbus-daemon, xdotool, wmctrl, xclip, setxkbmap, x11-utils, scrot, poppler-utils and webkit2gtk-driver.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,6 +60,8 @@ export async function linuxComputer({ program, work }) {
   const xdo = (...args) => run('xdotool', args.map(String));
   xdo('getmouselocation'); // fails here and not later when there is no display
 
+  const words = join(work, 'program.log');
+  const log = openSync(words, 'a');
   let driver;
   let session;
   async function ask(method, path, body) {
@@ -69,10 +80,17 @@ export async function linuxComputer({ program, work }) {
   const windows = () =>
     [
       ...run('xwininfo', ['-root', '-tree']).matchAll(
-        /^\s+(0x\w+) (?:"(.*)"|\(has no name\)): \((.*?)\)\s+(\d+)x(\d+)\+/gm
+        /^\s+(0x\w+) (?:"(.*)"|\(has no name\)): \((.*?)\)\s+(\d+)x(\d+)\S+\s+\+-?\d+\+(-?\d+)/gm
       ),
     ]
-      .map(([, id, title = '', kind, width, height]) => ({ id, title, kind, width: +width, height: +height }))
+      .map(([, id, title = '', kind, width, height, y]) => ({
+        id,
+        title,
+        kind,
+        width: +width,
+        height: +height,
+        y: +y,
+      }))
       .filter((w) => w.width > 20 && w.height > 20 && /namat/i.test(w.kind))
       .filter((w) => /IsViewable/.test(run('xwininfo', ['-id', w.id])));
   const main = () => windows().find((w) => w.title.startsWith('Namat Studio — '));
@@ -102,7 +120,7 @@ export async function linuxComputer({ program, work }) {
       await sleep(200);
       driver = spawn('WebKitWebDriver', [`--port=${DRIVER_PORT}`], {
         env: { ...env, TAURI_AUTOMATION: 'true', TAURI_WEBVIEW_AUTOMATION: 'true' },
-        stdio: 'ignore',
+        stdio: ['ignore', log, log],
         cwd: work,
       });
       await until('the driver', 10, () => fetch(`http://127.0.0.1:${DRIVER_PORT}/status`));
@@ -226,6 +244,8 @@ export async function linuxComputer({ program, work }) {
     link: () => (existsSync(links) ? readFileSync(links, 'utf8').trim().split('\n').at(-1) : null),
     forgetLinks: () => rmSync(links, { force: true }),
     running,
+    /** The last things the program said on its way out. */
+    lastWords: () => readFileSync(words, 'utf8').trim().split('\n').slice(-12).join('\n'),
     async closeButton() {
       run('wmctrl', ['-i', '-c', main().id]);
       await sleep(500);

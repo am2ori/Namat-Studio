@@ -143,6 +143,27 @@ test.describe('saving', () => {
     );
   });
 
+  test('a saved file keeps its name and its place: the next Ctrl+S writes there again', async ({ page }) => {
+    const desktop = await startDesktop(page, {
+      [FILE]: await makeSamplePdf(3),
+      [OTHER]: await makeSamplePdf(2),
+    });
+    await pageShown(page, '1 / 2');
+    for (const [i, watermark] of ['FIRST', 'SECOND'].entries()) {
+      await edit(page, watermark);
+      await page.keyboard.press('Control+s');
+      await expect(dot(page)).toHaveCount(0);
+      expect(desktop.count('save_pdf_overwrite')).toBe(i + 1);
+      await expect(tabs(page).nth(1)).toHaveText('other.pdf');
+      await page.keyboard.press('Control+Tab'); // and it is still so after looking at another file
+      await pageShown(page, '1 / 3');
+      await page.keyboard.press('Control+Tab');
+      await pageShown(page, '1 / 2');
+      await expect(tabs(page).nth(1)).toHaveText('other.pdf');
+    }
+    expect(desktop.count('save_file_as')).toBe(0);
+  });
+
   test('pressing Ctrl+S twice quickly writes once', async ({ page }) => {
     const desktop = await startDesktop(page, { [FILE]: await makeSamplePdf(3) });
     await pageShown(page, '1 / 3');

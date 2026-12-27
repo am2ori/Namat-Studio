@@ -24,8 +24,6 @@ public static class Hands {
   [DllImport("user32.dll")] static extern void mouse_event(uint flags, int x, int y, int data, UIntPtr extra);
   [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
   [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint kind);
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr LoadKeyboardLayout(string id, uint flags);
-  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint thread);
   static string Text(Func<StringBuilder, int, int> read) { var b = new StringBuilder(512); read(b, 512); return b.ToString(); }
   public class Info { public long id; public string title; public string kind; public uint process; public int x, y, width, height; }
@@ -51,9 +49,15 @@ public static class Hands {
     bool extended = (key >= 0x21 && key <= 0x2E);
     keybd_event(key, (byte)MapVirtualKey(key, 0), (down ? 0u : 2u) | (extended ? 1u : 0u), UIntPtr.Zero);
   }
-  // 1 = every window of the app's thread may ask for it; 0x50 = WM_INPUTLANGCHANGEREQUEST
-  public static void Layout(string id, long window) { PostMessage(new IntPtr(window), 0x50, IntPtr.Zero, LoadKeyboardLayout(id, 1)); }
-  public static long LayoutOf(long window) { uint p; return GetKeyboardLayout(GetWindowThreadProcessId(new IntPtr(window), out p)).ToInt64() & 0xFFFF; }
+  [StructLayout(LayoutKind.Sequential)] struct Focus { public int Size, Flags; public IntPtr Active, Window, Capture, Menu, Moved, Caret; public Rect Place; }
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref Focus info);
+  // The language of the window that gets the keys now.
+  public static long Language() {
+    var focus = new Focus(); focus.Size = Marshal.SizeOf(focus);
+    GetGUIThreadInfo(0, ref focus);
+    uint p;
+    return GetKeyboardLayout(GetWindowThreadProcessId(focus.Window != IntPtr.Zero ? focus.Window : focus.Active, out p)).ToInt64() & 0xFFFF;
+  }
 }
 '@
 
@@ -77,8 +81,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'wheel' { [Hands]::Wheel($c.steps) }
       'keydown' { [Hands]::Key($c.key, $true) }
       'keyup' { [Hands]::Key($c.key, $false) }
-      'layout' { [Hands]::Layout($c.layout, $c.id) }
-      'layoutof' { $answer = [Hands]::LayoutOf($c.id) }
+      'language' { $answer = [Hands]::Language() }
       'type' { [System.Windows.Forms.SendKeys]::SendWait($c.text) }
       'names' {
         $root = [Windows.Automation.AutomationElement]::FromHandle([IntPtr]$c.id)
