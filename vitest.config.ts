@@ -4,6 +4,9 @@ export default defineConfig({
   test: {
     include: ['tests/unit/**/*.test.ts'],
     environment: 'node',
+    // The default 5 s is too short where a test loads a large library (PDF encryption: 0.4 s alone, over 5 s while all
+    // test files start at once on a busy computer).
+    testTimeout: 20_000,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json-summary'],
