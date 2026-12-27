@@ -5,7 +5,8 @@
  *   node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from latest --to new-setup.exe
  *     [--by-button] [--normal-user] [--expect-fault old|empty] [--shots <folder>]
  *
- * `--from` / `--to` take the path of an installer, a published version (2.2.1) or `latest`. `--shots` saves a picture of
+ * `--from` / `--to` take the path of an installer, a published version (2.2.1) or `latest`. `--from 2.2.1,2.2.2` is a
+ * computer that went through both: up to 2.2.2 its window still shows 2.2.1. `--shots` saves a picture of
  * the window at every stage.
  * `--by-button` updates with the button inside the app, from the real update server, so `--to` must be what that server
  * offers (`latest`).
@@ -369,7 +370,11 @@ async function main() {
   const expectFault = process.argv.includes('--expect-fault') && option('--expect-fault');
   if (expectFault && !['old', 'empty'].includes(expectFault)) fail('--expect-fault takes "old" or "empty"');
   const work = mkdtempSync(join(tmpdir(), 'namat-upgrade-'));
-  const from = await installerFor(option('--from'), work);
+  const [from, ...later] = await Promise.all(
+    option('--from')
+      .split(',')
+      .map((source) => installerFor(source, work))
+  );
   const to = await installerFor(option('--to'), work);
   const target = versionOf(to);
   const byButton = process.argv.includes('--by-button');
@@ -386,7 +391,7 @@ async function main() {
   armed = true;
   openDebugPort();
 
-  const oldVersion = install(from);
+  let oldVersion = install(from);
   let app = await start(`1-installed-${oldVersion}`, [first]);
   const { Browser: webView } = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/version`)).json();
   const how = [
@@ -401,6 +406,8 @@ async function main() {
   if (!before.embedded) fail('The old version does not show its own interface on a clean machine');
   await sleep(4000); // the old worker fills its cache, and the recent file is stored
   await stop(app);
+
+  for (const installer of later) oldVersion = install(installer, ['/UPDATE']);
 
   // Nobody updates after a single start. Up to 2.2.2 this start already goes through the old worker, so it may be broken.
   app = await start(`2-second-start-${oldVersion}`, [], { mayBeBroken: true });
