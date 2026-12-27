@@ -125,7 +125,7 @@ export const AppMenuBar: React.FC<AppMenuBarProps> = ({
         >
           <img src="/icon.svg" alt={t.brandShort} className="w-5 h-5 rounded-md shadow-sm shrink-0" />
           <span className="font-black text-xs text-white whitespace-nowrap">{t.brandShort}</span>
-          <span className="px-1.5 py-0.2 rounded bg-rose-500/20 border border-rose-400/40 text-rose-200 text-[10px] font-mono font-bold">
+          <span className="max-[900px]:hidden px-1.5 py-0.2 rounded bg-rose-500/20 border border-rose-400/40 text-rose-200 text-[10px] font-mono font-bold">
             v{APP_VERSION}
           </span>
         </button>

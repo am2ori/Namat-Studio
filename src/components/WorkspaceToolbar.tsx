@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -40,6 +40,8 @@ import {
 import { getTranslations } from '../i18n/translations';
 import { AppLanguage, AppWorkspaceTab, PageViewMode, ToolType } from '../types/pdf';
 import { getPlatform } from '../platform';
+import { useNeedsOwnRow } from '../hooks/useNeedsOwnRow';
+import { scrollSideways } from '../services/scrollSideways';
 import type { MenuId } from './AppMenuBar';
 
 /** Everything the toolbar can do. The toolbar only calls these; it knows nothing about how they work. */
@@ -89,7 +91,7 @@ interface WorkspaceToolbarProps {
 /**
  * The toolbar under the menu bar: mode pills (read / edit / pages / tools), the tools of the
  * current mode, and the primary actions (slideshow, lock, open, save with its dropdown).
- * Laid out so nothing wraps or overlaps at any window width.
+ * When the tools do not fit between the other two, they get a row of their own, so that all of them are in sight.
  */
 export function WorkspaceToolbar({
   lang,
@@ -106,9 +108,16 @@ export function WorkspaceToolbar({
   actions,
 }: WorkspaceToolbarProps) {
   const t = getTranslations(lang);
+  const barRef = useRef<HTMLDivElement>(null);
+  const toolsRef = useRef<HTMLDivElement>(null);
+  const ownRow = useNeedsOwnRow(barRef, toolsRef);
 
   return (
-    <div className="bg-white dark:bg-[#14161D] border-b border-stone-200 dark:border-white/10 px-2 sm:px-2.5 py-1 flex flex-wrap md:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 z-30 shadow-sm shrink-0 select-none cursor-default">
+    <div
+      ref={barRef}
+      data-testid="workspace-toolbar"
+      className={`bg-white dark:bg-[#14161D] border-b border-stone-200 dark:border-white/10 px-2 sm:px-2.5 py-1 flex flex-wrap ${ownRow ? '' : 'md:flex-nowrap'} items-center justify-between gap-1.5 sm:gap-2 z-30 shadow-sm shrink-0 select-none cursor-default`}
+    >
       {/* Left/Start: Compact Mode Switcher Pills */}
       {!isViewOnlyLocked ? (
         <div className="order-1 flex items-center bg-stone-100 dark:bg-[#0B0C0F] p-0.5 rounded-xl border border-stone-200/80 dark:border-white/10 shrink-0">
@@ -147,11 +156,19 @@ export function WorkspaceToolbar({
         </div>
       )}
 
-      {/* Center: Horizontally Scrollable Contextual Tools (dedicated full-width thumb row on phones < 768px) */}
-      <div className="order-3 md:order-2 basis-full md:basis-auto w-full md:w-auto flex items-center overflow-x-auto no-scrollbar pt-1 md:pt-0 py-0.5 border-t border-stone-200/70 dark:border-white/10 md:border-t-0 min-w-0 flex-1">
+      {/* Center: the tools of the mode. On phones (< 768px) always one row of their own that a thumb scrolls. */}
+      <div
+        onWheel={scrollSideways}
+        className={`order-3 basis-full w-full flex items-center overflow-x-auto no-scrollbar pt-1 py-0.5 border-t border-stone-200/70 dark:border-white/10 min-w-0 flex-1 ${
+          ownRow ? '' : 'md:order-2 md:basis-auto md:w-auto md:pt-0 md:border-t-0'
+        }`}
+      >
         {/* Centred when there is room; when the tools overflow, the row starts at the edge and scrolls.
             (justify-center on an overflowing row cuts off the buttons on the side scrolling cannot reach.) */}
-        <div className="flex items-center gap-1 mx-auto">
+        <div
+          ref={toolsRef}
+          className={`flex items-center gap-1 mx-auto ${ownRow ? 'md:flex-wrap md:justify-center' : ''}`}
+        >
           {(activeTab === 'read' || isViewOnlyLocked) && (
             <>
               {/* Page Layout Switcher Pills (Continuous Scroll / Single / Two-Page) */}
@@ -478,7 +495,7 @@ export function WorkspaceToolbar({
       </div>
 
       {/* Right/End: Primary Actions (Slideshow F5 + Lock View-Only + Open + Multi-Save Split Button) */}
-      <div className="order-2 md:order-3 flex items-center gap-1 sm:gap-1.5 shrink-0">
+      <div className={`order-2 ${ownRow ? '' : 'md:order-3'} flex items-center gap-1 sm:gap-1.5 shrink-0`}>
         {/* Slideshow Button */}
         <button
           type="button"

@@ -8,6 +8,7 @@ import {
   summarizeMatches,
   visibleMatchCount,
 } from '../services/searchSummary';
+import { scrollSideways } from '../services/scrollSideways';
 
 /** How many results the list draws at first, and how many more each "show more" adds. */
 const RESULTS_PAGE_SIZE = 200;
@@ -161,7 +162,10 @@ export function SearchBar({
       </div>
 
       {query.trim() && (
-        <div className="flex items-center gap-1 text-xs font-bold overflow-x-auto no-scrollbar max-w-full">
+        <div
+          onWheel={scrollSideways}
+          className="flex items-center gap-1 text-xs font-bold overflow-x-auto no-scrollbar max-w-full"
+        >
           <span className="text-slate-500 shrink-0">({matches.length}):</span>
           {pageChips.map(([pageNumber, count]) => (
             <button

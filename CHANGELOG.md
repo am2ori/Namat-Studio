@@ -70,6 +70,12 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - A page operation or an undo that waits for a large file to open no longer hits that file. Undo right after a page operation
   takes back exactly that one.
 - A small correction inside a long note counts as a change. The tab closed without asking, and it was lost.
+- The tools are all in sight at every window width. On a common laptop screen «Image», the shapes, undo and redo were cut off
+  at the end of the bar, with nothing to show that there was more. They now get a row of their own when they do not fit.
+- A window made narrow (half of the screen, for example) no longer ends up behind the page list. The list steps aside, and
+  comes back when there is room.
+- With many files open, the tab of the file on the screen is in sight, and the mouse wheel moves the row of tabs.
+- Slideshow on a small screen: «End show» and the other buttons at the end of the bar are no longer cut off.
 - Copies with a password: names and languages inside them stayed readable without it, and came out garbled with it.
 - Desktop app on Linux: copy, cut, paste, select all and undo work in every text box with an Arabic keyboard.
 - Desktop app, first start: the whole window is on the screen, in its middle. On a laptop its lower part, with the page

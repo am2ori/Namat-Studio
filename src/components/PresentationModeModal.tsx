@@ -32,6 +32,7 @@ import { isFullscreen as isFullscreenNow, setFullscreen } from '../services/full
 import { computeArrowGeometry, getArrowEndpoints } from '../services/annotationGeometry';
 import { LazyThumbFrame } from './LazyThumbFrame';
 import { getTranslations } from '../i18n/translations';
+import { scrollSideways } from '../services/scrollSideways';
 
 interface PresentationModeModalProps {
   isOpen: boolean;
@@ -671,7 +672,10 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
 
       {/* Filmstrip Slide Picker Popup */}
       {showFilmstrip && (
-        <div className="fixed bottom-20 inset-x-4 max-w-4xl mx-auto bg-slate-900/95 backdrop-blur-md border border-slate-700 rounded-2xl p-3 z-50 flex items-center gap-2.5 overflow-x-auto shadow-2xl">
+        <div
+          onWheel={scrollSideways}
+          className="fixed bottom-20 inset-x-4 max-w-4xl mx-auto bg-slate-900/95 backdrop-blur-md border border-slate-700 rounded-2xl p-3 z-50 flex items-center gap-2.5 overflow-x-auto shadow-2xl"
+        >
           {thumbnails.map((thumb, idx) => {
             const pNum = idx + 1;
             const active = pNum === currentPage;
@@ -717,7 +721,9 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
 
       {/* Floating Presenter Control Dock */}
       <div
-        className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-slate-900/90 backdrop-blur-md border border-slate-700/80 shadow-2xl transition-opacity duration-300 max-w-[96vw] overflow-x-auto no-scrollbar ${
+        onWheel={scrollSideways}
+        data-testid="slideshow-controls"
+        className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-slate-900/90 backdrop-blur-md border border-slate-700/80 shadow-2xl transition-opacity duration-300 max-w-[96vw] overflow-x-auto no-scrollbar md:w-max md:flex-wrap md:justify-center ${
           showControls || showFilmstrip ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       >

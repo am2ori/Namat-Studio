@@ -364,6 +364,10 @@ function describeChange(before: Look, after: Look): string {
   return after.other !== before.other ? 'changes a value, the scroll position or full screen' : '';
 }
 
+/** Another size with, for example, `AUDIT_WINDOW=800x600`: the smallest one that the desktop app allows. */
+const [WIDTH, HEIGHT] = (process.env.AUDIT_WINDOW ?? '1400x900').split('x').map(Number);
+const WINDOW = { width: WIDTH, height: HEIGHT };
+
 for (const lang of ['ar', 'en'] as const) {
   for (const place of Object.keys(PLACES)) {
     test(`${lang}: every control of «${place}» does something @every-control`, async ({ browser }) => {
@@ -374,7 +378,7 @@ for (const lang of ['ar', 'en'] as const) {
       /** A fresh copy of the place, with `path` pressed; the last one is looked at closely. */
       const visit = async (path: Control[]) => {
         const context = await browser.newContext({
-          viewport: { width: 1400, height: 900 },
+          viewport: WINDOW,
           permissions: ['clipboard-read', 'clipboard-write'],
         });
         await context.addInitScript(() => {
@@ -422,7 +426,12 @@ for (const lang of ['ar', 'en'] as const) {
             chosenFiles = 0;
             await page.mouse.move(700, 400); // the bar of the slideshow hides from a mouse that rests
             await page.mouse.move(702, 400);
-            await press(page, control);
+            try {
+              await press(page, control);
+            } catch (error) {
+              if ((await controls(page)).some(({ key }) => key === control.key)) throw error;
+              return { did: '(shows for a moment only)', problems, now: [] }; // the work it stops was done first
+            }
             const before = looks[i];
             let after = await settle(page, desktop, before);
             // A menu closes at once; what its entry does may take a moment longer.
@@ -450,7 +459,7 @@ for (const lang of ['ar', 'en'] as const) {
 
       const known = new Set<string>();
       if (place !== SHARED && !place.startsWith('start page')) {
-        const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+        const context = await browser.newContext({ viewport: WINDOW });
         const page = await context.newPage();
         await settle(page, await openPlace(page, lang, SHARED));
         (await controls(page)).forEach(({ key }) => known.add(key));

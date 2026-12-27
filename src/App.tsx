@@ -23,6 +23,7 @@ import { useAppActions } from './hooks/useAppActions';
 import { useCloseActions } from './hooks/useCloseActions';
 import { useContextMenus } from './hooks/useContextMenus';
 import { useDesktopShell } from './hooks/useDesktopShell';
+import { useSidebarFit } from './hooks/useSidebarFit';
 import { getPlatform } from './platform';
 import { WorkspaceMain } from './components/WorkspaceMain';
 import { ModalsHost } from './components/ModalsHost';
@@ -78,6 +79,8 @@ export function App() {
     hasUnsavedChanges: session.unsavedTabIds.size > 0,
     onCloseRequested: (closeWindow) => void closeOps.closeEverything(closeWindow),
   });
+
+  useSidebarFit();
 
   const { menuActions, toolbarActions, runShortcut } = useAppActions({
     session,
