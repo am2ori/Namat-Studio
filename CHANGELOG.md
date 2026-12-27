@@ -5,6 +5,22 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.3] - 2026-12-27
+
+### Fixed
+
+- Windows desktop app: after an in-app update the window kept showing the previous version. The update itself was installed,
+  but the app also kept a copy of its interface meant for the web version (a service worker) and went on showing that
+  copy. The desktop app no longer keeps one, and a computer that is stuck on an old interface repairs itself the first
+  time this version starts. Recent files and settings stay as they are, and a PDF opened by double-click still opens.
+- «About» no longer says "you are running the latest release" without having asked: it says so only after the update server
+  confirmed it, and otherwise just names the installed version.
+
+### Changed
+
+- Releases: the new Windows installer is now installed over the published release on a clean machine, and the build fails
+  unless the window then shows the new version (`scripts/desktop-upgrade-test.mjs`).
+
 ## [2.2.2] - 2026-12-21
 
 ### Fixed
