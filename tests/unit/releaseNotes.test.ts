@@ -62,6 +62,15 @@ describe('checkRelease', () => {
     expect(checkRelease(ok)).toEqual([]);
   });
 
+  it('rejects a desktop program version that differs from the interface version', () => {
+    const files = { 'src-tauri/tauri.conf.json': '2.1.0', 'src-tauri/Cargo.toml': '2.1.0' };
+    expect(checkRelease({ ...ok, desktopVersions: files })).toEqual([]);
+    expect(
+      checkRelease({ ...ok, desktopVersions: { ...files, 'src-tauri/tauri.conf.json': '2.0.0' } })
+    ).toEqual(['src-tauri/tauri.conf.json has version 2.0.0, not 2.1.0']);
+    expect(checkRelease({ ...ok, desktopVersions: { 'src-tauri/Cargo.toml': undefined } })).toHaveLength(1);
+  });
+
   it('rejects a tag that is not a version', () => {
     expect(checkRelease({ ...ok, tag: 'release-2' })[0]).toMatch(/not of the form/);
     expect(checkRelease({ ...ok, tag: '2.1.0' })[0]).toMatch(/not of the form/);

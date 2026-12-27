@@ -8,7 +8,8 @@ publishes.
 
 1. On `dev`, make sure CI is green.
 2. In `CHANGELOG.md` rename `## [Unreleased]` to `## [X.Y.Z]` (add a fresh empty `## [Unreleased]` above it).
-3. Set `"version": "X.Y.Z"` in `package.json` (and the lock file: `npm install --package-lock-only`), and add an
+3. Set `"version": "X.Y.Z"` in `package.json` (and the lock file: `npm install --package-lock-only`), the same version in
+   `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and the `namat-studio` entry of `src-tauri/Cargo.lock`, and add an
    entry for `X.Y.Z` at the top of `CHANGELOG` in `src/version.ts` (the changelog shown inside the app, Arabic and English).
 4. Check it locally: `node scripts/release-notes.mjs vX.Y.Z` prints the notes, or lists what is missing.
 5. Merge to `main`. When the push changes `version` in `package.json`, the Release workflow checks the version,
@@ -18,9 +19,12 @@ publishes.
    draft release containing the web build (`.zip`), `SHA256SUMS.txt`, a CycloneDX SBOM and signed build-provenance
    attestations, with the CHANGELOG section as notes. A tag containing `-` (for example `v3.0.0-rc.1`) is marked as a pre-release.
    The attestations need a public repository: while it is private that step is skipped and the release has no attestations.
-7. Read the draft, then press **Publish release**.
+7. Wait until the whole workflow is green. Its Windows job installs the published release on a clean machine, updates it
+   with the new installer and checks that the window shows the new version with the recent files kept. **If that step is
+   red, do not publish**: people who update would not get the new version.
+8. Read the draft, then press **Publish release**.
 
-If the workflow stops at its first step, the message says which of tag / `package.json` / `CHANGELOG.md` /
+If the workflow stops at its first step, the message says which of tag / `package.json` / `src-tauri` / `CHANGELOG.md` /
 `src/version.ts` disagree. Fix it, delete the tag (`git push origin :refs/tags/vX.Y.Z`) and tag again.
 
 To build the release of a tag that already exists without moving it (for example after fixing the workflow):
