@@ -114,8 +114,8 @@ checks for the image on the page or re-opens the saved file and looks at the pix
   switches after unsaved work is saved (`serviceWorkerUpdate.ts`, `UpdateBanner`). The previous build's cache is
   kept so a window nobody reloaded still finds its lazy chunks.
 - **The Tauri desktop app has no service worker.** Its interface is embedded in the program file, and a worker would keep
-  answering with the interface it cached first, so an updated program would show the old window (this happened up to
-  2.2.2). `registerServiceWorker` does nothing there, and `src-tauri/src/shell-init.js`, injected by `lib.rs` before any
+  answering in place of the program file: with the interface it cached first, or with an empty page (both happened up to
+  2.2.2, the empty page also on a second start without any update). `registerServiceWorker` does nothing there, and `src-tauri/src/shell-init.js`, injected by `lib.rs` before any
   page script, removes a worker left by an older version: it stops the cached page before it runs (so it cannot take the
   file the user double-clicked), removes the worker and its caches, and reloads. It has to live in the shell: the cached
   page is old code that cannot repair itself. Tests: `tests/e2e/desktop-stale-interface.spec.ts` in a browser, and

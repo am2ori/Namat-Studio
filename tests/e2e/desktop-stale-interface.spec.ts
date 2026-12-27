@@ -8,7 +8,8 @@ import { makeSamplePdf } from './helpers';
  * After an in-app update the program file is new, but versions up to 2.2.2 kept showing the interface their
  * service worker had cached (a 2.2.2 program with a 2.2.1 window). These tests rebuild that state in a plain
  * browser: the server plays the interface embedded in the program, and the worker cannot reach it, so it answers
- * from its cache. The same is checked with real installers by `scripts/desktop-upgrade-test.mjs`.
+ * from its cache. On other computers the worker got an empty page instead, and the window stayed empty: also here.
+ * The same is checked with real installers by `scripts/desktop-upgrade-test.mjs`.
  */
 const DIST = resolve(process.cwd(), 'dist');
 const SHELL_INIT = resolve(process.cwd(), 'src-tauri/src/shell-init.js');
@@ -27,6 +28,8 @@ let server: Server;
 let origin = '';
 /** Which interface the "program file" contains; visible in the page as `<meta name="test-build">`. */
 let embedded = 'old';
+/** What the old worker gets when it asks the "program file" for the page. */
+let workerGets: 'nothing' | 'an empty page' = 'nothing';
 
 test.describe.configure({ mode: 'serial' }); // the tests share the server and its `embedded` build
 
@@ -43,7 +46,11 @@ test.beforeAll(async () => {
     }
     if (path === '/sw.js') {
       // Filling the cache at install still works; answering a page from the program file does not.
-      body = `self.fetch = () => Promise.reject(new Error('unreachable'));\n${body.toString('utf8')}`;
+      const answer =
+        workerGets === 'nothing'
+          ? `Promise.reject(new Error('unreachable'))`
+          : `Promise.resolve(new Response('', { headers: { 'Content-Type': 'text/html' } }))`;
+      body = `self.fetch = () => ${answer};\n${body.toString('utf8')}`;
     }
     res.writeHead(200, {
       'Content-Type': MIME[extname(file)] ?? 'application/octet-stream',
@@ -54,6 +61,10 @@ test.beforeAll(async () => {
   await new Promise<void>((ok) => server.listen(0, 'localhost', ok));
   const addr = server.address();
   origin = `http://localhost:${typeof addr === 'object' && addr ? addr.port : 0}`;
+});
+
+test.beforeEach(() => {
+  workerGets = 'nothing';
 });
 
 test.afterAll(async () => {
@@ -166,6 +177,26 @@ test.describe('desktop interface after an update', () => {
     expect(await shownBuild(page)).toBe('new');
     expect(await leftovers(page)).toEqual({ workers: 0, controlled: false, caches: [] });
   });
+
+  for (const repair of [false, true]) {
+    test(`an empty window ${repair ? 'is repaired too' : 'stays empty without the repair (control)'}`, async ({
+      page,
+    }) => {
+      workerGets = 'an empty page';
+      await leaveOldInterfaceBehind(page);
+      await openInShell(page, { repair });
+      await page.goto(origin).catch(() => {});
+      if (repair) {
+        await appIsUp(page);
+        expect(await shownBuild(page)).toBe('new');
+        expect(await leftovers(page)).toEqual({ workers: 0, controlled: false, caches: [] });
+        expect(await keptUserData(page)).toEqual(['yes', 'my recent file']);
+      } else {
+        await page.waitForTimeout(2000);
+        expect(await page.evaluate(() => document.body.childElementCount)).toBe(0);
+      }
+    });
+  }
 
   test('a PDF opened by double-click survives the repair and is opened once, by the new interface', async ({
     page,

@@ -32,12 +32,12 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: '2.2.3',
     date: '2026-12-27',
     ar: [
-      'إصلاح مهم لنسخة ويندوز: بعد التحديث كانت النافذة تبقى على الإصدار القديم، والآن يظهر الإصدار الجديد مباشرة',
+      'إصلاح مهم لنسخة ويندوز: كانت النافذة تبقى على الإصدار القديم بعد التحديث، أو تفتح فارغة، والآن يظهر الإصدار الجديد مباشرة',
       'الأجهزة العالقة على واجهة قديمة تُصلح نفسها عند أول تشغيل، وملفاتك الأخيرة وإعداداتك تبقى كما هي',
       '«حول البرنامج» لا يقول إنك على أحدث إصدار إلا بعد التأكد من خادم التحديثات',
     ],
     en: [
-      'Important fix for Windows: after an update the window kept showing the old version; the new one now appears at once',
+      'Important fix for Windows: after an update the window kept showing the old version, or stayed empty; the new one now appears at once',
       'Computers stuck on an old interface repair themselves on first start; your recent files and settings stay as they are',
       '«About» says you have the latest version only after checking with the update server',
     ],
