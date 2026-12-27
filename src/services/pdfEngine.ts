@@ -6,6 +6,10 @@ import pdfjsWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
  * opening and viewing a file does not pay for it (see the bundle budget in `scripts/check-bundle-size.mjs`).
  */
 const loadPdfLib = () => import('pdf-lib');
+const loadEditablePdf = () => import('./editablePdf');
+
+const saveWithoutLeftovers = async (doc: PDFDocument, options?: SaveOptions) =>
+  (await loadEditablePdf()).saveWithoutLeftovers(doc, options);
 import type { PDFObject } from 'pdf-lib';
 import {
   PdfAnnotation,
@@ -19,7 +23,8 @@ import {
 import { ensureArabicFontsLoaded } from './fonts';
 import { computeArrowGeometry, getArrowEndpoints } from './annotationGeometry';
 import { detectTextDirection, wrapTextLines } from './textLayout';
-import { attachEditableMetadataToPdf, NAMAT_OVERLAY_KEY } from './editablePdf';
+import type { PDFDocument, SaveOptions } from 'pdf-lib';
+import { NAMAT_OVERLAY_KEY } from './editsMarker';
 
 // Configure PDF.js worker using Vite bundled asset URL
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl;
@@ -1244,19 +1249,10 @@ export async function exportPdfBytes(
   options: ExportPdfOptions = {}
 ): Promise<Uint8Array> {
   const mode = options.mode ?? 'flattened';
-  const { PDFDocument, PDFName, PDFDict, PDFArray, PDFBool, PDFStream, PDFRawStream, degrees } =
-    await loadPdfLib();
+  const { PDFName, PDFDict, PDFArray, PDFBool, PDFStream, PDFRawStream, degrees } = await loadPdfLib();
   // Canvas text must use the real Arabic fonts, not a fallback, or the file would differ from the screen.
   await ensureArabicFontsLoaded();
-  const loadOpts = options.password ? { password: options.password } : { ignoreEncryption: true };
-  let pdfDoc = await PDFDocument.load(originalBytes, loadOpts as Parameters<typeof PDFDocument.load>[1]);
-  if (options.password) {
-    // @cantoo/pdf-lib preserves /Encrypt on save() even after decrypting unless pages are copied into a fresh document.
-    const unlocked = await PDFDocument.create();
-    const copied = await unlocked.copyPages(pdfDoc, pdfDoc.getPageIndices());
-    copied.forEach((p) => unlocked.addPage(p));
-    pdfDoc = unlocked;
-  }
+  const pdfDoc = await openUnlocked(originalBytes, options.password);
 
   if (metadata.title) pdfDoc.setTitle(metadata.title);
   if (metadata.author) pdfDoc.setAuthor(metadata.author);
@@ -1389,11 +1385,20 @@ export async function exportPdfBytes(
   }
 
   if (mode === 'editable') {
+    // Drawing on a page also puts its own content between these two, to go again when the file is opened here.
+    const { context } = pdfDoc;
+    for (const ref of [
+      context.getPushGraphicsStateContentStream(),
+      context.getPopGraphicsStateContentStream(),
+    ]) {
+      context.lookup(ref, PDFStream).dict.set(PDFName.of(NAMAT_OVERLAY_KEY), PDFBool.True);
+    }
+    const { attachEditableMetadataToPdf } = await loadEditablePdf();
     await attachEditableMetadataToPdf(pdfDoc, annotations, formFields, watermark, pageNumbers, metadata);
-    return await pdfDoc.save({ useObjectStreams: false });
+    return await saveWithoutLeftovers(pdfDoc, { useObjectStreams: false });
   }
 
-  return await pdfDoc.save();
+  return await saveWithoutLeftovers(pdfDoc);
 }
 
 /**
@@ -1452,7 +1457,11 @@ const bytesToAscii = (bytes: Uint8Array, start: number, end: number): string => 
  * about to write and make sure they are a complete PDF with the page count we expect. Throws
  * `InvalidPdfOutputError` otherwise, so the caller can stop with the original file untouched.
  */
-export async function verifyPdfOutput(bytes: Uint8Array, expectedPageCount?: number): Promise<void> {
+export async function verifyPdfOutput(
+  bytes: Uint8Array,
+  expectedPageCount?: number,
+  password = ''
+): Promise<void> {
   if (!bytes || bytes.length < 16) throw new InvalidPdfOutputError('The generated PDF is empty');
   if (!bytesToAscii(bytes, 0, 1024).includes('%PDF-')) {
     throw new InvalidPdfOutputError('The generated file does not start with a PDF header');
@@ -1463,7 +1472,7 @@ export async function verifyPdfOutput(bytes: Uint8Array, expectedPageCount?: num
   const { PDFDocument } = await loadPdfLib();
   let pageCount: number;
   try {
-    const reopened = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+    const reopened = await PDFDocument.load(bytes, { password, updateMetadata: false });
     pageCount = reopened.getPageCount();
   } catch (err) {
     throw new InvalidPdfOutputError(
@@ -1479,18 +1488,13 @@ export async function verifyPdfOutput(bytes: Uint8Array, expectedPageCount?: num
 }
 
 /**
- * Load a PDF for page-level mutations. When a user password is present, decrypt and copy pages
- * into a fresh document so `/Encrypt` is stripped and subsequent saves/operations remain unlocked.
+ * Opens a PDF to work on. What it holds comes out unlocked, and it is saved without a lock. Many official files open
+ * for everybody and only restrict what may be done with them: their content is locked too, with an empty password.
+ * Fails when the file needs a password that was not given.
  */
-async function loadDocForPageOp(pdfBytes: Uint8Array, password?: string) {
+async function openUnlocked(pdfBytes: Uint8Array, password = '') {
   const { PDFDocument } = await loadPdfLib();
-  const loadOpts = password ? { password } : { ignoreEncryption: true };
-  const loaded = await PDFDocument.load(pdfBytes, loadOpts as Parameters<typeof PDFDocument.load>[1]);
-  if (!password) return loaded;
-  const clean = await PDFDocument.create();
-  const copied = await clean.copyPages(loaded, loaded.getPageIndices());
-  copied.forEach((p) => clean.addPage(p));
-  return clean;
+  return PDFDocument.load(pdfBytes, { password });
 }
 
 /**
@@ -1503,12 +1507,12 @@ export async function rotatePageBytes(
   password?: string
 ): Promise<Uint8Array> {
   const { degrees } = await loadPdfLib();
-  const doc = await loadDocForPageOp(pdfBytes, password);
+  const doc = await openUnlocked(pdfBytes, password);
   const page = doc.getPage(pageNumber - 1);
   const currentRotation = page.getRotation().angle;
   const nextRotation = (currentRotation + deltaDegrees + 360) % 360;
   page.setRotation(degrees(nextRotation));
-  return await doc.save();
+  return await saveWithoutLeftovers(doc);
 }
 
 export async function rotateAllPagesBytes(
@@ -1517,12 +1521,12 @@ export async function rotateAllPagesBytes(
   password?: string
 ): Promise<Uint8Array> {
   const { degrees } = await loadPdfLib();
-  const doc = await loadDocForPageOp(pdfBytes, password);
+  const doc = await openUnlocked(pdfBytes, password);
   for (const page of doc.getPages()) {
     const currentRotation = page.getRotation().angle;
     page.setRotation(degrees((currentRotation + deltaDegrees + 360) % 360));
   }
-  return await doc.save();
+  return await saveWithoutLeftovers(doc);
 }
 
 export async function deletePageBytes(
@@ -1530,12 +1534,12 @@ export async function deletePageBytes(
   pageNumber: number,
   password?: string
 ): Promise<Uint8Array> {
-  const doc = await loadDocForPageOp(pdfBytes, password);
+  const doc = await openUnlocked(pdfBytes, password);
   if (doc.getPageCount() <= 1) {
     throw new Error('لا يمكن حذف الصفحة الوحيدة في المستند / Cannot delete the only page in the document');
   }
   doc.removePage(pageNumber - 1);
-  return await doc.save();
+  return await saveWithoutLeftovers(doc);
 }
 
 export async function duplicatePageBytes(
@@ -1543,10 +1547,10 @@ export async function duplicatePageBytes(
   pageNumber: number,
   password?: string
 ): Promise<Uint8Array> {
-  const doc = await loadDocForPageOp(pdfBytes, password);
+  const doc = await openUnlocked(pdfBytes, password);
   const [copiedPage] = await doc.copyPages(doc, [pageNumber - 1]);
   doc.insertPage(pageNumber, copiedPage);
-  return await doc.save();
+  return await saveWithoutLeftovers(doc);
 }
 
 export async function movePageBytes(
@@ -1555,8 +1559,8 @@ export async function movePageBytes(
   toPageNumber: number,
   password?: string
 ): Promise<Uint8Array> {
-  const { PDFDocument } = await loadPdfLib();
-  const doc = await loadDocForPageOp(pdfBytes, password);
+  const { PDFName } = await loadPdfLib();
+  const doc = await openUnlocked(pdfBytes, password);
   const count = doc.getPageCount();
   if (
     fromPageNumber < 1 ||
@@ -1568,14 +1572,17 @@ export async function movePageBytes(
     return pdfBytes;
   }
 
-  const newDoc = await PDFDocument.create();
-  const order = Array.from({ length: count }, (_, idx) => idx);
-  const [removed] = order.splice(fromPageNumber - 1, 1);
-  order.splice(toPageNumber - 1, 0, removed);
-
-  const copiedPages = await newDoc.copyPages(doc, order);
-  copiedPages.forEach((p) => newDoc.addPage(p));
-  return await newDoc.save();
+  // The page moves inside the document, so that its form, bookmarks and links stay as they are. What it takes over
+  // from the group of pages it stands in has to go with it.
+  const page = doc.getPage(fromPageNumber - 1);
+  for (const name of ['Resources', 'MediaBox', 'CropBox', 'Rotate']) {
+    const inherited = page.node.getInheritableAttribute(PDFName.of(name));
+    if (inherited) page.node.set(PDFName.of(name), inherited);
+  }
+  doc.removePage(fromPageNumber - 1);
+  doc.context.assign(page.ref, page.node); // removing a page also deletes it
+  doc.insertPage(toPageNumber - 1, page);
+  return await saveWithoutLeftovers(doc);
 }
 
 export async function insertBlankPageBytes(
@@ -1583,11 +1590,11 @@ export async function insertBlankPageBytes(
   afterPageNumber: number,
   password?: string
 ): Promise<Uint8Array> {
-  const doc = await loadDocForPageOp(pdfBytes, password);
+  const doc = await openUnlocked(pdfBytes, password);
   const refPage = doc.getPage(Math.max(0, Math.min(doc.getPageCount() - 1, afterPageNumber - 1)));
   const { width, height } = refPage.getSize();
   doc.insertPage(afterPageNumber, [width, height]);
-  return await doc.save();
+  return await saveWithoutLeftovers(doc);
 }
 
 export async function mergePdfFilesBytes(
@@ -1595,15 +1602,14 @@ export async function mergePdfFilesBytes(
   additionalFilesBytes: Uint8Array[],
   password?: string
 ): Promise<Uint8Array> {
-  const { PDFDocument } = await loadPdfLib();
-  const mergedDoc = await loadDocForPageOp(baseBytes, password);
+  const mergedDoc = await openUnlocked(baseBytes, password);
   for (const fileBytes of additionalFilesBytes) {
-    const otherDoc = await PDFDocument.load(fileBytes, { ignoreEncryption: true });
+    const otherDoc = await openUnlocked(fileBytes);
     const indices = otherDoc.getPageIndices();
     const copied = await mergedDoc.copyPages(otherDoc, indices);
     copied.forEach((p) => mergedDoc.addPage(p));
   }
-  return await mergedDoc.save();
+  return await saveWithoutLeftovers(mergedDoc);
 }
 
 export async function extractPagesBytes(
@@ -1612,7 +1618,7 @@ export async function extractPagesBytes(
   password?: string
 ): Promise<Uint8Array> {
   const { PDFDocument } = await loadPdfLib();
-  const srcDoc = await loadDocForPageOp(pdfBytes, password);
+  const srcDoc = await openUnlocked(pdfBytes, password);
   const newDoc = await PDFDocument.create();
   const validIndices = pageNumbers.map((n) => n - 1).filter((idx) => idx >= 0 && idx < srcDoc.getPageCount());
 
@@ -1622,9 +1628,15 @@ export async function extractPagesBytes(
     );
   }
 
-  const copied = await newDoc.copyPages(srcDoc, validIndices);
+  // The other pages go first. A link to one of them would bring its content along, hidden in the new file.
+  const kept = [...new Set(validIndices)].sort((a, b) => a - b);
+  for (let i = srcDoc.getPageCount() - 1; i >= 0; i--) if (!kept.includes(i)) srcDoc.removePage(i);
+  const copied = await newDoc.copyPages(
+    srcDoc,
+    validIndices.map((index) => kept.indexOf(index))
+  );
   copied.forEach((p) => newDoc.addPage(p));
-  return await newDoc.save();
+  return await saveWithoutLeftovers(newDoc);
 }
 
 /**
@@ -1722,8 +1734,41 @@ export async function createSamplePdfBytes(): Promise<Uint8Array> {
 /** Locks a finished PDF behind a password (AES-256): it asks for the password to open, nothing else is restricted. */
 export async function protectPdfBytes(pdfBytes: Uint8Array, password: string): Promise<Uint8Array> {
   if (!password) throw new Error('A password is required / كلمة السر مطلوبة');
-  const { PDFDocument } = await loadPdfLib();
+  const {
+    PDFArray,
+    PDFCatalog,
+    PDFDict,
+    PDFDocument,
+    PDFHexString,
+    PDFPageLeaf,
+    PDFPageTree,
+    PDFStream,
+    PDFString,
+  } = await loadPdfLib();
   const doc = await PDFDocument.load(pdfBytes, { updateMetadata: false });
+
+  // pdf-lib locks only what it packs into streams. Text in the few objects that it writes as they are (the root of the
+  // document, its pages) would stay readable for anybody, and come out garbled in every reader, which unlocks it. So
+  // that text moves to objects of its own, and those are packed.
+  const holdsText = (value: unknown): boolean =>
+    value instanceof PDFString ||
+    value instanceof PDFHexString ||
+    (value instanceof PDFDict && value.values().some(holdsText)) ||
+    (value instanceof PDFArray && value.asArray().some(holdsText));
+  for (const [ref, object] of doc.context.enumerateIndirectObjects()) {
+    const isWrittenAsItIs =
+      object instanceof PDFStream ||
+      object instanceof PDFCatalog ||
+      object instanceof PDFPageTree ||
+      object instanceof PDFPageLeaf ||
+      ref.generationNumber !== 0;
+    const dict = object instanceof PDFStream ? object.dict : object;
+    if (!isWrittenAsItIs || !(dict instanceof PDFDict)) continue;
+    for (const [key, value] of dict.entries()) {
+      if (holdsText(value)) dict.set(key, doc.context.register(value));
+    }
+  }
+
   doc.encrypt({ userPassword: password, ownerPassword: password });
   return await doc.save();
 }

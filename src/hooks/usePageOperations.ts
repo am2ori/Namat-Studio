@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import type { AppLanguage, DocSnapshot, PdfFormField } from '../types/pdf';
 import {
   deletePageBytes,
@@ -43,7 +44,7 @@ export interface PageOperationsDeps {
  * result of the first one.
  */
 export function usePageOperations({ session, lang, recordHistory }: PageOperationsDeps) {
-  const { enqueue, getActiveDoc, replaceActiveDocument, jumpToPage, useVectorFontEngine } = session;
+  const { enqueueForActiveDoc, replaceActiveDocument, jumpToPage, useVectorFontEngine } = session;
 
   const change = (
     work: (doc: {
@@ -56,9 +57,7 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
       en: 'Could not change the pages',
     }
   ): Promise<void> =>
-    enqueue(async () => {
-      const doc = getActiveDoc();
-      if (!doc) return;
+    enqueueForActiveDoc(async (doc) => {
       try {
         const next = await work(doc);
         if (!next) return;
@@ -68,7 +67,7 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
           return next.remap(edits);
         });
         if (!shown) return;
-        recordHistory(before);
+        flushSync(() => recordHistory(before)); // an undo that waits in the queue has to know about it
         if (next.goToPage) jumpToPage(next.goToPage);
         showToast(next.message);
       } catch (err) {

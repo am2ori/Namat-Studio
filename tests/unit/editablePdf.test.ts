@@ -4,16 +4,15 @@ import {
   attachEditableMetadataToPdf,
   buildEditsEnvelope,
   extractEditablePdfState,
-  hasNamatEditsMarker,
   hexToPdfRgb,
   mergeRestoredFormFields,
   NAMAT_ANNOT_PREFIX,
   NAMAT_EDITS_SCHEMA_VERSION,
-  NAMAT_OVERLAY_KEY,
   parseEditsEnvelope,
   visualBoxToPdfRect,
   visualToPdfPoint,
 } from '../../src/services/editablePdf';
+import { hasNamatEditsMarker, NAMAT_OVERLAY_KEY } from '../../src/services/editsMarker';
 import type { PdfAnnotation, PdfFormField } from '../../src/types/pdf';
 
 const SAMPLE_ANNOTATIONS: PdfAnnotation[] = [
@@ -119,7 +118,7 @@ describe('editablePdf (Phase 2.2 standard /Annots + embedded JSON + clean restor
     expect(parseEditsEnvelope(JSON.stringify({ schemaVersion: 99, app: 'namat-studio' }))).toBeNull();
   });
 
-  it('merges saved form field values back by id or (pageNumber, fieldName)', () => {
+  it('puts saved answers back into the field with the same page and name, whatever its id is now', () => {
     const extracted: PdfFormField[] = [
       {
         id: 'f1',

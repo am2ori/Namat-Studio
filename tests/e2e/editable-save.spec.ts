@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { PDFDocument, PDFArray, PDFDict, PDFName } from 'pdf-lib';
+import { PDFDocument, PDFArray, PDFDict, PDFName, PDFStream, type PDFRawStream } from 'pdf-lib';
 import { installFakeSavePicker, makeSamplePdf, openPdf, readSaves } from './helpers';
-import { hasNamatEditsMarker } from '../../src/services/editablePdf';
+import { hasNamatEditsMarker } from '../../src/services/editsMarker';
 
 test('editable save embeds standard /Annots + JSON and restores edits across a fresh reopen without duplicating', async ({
   page,
@@ -53,4 +53,54 @@ test('editable save embeds standard /Annots + JSON and restores edits across a f
   await expect.poll(async () => (await readSaves(page)).length).toBe(1);
   const flattenedBytes = (await readSaves(page))[0];
   expect(hasNamatEditsMarker(flattenedBytes)).toBe(false);
+});
+
+test('opening and saving again and again leaves nothing behind: no growth, no picture of what was deleted', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await installFakeSavePicker(page);
+  const original = await makeSamplePdf(2);
+  const toolbar = page.locator('div.z-30.shadow-sm.shrink-0.border-b').first();
+  const save = async (): Promise<Buffer> => {
+    const before = (await readSaves(page)).length;
+    await page.keyboard.press('Control+s');
+    await expect.poll(async () => (await readSaves(page)).length).toBe(before + 1);
+    return (await readSaves(page))[before];
+  };
+  const picturesIn = async (file: Buffer) => {
+    const doc = await PDFDocument.load(file);
+    return doc.context
+      .enumerateIndirectObjects()
+      .filter(([, object]) => object instanceof PDFStream && object.dict.has(PDFName.of('ColorSpace')))
+      .length;
+  };
+
+  await openPdf(page, original, 'signed.pdf', 2);
+  await toolbar.getByRole('button', { name: 'تعديل وتوقيع' }).click();
+  await page.getByRole('button', { name: '✓', exact: true }).click();
+  const files = [await save()];
+  for (let i = 0; i < 3; i++) {
+    await openPdf(page, files[i], 'signed.pdf', 2);
+    files.push(await save());
+  }
+  const sizes = files.map((file) => file.length);
+  expect(Math.max(...sizes) - Math.min(...sizes), sizes.join()).toBeLessThan(100);
+  expect(await picturesIn(files[3])).toBeGreaterThan(0);
+
+  await openPdf(page, files[3], 'signed.pdf', 2);
+  await toolbar.getByRole('button', { name: 'تعديل وتوقيع' }).click();
+  await page.locator('main [data-page-number="1"] div.group.absolute').first().click();
+  await page.keyboard.press('Delete');
+  const without = await save();
+  expect(await picturesIn(without)).toBe(0);
+  expect(without.length).toBeLessThan(files[0].length);
+  // the page itself is as it was in the beginning
+  const contentOf = async (file: Buffer) => {
+    const doc = await PDFDocument.load(file);
+    const contents = doc.getPage(0).node.Contents();
+    const streams = contents instanceof PDFArray ? contents.asArray() : [contents];
+    return streams.map((ref) => (doc.context.lookup(ref) as PDFRawStream).getContents().length);
+  };
+  expect(await contentOf(without)).toEqual(await contentOf(original));
 });

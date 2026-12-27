@@ -27,7 +27,7 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
     setFormFields,
     setHistory,
     setSelectedAnnotationId,
-    enqueue,
+    enqueueForActiveDoc,
     replaceActiveDocument,
   } = session;
   const { setActiveTab, setActiveTool } = uiActions;
@@ -140,7 +140,7 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
   // Undo and redo wait for page operations that are still running, and go one step at a time.
   const latestHistory = useLatest(history);
   const step = (move: typeof undoHistory<DocSnapshot>) =>
-    enqueue(async () => {
+    enqueueForActiveDoc(async () => {
       const current = liveDocRef.current;
       const next = current && move(latestHistory.current, current);
       if (!next) return;

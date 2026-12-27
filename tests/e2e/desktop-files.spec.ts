@@ -213,6 +213,216 @@ test.describe('saving', () => {
   });
 });
 
+test.describe('no work is lost or mixed up', () => {
+  const restart = async (page: Page, desktop: Awaited<ReturnType<typeof startDesktop>>, open: string) => {
+    await desktop.restart();
+    await page.getByText(open).first().click();
+    await expect(tabs(page)).toHaveCount(1);
+  };
+  const watermark = async (page: Page) => {
+    await page.getByRole('button', { name: 'أدوات وحفظ' }).first().click();
+    const isOn = await page.locator('input[type=checkbox]').nth(0).isChecked();
+    return isOn ? page.getByPlaceholder(WATERMARK_INPUT).inputValue() : null;
+  };
+  const LONG_ENOUGH = 1800; // changes are written to "Recent files" a moment after they are made
+
+  test('after "save and close" the next start shows what was saved, not an older draft', async ({ page }) => {
+    const desktop = await startDesktop(page, { [FILE]: await makeSamplePdf(3) });
+    await pageShown(page, '1 / 3');
+    await edit(page, 'FIRST');
+    await page.waitForTimeout(LONG_ENOUGH);
+    await edit(page, 'SECOND');
+    await desktop.send('namat:close-requested');
+    await page.getByTestId('confirm-save').click();
+    await expect.poll(() => desktop.count('close_window')).toBe(1);
+    await restart(page, desktop, 'report.pdf');
+    await expect(dot(page)).toHaveCount(0);
+    expect(await watermark(page)).toBe('SECOND');
+  });
+
+  test('saving and looking at another file at once is remembered as saved', async ({ page }) => {
+    const desktop = await startDesktop(page, {
+      [OTHER]: await makeSamplePdf(2),
+      [FILE]: await makeSamplePdf(3),
+    });
+    await pageShown(page, '1 / 3');
+    await edit(page, 'FIRST');
+    await page.waitForTimeout(LONG_ENOUGH);
+    await edit(page, 'SECOND');
+    await page.keyboard.press('Control+s');
+    await expect(dot(page)).toHaveCount(0);
+    await page.keyboard.press('Control+Tab');
+    await pageShown(page, '1 / 2');
+    await restart(page, desktop, 'report.pdf');
+    await expect(dot(page)).toHaveCount(0);
+    expect(await watermark(page)).toBe('SECOND');
+  });
+
+  test('changes made right before looking at another file come back after a crash', async ({ page }) => {
+    const desktop = await startDesktop(page, {
+      [OTHER]: await makeSamplePdf(2),
+      [FILE]: await makeSamplePdf(3),
+    });
+    await pageShown(page, '1 / 3');
+    await edit(page, 'JUST NOW');
+    await page.keyboard.press('Control+Tab');
+    await pageShown(page, '1 / 2');
+    await page.waitForTimeout(300);
+    await restart(page, desktop, 'report.pdf');
+    await expect(dot(page)).toHaveCount(1);
+    expect(await watermark(page)).toBe('JUST NOW');
+  });
+
+  test('a file saved under another name and the original are two files from then on', async ({ page }) => {
+    const desktop = await startDesktop(page, { [FILE]: await makeSamplePdf(3) });
+    await pageShown(page, '1 / 3');
+    await edit(page, 'FOR THE CLIENT');
+    await page.waitForTimeout(LONG_ENOUGH);
+    desktop.saveTo = () => '/docs/client.pdf';
+    await page.keyboard.press('Control+Shift+s');
+    await expect(tabs(page).first()).toContainText('client.pdf');
+    await expect(dot(page)).toHaveCount(0);
+
+    await desktop.handOver(FILE); // the original again: it never had the change
+    await expect(tabs(page)).toHaveCount(2);
+    expect(await watermark(page)).toBeNull();
+    await page.keyboard.press('Control+Tab');
+    await expect(page.getByPlaceholder(WATERMARK_INPUT)).toHaveValue('FOR THE CLIENT');
+    await page.getByPlaceholder(WATERMARK_INPUT).fill('NOT SAVED');
+    await page.keyboard.press('Control+Tab');
+    await page.waitForTimeout(LONG_ENOUGH);
+
+    await restart(page, desktop, 'client.pdf');
+    await expect(dot(page)).toHaveCount(1);
+    expect(await watermark(page)).toBe('NOT SAVED');
+    await desktop.handOver(FILE);
+    await expect(tabs(page)).toHaveCount(2);
+    expect(await watermark(page)).toBeNull();
+    await expect(dot(page)).toHaveCount(1); // only the other one
+  });
+
+  test('a new document saved to the disk is in the recent files once', async ({ page }) => {
+    const desktop = await startDesktop(page);
+    await page.keyboard.press('Control+n');
+    await expect(tabs(page)).toHaveCount(1);
+    await page.waitForTimeout(LONG_ENOUGH);
+    desktop.saveTo = () => '/docs/letter.pdf';
+    await page.keyboard.press('Control+s');
+    await expect(tabs(page).first()).toContainText('letter.pdf');
+    await desktop.restart();
+    await expect(page.getByText('letter.pdf').first()).toBeVisible();
+    await expect(page.getByText('مستند-جديد-فارغ.pdf')).toHaveCount(0);
+  });
+
+  test('a file that another program changed is not overwritten without asking', async ({ page }) => {
+    const desktop = await startDesktop(page, { [FILE]: await makeSamplePdf(3) });
+    await pageShown(page, '1 / 3');
+    await edit(page, 'MINE');
+    const theirs = await makeSamplePdf(5);
+    desktop.disk.set(FILE, theirs);
+
+    await page.keyboard.press('Control+s');
+    await expect(question(page)).toContainText('report.pdf');
+    await page.getByTestId('confirm-cancel').click();
+    await expect(dot(page)).toHaveCount(1);
+    expect(desktop.disk.get(FILE)!.equals(theirs)).toBe(true);
+
+    desktop.saveTo = () => '/docs/mine.pdf';
+    await page.keyboard.press('Control+s');
+    await page.getByTestId('confirm-new').click();
+    await expect(tabs(page).first()).toContainText('mine.pdf');
+    await expect(dot(page)).toHaveCount(0);
+    expect(desktop.disk.get(FILE)!.equals(theirs)).toBe(true);
+
+    await desktop.handOver(FILE);
+    await expect(tabs(page)).toHaveCount(2);
+    await expect(page.getByText('الصفحات (5)')).toBeVisible();
+    await page.keyboard.press('Control+w');
+    await expect(tabs(page)).toHaveCount(1);
+
+    await edit(page, 'MINE AGAIN'); // back in mine.pdf, which nobody else touched
+    await page.keyboard.press('Control+s');
+    await expect(dot(page)).toHaveCount(0);
+    await edit(page, 'OVER IT');
+    desktop.disk.set('/docs/mine.pdf', theirs);
+    await page.keyboard.press('Control+s');
+    await page.getByTestId('confirm-original').click();
+    await expect(dot(page)).toHaveCount(0);
+    expect(desktop.disk.get('/docs/mine.pdf')!.equals(theirs)).toBe(false);
+  });
+
+  test('unsaved work on a file that changed since comes back as a copy, next to the file', async ({
+    page,
+  }) => {
+    const desktop = await startDesktop(page, { [FILE]: await makeSamplePdf(3) });
+    await pageShown(page, '1 / 3');
+    await edit(page, 'MY DRAFT');
+    await page.waitForTimeout(LONG_ENOUGH);
+    desktop.disk.set(FILE, await makeSamplePdf(5));
+    await desktop.restart();
+    await desktop.handOver(FILE);
+    await pageShown(page, '1 / 3');
+    await expect(toast(page)).toContainText('نسخة منفصلة');
+    expect(await watermark(page)).toBe('MY DRAFT');
+
+    await desktop.handOver(FILE); // the file itself
+    await expect(tabs(page)).toHaveCount(2);
+    await expect(page.getByText('الصفحات (5)')).toBeVisible();
+    await page.waitForTimeout(LONG_ENOUGH);
+    await desktop.restart(); // the draft is still there, and it is not the file
+    await page.getByText('report.pdf').first().click();
+    await expect(tabs(page)).toHaveCount(1);
+    await page.getByTestId('brand-home').click();
+    await expect(page.getByText('3 صفحات • آخر صفحة')).toHaveCount(1);
+    await expect(page.getByText('5 صفحات • آخر صفحة')).toHaveCount(1);
+  });
+
+  test('a page operation never hits a file that comes on the screen meanwhile', async ({ page }) => {
+    const desktop = await startDesktop(
+      page,
+      { [FILE]: await makeSamplePdf(3), [OTHER]: await makeSamplePdf(4) },
+      [FILE]
+    );
+    await pageShown(page, '1 / 3');
+    await page.getByRole('button', { name: 'الصفحات', exact: true }).first().click();
+    await page.evaluate(() => {
+      const digest = crypto.subtle.digest.bind(crypto.subtle);
+      crypto.subtle.digest = async (...args) => {
+        await new Promise((resolve) => setTimeout(resolve, 1500)); // a large file takes its time to open
+        return digest(...args);
+      };
+    });
+    await desktop.handOver(OTHER);
+    await page.waitForTimeout(500);
+    await page.getByRole('button', { name: 'تدوير الكل' }).click();
+    await expect(page.getByText('(4 صفحات)')).toBeVisible();
+    await expect(toast(page)).toContainText('ظهر ملف آخر');
+    await expect(dot(page)).toHaveCount(0);
+  });
+
+  test('undo right after a page operation takes back that one, and only that one', async ({ page }) => {
+    await startDesktop(page, { [FILE]: await makeSamplePdf(3) });
+    await pageShown(page, '1 / 3');
+    await page.getByTitle('تعديل وتوقيع').click();
+    await page.getByRole('button', { name: '✓', exact: true }).click();
+    const marks = page.locator('main [data-page-number="1"] div.group.absolute');
+    await expect(marks).toHaveCount(1);
+    await page.getByRole('button', { name: 'الصفحات', exact: true }).first().click();
+    await page.evaluate(() => {
+      const button = (name: string) =>
+        [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!;
+      button('صفحة فارغة').click();
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true, bubbles: true })
+      );
+    });
+    await page.waitForTimeout(1000);
+    await expect(page.getByText('(3 صفحات)')).toBeVisible();
+    await page.getByTitle('تعديل وتوقيع').click();
+    await expect(marks).toHaveCount(1);
+  });
+});
+
 test.describe('printing', () => {
   test('puts the pages of the document on paper with their edits, and nothing of the app', async ({
     page,

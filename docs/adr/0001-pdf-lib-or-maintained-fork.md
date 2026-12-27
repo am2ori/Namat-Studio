@@ -66,4 +66,5 @@ To reproduce the trial: copy the repo, change the `pdf-lib` entry in `package.js
 The second revisit trigger above was met when implementing **Phase 4.6 (password-protected PDFs)**.
 `package.json` now uses `"pdf-lib": "npm:@cantoo/pdf-lib@2.11.1"`. `vendor-pdflib` remains lazy-loaded
 so the initial JavaScript bundle size is unaffected; encrypted documents opened with a user password are
-unlocked in memory and written back as decrypted copies via `copyPages` into a fresh `PDFDocument`.
+unlocked in memory. Until 2.2.3 they were written back without the password; since then the document itself is locked again
+with the same one.

@@ -108,6 +108,8 @@ export interface DesktopShell {
    * longer there; `'unknown'` when the app was never given that file.
    */
   reopenFile(fullPath: string): Promise<OpenedFile | 'missing' | 'unknown'>;
+  /** What a file of this session holds on disk now. Rejects when it cannot be read. */
+  readAgain(fullPath: string): Promise<Uint8Array>;
   /** The user removed files from "Recent files" (`null`: all of them). */
   forgetFiles(fullPaths: string[] | null): Promise<void>;
 }

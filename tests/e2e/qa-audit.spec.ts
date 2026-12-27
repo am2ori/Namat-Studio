@@ -105,7 +105,7 @@ test.describe('QA Team Full Audit Suite', () => {
     expect(errors.pageErrors).toEqual([]);
   });
 
-  test('3. Password-protected PDF supports page operations (rotate + insert blank) and saves valid unlocked 3-page PDF', async ({
+  test('3. Password-protected PDF supports page operations (rotate + insert blank) and saves a valid 3-page PDF with the same password', async ({
     page,
   }) => {
     await installFakeSavePicker(page);
@@ -137,13 +137,12 @@ test.describe('QA Team Full Audit Suite', () => {
     await expect(page.getByText('(3 صفحات)')).toBeVisible({ timeout: 10000 });
     await expect(page.getByTestId('unsaved-dot')).toBeVisible();
 
-    // Save and verify the saved file is valid, unlocked, and has 3 pages
+    // Save and verify the saved file is valid, still locked, and has 3 pages
     await page.keyboard.press('Control+s');
     await expect.poll(async () => (await readSaves(page)).length, { timeout: 15000 }).toBe(1);
     const saved = (await readSaves(page))[0];
-    const reloaded = await PDFDocument.load(saved);
-    expect(reloaded.isEncrypted).toBe(false);
-    expect(reloaded.getPageCount()).toBe(3);
+    await expect(PDFDocument.load(saved)).rejects.toThrow('encrypted');
+    expect((await PDFDocument.load(saved, { password: 'namat123' })).getPageCount()).toBe(3);
   });
 
   test('4. Flatten & Export burns annotations permanently and strips /NamatEdits', async ({ page }) => {

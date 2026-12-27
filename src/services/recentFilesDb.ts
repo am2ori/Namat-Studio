@@ -197,6 +197,33 @@ export async function updateRecentFileMeta(id: string, patch: Partial<RecentPdfF
   }
 }
 
+/** Gives an entry another key, and changes its light record on the way. */
+export async function moveRecentFileRecord(
+  id: string,
+  newId: string,
+  patch: Partial<RecentPdfFileMeta>
+): Promise<void> {
+  try {
+    const db = await openRecentDb();
+    const tx = db.transaction([META_STORE, BLOB_STORE], 'readwrite');
+    for (const [name, change] of [
+      [META_STORE, patch],
+      [BLOB_STORE, {}],
+    ] as const) {
+      const store = tx.objectStore(name);
+      const get = store.get(id);
+      get.onsuccess = () => {
+        if (!get.result) return;
+        store.put({ ...get.result, ...change, id: newId });
+        store.delete(id);
+      };
+    }
+    await done(tx);
+  } catch (err) {
+    console.warn('Could not move a recent file in IndexedDB:', err);
+  }
+}
+
 export async function removeRecentFileRecord(id: string): Promise<void> {
   try {
     const db = await openRecentDb();

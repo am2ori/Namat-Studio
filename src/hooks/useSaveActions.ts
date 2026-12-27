@@ -16,7 +16,8 @@ import {
   type CompressionLevel,
   type CompressionSummary,
 } from '../services/compressPdf';
-import { editsOf } from '../services/dirtyState';
+import { askQuestion } from '../platform/confirmHost';
+import { editsOf, hasUnsavedChanges } from '../services/dirtyState';
 import { fingerprintBytes } from '../services/fileFingerprint';
 import { getPlatform, type SaveResult } from '../platform';
 import { showToast, uiActions } from '../state/uiStore';
@@ -50,6 +51,15 @@ async function buildVerifiedPdfBytes(
   return bytes;
 }
 
+/** The document itself, for its own file. One that asks for its password keeps asking for it. */
+async function buildDocumentFile(tab: OpenPdfDocumentTab): Promise<Uint8Array> {
+  const bytes = await buildVerifiedPdfBytes(tab, 'editable');
+  if (!tab.password) return bytes;
+  const locked = await protectPdfBytes(bytes, tab.password);
+  await verifyPdfOutput(locked, tab.totalPages, tab.password);
+  return locked;
+}
+
 const baseName = (tab: OpenPdfDocumentTab): string => (tab.fileName || 'Document').replace(/\.pdf$/i, '');
 
 const sourceOf = ({ desktopFilePath, fileHandle }: OpenPdfDocumentTab) => ({ desktopFilePath, fileHandle });
@@ -60,21 +70,31 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
   const { getActiveDoc, getDocs, markTabSaved } = session;
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const busyRef = useRef(false);
+  const lastRunRef = useRef<Promise<unknown>>(Promise.resolve());
 
   /**
    * Runs one of the actions below for the active document. While it runs (a dialog may be open) another one does
    * nothing, so pressing Ctrl+S twice never writes the same file twice at the same time.
    */
-  const run = async <T>(
+  const run = <T>(
     onError: { log: string; ar: string; en: string },
     action: (tab: OpenPdfDocumentTab) => Promise<T>,
     tab = getActiveDoc()
   ): Promise<T | null> => {
-    if (!tab || busyRef.current) return null;
+    if (!tab || busyRef.current) return Promise.resolve(null);
+    const work = perform(onError, () => action(tab));
+    lastRunRef.current = work;
+    return work;
+  };
+
+  const perform = async <T>(
+    onError: { log: string; ar: string; en: string },
+    action: () => Promise<T>
+  ): Promise<T | null> => {
     busyRef.current = true;
     setIsExporting(true);
     try {
-      return await action(tab);
+      return await action();
     } catch (err) {
       console.error(`${onError.log} error:`, err);
       const message =
@@ -93,13 +113,38 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
     }
   };
 
+  /** Another program wrote the file since it was opened or saved here. */
+  const isChangedOutside = async ({ desktopFilePath, diskFingerprint }: OpenPdfDocumentTab) => {
+    if (!platform.desktop || !desktopFilePath || !diskFingerprint) return false;
+    const onDisk = await platform.desktop.readAgain(desktopFilePath).catch(() => null);
+    return onDisk !== null && (await fingerprintBytes(onDisk)) !== diskFingerprint;
+  };
+
+  const askWhereToSave = (tab: OpenPdfDocumentTab) =>
+    askQuestion({
+      title: lang === 'ar' ? 'الملف تغيّر من برنامج آخر' : 'Another program changed this file',
+      message:
+        lang === 'ar'
+          ? `الملف «${tab.fileName}» تغيّر على جهازك بعد أن فتحته هنا. لو حفظت فوقه يضيع ما أُضيف إليه هناك.`
+          : `“${tab.fileName}” changed on your device after you opened it here. If you save over it, what was added there is lost.`,
+      choices: [
+        { id: 'original', label: lang === 'ar' ? 'الحفظ فوقه' : 'Save over it', tone: 'danger' },
+        { id: 'new', label: lang === 'ar' ? 'حفظ باسم آخر' : 'Save as another file', tone: 'main' },
+      ],
+    });
+
   /**
    * Writes a document that stays editable (standard PDF /Annots + Namat edits JSON) over its file, or to a new one.
    * Null when the user cancelled.
    */
   const writeEditable = async (tab: OpenPdfDocumentTab, where: 'original' | 'new'): Promise<Saved | null> => {
     const written = editsOf(tab); // what is saved, even when the user keeps editing while the dialog is open
-    const bytes = await buildVerifiedPdfBytes(tab, 'editable');
+    const bytes = await buildDocumentFile(tab);
+    if (where === 'original' && (await isChangedOutside(tab))) {
+      const answer = await askWhereToSave(tab);
+      if (answer === null) return null;
+      if (answer === 'new') where = 'new';
+    }
     let result =
       where === 'original'
         ? await platform.saveOverwrite(bytes, sourceOf(tab), tab.fileName)
@@ -114,12 +159,17 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
       result = await platform.saveAs(bytes, tab.fileName, sourceOf(tab));
     }
     if (result.status !== 'saved') return null;
-    markTabSaved(tab.id, written, {
-      fileName: result.how === 'picker' ? result.name : undefined,
-      desktopFilePath: result.fullPath,
-      fileHandle: result.handle,
-      diskFingerprint: (result.fullPath ?? tab.desktopFilePath) ? await fingerprintBytes(bytes) : undefined,
-    });
+    await markTabSaved(
+      tab.id,
+      written,
+      {
+        fileName: result.how === 'picker' ? result.name : undefined,
+        desktopFilePath: result.fullPath,
+        fileHandle: result.handle,
+        diskFingerprint: (result.fullPath ?? tab.desktopFilePath) ? await fingerprintBytes(bytes) : undefined,
+      },
+      tab.password ? bytes : undefined
+    );
     return result;
   };
 
@@ -165,10 +215,13 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
 
   /** Saves a tab before it is closed. False when it was not saved (cancelled or failed): then it must stay open. */
   const saveTabBeforeClosing = async (tabId: string): Promise<boolean> => {
+    await lastRunRef.current; // it may be saving this very document
+    const tab = getDocs().find((d) => d.id === tabId);
+    if (!tab || !hasUnsavedChanges(tab)) return true;
     const saved = await run(
       { log: 'Save before closing', ar: 'حدث خطأ أثناء حفظ الملف', en: 'Error saving PDF file' },
-      (tab) => writeEditable(tab, 'original'),
-      getDocs().find((d) => d.id === tabId)
+      () => writeEditable(tab, 'original'),
+      tab
     );
     return saved !== null;
   };
@@ -359,18 +412,18 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
   const handleSharePdf = () =>
     run({ log: 'Share PDF', ar: 'حدث خطأ أثناء مشاركة الملف', en: 'Error sharing PDF' }, async (tab) => {
       const written = editsOf(tab);
-      const finalBytes = await buildVerifiedPdfBytes(tab, 'editable');
+      const finalBytes = await buildDocumentFile(tab);
       const safeName = `${baseName(tab)}.pdf`;
       const res = await platform.shareFile(finalBytes, safeName, tab.metadata.title || safeName);
       if (res === 'cancelled') return;
       if (res === 'unsupported') {
         const result = await platform.download(finalBytes, safeName, sourceOf(tab));
         if (result.status !== 'saved') return;
-        markTabSaved(tab.id, written, {});
+        await markTabSaved(tab.id, written, {});
         showToast(lang === 'ar' ? 'تم تنزيل الملف بنجاح ✓' : 'Downloaded PDF successfully ✓');
         return;
       }
-      markTabSaved(tab.id, written, {});
+      await markTabSaved(tab.id, written, {});
       showToast(lang === 'ar' ? 'تمت مشاركة الملف بنجاح ✓' : 'Shared PDF successfully ✓');
     });
 

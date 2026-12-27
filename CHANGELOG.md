@@ -53,7 +53,24 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Desktop app: a failed update no longer says in «About» that looking for one failed, and «Try again» without a connection
   keeps saying so instead of disappearing.
 - Selecting text on a page with the mouse no longer jumps to the next line, or lets go of the text, when the pointer passes
-  the end of the line.
+  the end of the line. A quick movement takes the last letters too.
+- Files that open for everybody but restrict changes (many bank and government PDFs): moving or extracting their pages, and
+  merging them, gave blank pages, and saving that wrote them over the file. Merging a file that needs a password says so.
+- A file that is opened with a password keeps it when it is saved. It was written without one, and nothing said so.
+- A file saved here no longer grows each time it is opened and saved again, and no longer holds what was taken out of it:
+  deleted pages, notes and signatures stayed inside, where other programs could find them. Extracted pages no longer carry
+  the pages that they link to.
+- Forms: after a page was moved or duplicated, some answers came back in another field when the file was opened again, and
+  the chosen button of a group was lost. Moving a page also keeps the form, the bookmarks and the links of the document.
+- Desktop app, a file that another program changed meanwhile: Ctrl+S asks before it writes over the newer file.
+- Desktop app: after "save and close", or saving and going to another tab at once, the next start could bring back an older
+  draft in place of the saved file. Changes made right before going to another tab are kept safe too.
+- Desktop app: a file saved under another name and the original no longer share one entry in «Recent files», where the
+  unsaved work of one could replace that of the other.
+- A page operation or an undo that waits for a large file to open no longer hits that file. Undo right after a page operation
+  takes back exactly that one.
+- A small correction inside a long note counts as a change. The tab closed without asking, and it was lost.
+- Copies with a password: names and languages inside them stayed readable without it, and came out garbled with it.
 - Desktop app on Linux: copy, cut, paste, select all and undo work in every text box with an Arabic keyboard.
 - Desktop app, first start: the whole window is on the screen, in its middle. On a laptop its lower part, with the page
   numbers and the zoom, was behind the task bar.

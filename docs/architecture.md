@@ -86,8 +86,10 @@ checks for the image on the page or re-opens the saved file and looks at the pix
 
 - **Recent files** (`recentFilesDb.ts`, IndexedDB v2): `recent_meta` (small: name, pages, last page, thumbnail,
   edits) and `recent_blobs` (the PDF bytes, read only when a file is reopened). A file's key is its path (desktop
-  host) or `file_<name>_<size>-<SHA-256 prefix>` (`fileFingerprint.ts`), fixed when its tab opens. The app asks the
-  browser for persistent storage once per page load.
+  host) or `file_<name>_<size>-<SHA-256 prefix>` (`fileFingerprint.ts`), fixed when its tab opens. After "Save as" the
+  tab continues under the key of the new file, and unsaved work on a file that changed meanwhile gets a key of its own
+  (`copy_…`), so two files never share one entry. Entries are written one after the other (`useRecentFiles.ts`). The app
+  asks the browser for persistent storage once per page load.
 - **View per file** (`viewPrefs.ts`, local storage key `namat_view_prefs`): the layout (one page / continuous / two
   pages) and zoom (`width` / `page` / `custom` + scale) of each file, keyed by the same id as its Recent files entry.
   A list of at most 64 entries (newest kept); written ~0.4 s after a change and on `pagehide`; applied by
@@ -157,8 +159,9 @@ non-zero. e2e tests run against the **built** `dist/` (`npm run build` first) an
 - **Dialogs:** all confirmations go through `ConfirmDialogHost` (no `window.confirm`); every modal has `role="dialog"`, `aria-modal`, focus trap and Escape to close.
 - **Text layer:** `PdfTextLayer` renders the PDF.js text layer (selection + live search highlights).
 - **Context menus:** `useContextMenus` + `ContextMenu` replace the browser menu on pages, thumbnails and tabs.
-- **Save formats:** the default save keeps annotations editable (`editablePdf.ts`, `/NamatEdits` catalog marker); "Flatten & Export" burns them in.
-- **Password-protected PDFs:** `PasswordModal` + `useDocumentSession` keep the password in memory only; export always copies pages into a fresh document, so the saved file is unlocked. Uses `@cantoo/pdf-lib` (maintained fork, ADR 0001).
+- **Save formats:** the default save keeps annotations editable (`editablePdf.ts`, `/NamatEdits` catalog marker, recognized by the small `editsMarker.ts`); "Flatten & Export" burns them in.
+- **Password-protected PDFs:** `PasswordModal` + `useDocumentSession` keep the password in memory only. Work happens on unlocked bytes (`openUnlocked` in `pdfEngine.ts`, also for files that only restrict changes: their content is locked with an empty password). Saving the document itself locks it again with the same password; copies and exports are unlocked. Uses `@cantoo/pdf-lib` (maintained fork, ADR 0001).
+- **Nothing left behind:** pdf-lib writes every object it ever read, also those that nothing points to. Everything that changes a document is written with `saveWithoutLeftovers` (`editablePdf.ts`), so deleted content is really gone and files do not grow.
 - **Accessibility:** axe (WCAG 2.1 AA) e2e check on the welcome screen (light/dark) and the workspace.
 
 ## Update — Phases 5–6 (Tauri v2 Desktop & Quality Gates)

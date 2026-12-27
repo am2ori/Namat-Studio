@@ -55,9 +55,15 @@ const invokeTauri: TauriInternals['invoke'] = (cmd, args, options) => {
   return internals.invoke(cmd, args, options);
 };
 
+const readBytes = async (path: string): Promise<Uint8Array> =>
+  new Uint8Array(await invokeTauri<ArrayBuffer>('read_opened_file', { path }));
+
 async function readFile(info: TauriFileInfo): Promise<OpenedFile> {
-  const content = await invokeTauri<ArrayBuffer>('read_opened_file', { path: info.fullPath });
-  return { bytes: new Uint8Array(content), name: info.name || 'Document.pdf', fullPath: info.fullPath };
+  return {
+    bytes: await readBytes(info.fullPath),
+    name: info.name || 'Document.pdf',
+    fullPath: info.fullPath,
+  };
 }
 
 /** Listens for an event that the Rust side sends to this window. */
@@ -99,6 +105,7 @@ const desktop: DesktopShell = {
     }
     return info ? readFile(info) : 'unknown';
   },
+  readAgain: readBytes,
   forgetFiles: async (paths) => {
     await invokeTauri<void>('forget_known_files', { paths });
   },

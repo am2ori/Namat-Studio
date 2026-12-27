@@ -1,4 +1,4 @@
-import type { PDFDocument } from 'pdf-lib';
+import type { PDFDocument, PDFRef, SaveOptions } from 'pdf-lib';
 import type {
   PageNumberSettings,
   PdfAnnotation,
@@ -7,13 +7,15 @@ import type {
   WatermarkSettings,
 } from '../types/pdf';
 import { getArrowEndpoints } from './annotationGeometry';
+import {
+  hasNamatEditsMarker,
+  NAMAT_CATALOG_KEY,
+  NAMAT_EDITS_FILENAME,
+  NAMAT_OVERLAY_KEY,
+} from './editsMarker';
 
-export const NAMAT_EDITS_FILENAME = 'namat-studio-edits.v1.json';
 export const NAMAT_EDITS_SCHEMA_VERSION = 1 as const;
 export const NAMAT_ANNOT_PREFIX = 'namat-annot-';
-export const NAMAT_OVERLAY_KEY = 'NamatOverlay';
-export const NAMAT_CATALOG_KEY = 'NamatEdits';
-
 export interface SavedFormFieldValue {
   id: string;
   fieldName: string;
@@ -32,26 +34,37 @@ export interface NamatEditsEnvelope {
   metadata: PdfDocumentMetadata;
 }
 
-function containsAscii(bytes: Uint8Array, needle: string): boolean {
-  const nLen = needle.length;
-  if (bytes.length < nLen) return false;
-  const first = needle.charCodeAt(0);
-  outer: for (let i = 0; i <= bytes.length - nLen; i++) {
-    if (bytes[i] !== first) continue;
-    for (let j = 1; j < nLen; j++) {
-      if (bytes[i + j] !== needle.charCodeAt(j)) continue outer;
-    }
-    return true;
-  }
-  return false;
-}
-
 /**
- * Fast ASCII marker check on raw PDF bytes so opening ordinary PDFs never has to download the lazy
- * `pdf-lib` chunk just to check whether an embedded Namat Studio edits payload is present.
+ * Writes a document without what nothing in it points to any more. pdf-lib keeps all of that: the drawing layer of the
+ * save before, the content of deleted pages, the packed copy of every object it read. The file would grow each time it
+ * is opened and saved, and would still hold what the user took out of it.
  */
-export function hasNamatEditsMarker(bytes: Uint8Array): boolean {
-  return containsAscii(bytes, `/${NAMAT_CATALOG_KEY}`) || containsAscii(bytes, NAMAT_EDITS_FILENAME);
+export async function saveWithoutLeftovers(pdfDoc: PDFDocument, options?: SaveOptions): Promise<Uint8Array> {
+  const { PDFArray, PDFDict, PDFInvalidObject, PDFRef, PDFStream } = await import('pdf-lib');
+  await pdfDoc.flush(); // fonts and pictures that were added join the document now
+  const { context } = pdfDoc;
+  const used = new Set<PDFRef>();
+  const waiting: unknown[] = Object.values(context.trailerInfo);
+  while (waiting.length > 0) {
+    const object = waiting.pop();
+    if (object instanceof PDFRef) {
+      if (used.has(object)) continue;
+      used.add(object);
+      waiting.push(context.lookup(object));
+    } else if (object instanceof PDFStream) {
+      waiting.push(object.dict);
+    } else if (object instanceof PDFDict) {
+      for (const value of object.values()) waiting.push(value);
+    } else if (object instanceof PDFArray) {
+      for (const value of object.asArray()) waiting.push(value);
+    } else if (object instanceof PDFInvalidObject) {
+      return pdfDoc.save(options); // what a damaged object points to cannot be told, so everything stays
+    }
+  }
+  for (const [ref] of context.enumerateIndirectObjects()) {
+    if (!used.has(ref)) context.delete(ref);
+  }
+  return pdfDoc.save(options);
 }
 
 /** Converts a CSS hex color (`#RRGGBB` or `#RGB`) into normalized PDF RGB components [0..1]. */
@@ -172,19 +185,30 @@ export function parseEditsEnvelope(raw: string): NamatEditsEnvelope | null {
 }
 
 /**
- * Merges saved form field values back into the freshly extracted PDF AcroForm fields, matching by id
- * or `(pageNumber, fieldName)`.
+ * Puts the saved answers back into the fields just read from the PDF. A field is known by its page, its name, and which
+ * of the fields with that name on the page it is (the buttons of one choice share a name). Its id does not tell: it is
+ * the number of an object in the file, and another field can have it once the pages were changed.
  */
 export function mergeRestoredFormFields(
   extracted: PdfFormField[],
   saved: SavedFormFieldValue[]
 ): PdfFormField[] {
   if (saved.length === 0) return extracted;
-  const byId = new Map(saved.map((s) => [s.id, s]));
-  const byNameAndPage = new Map(saved.map((s) => [`${s.pageNumber}::${s.fieldName}`, s]));
+  const placeInDocument = () => {
+    const seen = new Map<string, number>();
+    return ({ pageNumber, fieldName }: Pick<PdfFormField, 'pageNumber' | 'fieldName'>) => {
+      const name = `${pageNumber}::${fieldName}`;
+      const nth = seen.get(name) ?? 0;
+      seen.set(name, nth + 1);
+      return `${name}::${nth}`;
+    };
+  };
+  const placeOfSaved = placeInDocument();
+  const answers = new Map(saved.map((s) => [placeOfSaved(s), s.value]));
+  const placeOf = placeInDocument();
   return extracted.map((field) => {
-    const match = byId.get(field.id) ?? byNameAndPage.get(`${field.pageNumber}::${field.fieldName}`);
-    return match !== undefined ? { ...field, value: match.value } : field;
+    const value = answers.get(placeOf(field));
+    return value !== undefined ? { ...field, value } : field;
   });
 }
 
@@ -305,7 +329,7 @@ export interface ExtractedEditablePdf {
  */
 export async function extractEditablePdfState(
   bytes: Uint8Array,
-  password?: string
+  password = ''
 ): Promise<ExtractedEditablePdf | null> {
   if (!hasNamatEditsMarker(bytes)) return null;
 
@@ -321,8 +345,7 @@ export async function extractEditablePdfState(
     decodePDFRawStream,
   } = await import('pdf-lib');
 
-  const loadOpts = password ? { password } : { ignoreEncryption: true };
-  const pdfDoc = await PDFDocument.load(bytes, loadOpts as Parameters<typeof PDFDocument.load>[1]);
+  const pdfDoc = await PDFDocument.load(bytes, { password });
 
   const namesDict = pdfDoc.catalog.lookupMaybe(PDFName.of('Names'), PDFDict);
   const embeddedFiles = namesDict?.lookupMaybe(PDFName.of('EmbeddedFiles'), PDFDict);
@@ -372,32 +395,42 @@ export async function extractEditablePdfState(
     }
   }
 
-  // Strip tagged `/NamatOverlay true` content streams and `namat-annot-*` entries from every page
+  // The same file is also in the list of associated files, together with the ones of every save before it.
+  const associated = pdfDoc.catalog.lookupMaybe(PDFName.of('AF'), PDFArray);
+  for (let i = (associated?.size() ?? 0) - 1; associated && i >= 0; i--) {
+    const spec = associated.lookup(i);
+    const name = spec instanceof PDFDict ? spec.lookup(PDFName.of('F')) : undefined;
+    const isOurs =
+      (name instanceof PDFString || name instanceof PDFHexString) &&
+      name.decodeText() === NAMAT_EDITS_FILENAME;
+    if (isOurs) associated.remove(i);
+  }
+  if (associated?.size() === 0) pdfDoc.catalog.delete(PDFName.of('AF'));
+
+  // Strip tagged `/NamatOverlay true` content streams (with the pictures they draw) and `namat-annot-*` entries from
+  // every page
   for (const page of pdfDoc.getPages()) {
     const contents = page.node.Contents();
-    if (contents instanceof PDFArray) {
-      const keptRefs = [];
-      for (let idx = 0; idx < contents.size(); idx++) {
-        const ref = contents.get(idx);
-        const obj = pdfDoc.context.lookup(ref);
-        const isOverlay =
-          (obj instanceof PDFStream || obj instanceof PDFRawStream) &&
-          obj.dict.get(PDFName.of(NAMAT_OVERLAY_KEY))?.toString() === 'true';
-        if (!isOverlay) keptRefs.push(ref);
+    const refs = contents instanceof PDFArray ? contents.asArray() : [page.node.get(PDFName.of('Contents'))];
+    const keptRefs = refs.filter((ref) => {
+      const stream = pdfDoc.context.lookup(ref);
+      if (!(stream instanceof PDFStream) || !stream.dict.has(PDFName.of(NAMAT_OVERLAY_KEY))) return true;
+      const drawing = stream instanceof PDFRawStream ? decodePDFRawStream(stream).decode() : new Uint8Array();
+      for (const [, picture] of new TextDecoder('latin1').decode(drawing).matchAll(/\/(\S+) Do\b/g)) {
+        page.node.Resources()?.lookupMaybe(PDFName.of('XObject'), PDFDict)?.delete(PDFName.of(picture));
       }
-      if (keptRefs.length === 0) {
-        page.node.delete(PDFName.of('Contents'));
-      } else if (keptRefs.length === 1) {
-        page.node.set(PDFName.of('Contents'), keptRefs[0]);
-      } else {
-        page.node.set(PDFName.of('Contents'), pdfDoc.context.obj(keptRefs));
-      }
-    } else if (contents) {
-      const obj = pdfDoc.context.lookup(contents);
-      const isOverlay =
-        (obj instanceof PDFStream || obj instanceof PDFRawStream) &&
-        obj.dict.get(PDFName.of(NAMAT_OVERLAY_KEY))?.toString() === 'true';
-      if (isOverlay) page.node.delete(PDFName.of('Contents'));
+      return false;
+    });
+    if (keptRefs.length === refs.length) {
+      // nothing of ours on this page
+    } else if (keptRefs.length === 0) {
+      page.node.delete(PDFName.of('Contents'));
+    } else {
+      const [only] = keptRefs;
+      page.node.set(
+        PDFName.of('Contents'),
+        keptRefs.length === 1 && only ? only : pdfDoc.context.obj(keptRefs)
+      );
     }
 
     const annotsRef = page.node.get(PDFName.of('Annots'));
@@ -421,6 +454,6 @@ export async function extractEditablePdfState(
   }
 
   pdfDoc.catalog.delete(PDFName.of(NAMAT_CATALOG_KEY));
-  const basePdfBytes = await pdfDoc.save();
+  const basePdfBytes = await saveWithoutLeftovers(pdfDoc);
   return { basePdfBytes, envelope };
 }
