@@ -6,7 +6,7 @@
  *
  * `window.open` answers null here, as it does in the real desktop window: Tauri refuses new windows by default.
  */
-/* global window, document, localStorage */
+/* global window, document */
 import { chromium } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
 import { preview } from 'vite';
