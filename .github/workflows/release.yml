@@ -11,8 +11,8 @@ name: Release
 #
 # Three ways to start it:
 #   - push a tag such as v2.3.0;
-#   - push to main with a new "version" in package.json: the tag is then created here, after the version, CHANGELOG and
-#     in-app changelog have been checked (a push that does not change the version does nothing);
+#   - push to main with a new "version" in package.json: the tag is then created here, after the version and CHANGELOG
+#     have been checked (a push that does not change the version does nothing);
 #   - run it by hand with an existing tag.
 
 on:
@@ -104,7 +104,7 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Check the tag, package.json, CHANGELOG and in-app changelog agree
+      - name: Check the tag, package.json and CHANGELOG agree
         run: node scripts/release-notes.mjs "$TAG" --notes release-notes.md
 
       - name: Install dependencies

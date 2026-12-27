@@ -5,8 +5,52 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Ctrl+N creates a new blank document (desktop app). F3 and Ctrl+G go to the next search result, with Shift to the
+  previous one.
+- Desktop app: PDF files can be dropped on the window. Other files are refused with an explanation.
+- Desktop app: work that was not saved when the app or the computer stopped comes back when the file is opened again.
+- Pressing the middle mouse button on a tab closes it.
+
+### Fixed
+
+- Keyboard shortcuts work on an Arabic keyboard, and on every other one that does not type Latin letters. Ctrl with a
+  letter did nothing there, and neither did B, L and P in the slideshow. Latin keyboards that place the letters elsewhere
+  (French, German, Dvorak) keep their own places.
+- Desktop app, printing: the document is printed, with its edits, each page at its own size. The printer used to get a
+  picture of the app's window on Windows, and nothing at all on Linux.
+- Desktop app, closing the window with unsaved changes: the app asks whether to save them. They were lost without a word.
+  Closing a tab offers to save as well, and changes that were let go no longer come back from «Recent files».
+- Desktop app: links open in the user's own browser or mail program. They did nothing.
+- Desktop app: Ctrl+R, F5 on the start page, F3 and other keys of the web view underneath no longer reload the app, open a
+  second search bar or lose unsaved work. Its right-click menu ("Refresh", "Print" of the interface) is gone too.
+- While the start page is shown over an open file, shortcuts no longer save, print or close the hidden file. A dialog keeps
+  them away from the document behind it.
+- Desktop app on Linux and macOS: the window no longer freezes while an "open" or "save" dialog is open.
+- Desktop app: a file from «Recent files» opens from its place on the disk, so it is up to date and Ctrl+S saves back to it.
+  It used to open a stored copy and ask for a new name. If the file was moved, the app says so and opens its copy.
+- Desktop app: opening a file that is already open shows its tab instead of a second one, and a file opens again after its
+  tab was closed.
+- Desktop app: when the original file cannot be written (open in another program, read-only) the app says so before it asks
+  for another place.
+- Desktop app: big files open and save much faster.
+- «Save page as picture» makes a real PNG that includes the edits. It was a JPEG of the unedited page under a wrong name.
+  In the desktop app it asks where to put the picture; it used to land in an unknown folder, or nowhere.
+- Ctrl+Z works right after adding a text, check mark or date, while the cursor is still in it.
+- Messages about something that failed look like a warning and stay longer. They had the green check mark of success.
+- Highlighting, underlining or striking out several lines marks all of them. Only the last one stayed.
+- Fast clicks on tabs or page operations (rotate, move, delete) no longer mix up documents or pages.
+- «Copy text» says so when copying did not work, and no longer claims that it did.
+- One Escape leaves the slideshow in fullscreen (it took two), a click goes to the next slide with the laser pointer on, and
+  its zoom buttons are in Arabic.
+- The same file can be merged twice in a row, and selected pages no longer point to other pages after a page was moved or
+  deleted.
+
 ### Changed
 
+- «About» shows the installed version and whether there is a newer one, without the history of older versions.
+- «Clear recent files» asks first: copies and edits that are kept inside the app go with it.
 - Desktop app, «About»: an update that was found is now installed right there, with one «Update now» button and the
   progress in the same place. «Show update» only closed the window and pointed to a banner in the corner, so it looked as
   if nothing happened. The banner steps aside while «About» is open.

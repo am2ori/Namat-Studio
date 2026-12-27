@@ -21,7 +21,9 @@ import type { ContextMenuItem, ContextMenuState } from '../components/ContextMen
 import type { PageContextMenuPayload } from '../components/PdfPageWorkspace';
 import type { DocumentSession } from './useDocumentSession';
 import type { useAnnotationActions } from './useAnnotationActions';
+import type { useCloseActions } from './useCloseActions';
 import type { usePageOperations } from './usePageOperations';
+import { copyText } from '../services/clipboard';
 import { showToast, uiActions } from '../state/uiStore';
 import type { AppLanguage, PdfAnnotation } from '../types/pdf';
 
@@ -31,6 +33,7 @@ interface ContextMenusDeps {
   session: DocumentSession;
   annotationOps: ReturnType<typeof useAnnotationActions>;
   pageOps: ReturnType<typeof usePageOperations>;
+  closeOps: ReturnType<typeof useCloseActions>;
 }
 
 /** Builds right-click context menus for PDF pages, thumbnails, and document tabs (Phase 4.3). */
@@ -40,6 +43,7 @@ export function useContextMenus({
   session,
   annotationOps,
   pageOps,
+  closeOps,
 }: ContextMenusDeps) {
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
@@ -56,93 +60,57 @@ export function useContextMenus({
           icon: createElement(Copy, { className: 'w-3.5 h-3.5' }),
           shortcut: 'Ctrl+C',
           onSelect: () => {
-            navigator.clipboard?.writeText(selectedText).catch(() => {});
-            showToast(lang === 'ar' ? 'تم نسخ النص ✓' : 'Copied to clipboard ✓');
+            void copyText(selectedText).then((copied) =>
+              copied
+                ? showToast(lang === 'ar' ? 'تم نسخ النص ✓' : 'Copied to clipboard ✓')
+                : showToast(lang === 'ar' ? 'تعذر نسخ النص' : 'Could not copy the text', 'problem')
+            );
           },
         });
 
         if (!isViewOnlyLocked && selectionRects.length > 0) {
-          items.push({
-            id: 'highlight-selection',
-            label: lang === 'ar' ? 'تمييز النص المحدد' : 'Highlight Selection',
-            icon: createElement(Highlighter, { className: 'w-3.5 h-3.5 text-amber-500' }),
-            onSelect: () => {
-              uiActions.setActiveTab('edit');
-              selectionRects.forEach((box, idx) => {
-                const ann: PdfAnnotation = {
-                  id: `ann_${Date.now()}_${idx}`,
-                  pageNumber,
-                  type: 'highlight',
-                  x: box.x,
-                  y: box.y,
-                  width: box.width,
-                  height: box.height,
-                  color: '#facc15',
-                  opacity: 0.38,
-                  strokeWidth: 2,
-                  fontSize: 16,
-                  createdAt: Date.now() + idx,
-                };
-                annotationOps.handleAddAnnotation(ann);
-              });
-              window.getSelection()?.removeAllRanges();
-            },
-          });
-        }
+          // One mark per selected line, added in one step.
+          const markSelection = (look: Pick<PdfAnnotation, 'markStyle' | 'color' | 'opacity'>) => {
+            const now = Date.now();
+            uiActions.setActiveTab('edit');
+            annotationOps.handleAddAnnotations(
+              selectionRects.map((box, line) => ({
+                id: `ann_${now}_${line}`,
+                pageNumber,
+                type: 'highlight',
+                x: box.x,
+                y: box.y,
+                width: box.width,
+                height: box.height,
+                strokeWidth: 2,
+                fontSize: 16,
+                createdAt: now + line,
+                ...look,
+              }))
+            );
+            window.getSelection()?.removeAllRanges();
+          };
 
-        if (!isViewOnlyLocked && selectionRects.length > 0) {
-          items.push({
-            id: 'underline-selection',
-            label: lang === 'ar' ? 'تسطير النص المحدد' : 'Underline Selection',
-            icon: createElement(Underline, { className: 'w-3.5 h-3.5 text-rose-600' }),
-            onSelect: () => {
-              uiActions.setActiveTab('edit');
-              selectionRects.forEach((box, idx) => {
-                annotationOps.handleAddAnnotation({
-                  id: `ann_${Date.now()}_u${idx}`,
-                  pageNumber,
-                  type: 'highlight',
-                  markStyle: 'underline',
-                  x: box.x,
-                  y: box.y,
-                  width: box.width,
-                  height: box.height,
-                  color: '#dc2626',
-                  opacity: 1,
-                  strokeWidth: 2,
-                  fontSize: 16,
-                  createdAt: Date.now() + idx,
-                });
-              });
-              window.getSelection()?.removeAllRanges();
+          items.push(
+            {
+              id: 'highlight-selection',
+              label: lang === 'ar' ? 'تمييز النص المحدد' : 'Highlight Selection',
+              icon: createElement(Highlighter, { className: 'w-3.5 h-3.5 text-amber-500' }),
+              onSelect: () => markSelection({ color: '#facc15', opacity: 0.38 }),
             },
-          });
-          items.push({
-            id: 'strike-selection',
-            label: lang === 'ar' ? 'شطب النص المحدد' : 'Strikethrough Selection',
-            icon: createElement(Strikethrough, { className: 'w-3.5 h-3.5 text-rose-600' }),
-            onSelect: () => {
-              uiActions.setActiveTab('edit');
-              selectionRects.forEach((box, idx) => {
-                annotationOps.handleAddAnnotation({
-                  id: `ann_${Date.now()}_s${idx}`,
-                  pageNumber,
-                  type: 'highlight',
-                  markStyle: 'strikeout',
-                  x: box.x,
-                  y: box.y,
-                  width: box.width,
-                  height: box.height,
-                  color: '#dc2626',
-                  opacity: 1,
-                  strokeWidth: 2,
-                  fontSize: 16,
-                  createdAt: Date.now() + idx,
-                });
-              });
-              window.getSelection()?.removeAllRanges();
+            {
+              id: 'underline-selection',
+              label: lang === 'ar' ? 'تسطير النص المحدد' : 'Underline Selection',
+              icon: createElement(Underline, { className: 'w-3.5 h-3.5 text-rose-600' }),
+              onSelect: () => markSelection({ markStyle: 'underline', color: '#dc2626', opacity: 1 }),
             },
-          });
+            {
+              id: 'strike-selection',
+              label: lang === 'ar' ? 'شطب النص المحدد' : 'Strikethrough Selection',
+              icon: createElement(Strikethrough, { className: 'w-3.5 h-3.5 text-rose-600' }),
+              onSelect: () => markSelection({ markStyle: 'strikeout', color: '#dc2626', opacity: 1 }),
+            }
+          );
         }
       }
 
@@ -309,19 +277,19 @@ export function useContextMenus({
           id: 'tab-close',
           label: lang === 'ar' ? 'إغلاق التبويب' : 'Close Tab',
           icon: createElement(X, { className: 'w-3.5 h-3.5' }),
-          onSelect: () => void session.handleCloseDocumentTab(null, tabId),
+          onSelect: () => void closeOps.closeTab(tabId),
         },
         {
           id: 'tab-close-others',
           label: lang === 'ar' ? 'إغلاق التبويبات الأخرى' : 'Close Other Tabs',
           icon: createElement(XCircle, { className: 'w-3.5 h-3.5' }),
           disabled: session.openDocs.length <= 1,
-          onSelect: () => void session.handleCloseOtherTabs(tabId),
+          onSelect: () => void closeOps.closeOtherTabs(tabId),
         },
       ];
       setContextMenu({ x: e.clientX, y: e.clientY, items });
     },
-    [lang, session]
+    [lang, session, closeOps]
   );
 
   return {

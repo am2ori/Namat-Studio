@@ -33,6 +33,8 @@ export interface OpenedFile {
 
 export type SaveResult =
   | { status: 'cancelled' }
+  /** The original cannot be written over (read-only, or locked by another program): ask for another place. */
+  | { status: 'not-writable' }
   | {
       status: 'saved';
       /** overwrite = wrote back to the original; picker = user chose a file; download = browser download. */
@@ -70,6 +72,40 @@ export interface AppUpdater {
   install(onProgress: (downloaded: number, total: number | null) => void): Promise<void>;
 }
 
+/** What the page does with files dragged over the window. */
+export type FileDragState =
+  /** PDF files are over the window. */
+  | 'over'
+  /** Only files that the app cannot open are over it. */
+  | 'refused'
+  /** PDF files were dropped: they arrive through `onExternalFileOpen`. */
+  | 'dropped'
+  /** Files were dropped, and none is a PDF. */
+  | 'nothing'
+  | 'left';
+
+/**
+ * Things only an app with its own window has to do itself, because there is no browser around it that does them.
+ * Present in the Tauri desktop app.
+ */
+export interface DesktopShell {
+  /** Tells the window whether closing it would lose work. */
+  setUnsavedChanges(unsaved: boolean): void;
+  /** Called when the user closes the window while there are unsaved changes. The window stays until `closeWindow`. */
+  onCloseRequested(callback: () => void): () => void;
+  closeWindow(): Promise<void>;
+  onFileDrag(callback: (state: FileDragState) => void): () => void;
+  /** Opens a web page or mail address in the user's own browser or mail program. */
+  openExternal(url: string): Promise<void>;
+  /**
+   * Opens a file again that the user opened in an earlier session, from where it is on disk. `'missing'` when it is no
+   * longer there; `'unknown'` when the app was never given that file.
+   */
+  reopenFile(fullPath: string): Promise<OpenedFile | 'missing' | 'unknown'>;
+  /** The user removed files from "Recent files" (`null`: all of them). */
+  forgetFiles(fullPaths: string[] | null): Promise<void>;
+}
+
 export interface PlatformAdapter {
   /**
    * - `browser`: web tab or installed mobile/desktop PWA
@@ -82,6 +118,9 @@ export interface PlatformAdapter {
   /** Present only where the app can replace itself (the Tauri desktop shell). */
   readonly updates?: AppUpdater;
 
+  /** Present only where the app has its own window (the Tauri desktop shell). */
+  readonly desktop?: DesktopShell;
+
   /**
    * Shows the native "open" dialog. Resolves to the chosen files (empty when the user cancelled), or
    * `'unsupported'` when this environment has no such dialog and the caller should use <input type=file>.
@@ -91,11 +130,14 @@ export interface PlatformAdapter {
   /** Writes over the original file when it is known, otherwise asks where to save. */
   saveOverwrite(bytes: Uint8Array, source: FileSource, fileName: string): Promise<SaveResult>;
 
-  /** Always asks for a new location/name. */
-  saveAs(bytes: Uint8Array, fileName: string): Promise<SaveResult>;
+  /** Always asks for a new location/name. `source` is the document it comes from: the dialog starts next to it. */
+  saveAs(bytes: Uint8Array, fileName: string, source?: FileSource): Promise<SaveResult>;
 
-  /** Hands a file to the user as a download. `content` is raw bytes or a data URL. */
-  download(content: Uint8Array | string, fileName: string): void;
+  /**
+   * Hands a file to the user: a browser download, or a save dialog in the desktop app. The extension of `fileName`
+   * (.pdf, .png or .txt) says what `content` is.
+   */
+  download(content: Uint8Array, fileName: string, source?: FileSource): Promise<SaveResult>;
 
   /** True when the OS offers a native file Share Sheet (iOS/Android PWA or mobile-native app). */
   canShareFiles(): boolean;
@@ -103,11 +145,23 @@ export interface PlatformAdapter {
   /** Opens the native OS Share Sheet (WhatsApp, Mail, AirDrop, Save to Files) for a PDF file. */
   shareFile(bytes: Uint8Array, fileName: string, title?: string): Promise<ShareResult>;
 
-  /** Opens the print dialog for a PDF. */
-  print(bytes: Uint8Array): void;
+  /**
+   * Prints a PDF with the print dialog of the system or browser. `'pages'` when nothing here can print a PDF file: the
+   * caller lays its pages out in this window and calls `printWindow`.
+   */
+  print(bytes: Uint8Array): Promise<'done' | 'pages'>;
 
-  /** Called for every file opened from outside the app (Explorer, installed-app file association). */
-  onExternalFileOpen(callback: (file: OpenedFile) => void | Promise<void>): () => void;
+  /** Opens the print dialog for what this window shows on paper; resolves when the dialog is closed. */
+  printWindow(): Promise<void>;
+
+  /**
+   * Called for every file opened from outside the app (Explorer, installed-app file association, dropped on the desktop
+   * window). `onError` gets the name of a file that could not be read.
+   */
+  onExternalFileOpen(
+    callback: (file: OpenedFile) => void | Promise<void>,
+    onError?: (fileName: string) => void
+  ): () => void;
 
   /** Asks the user a yes/no question that must not be missed (e.g. discard unsaved changes). */
   confirm(message: string): Promise<boolean>;

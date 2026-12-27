@@ -17,6 +17,8 @@ export interface UiValues {
   lang: AppLanguage;
   pageViewMode: PageViewMode;
   openMenuId: MenuId | null;
+  /** The start page is shown on demand, over the documents that are open in tabs. */
+  isHomeShown: boolean;
   isPresentationOpen: boolean;
   isFullscreen: boolean;
   isAboutModalOpen: boolean;
@@ -36,6 +38,18 @@ export interface UiValues {
   nightPaperMode: boolean;
   isDraggingFileOver: boolean;
   toastMessage: string | null;
+  toastTone: ToastTone;
+  /** Pages laid out so far while a document is prepared for the printer. */
+  printProgress: PrintProgress | null;
+}
+
+/** `problem` is for messages that tell the user something did not work. */
+export type ToastTone = 'done' | 'problem';
+
+export interface PrintProgress {
+  done: number;
+  total: number;
+  cancel: () => void;
 }
 
 function readLang(): AppLanguage {
@@ -52,6 +66,7 @@ export const useUiStore = create<UiValues>()(() => ({
   lang: readLang(),
   pageViewMode: readViewMode(),
   openMenuId: null,
+  isHomeShown: false,
   isPresentationOpen: false,
   isFullscreen: false,
   isAboutModalOpen: false,
@@ -71,6 +86,8 @@ export const useUiStore = create<UiValues>()(() => ({
   nightPaperMode: false,
   isDraggingFileOver: false,
   toastMessage: null,
+  toastTone: 'done',
+  printProgress: null,
 }));
 
 type Updater<T> = T | ((previous: T) => T);
@@ -90,6 +107,7 @@ export const uiActions = {
   setLang: setterFor('lang'),
   setPageViewMode: setterFor('pageViewMode'),
   setOpenMenuId: setterFor('openMenuId'),
+  setIsHomeShown: setterFor('isHomeShown'),
   setIsPresentationOpen: setterFor('isPresentationOpen'),
   setIsFullscreen: setterFor('isFullscreen'),
   setIsAboutModalOpen: setterFor('isAboutModalOpen'),
@@ -108,17 +126,22 @@ export const uiActions = {
   setDarkMode: setterFor('darkMode'),
   setNightPaperMode: setterFor('nightPaperMode'),
   setIsDraggingFileOver: setterFor('isDraggingFileOver'),
+  setPrintProgress: setterFor('printProgress'),
 };
 
 const text = (arabic: string, english: string): string =>
   useUiStore.getState().lang === 'ar' ? arabic : english;
 
-/** Shows a short message at the bottom of the window (for about 3.4 seconds). */
-export function showToast(message: string): void {
-  useUiStore.setState({ toastMessage: message });
-  setTimeout(() => {
-    useUiStore.setState((state) => (state.toastMessage === message ? { toastMessage: null } : state));
-  }, 3400);
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Shows a short message at the bottom of the window: about 3.4 seconds, or longer when something went wrong. */
+export function showToast(message: string, tone: ToastTone = 'done'): void {
+  clearTimeout(toastTimer);
+  useUiStore.setState({ toastMessage: message, toastTone: tone });
+  toastTimer = setTimeout(
+    () => useUiStore.setState({ toastMessage: null }),
+    tone === 'problem' ? 6000 : 3400
+  );
 }
 
 export function toggleFullscreen(): void {

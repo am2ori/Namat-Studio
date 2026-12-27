@@ -46,15 +46,34 @@ async function writeTo(handle: WritableFileHandle, bytes: Uint8Array): Promise<v
   }
 }
 
-/** Triggers a browser download. Object URLs are released right away; data URLs need no cleanup. */
-export function triggerDownload(content: Uint8Array | string, fileName: string): void {
-  const isDataUrl = typeof content === 'string';
-  const url = isDataUrl ? content : URL.createObjectURL(new Blob([content], { type: 'application/pdf' }));
+const MIME_TYPES: Record<string, string> = { png: 'image/png', txt: 'text/plain;charset=utf-8' };
+
+/** Triggers a browser download. The object URL is released right away. */
+export function triggerDownload(content: Uint8Array, fileName: string): void {
+  const type = MIME_TYPES[fileName.split('.').pop()?.toLowerCase() ?? ''] ?? 'application/pdf';
+  const url = URL.createObjectURL(new Blob([content], { type }));
   const a = document.createElement('a');
   a.href = url;
   a.download = fileName;
   a.click();
-  if (!isDataUrl) URL.revokeObjectURL(url);
+  URL.revokeObjectURL(url);
+}
+
+/** Opens the print dialog of this window. It resolves when the dialog is closed, where the browser says so. */
+export function printThisWindow(open: () => void | Promise<void> = () => window.print()): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const finish = () => {
+      window.removeEventListener('afterprint', finish);
+      resolve();
+    };
+    window.addEventListener('afterprint', finish);
+    Promise.resolve()
+      .then(open)
+      .catch((err: unknown) => {
+        window.removeEventListener('afterprint', finish);
+        reject(err instanceof Error ? err : new Error(String(err)));
+      });
+  });
 }
 
 /** Browser and installed-PWA implementation. */
@@ -116,8 +135,9 @@ export class BrowserPlatform implements PlatformAdapter {
     return { status: 'saved', how: 'download' };
   }
 
-  download(content: Uint8Array | string, fileName: string): void {
+  async download(content: Uint8Array, fileName: string): Promise<SaveResult> {
     triggerDownload(content, fileName);
+    return { status: 'saved', how: 'download' };
   }
 
   canShareFiles(): boolean {
@@ -156,17 +176,22 @@ export class BrowserPlatform implements PlatformAdapter {
     }
   }
 
-  print(bytes: Uint8Array): void {
+  async print(bytes: Uint8Array): Promise<'done' | 'pages'> {
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
     const printWindow = window.open(url, '_blank');
-    if (printWindow) {
-      printWindow.addEventListener('load', () => {
-        printWindow.print();
-        URL.revokeObjectURL(url); // the document is already loaded in that window
-      });
-    } else {
+    if (!printWindow) {
       URL.revokeObjectURL(url); // popup blocked: nothing will ever use it
+      return 'pages';
     }
+    printWindow.addEventListener('load', () => {
+      printWindow.print();
+      URL.revokeObjectURL(url); // the document is already loaded in that window
+    });
+    return 'done';
+  }
+
+  printWindow(): Promise<void> {
+    return printThisWindow();
   }
 
   /** Files opened through the installed PWA's file association (Windows/macOS/Android). */

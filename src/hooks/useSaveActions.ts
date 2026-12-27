@@ -1,13 +1,5 @@
-import { useState } from 'react';
-import type * as pdfjsLib from 'pdfjs-dist';
-import type {
-  AppLanguage,
-  PageNumberSettings,
-  PdfAnnotation,
-  PdfDocumentMetadata,
-  PdfFormField,
-  WatermarkSettings,
-} from '../types/pdf';
+import { useCallback, useRef, useState } from 'react';
+import type { AppLanguage, DocEdits, OpenPdfDocumentTab } from '../types/pdf';
 import {
   exportEditablePdfBytes,
   exportFlattenedPdfBytes,
@@ -15,7 +7,6 @@ import {
   protectPdfBytes,
   InvalidPdfOutputError,
   remapAnnotationsOnPagesExtract,
-  renderPageThumbnail,
   verifyPdfOutput,
 } from '../services/pdfEngine';
 import { parsePageRange } from '../services/pageRange';
@@ -25,167 +16,142 @@ import {
   type CompressionLevel,
   type CompressionSummary,
 } from '../services/compressPdf';
-import { editSignature } from '../services/dirtyState';
-import { getPlatform, type WritableFileHandle } from '../platform';
-import { showToast } from '../state/uiStore';
+import { editsOf } from '../services/dirtyState';
+import { fingerprintBytes } from '../services/fileFingerprint';
+import { getPlatform, type SaveResult } from '../platform';
+import { showToast, uiActions } from '../state/uiStore';
+import type { DocumentSession } from './useDocumentSession';
 
-export interface SaveActionsDeps {
-  pdfBytes: Uint8Array | null;
-  pdfDoc: pdfjsLib.PDFDocumentProxy | null;
-  annotations: PdfAnnotation[];
-  formFields: PdfFormField[];
-  watermark: WatermarkSettings;
-  pageNumbers: PageNumberSettings;
-  metadata: PdfDocumentMetadata;
-  fileName: string;
-  desktopFilePath: string | undefined;
-  fileHandle: WritableFileHandle | undefined;
-  currentPage: number;
-  totalPages: number;
-  password?: string;
-  lang: AppLanguage;
-  setFileName: (name: string) => void;
-  setFileHandle: (handle: WritableFileHandle) => void;
-  setDesktopFilePath?: (path: string | undefined) => void;
-  /** Remember that the active tab's current edits are on disk now. */
-  markActiveTabSaved: (signature: string) => void;
+type Saved = Extract<SaveResult, { status: 'saved' }>;
+
+const buildPdfBytes = (
+  { pdfBytes, annotations, formFields, watermark, pageNumbers, metadata }: DocEdits,
+  mode: 'editable' | 'flattened',
+  password?: string
+): Promise<Uint8Array> =>
+  (mode === 'editable' ? exportEditablePdfBytes : exportFlattenedPdfBytes)(
+    pdfBytes,
+    annotations,
+    formFields,
+    watermark,
+    pageNumbers,
+    metadata,
+    password
+  );
+
+// Builds the final bytes and re-opens them before anything is written: if the result is not a
+// complete PDF with the same page count, we stop here and the original file is never touched.
+async function buildVerifiedPdfBytes(
+  tab: OpenPdfDocumentTab,
+  mode: 'editable' | 'flattened'
+): Promise<Uint8Array> {
+  const bytes = await buildPdfBytes(tab, mode, tab.password);
+  await verifyPdfOutput(bytes, tab.totalPages);
+  return bytes;
 }
 
-/** Saving, exporting, printing: everything that turns the document and its edits into a file. */
-export function useSaveActions({
-  pdfBytes,
-  pdfDoc,
-  annotations,
-  formFields,
-  watermark,
-  pageNumbers,
-  metadata,
-  fileName,
-  desktopFilePath,
-  fileHandle,
-  currentPage,
-  totalPages,
-  password,
-  lang,
-  setFileName,
-  setFileHandle,
-  setDesktopFilePath,
-  markActiveTabSaved,
-}: SaveActionsDeps) {
+const baseName = (tab: OpenPdfDocumentTab): string => (tab.fileName || 'Document').replace(/\.pdf$/i, '');
+
+const sourceOf = ({ desktopFilePath, fileHandle }: OpenPdfDocumentTab) => ({ desktopFilePath, fileHandle });
+
+/** Saving, exporting, printing: everything that turns a document and its edits into a file. */
+export function useSaveActions({ session, lang }: { session: DocumentSession; lang: AppLanguage }) {
   const platform = getPlatform();
+  const { getActiveDoc, getDocs, markTabSaved } = session;
   const [isExporting, setIsExporting] = useState<boolean>(false);
+  const busyRef = useRef(false);
 
-  const buildPdfBytes = async (mode: 'editable' | 'flattened'): Promise<Uint8Array | null> => {
-    if (!pdfBytes) return null;
-    if (mode === 'editable') {
-      return await exportEditablePdfBytes(
-        pdfBytes,
-        annotations,
-        formFields,
-        watermark,
-        pageNumbers,
-        metadata,
-        password
-      );
-    }
-    return await exportFlattenedPdfBytes(
-      pdfBytes,
-      annotations,
-      formFields,
-      watermark,
-      pageNumbers,
-      metadata,
-      password
-    );
-  };
-
-  // Builds the final bytes and re-opens them before anything is written: if the result is not a
-  // complete PDF with the same page count, we stop here and the original file is never touched.
-  const buildVerifiedPdfBytes = async (mode: 'editable' | 'flattened'): Promise<Uint8Array | null> => {
-    const bytes = await buildPdfBytes(mode);
-    if (!bytes) return null;
-    await verifyPdfOutput(bytes, pdfDoc?.numPages);
-    return bytes;
-  };
-
-  const saveErrorMessage = (err: unknown, arFallback: string, enFallback: string): string => {
-    if (err instanceof InvalidPdfOutputError) {
-      return lang === 'ar'
-        ? 'تعذّر إنشاء ملف PDF سليم، لم يتم حفظ أي شيء والملف الأصلي كما هو'
-        : 'Could not build a valid PDF. Nothing was saved and your original file is untouched';
-    }
-    return lang === 'ar' ? arFallback : enFallback;
-  };
-
-  // Option 1: Editable Save Overwrite directly over the original file.
-  // Embeds standard PDF /Annots + Namat edits JSON so the file stays editable on any device.
-  const handleSaveOverwriteOriginal = async () => {
-    if (!pdfBytes) return;
-    const signatureAtSave = editSignature({
-      pdfBytes,
-      annotations,
-      formFields,
-      watermark,
-      pageNumbers,
-      metadata,
-    });
+  /**
+   * Runs one of the actions below for the active document. While it runs (a dialog may be open) another one does
+   * nothing, so pressing Ctrl+S twice never writes the same file twice at the same time.
+   */
+  const run = async <T>(
+    onError: { log: string; ar: string; en: string },
+    action: (tab: OpenPdfDocumentTab) => Promise<T>,
+    tab = getActiveDoc()
+  ): Promise<T | null> => {
+    if (!tab || busyRef.current) return null;
+    busyRef.current = true;
     setIsExporting(true);
     try {
-      const finalBytes = await buildVerifiedPdfBytes('editable');
-      if (!finalBytes) return;
-
-      const result = await platform.saveOverwrite(finalBytes, { desktopFilePath, fileHandle }, fileName);
-      if (result.status === 'cancelled') return;
-
-      if (result.handle) setFileHandle(result.handle);
-      if (result.fullPath) setDesktopFilePath?.(result.fullPath);
-      if (result.how === 'picker' && result.name) setFileName(result.name);
-      markActiveTabSaved(signatureAtSave);
-      const savedName = result.name || fileName;
-      showToast(
-        result.how === 'overwrite'
-          ? lang === 'ar'
-            ? `تم الحفظ فوق الملف الأصلي مباشرة (${fileName}) ✓`
-            : `Saved directly over original file (${fileName}) ✓`
-          : result.how === 'picker'
-            ? lang === 'ar'
-              ? `تم حفظ التعديلات على الملف (${savedName}) ✓`
-              : `Saved changes to (${savedName}) ✓`
-            : lang === 'ar'
-              ? `تم حفظ الملف بنفس الاسم الأصلي (${fileName}) ✓`
-              : `Saved file as (${fileName}) ✓`
-      );
+      return await action(tab);
     } catch (err) {
-      console.error('Save overwrite error:', err);
-      showToast(saveErrorMessage(err, 'حدث خطأ أثناء حفظ الملف', 'Error saving PDF file'));
+      console.error(`${onError.log} error:`, err);
+      const message =
+        err instanceof InvalidPdfOutputError
+          ? lang === 'ar'
+            ? 'تعذّر إنشاء ملف PDF سليم، لم يتم حفظ أي شيء والملف الأصلي كما هو'
+            : 'Could not build a valid PDF. Nothing was saved and your original file is untouched'
+          : lang === 'ar'
+            ? onError.ar
+            : onError.en;
+      showToast(message, 'problem');
+      return null;
     } finally {
+      busyRef.current = false;
       setIsExporting(false);
     }
   };
 
-  // Option 2: Editable Save As (Choose new location / filename)
-  const handleSaveAsNewFile = async () => {
-    if (!pdfBytes) return;
-    const signatureAtSave = editSignature({
-      pdfBytes,
-      annotations,
-      formFields,
-      watermark,
-      pageNumbers,
-      metadata,
+  /**
+   * Writes a document that stays editable (standard PDF /Annots + Namat edits JSON) over its file, or to a new one.
+   * Null when the user cancelled.
+   */
+  const writeEditable = async (tab: OpenPdfDocumentTab, where: 'original' | 'new'): Promise<Saved | null> => {
+    const written = editsOf(tab); // what is saved, even when the user keeps editing while the dialog is open
+    const bytes = await buildVerifiedPdfBytes(tab, 'editable');
+    let result =
+      where === 'original'
+        ? await platform.saveOverwrite(bytes, sourceOf(tab), tab.fileName)
+        : await platform.saveAs(bytes, tab.fileName, sourceOf(tab));
+    if (result.status === 'not-writable') {
+      showToast(
+        lang === 'ar'
+          ? 'تعذر الحفظ فوق الملف الأصلي (ربما مفتوح في برنامج آخر أو للقراءة فقط). اختر مكاناً آخر'
+          : 'The original file cannot be written (open in another program, or read-only). Choose another place',
+        'problem'
+      );
+      result = await platform.saveAs(bytes, tab.fileName, sourceOf(tab));
+    }
+    if (result.status !== 'saved') return null;
+    markTabSaved(tab.id, written, {
+      fileName: result.how === 'picker' ? result.name : undefined,
+      desktopFilePath: result.fullPath,
+      fileHandle: result.handle,
+      diskFingerprint: (result.fullPath ?? tab.desktopFilePath) ? await fingerprintBytes(bytes) : undefined,
     });
-    setIsExporting(true);
-    try {
-      const finalBytes = await buildVerifiedPdfBytes('editable');
-      if (!finalBytes) return;
+    return result;
+  };
 
-      const result = await platform.saveAs(finalBytes, fileName);
-      if (result.status === 'cancelled') return;
+  // Option 1: Editable Save Overwrite directly over the original file.
+  const handleSaveOverwriteOriginal = () =>
+    run(
+      { log: 'Save overwrite', ar: 'حدث خطأ أثناء حفظ الملف', en: 'Error saving PDF file' },
+      async (tab) => {
+        const result = await writeEditable(tab, 'original');
+        if (!result) return;
+        const savedName = result.name || tab.fileName;
+        showToast(
+          result.how === 'overwrite'
+            ? lang === 'ar'
+              ? `تم الحفظ فوق الملف الأصلي مباشرة (${tab.fileName}) ✓`
+              : `Saved directly over original file (${tab.fileName}) ✓`
+            : result.how === 'picker'
+              ? lang === 'ar'
+                ? `تم حفظ التعديلات على الملف (${savedName}) ✓`
+                : `Saved changes to (${savedName}) ✓`
+              : lang === 'ar'
+                ? `تم حفظ الملف بنفس الاسم الأصلي (${tab.fileName}) ✓`
+                : `Saved file as (${tab.fileName}) ✓`
+        );
+      }
+    );
 
-      if (result.handle) setFileHandle(result.handle);
-      if (result.fullPath) setDesktopFilePath?.(result.fullPath);
-      if (result.name) setFileName(result.name);
-      markActiveTabSaved(signatureAtSave);
+  // Option 2: Editable Save As (Choose new location / filename)
+  const handleSaveAsNewFile = () =>
+    run({ log: 'Save as', ar: 'حدث خطأ أثناء الحفظ باسم', en: 'Error during Save As' }, async (tab) => {
+      const result = await writeEditable(tab, 'new');
+      if (!result) return;
       showToast(
         result.how === 'picker'
           ? lang === 'ar'
@@ -195,94 +161,106 @@ export function useSaveActions({
             ? 'تم حفظ الملف بنجاح ✓'
             : 'File saved successfully ✓'
       );
-    } catch (err) {
-      console.error('Save as error:', err);
-      showToast(saveErrorMessage(err, 'حدث خطأ أثناء الحفظ باسم', 'Error during Save As'));
-    } finally {
-      setIsExporting(false);
-    }
+    });
+
+  /** Saves a tab before it is closed. False when it was not saved (cancelled or failed): then it must stay open. */
+  const saveTabBeforeClosing = async (tabId: string): Promise<boolean> => {
+    const saved = await run(
+      { log: 'Save before closing', ar: 'حدث خطأ أثناء حفظ الملف', en: 'Error saving PDF file' },
+      (tab) => writeEditable(tab, 'original'),
+      getDocs().find((d) => d.id === tabId)
+    );
+    return saved !== null;
+  };
+
+  /** Hands over a copy of the document that is not the document itself (a picture, some of its pages...). */
+  const handOver = async (
+    tab: OpenPdfDocumentTab,
+    bytes: Uint8Array,
+    name: string,
+    message: string
+  ): Promise<void> => {
+    const result = await platform.download(bytes, name, sourceOf(tab));
+    if (result.status !== 'saved') return;
+    showToast(
+      result.how === 'picker'
+        ? lang === 'ar'
+          ? `تم حفظ "${result.name}" ✓`
+          : `Saved "${result.name}" ✓`
+        : message
+    );
   };
 
   // Option 3: Save Flattened Modified Copy (-معدل.pdf / -modified.pdf)
-  const handleSaveAndDownloadPdf = async () => {
-    if (!pdfBytes) return;
-    setIsExporting(true);
-    try {
-      const finalBytes = await buildVerifiedPdfBytes('flattened');
-      if (!finalBytes) return;
-      const cleanName = (fileName || 'Document').replace(/\.pdf$/i, '');
-      const suffix = lang === 'ar' ? '-معدل.pdf' : '-modified.pdf';
-      platform.download(finalBytes, `${cleanName}${suffix}`);
-      showToast(
+  const handleSaveAndDownloadPdf = () =>
+    run({ log: 'Export', ar: 'حدث خطأ أثناء تصدير الملف', en: 'Error exporting PDF' }, async (tab) => {
+      const finalBytes = await buildVerifiedPdfBytes(tab, 'flattened');
+      await handOver(
+        tab,
+        finalBytes,
+        `${baseName(tab)}${lang === 'ar' ? '-معدل.pdf' : '-modified.pdf'}`,
         lang === 'ar'
           ? 'تم تنزيل نسخة PDF معدلة بكامل الحقول والتعديلات ✓'
           : 'Downloaded modified PDF copy with all fields & edits ✓'
       );
-    } catch (err) {
-      console.error('Export error:', err);
-      showToast(saveErrorMessage(err, 'حدث خطأ أثناء تصدير الملف', 'Error exporting PDF'));
-    } finally {
-      setIsExporting(false);
-    }
-  };
+    });
 
   // Option 4: Flatten & Export Final PDF (official immutable copy for printing/sharing)
-  const handleExportFlattenedPdf = async () => {
-    if (!pdfBytes) return;
-    setIsExporting(true);
-    try {
-      const finalBytes = await buildVerifiedPdfBytes('flattened');
-      if (!finalBytes) return;
-      const cleanName = (fileName || 'Document').replace(/\.pdf$/i, '');
-      const flattenedName = lang === 'ar' ? `${cleanName}-نهائي.pdf` : `${cleanName}-flattened.pdf`;
-      const result = await platform.saveAs(finalBytes, flattenedName);
-      if (result.status === 'cancelled') return;
-      showToast(
-        lang === 'ar'
-          ? 'تم تصدير النسخة المسطّحة النهائية (غير قابلة للتعديل) بنجاح ✓'
-          : 'Exported final flattened PDF successfully ✓'
-      );
-    } catch (err) {
-      console.error('Flatten export error:', err);
-      showToast(saveErrorMessage(err, 'حدث خطأ أثناء تصدير النسخة المسطّحة', 'Error exporting flattened PDF'));
-    } finally {
-      setIsExporting(false);
-    }
-  };
+  const handleExportFlattenedPdf = () =>
+    run(
+      {
+        log: 'Flatten export',
+        ar: 'حدث خطأ أثناء تصدير النسخة المسطّحة',
+        en: 'Error exporting flattened PDF',
+      },
+      async (tab) => {
+        const finalBytes = await buildVerifiedPdfBytes(tab, 'flattened');
+        const flattenedName = `${baseName(tab)}${lang === 'ar' ? '-نهائي.pdf' : '-flattened.pdf'}`;
+        const result = await platform.saveAs(finalBytes, flattenedName, sourceOf(tab));
+        if (result.status !== 'saved') return;
+        showToast(
+          lang === 'ar'
+            ? 'تم تصدير النسخة المسطّحة النهائية (غير قابلة للتعديل) بنجاح ✓'
+            : 'Exported final flattened PDF successfully ✓'
+        );
+      }
+    );
 
-  const handleExtractPages = async (pageNums: number[]) => {
-    if (!pdfBytes) return;
-    setIsExporting(true);
-    try {
-      const valid = pageNums.filter((n) => n >= 1 && n <= totalPages);
-      const pagesOnly = await extractPagesBytes(pdfBytes, pageNums, password);
-      const extracted = await exportFlattenedPdfBytes(
-        pagesOnly,
-        remapAnnotationsOnPagesExtract(annotations, pageNums),
-        remapAnnotationsOnPagesExtract(formFields, pageNums),
-        watermark,
-        pageNumbers,
-        metadata
-      );
-      await verifyPdfOutput(extracted, valid.length);
-      platform.download(extracted, `${(fileName || 'Document').replace(/\.pdf$/i, '')}-extracted.pdf`);
-      showToast(
-        lang === 'ar' ? 'تم استخراج وتحميل الصفحات المحددة بنجاح!' : 'Extracted selected pages successfully!'
-      );
-    } catch (err) {
-      showToast(err instanceof Error && err.message ? err.message : 'Error');
-    } finally {
-      setIsExporting(false);
-    }
-  };
+  const handleExtractPages = (pageNums: number[]) =>
+    run(
+      { log: 'Extract pages', ar: 'تعذر استخراج الصفحات', en: 'Could not extract the pages' },
+      async (tab) => {
+        const valid = pageNums.filter((n) => n >= 1 && n <= tab.totalPages);
+        if (valid.length === 0) return;
+        const extracted = await buildPdfBytes(
+          {
+            ...tab,
+            pdfBytes: await extractPagesBytes(tab.pdfBytes, valid, tab.password),
+            annotations: remapAnnotationsOnPagesExtract(tab.annotations, valid),
+            formFields: remapAnnotationsOnPagesExtract(tab.formFields, valid),
+          },
+          'flattened'
+        );
+        await verifyPdfOutput(extracted, valid.length);
+        await handOver(
+          tab,
+          extracted,
+          `${baseName(tab)}-extracted.pdf`,
+          lang === 'ar'
+            ? 'تم استخراج وتحميل الصفحات المحددة بنجاح!'
+            : 'Extracted selected pages successfully!'
+        );
+      }
+    );
 
   const handleExtractRange = async (spec: string) => {
-    const pages = parsePageRange(spec, totalPages);
+    const pages = parsePageRange(spec, session.totalPages);
     if (pages.length === 0) {
       showToast(
         lang === 'ar'
-          ? `اكتب أرقام صحيحة بين 1 و ${totalPages}، مثل 1-3, 5`
-          : `Enter page numbers between 1 and ${totalPages}, like 1-3, 5`
+          ? `اكتب أرقام صحيحة بين 1 و ${session.totalPages}، مثل 1-3, 5`
+          : `Enter page numbers between 1 and ${session.totalPages}, like 1-3, 5`,
+        'problem'
       );
       return;
     }
@@ -290,50 +268,43 @@ export function useSaveActions({
   };
 
   const handleExportProtectedPdf = async (secret: string) => {
-    if (!pdfBytes) return;
     if (secret.length < 4) {
       showToast(
-        lang === 'ar' ? 'كلمة السر قصيرة، استخدم 4 أحرف على الأقل' : 'Password is too short (4+ characters)'
+        lang === 'ar' ? 'كلمة السر قصيرة، استخدم 4 أحرف على الأقل' : 'Password is too short (4+ characters)',
+        'problem'
       );
       return;
     }
-    setIsExporting(true);
-    try {
-      const finalBytes = await buildVerifiedPdfBytes('flattened');
-      if (!finalBytes) return;
-      const locked = await protectPdfBytes(finalBytes, secret);
-      const cleanName = (fileName || 'Document').replace(/\.pdf$/i, '');
-      const result = await platform.saveAs(
-        locked,
-        lang === 'ar' ? `${cleanName}-محمي.pdf` : `${cleanName}-protected.pdf`
-      );
-      if (result.status === 'cancelled') return;
-      showToast(
-        lang === 'ar'
-          ? 'تم حفظ نسخة محمية بكلمة سر. احتفظ بها، لا يمكن استرجاعها ✓'
-          : 'Saved a password-protected copy. Keep the password, it cannot be recovered ✓'
-      );
-    } catch (err) {
-      console.error('Protect export error:', err);
-      showToast(saveErrorMessage(err, 'تعذّر إنشاء النسخة المحمية', 'Could not create the protected copy'));
-    } finally {
-      setIsExporting(false);
-    }
+    await run(
+      { log: 'Protect export', ar: 'تعذّر إنشاء النسخة المحمية', en: 'Could not create the protected copy' },
+      async (tab) => {
+        const finalBytes = await buildVerifiedPdfBytes(tab, 'flattened');
+        const locked = await protectPdfBytes(finalBytes, secret);
+        const result = await platform.saveAs(
+          locked,
+          `${baseName(tab)}${lang === 'ar' ? '-محمي.pdf' : '-protected.pdf'}`,
+          sourceOf(tab)
+        );
+        if (result.status !== 'saved') return;
+        showToast(
+          lang === 'ar'
+            ? 'تم حفظ نسخة محمية بكلمة سر. احتفظ بها، لا يمكن استرجاعها ✓'
+            : 'Saved a password-protected copy. Keep the password, it cannot be recovered ✓'
+        );
+      }
+    );
   };
 
   /**
    * Saves a lighter copy: large pictures are scaled down and re-saved as JPEG (the heavy code loads only now).
    * Resolves with what happened so the Tools card can show it; null when there is nothing to compress.
    */
-  const handleExportCompressedPdf = async (
+  const handleExportCompressedPdf = (
     level: CompressionLevel,
     onProgress?: (done: number, total: number) => void
-  ): Promise<CompressionSummary | null> => {
-    if (!pdfBytes) return null;
-    setIsExporting(true);
-    try {
-      const finalBytes = await buildVerifiedPdfBytes('flattened');
-      if (!finalBytes) return null;
+  ): Promise<CompressionSummary | null> =>
+    run({ log: 'Compress export', ar: 'تعذّر ضغط الملف', en: 'Could not compress the file' }, async (tab) => {
+      const finalBytes = await buildVerifiedPdfBytes(tab, 'flattened');
       const [{ compressPdfBytes }, { browserRasterizer }] = await Promise.all([
         import('../services/compressPdf'),
         import('../platform/imageRaster'),
@@ -355,89 +326,78 @@ export function useSaveActions({
         );
         return summary;
       }
-      await verifyPdfOutput(result.bytes, pdfDoc?.numPages);
-      const cleanName = (fileName || 'Document').replace(/\.pdf$/i, '');
+      await verifyPdfOutput(result.bytes, tab.totalPages);
       const saved = await platform.saveAs(
         result.bytes,
-        lang === 'ar' ? `${cleanName}-مضغوط.pdf` : `${cleanName}-compressed.pdf`
+        `${baseName(tab)}${lang === 'ar' ? '-مضغوط.pdf' : '-compressed.pdf'}`,
+        sourceOf(tab)
       );
-      if (saved.status === 'cancelled') return summary;
+      if (saved.status !== 'saved') return summary;
       showToast(
         lang === 'ar'
           ? `تم حفظ نسخة أخف: من ${formatFileSize(result.before)} إلى ${formatFileSize(result.after)} ✓`
           : `Saved a lighter copy: ${formatFileSize(result.before)} → ${formatFileSize(result.after)} ✓`
       );
       return { ...summary, saved: true };
-    } catch (err) {
-      console.error('Compress export error:', err);
-      showToast(saveErrorMessage(err, 'تعذّر ضغط الملف', 'Could not compress the file'));
-      return null;
-    } finally {
-      setIsExporting(false);
-    }
-  };
+    });
 
-  const handleExportCurrentPagePng = async () => {
-    if (!pdfDoc) return;
-    const dataUrl = await renderPageThumbnail(pdfDoc, currentPage, 1600);
-    platform.download(dataUrl, `${(fileName || 'Document').replace(/\.pdf$/i, '')}-page-${currentPage}.png`);
-    showToast(
-      lang === 'ar'
-        ? `تم حفظ الصفحة ${currentPage} كصورة عالية الدقة`
-        : `Saved page ${currentPage} as high-res PNG`
-    );
-  };
+  const handleExportCurrentPagePng = () =>
+    run({ log: 'Page picture', ar: 'تعذر حفظ الصفحة كصورة', en: 'Could not save the page' }, async (tab) => {
+      const page = tab.currentPage;
+      const finalBytes = await buildPdfBytes(tab, 'flattened', tab.password); // the page as it looks, with its edits
+      const { renderPagePng } = await import('../services/pagePictures');
+      const picture = await renderPagePng(finalBytes, page, 1600);
+      await handOver(
+        tab,
+        picture,
+        `${baseName(tab)}-page-${page}.png`,
+        lang === 'ar' ? `تم حفظ الصفحة ${page} كصورة عالية الدقة` : `Saved page ${page} as high-res PNG`
+      );
+    });
 
   // Option 5 (Mobile-first): Share PDF via native iOS / Android Share Sheet ("Save to Files", WhatsApp, Mail...)
-  const handleSharePdf = async () => {
-    if (!pdfBytes) return;
-    const signatureAtShare = editSignature({
-      pdfBytes,
-      annotations,
-      formFields,
-      watermark,
-      pageNumbers,
-      metadata,
-    });
-    setIsExporting(true);
-    try {
-      const finalBytes = await buildVerifiedPdfBytes('editable');
-      if (!finalBytes) return;
-      const safeName = (fileName || 'Document.pdf').toLowerCase().endsWith('.pdf')
-        ? fileName || 'Document.pdf'
-        : `${fileName}.pdf`;
-      const res = await platform.shareFile(finalBytes, safeName, metadata.title || safeName);
+  const handleSharePdf = () =>
+    run({ log: 'Share PDF', ar: 'حدث خطأ أثناء مشاركة الملف', en: 'Error sharing PDF' }, async (tab) => {
+      const written = editsOf(tab);
+      const finalBytes = await buildVerifiedPdfBytes(tab, 'editable');
+      const safeName = `${baseName(tab)}.pdf`;
+      const res = await platform.shareFile(finalBytes, safeName, tab.metadata.title || safeName);
       if (res === 'cancelled') return;
       if (res === 'unsupported') {
-        platform.download(finalBytes, safeName);
-        markActiveTabSaved(signatureAtShare);
+        const result = await platform.download(finalBytes, safeName, sourceOf(tab));
+        if (result.status !== 'saved') return;
+        markTabSaved(tab.id, written, {});
         showToast(lang === 'ar' ? 'تم تنزيل الملف بنجاح ✓' : 'Downloaded PDF successfully ✓');
         return;
       }
-      markActiveTabSaved(signatureAtShare);
+      markTabSaved(tab.id, written, {});
       showToast(lang === 'ar' ? 'تمت مشاركة الملف بنجاح ✓' : 'Shared PDF successfully ✓');
-    } catch (err) {
-      console.error('Share PDF error:', err);
-      showToast(saveErrorMessage(err, 'حدث خطأ أثناء مشاركة الملف', 'Error sharing PDF'));
-    } finally {
-      setIsExporting(false);
-    }
-  };
+    });
 
-  const handlePrintPdf = async () => {
-    if (!pdfBytes) return;
-    setIsExporting(true);
-    try {
-      const finalBytes = await buildPdfBytes('flattened');
-      if (!finalBytes) return;
-      platform.print(finalBytes);
-    } finally {
-      setIsExporting(false);
-    }
-  };
+  const handlePrintPdf = () =>
+    run({ log: 'Print', ar: 'تعذرت طباعة المستند', en: 'Could not print the document' }, async (tab) => {
+      const finalBytes = await buildPdfBytes(tab, 'flattened', tab.password);
+      if ((await platform.print(finalBytes)) === 'done') return;
+      const { printPages } = await import('../services/pagePictures');
+      const stop = new AbortController();
+      try {
+        await printPages(finalBytes, {
+          openDialog: () => platform.printWindow(),
+          signal: stop.signal,
+          onProgress: (done, total) =>
+            uiActions.setPrintProgress(done < total ? { done, total, cancel: () => stop.abort() } : null),
+        });
+      } finally {
+        uiActions.setPrintProgress(null);
+      }
+    });
+
+  const isBusy = useCallback(() => busyRef.current, []);
 
   return {
     isExporting,
+    isBusy,
+    saveTabBeforeClosing,
     handleSaveOverwriteOriginal,
     handleSaveAsNewFile,
     handleSaveAndDownloadPdf,

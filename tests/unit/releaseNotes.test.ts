@@ -24,11 +24,6 @@ const CHANGELOG = `# Changelog
 - Initial public release.
 `;
 
-const VERSION_TS = `export const CHANGELOG = [
-  { version: '2.1.0', date: '2027-01-01' },
-  { version: "2.0.0", date: '2026-10-23' },
-];`;
-
 describe('extractChangelogSection', () => {
   it('returns exactly the section of the requested version', () => {
     const notes = extractChangelogSection(CHANGELOG, '2.1.0');
@@ -56,7 +51,7 @@ describe('extractChangelogSection', () => {
 });
 
 describe('checkRelease', () => {
-  const ok = { tag: 'v2.1.0', packageVersion: '2.1.0', changelog: CHANGELOG, versionTs: VERSION_TS };
+  const ok = { tag: 'v2.1.0', packageVersion: '2.1.0', changelog: CHANGELOG };
 
   it('accepts a consistent release', () => {
     expect(checkRelease(ok)).toEqual([]);
@@ -76,17 +71,15 @@ describe('checkRelease', () => {
     expect(checkRelease({ ...ok, tag: '2.1.0' })[0]).toMatch(/not of the form/);
   });
 
-  it('lists every problem: wrong package.json version, empty changelog section, missing in-app entry', () => {
+  it('lists every problem: wrong package.json version and empty changelog section', () => {
     const problems = checkRelease({
       tag: 'v2.2.0',
       packageVersion: '2.1.0',
       changelog: CHANGELOG,
-      versionTs: VERSION_TS,
     });
-    expect(problems).toHaveLength(3);
+    expect(problems).toHaveLength(2);
     expect(problems.join('\n')).toMatch(/package\.json/);
     expect(problems.join('\n')).toMatch(/CHANGELOG\.md/);
-    expect(problems.join('\n')).toMatch(/src\/version\.ts/);
   });
 
   it('does not accept "Unreleased" as a release', () => {

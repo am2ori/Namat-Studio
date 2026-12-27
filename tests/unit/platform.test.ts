@@ -139,11 +139,20 @@ describe('BrowserPlatform', () => {
     expect(revoked).toEqual(['blob:fake']);
   });
 
-  it('downloads a data URL without creating or revoking an object URL', () => {
+  it('downloads with the type that belongs to the extension', async () => {
     const { clicks, revoked } = stubBrowser();
-    new BrowserPlatform().download('data:image/png;base64,AAA', 'p.png');
-    expect(clicks).toEqual([{ href: 'data:image/png;base64,AAA', download: 'p.png' }]);
-    expect(revoked).toEqual([]);
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL');
+    const result = await new BrowserPlatform().download(BYTES, 'p.png');
+    expect(result).toEqual({ status: 'saved', how: 'download' });
+    expect((createObjectURL.mock.calls[0][0] as Blob).type).toBe('image/png');
+    expect(clicks).toEqual([{ href: 'blob:fake', download: 'p.png' }]);
+    expect(revoked).toEqual(['blob:fake']);
+  });
+
+  it('asks the caller to lay the pages out when the print window is blocked', async () => {
+    const { revoked } = stubBrowser({ open: () => null });
+    expect(await new BrowserPlatform().print(BYTES)).toBe('pages');
+    expect(revoked).toEqual(['blob:fake']);
   });
 
   it('opens files through the native dialog and keeps their handles', async () => {
@@ -283,19 +292,21 @@ describe('DesktopHostPlatform', () => {
 });
 
 describe('TauriPlatform', () => {
-  function stubTauri(invokeImpl: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>) {
+  function stubTauri(
+    invokeImpl: (
+      cmd: string,
+      args?: Record<string, unknown> | Uint8Array,
+      options?: { headers: Record<string, string> }
+    ) => Promise<unknown>
+  ) {
     const invoke = vi.fn(invokeImpl);
-    const listeners = new Map<string, Set<() => void>>();
-    const addEventListener = vi.fn((event: string, fn: () => void) => {
-      if (!listeners.has(event)) listeners.set(event, new Set());
-      listeners.get(event)!.add(fn);
-    });
-    const removeEventListener = vi.fn((event: string, fn: () => void) => {
-      listeners.get(event)?.delete(fn);
-    });
-    const dispatch = (event: string) => {
-      for (const fn of listeners.get(event) ?? []) fn();
-    };
+    const events = new EventTarget();
+    const addEventListener = vi.fn((name: string, fn: EventListener) => events.addEventListener(name, fn));
+    const removeEventListener = vi.fn((name: string, fn: EventListener) =>
+      events.removeEventListener(name, fn)
+    );
+    const dispatch = (name: string, detail?: unknown) =>
+      events.dispatchEvent(Object.assign(new Event(name), { detail }));
     stubBrowser({
       __TAURI_INTERNALS__: { invoke },
       addEventListener,
@@ -308,7 +319,7 @@ describe('TauriPlatform', () => {
     it('asks Rust whether this build can update itself, and says no when the command is missing', async () => {
       const { invoke } = stubTauri(async (cmd) => (cmd === 'updater_enabled' ? true : null));
       expect(await new TauriPlatform().updates.isEnabled()).toBe(true);
-      expect(invoke).toHaveBeenCalledWith('updater_enabled', undefined);
+      expect(invoke).toHaveBeenCalledWith('updater_enabled', undefined, undefined);
 
       stubTauri(async () => {
         throw new Error('unknown command');
@@ -324,7 +335,7 @@ describe('TauriPlatform', () => {
       expect(await new TauriPlatform().updates.check()).toEqual(info);
       const { invoke } = stubTauri(async () => null);
       expect(await new TauriPlatform().updates.check()).toBeNull();
-      expect(invoke).toHaveBeenCalledWith('check_for_update', undefined);
+      expect(invoke).toHaveBeenCalledWith('check_for_update', undefined, undefined);
     });
 
     it('relays progress events while installing and stops listening afterwards', async () => {
@@ -338,7 +349,7 @@ describe('TauriPlatform', () => {
       });
       const seen: [number, number | null][] = [];
       await new TauriPlatform().updates.install((downloaded, total) => seen.push([downloaded, total]));
-      expect(invoke).toHaveBeenCalledWith('install_update', undefined);
+      expect(invoke).toHaveBeenCalledWith('install_update', undefined, undefined);
       expect(seen).toEqual([
         [50, 200],
         [80, null],
@@ -368,15 +379,15 @@ describe('TauriPlatform', () => {
     expect(isTauriRuntime()).toBe(true);
   });
 
-  it('opens PDF files via native Tauri dialog', async () => {
-    const { invoke } = stubTauri(async (cmd) => {
-      if (cmd === 'open_pdf_files') {
-        return [{ name: 'contract.pdf', fullPath: '/docs/contract.pdf', bytes: [37, 80, 68, 70] }];
-      }
-      return [];
-    });
+  const file = (name: string) => ({ name, fullPath: `/docs/${name}` });
+  const content = (...bytes: number[]) => new Uint8Array(bytes).buffer;
+
+  it('opens the files chosen in the native dialog and reads their content as raw bytes', async () => {
+    const { invoke } = stubTauri(async (cmd) =>
+      cmd === 'open_pdf_files' ? [file('contract.pdf')] : content(37, 80, 68, 70)
+    );
     const files = await new TauriPlatform().openFiles();
-    expect(invoke).toHaveBeenCalledWith('open_pdf_files', undefined);
+    expect(invoke).toHaveBeenCalledWith('read_opened_file', { path: '/docs/contract.pdf' }, undefined);
     expect(files).toEqual([
       {
         name: 'contract.pdf',
@@ -386,71 +397,138 @@ describe('TauriPlatform', () => {
     ]);
   });
 
-  it('overwrites an allowlisted path directly via save_pdf_overwrite', async () => {
+  it('writes over the original, also when its path is not plain ASCII', async () => {
     const { invoke } = stubTauri(async () => undefined);
     const result = await new TauriPlatform().saveOverwrite(
       BYTES,
-      { desktopFilePath: '/docs/a.pdf' },
-      'a.pdf'
+      { desktopFilePath: '/مستندات/عقد.pdf' },
+      'عقد.pdf'
     );
     expect(result).toEqual({ status: 'saved', how: 'overwrite' });
-    expect(invoke).toHaveBeenCalledWith('save_pdf_overwrite', {
-      path: '/docs/a.pdf',
-      bytes: [1, 2, 3],
+    expect(invoke).toHaveBeenCalledWith('save_pdf_overwrite', BYTES, {
+      headers: { 'x-namat-path': encodeURIComponent('/مستندات/عقد.pdf') },
     });
   });
 
-  it('falls back to save_pdf_as when overwrite fails or path is missing', async () => {
-    const { invoke } = stubTauri(async (cmd) => {
-      if (cmd === 'save_pdf_overwrite') throw new Error('not allowlisted');
-      if (cmd === 'save_pdf_as') return { status: 'saved', name: 'copy.pdf', fullPath: '/docs/copy.pdf' };
-      return null;
+  it('says that the original cannot be written, and does not open another dialog unasked', async () => {
+    const { invoke } = stubTauri(async () => {
+      throw new Error('read-only');
     });
-    const result = await new TauriPlatform().saveOverwrite(
-      BYTES,
-      { desktopFilePath: '/forbidden.pdf' },
-      'orig.pdf'
-    );
-    expect(result).toEqual({
-      status: 'saved',
-      how: 'picker',
-      name: 'copy.pdf',
-      fullPath: '/docs/copy.pdf',
+    const source = { desktopFilePath: '/docs/locked.pdf' };
+    expect(await new TauriPlatform().saveOverwrite(BYTES, source, 'locked.pdf')).toEqual({
+      status: 'not-writable',
     });
-    expect(invoke).toHaveBeenCalledWith('save_pdf_as', {
-      suggestedName: 'orig.pdf',
-      bytes: [1, 2, 3],
-    });
+    expect(invoke).toHaveBeenCalledTimes(1);
   });
 
-  it('reports cancelled when save_pdf_as is dismissed', async () => {
+  it('asks for a place next to the document, for a copy and for a download', async () => {
+    const { invoke } = stubTauri(async () => ({ status: 'saved', ...file('copy.png') }));
+    const source = { desktopFilePath: '/docs/a.pdf' };
+    const saved = { status: 'saved', how: 'picker', name: 'copy.png', fullPath: '/docs/copy.png' };
+    expect(await new TauriPlatform().saveAs(BYTES, 'a.pdf', source)).toEqual(saved);
+    expect(await new TauriPlatform().download(BYTES, 'page.png', source)).toEqual(saved);
+    expect(await new TauriPlatform().saveOverwrite(BYTES, {}, 'new.pdf')).toEqual(saved);
+    expect(invoke.mock.calls.map(([cmd, , options]) => [cmd, options?.headers['x-namat-name']])).toEqual([
+      ['save_file_as', 'a.pdf'],
+      ['save_file_as', 'page.png'],
+      ['save_file_as', 'new.pdf'],
+    ]);
+  });
+
+  it('reports a dismissed dialog as cancelled', async () => {
     stubTauri(async () => ({ status: 'cancelled' }));
     expect(await new TauriPlatform().saveAs(BYTES, 'a.pdf')).toEqual({ status: 'cancelled' });
   });
 
-  it('drains pending external files on startup and when namat:open-file fires', async () => {
-    let queue: Array<{ name: string; fullPath: string; bytes: number[] }> = [
-      { name: 'first.pdf', fullPath: '/first.pdf', bytes: [1, 2] },
-    ];
-    const { dispatch } = stubTauri(async (cmd) => {
-      if (cmd === 'drain_pending_files') {
-        const out = queue;
-        queue = [];
-        return out;
-      }
-      return [];
+  it('receives files at the start and when more arrive, and names one that cannot be read', async () => {
+    let queue = [file('first.pdf')];
+    const { dispatch } = stubTauri(async (cmd, args) => {
+      if (cmd === 'drain_pending_files') return queue.splice(0);
+      if ((args as { path: string }).path.includes('gone')) throw new Error('no such file');
+      return content(1);
     });
-
     const received: string[] = [];
-    const stop = new TauriPlatform().onExternalFileOpen((f) => {
-      received.push(`${f.name}@${f.fullPath}`);
-    });
-    await vi.waitFor(() => expect(received).toEqual(['first.pdf@/first.pdf']));
+    const unreadable: string[] = [];
+    const stop = new TauriPlatform().onExternalFileOpen(
+      (f) => void received.push(f.name),
+      (name) => unreadable.push(name)
+    );
+    await vi.waitFor(() => expect(received).toEqual(['first.pdf']));
 
-    queue = [{ name: 'second.pdf', fullPath: '/second.pdf', bytes: [3, 4, 5] }];
+    queue = [file('gone.pdf'), file('second.pdf')];
     dispatch('namat:open-file');
-    await vi.waitFor(() => expect(received).toEqual(['first.pdf@/first.pdf', 'second.pdf@/second.pdf']));
-
+    await vi.waitFor(() => expect(received).toEqual(['first.pdf', 'second.pdf']));
+    expect(unreadable).toEqual(['gone.pdf']);
     stop();
+  });
+
+  it('keeps a file that arrives while the page re-subscribes', async () => {
+    const queue = [file('double-clicked.pdf')];
+    stubTauri(async (cmd) => (cmd === 'drain_pending_files' ? queue.splice(0) : content(1)));
+    const platform = new TauriPlatform();
+    const received: string[] = [];
+    platform.onExternalFileOpen(() => void received.push('first subscriber'))(); // React's StrictMode does this
+    platform.onExternalFileOpen((f) => void received.push(f.name));
+    await vi.waitFor(() => expect(received).toEqual(['double-clicked.pdf']));
+  });
+
+  it('reopens a file of an earlier session from the disk, or says why it cannot', async () => {
+    stubTauri(async (cmd, args) => {
+      const path = (args as { path: string }).path;
+      if (cmd === 'read_opened_file') return content(5);
+      if (path.includes('moved')) throw new Error('no such file');
+      return path.includes('never') ? null : file('a.pdf');
+    });
+    const { desktop } = new TauriPlatform();
+    expect(await desktop.reopenFile('/docs/a.pdf')).toEqual({
+      ...file('a.pdf'),
+      bytes: new Uint8Array([5]),
+    });
+    expect(await desktop.reopenFile('/docs/moved.pdf')).toBe('missing');
+    expect(await desktop.reopenFile('/docs/never-opened.pdf')).toBe('unknown');
+  });
+
+  it('answers the window at once when it asks to close, then lets the page decide', () => {
+    const { invoke, dispatch } = stubTauri(async () => undefined);
+    const { desktop } = new TauriPlatform();
+    const asked = vi.fn();
+    const stop = desktop.onCloseRequested(asked);
+    dispatch('namat:close-requested');
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith('close_question_shown', undefined, undefined);
+    expect(invoke).not.toHaveBeenCalledWith('close_window', undefined, undefined);
+    stop();
+    dispatch('namat:close-requested');
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes on what is dragged over the window', () => {
+    const { dispatch } = stubTauri(async () => undefined);
+    const states: string[] = [];
+    new TauriPlatform().desktop.onFileDrag((state) => states.push(state));
+    dispatch('namat:drag', 'over');
+    dispatch('namat:drag', 'dropped');
+    expect(states).toEqual(['over', 'dropped']);
+  });
+
+  it('prints the PDF itself on a Mac, and has the pages laid out elsewhere', async () => {
+    stubTauri(async () => true);
+    expect(await new TauriPlatform().print(BYTES)).toBe('done');
+    const { invoke, dispatch } = stubTauri(async (cmd) => (cmd === 'print_pdf' ? false : undefined));
+    expect(await new TauriPlatform().print(BYTES)).toBe('pages');
+
+    // Windows: the print dialog is open until the web view says so
+    vi.stubGlobal('navigator', { userAgent: 'Windows NT 10.0' });
+    let closed = false;
+    const printing = new TauriPlatform().printWindow().then(() => (closed = true));
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('print_window', undefined, undefined));
+    await Promise.resolve();
+    expect(closed).toBe(false);
+    dispatch('afterprint');
+    await printing;
+
+    // Linux: the command itself lasts as long as the dialog
+    vi.stubGlobal('navigator', { userAgent: 'X11; Linux x86_64' });
+    await new TauriPlatform().printWindow();
   });
 });

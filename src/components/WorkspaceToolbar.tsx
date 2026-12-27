@@ -312,6 +312,7 @@ export function WorkspaceToolbar({
                 <button
                   type="button"
                   onClick={() => actions.quickInsert('check')}
+                  title={lang === 'ar' ? 'أضف علامة صح' : 'Add a check mark'}
                   className="px-2 py-0.5 rounded-lg hover:bg-emerald-100 text-emerald-600 font-black text-xs whitespace-nowrap"
                 >
                   ✓
@@ -319,6 +320,7 @@ export function WorkspaceToolbar({
                 <button
                   type="button"
                   onClick={() => actions.quickInsert('cross')}
+                  title={lang === 'ar' ? 'أضف علامة خطأ' : 'Add a cross mark'}
                   className="px-2 py-0.5 rounded-lg hover:bg-red-100 text-red-600 font-black text-xs whitespace-nowrap"
                 >
                   ✗
@@ -326,6 +328,8 @@ export function WorkspaceToolbar({
                 <button
                   type="button"
                   onClick={() => actions.quickInsert('date')}
+                  title={lang === 'ar' ? 'أضف تاريخ اليوم' : "Add today's date"}
+                  aria-label={lang === 'ar' ? 'أضف تاريخ اليوم' : "Add today's date"}
                   className="px-2 py-0.5 rounded-lg hover:bg-blue-100 text-blue-600 font-bold text-xs flex items-center gap-1 whitespace-nowrap"
                 >
                   <Calendar className="w-3 h-3" />

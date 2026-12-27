@@ -9,8 +9,10 @@ interface DocumentTabsBarProps {
   activeDocId: string;
   /** Tabs whose content differs from what was last saved: they get a dot. */
   unsavedTabIds: ReadonlySet<string>;
+  /** The start page is on the screen instead of the active document. */
+  isHomeShown?: boolean;
   onSwitch: (tabId: string) => void;
-  onClose: (event: React.MouseEvent | null, tabId: string) => void;
+  onClose: (tabId: string) => void;
   onOpenNew: () => void;
   onTabContextMenu?: (event: React.MouseEvent, tabId: string) => void;
 }
@@ -21,6 +23,7 @@ export const DocumentTabsBar: React.FC<DocumentTabsBarProps> = ({
   docs,
   activeDocId,
   unsavedTabIds,
+  isHomeShown = false,
   onSwitch,
   onClose,
   onOpenNew,
@@ -37,12 +40,15 @@ export const DocumentTabsBar: React.FC<DocumentTabsBarProps> = ({
         className="flex items-center gap-1"
       >
         {docs.map((doc) => {
-          const isActive = doc.id === activeDocId;
+          const isActive = doc.id === activeDocId && !isHomeShown;
           const modCount = doc.annotations.length;
           return (
             <div
               key={doc.id}
               data-testid={`doc-tab-${doc.id}`}
+              onAuxClick={(e) => {
+                if (e.button === 1) onClose(doc.id); // the middle button, as in a browser
+              }}
               onContextMenu={(e) => {
                 if (!onTabContextMenu) return;
                 e.preventDefault();
@@ -82,7 +88,7 @@ export const DocumentTabsBar: React.FC<DocumentTabsBarProps> = ({
               <button
                 type="button"
                 tabIndex={-1}
-                onClick={(e) => onClose(e, doc.id)}
+                onClick={() => onClose(doc.id)}
                 className="p-0.5 rounded hover:bg-rose-100 hover:text-rose-700 dark:hover:bg-rose-950 text-slate-400 transition shrink-0"
                 title={t.closeCurrentTab}
                 aria-label={t.closeCurrentTab}

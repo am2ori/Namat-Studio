@@ -1,49 +1,35 @@
-import { useCallback, useRef, type ChangeEvent, type Dispatch, type SetStateAction } from 'react';
-import type * as pdfjsLib from 'pdfjs-dist';
-import type { AppLanguage, DocSnapshot, PdfAnnotation, PdfFormField } from '../types/pdf';
+import { useCallback, useRef, type ChangeEvent } from 'react';
+import { flushSync } from 'react-dom';
+import type { AppLanguage, DocSnapshot, PdfAnnotation } from '../types/pdf';
 import { moveAnnotationPatch } from '../services/annotationGeometry';
-import { recordChange, redoHistory, undoHistory, type History } from '../state/history';
+import { recordChange, redoHistory, undoHistory } from '../state/history';
 import { showToast, uiActions } from '../state/uiStore';
+import type { DocumentSession } from './useDocumentSession';
+import { useLatest } from './useLatest';
 
 /** The PDF bytes a history entry keeps alive (annotation-only entries share the live document's). */
 const historyBytesOf = (snapshot: DocSnapshot): Uint8Array => snapshot.pdfBytes;
-
-export interface AnnotationActionsDeps {
-  pdfBytes: Uint8Array | null;
-  pdfDoc: pdfjsLib.PDFDocumentProxy | null;
-  annotations: PdfAnnotation[];
-  formFields: PdfFormField[];
-  history: History<DocSnapshot>;
-  selectedAnnotationId: string | null;
-  currentPage: number;
-  lang: AppLanguage;
-  setAnnotations: Dispatch<SetStateAction<PdfAnnotation[]>>;
-  setFormFields: Dispatch<SetStateAction<PdfFormField[]>>;
-  setHistory: Dispatch<SetStateAction<History<DocSnapshot>>>;
-  setSelectedAnnotationId: (id: string | null) => void;
-  /** Shows other PDF bytes in the active tab (an undone page operation); false when they cannot be loaded. */
-  reloadCurrentTabBytes: (bytes: Uint8Array) => Promise<boolean>;
-}
 
 /**
  * Everything the user does to the edits on a page: add, move, change, delete and duplicate annotations,
  * fill form fields, quick-insert marks, drop in a signature, stamp or image, and undo / redo all of it.
  */
-export function useAnnotationActions({
-  pdfBytes,
-  pdfDoc,
-  annotations,
-  formFields,
-  history,
-  selectedAnnotationId,
-  currentPage,
-  lang,
-  setAnnotations,
-  setFormFields,
-  setHistory,
-  setSelectedAnnotationId,
-  reloadCurrentTabBytes,
-}: AnnotationActionsDeps) {
+export function useAnnotationActions({ session, lang }: { session: DocumentSession; lang: AppLanguage }) {
+  const {
+    pdfBytes,
+    pdfDoc,
+    annotations,
+    formFields,
+    history,
+    selectedAnnotationId,
+    currentPage,
+    setAnnotations,
+    setFormFields,
+    setHistory,
+    setSelectedAnnotationId,
+    enqueue,
+    replaceActiveDocument,
+  } = session;
   const { setActiveTab, setActiveTool } = uiActions;
 
   // The document as it is right now, readable from callbacks that must not depend on it (drag updates).
@@ -111,9 +97,12 @@ export function useAnnotationActions({
     setAnnotations(nextAnnotations);
   };
 
-  const handleAddAnnotation = (ann: PdfAnnotation) => {
-    pushHistory([...annotations, ann]);
+  /** Adds all of them as one step, so that one undo takes them back together. */
+  const handleAddAnnotations = (added: PdfAnnotation[]) => {
+    pushHistory([...annotations, ...added]);
   };
+
+  const handleAddAnnotation = (ann: PdfAnnotation) => handleAddAnnotations([ann]);
 
   const handleUpdateAnnotation = useCallback(
     (id: string, patch: Partial<PdfAnnotation>) => {
@@ -148,31 +137,28 @@ export function useAnnotationActions({
     showToast(lang === 'ar' ? 'تم تكرار العنصر' : 'Item duplicated');
   };
 
-  // Puts a history snapshot back on screen. A page operation replaced the PDF itself, so the old one
-  // is loaded again first; if that fails nothing changes and the caller keeps the history as it was.
-  const applySnapshot = async (snapshot: DocSnapshot): Promise<boolean> => {
-    if (snapshot.pdfBytes !== pdfBytes && !(await reloadCurrentTabBytes(snapshot.pdfBytes))) return false;
-    setAnnotations(snapshot.annotations);
-    setFormFields(snapshot.formFields);
-    setSelectedAnnotationId(null);
-    return true;
-  };
+  // Undo and redo wait for page operations that are still running, and go one step at a time.
+  const latestHistory = useLatest(history);
+  const step = (move: typeof undoHistory<DocSnapshot>) =>
+    enqueue(async () => {
+      const current = liveDocRef.current;
+      const next = current && move(latestHistory.current, current);
+      if (!next) return;
+      const { state } = next;
+      // A page operation replaced the PDF itself, so the old one is loaded again first; if that fails nothing changes.
+      if (state.pdfBytes !== current.pdfBytes) {
+        if (!(await replaceActiveDocument(state.pdfBytes, () => state))) return;
+      }
+      flushSync(() => {
+        setHistory(next.history);
+        setAnnotations(state.annotations);
+        setFormFields(state.formFields);
+        setSelectedAnnotationId(null);
+      });
+    });
 
-  const handleUndo = async () => {
-    const current = liveDocRef.current;
-    const step = current && undoHistory(history, current);
-    if (!step) return;
-    setHistory(step.history);
-    if (!(await applySnapshot(step.state))) setHistory(history);
-  };
-
-  const handleRedo = async () => {
-    const current = liveDocRef.current;
-    const step = current && redoHistory(history, current);
-    if (!step) return;
-    setHistory(step.history);
-    if (!(await applySnapshot(step.state))) setHistory(history);
-  };
+  const handleUndo = () => step(undoHistory);
+  const handleRedo = () => step(redoHistory);
 
   // Quick 1-Click Form Fillers (Checkmark ✓, Cross ✗, Today's Date)
   const handleQuickInsertSymbolOrDate = (kind: 'check' | 'cross' | 'date') => {
@@ -267,6 +253,7 @@ export function useAnnotationActions({
     handleUpdateFormField,
     handleClearAllFormFields,
     handleAddAnnotation,
+    handleAddAnnotations,
     handleUpdateAnnotation,
     handleDeleteAnnotation,
     handleDuplicateAnnotation,

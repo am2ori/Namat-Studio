@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from 'react';
+import { useLatest } from './useLatest';
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -12,6 +13,10 @@ export function useFocusTrap(
   active: boolean,
   onClose?: () => void
 ): void {
+  // Most callers pass a new function on every render. The trap must not start again then: it would take the focus out
+  // of the box the user is typing in.
+  const latestOnClose = useLatest(onClose);
+
   useEffect(() => {
     if (!active) return;
     const container = containerRef.current;
@@ -30,10 +35,10 @@ export function useFocusTrap(
     }
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && onClose) {
+      if (e.key === 'Escape' && latestOnClose.current) {
         e.preventDefault();
         e.stopPropagation();
-        onClose();
+        latestOnClose.current();
         return;
       }
       if (e.key !== 'Tab') return;
@@ -62,5 +67,5 @@ export function useFocusTrap(
         previouslyFocused.focus();
       }
     };
-  }, [containerRef, active, onClose]);
+  }, [containerRef, active, latestOnClose]);
 }

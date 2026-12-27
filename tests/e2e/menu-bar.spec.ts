@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { makeSamplePdf, openPdf } from './helpers';
 
@@ -90,16 +91,16 @@ test('the brand button goes to the start page (recent files) even with a file op
   await expect(header).toHaveCount(0);
 });
 
-test('About: header stays put, only the newest release is open, and the dialog is not full height', async ({
+test('About shows the installed version, no history of older ones, and is not full height', async ({
   page,
 }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'حول البرنامج' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
-  const open = dialog.locator('details[open]');
-  await expect(open).toHaveCount(1);
-  expect(await dialog.locator('details').count()).toBeGreaterThan(1);
+  const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
+  const versions = (await dialog.innerText()).match(/\d+\.\d+\.\d+/g) ?? [];
+  expect(new Set(versions)).toEqual(new Set([version]));
   const h = (await dialog.boundingBox())!.height;
   expect(h).toBeLessThanOrEqual(900 * 0.8 + 1);
 });

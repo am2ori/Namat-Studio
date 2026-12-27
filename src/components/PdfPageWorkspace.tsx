@@ -1,6 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
-import { Trash2, Copy, Plus, Minus, Move, MessageSquare, Edit3, Check } from 'lucide-react';
+import { Trash2, Copy, Plus, Minus, Move, MessageSquare, Edit3 } from 'lucide-react';
 import {
   AppLanguage,
   PageViewMode,
@@ -20,6 +20,7 @@ import {
   moveAnnotationPatch,
   resizeAnnotationPatch,
 } from '../services/annotationGeometry';
+import { TextEditDialog } from './TextEditDialog';
 import { PdfTextLayer } from './PdfTextLayer';
 import { TWO_PAGE_SCALE_FACTOR } from '../hooks/useViewport';
 
@@ -127,10 +128,6 @@ const TEXT = {
     noteHeader: 'ملاحظة',
     notePlaceholder: 'اكتب ملاحظتك هنا...',
     resizeHandleTitle: 'اسحب لتكبير أو تصغير الإطار',
-    modalEditTitle: 'كتابة وتعديل النص',
-    modalClose: 'إغلاق',
-    modalTextareaPlaceholder: 'اكتب النص هنا بالعربية أو الإنجليزية...',
-    modalSaveBtn: 'حفظ النص على الورقة',
   },
   en: {
     defaultNoteTitle: 'Important Note',
@@ -154,10 +151,6 @@ const TEXT = {
     noteHeader: 'Sticky Note',
     notePlaceholder: 'Write your note here...',
     resizeHandleTitle: 'Drag to resize box',
-    modalEditTitle: 'Write & Edit Text',
-    modalClose: 'Close',
-    modalTextareaPlaceholder: 'Type your text here...',
-    modalSaveBtn: 'Save Text on Page',
   },
 };
 
@@ -1411,14 +1404,12 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
   onPageContextMenu,
   lang,
 }) => {
-  const tx = TEXT[lang];
   const pageRefsMap = useRef<Map<number, HTMLDivElement>>(new Map());
   const isProgrammaticScrollRef = useRef<boolean>(false);
   const currentPageRef = useRef<number>(currentPage);
   currentPageRef.current = currentPage;
 
-  const [editingTextAnnId, setEditingTextAnnId] = useState<string | null>(null);
-  const [editingTextValue, setEditingTextValue] = useState<string>('');
+  const [editingText, setEditingText] = useState<{ annId: string; text: string } | null>(null);
 
   const registerPageRef = useCallback((pageNum: number, el: HTMLDivElement | null) => {
     if (el) {
@@ -1429,8 +1420,7 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
   }, []);
 
   const handleOpenTextModal = useCallback((annId: string, currentText: string) => {
-    setEditingTextAnnId(annId);
-    setEditingTextValue(currentText);
+    setEditingText({ annId, text: currentText });
   }, []);
 
   const annotationsByPage = useMemo(() => {
@@ -1599,52 +1589,16 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
         />
       ))}
 
-      {/* Clean Mobile & Desktop Quick Text Editor Modal */}
-      {editingTextAnnId && (
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
-        >
-          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-4 border border-slate-200 dark:border-slate-700 animate-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between">
-              <h3 className="font-extrabold text-base text-slate-900 dark:text-white flex items-center gap-2">
-                <Edit3 className="w-4 h-4 text-blue-600" />
-                {tx.modalEditTitle}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setEditingTextAnnId(null)}
-                className="text-xs font-bold text-slate-400 hover:text-slate-600"
-              >
-                {tx.modalClose}
-              </button>
-            </div>
-            <textarea
-              autoFocus
-              rows={4}
-              dir="auto"
-              value={editingTextValue}
-              onChange={(e) => setEditingTextValue(e.target.value)}
-              placeholder={tx.modalTextareaPlaceholder}
-              className="w-full p-3.5 rounded-xl border-2 border-blue-500 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white font-bold text-base focus:outline-none"
-            />
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  onUpdateAnnotation(editingTextAnnId, {
-                    text: editingTextValue,
-                  });
-                  setEditingTextAnnId(null);
-                }}
-                className="flex-1 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm flex items-center justify-center gap-1.5 shadow-md"
-              >
-                <Check className="w-4 h-4" />
-                {tx.modalSaveBtn}
-              </button>
-            </div>
-          </div>
-        </div>
+      {editingText && (
+        <TextEditDialog
+          initialText={editingText.text}
+          lang={lang}
+          onClose={() => setEditingText(null)}
+          onSave={(text) => {
+            onUpdateAnnotation(editingText.annId, { text });
+            setEditingText(null);
+          }}
+        />
       )}
     </div>
   );

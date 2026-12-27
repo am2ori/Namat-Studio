@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import { DocumentTabsBar } from './components/DocumentTabsBar';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { StatusBar } from './components/StatusBar';
@@ -20,11 +20,16 @@ import { usePageOperations } from './hooks/usePageOperations';
 import { useAnnotationActions } from './hooks/useAnnotationActions';
 import { useDocumentSession } from './hooks/useDocumentSession';
 import { useAppActions } from './hooks/useAppActions';
+import { useCloseActions } from './hooks/useCloseActions';
 import { useContextMenus } from './hooks/useContextMenus';
+import { useDesktopShell } from './hooks/useDesktopShell';
+import { getPlatform } from './platform';
 import { WorkspaceMain } from './components/WorkspaceMain';
 import { ModalsHost } from './components/ModalsHost';
 import { ConfirmDialogHost } from './components/ConfirmDialog';
 import { ContextMenu } from './components/ContextMenu';
+
+const DEFAULT_COLOR = '#E11D48';
 
 export function App() {
   useUiEffects();
@@ -32,6 +37,7 @@ export function App() {
   const lang = useUiStore((s) => s.lang);
   const pageViewMode = useUiStore((s) => s.pageViewMode);
   const openMenuId = useUiStore((s) => s.openMenuId);
+  const isHomeShown = useUiStore((s) => s.isHomeShown);
   const isPresentationOpen = useUiStore((s) => s.isPresentationOpen);
   const isFullscreen = useUiStore((s) => s.isFullscreen);
   const activeTab = useUiStore((s) => s.activeTab);
@@ -43,6 +49,7 @@ export function App() {
   const darkMode = useUiStore((s) => s.darkMode);
   const {
     setOpenMenuId,
+    setIsHomeShown,
     setIsPresentationOpen,
     setIsAboutModalOpen,
     setIsInstallModalOpen,
@@ -54,62 +61,22 @@ export function App() {
   } = uiActions;
 
   const session = useDocumentSession();
-  const [defaultColor] = useState<string>('#E11D48');
-  // Start page shown on demand (brand button) even while documents are open.
-  const [showHome, setShowHome] = useState(false);
-  useEffect(() => setShowHome(false), [session.activeDocId]);
   const imageUploadInputRef = useRef<HTMLInputElement | null>(null);
+  // The document on the screen. While the start page is shown over it, nothing may act on what the user cannot see.
+  const shownPdfDoc = isHomeShown ? null : session.pdfDoc;
 
-  const annotationOps = useAnnotationActions({
-    pdfBytes: session.pdfBytes,
-    pdfDoc: session.pdfDoc,
-    annotations: session.annotations,
-    formFields: session.formFields,
-    history: session.history,
-    selectedAnnotationId: session.selectedAnnotationId,
-    currentPage: session.currentPage,
+  const annotationOps = useAnnotationActions({ session, lang });
+  const saveOps = useSaveActions({ session, lang });
+  const pageOps = usePageOperations({ session, lang, recordHistory: annotationOps.recordHistory });
+  const closeOps = useCloseActions({
+    session,
+    saveTabBeforeClosing: saveOps.saveTabBeforeClosing,
     lang,
-    setAnnotations: session.setAnnotations,
-    setFormFields: session.setFormFields,
-    setHistory: session.setHistory,
-    setSelectedAnnotationId: session.setSelectedAnnotationId,
-    reloadCurrentTabBytes: session.reloadCurrentTabBytes,
   });
 
-  const saveOps = useSaveActions({
-    pdfBytes: session.pdfBytes,
-    pdfDoc: session.pdfDoc,
-    annotations: session.annotations,
-    formFields: session.formFields,
-    watermark: session.watermark,
-    pageNumbers: session.pageNumbers,
-    metadata: session.metadata,
-    fileName: session.fileName,
-    desktopFilePath: session.desktopFilePath,
-    fileHandle: session.fileHandle,
-    currentPage: session.currentPage,
-    totalPages: session.totalPages,
-    password: session.activePassword,
-    lang,
-    setFileName: session.setFileName,
-    setFileHandle: session.setFileHandle,
-    setDesktopFilePath: session.setDesktopFilePath,
-    markActiveTabSaved: session.markActiveTabSaved,
-  });
-
-  const pageOps = usePageOperations({
-    pdfBytes: session.pdfBytes,
-    password: session.activePassword,
-    annotations: session.annotations,
-    formFields: session.formFields,
-    totalPages: session.totalPages,
-    lang,
-    useVectorFontEngine: session.useVectorFontEngine,
-    setAnnotations: session.setAnnotations,
-    setFormFields: session.setFormFields,
-    reloadCurrentTabBytes: session.reloadCurrentTabBytes,
-    recordHistory: annotationOps.recordHistory,
-    jumpToPage: session.jumpToPage,
+  useDesktopShell({
+    hasUnsavedChanges: session.unsavedTabIds.size > 0,
+    onCloseRequested: (closeWindow) => void closeOps.closeEverything(closeWindow),
   });
 
   const { menuActions, toolbarActions, runShortcut } = useAppActions({
@@ -117,6 +84,7 @@ export function App() {
     annotationOps,
     saveOps,
     pageOps,
+    closeOps,
     imageUploadInputRef,
   });
 
@@ -127,23 +95,28 @@ export function App() {
       session,
       annotationOps,
       pageOps,
+      closeOps,
     });
 
   useKeyboardShortcuts({
     context: {
       lang,
-      hasDocument: !!session.pdfDoc,
+      hasDocument: Boolean(shownPdfDoc),
+      homeOverDocument: isHomeShown && Boolean(session.pdfDoc),
+      ownWindow: Boolean(getPlatform().desktop),
       currentPage: session.currentPage,
       totalPages: session.totalPages,
       hasSelectedAnnotation: !!session.selectedAnnotationId,
     },
     paused: isPresentationOpen,
-    zoomByWheel: (delta) => session.zoomBy(delta),
+    zoomByWheel: (delta) => {
+      if (shownPdfDoc) session.zoomBy(delta);
+    },
     run: runShortcut,
   });
 
   const helperBannerText =
-    !session.pdfDoc || isViewOnlyLocked || (activeTab !== 'edit' && activeTool === 'hand')
+    isViewOnlyLocked || (activeTab !== 'edit' && activeTool === 'hand')
       ? null
       : toolHintText(lang, activeTool);
   const currentPageFormFieldsCount = session.formFields.filter(
@@ -195,7 +168,7 @@ export function App() {
 
       <AppMenuBar
         lang={lang}
-        hasDocument={!!session.pdfDoc}
+        hasDocument={Boolean(shownPdfDoc)}
         isViewOnlyLocked={isViewOnlyLocked}
         recentFiles={session.recentFiles}
         pageViewMode={pageViewMode}
@@ -204,7 +177,7 @@ export function App() {
         openMenuId={openMenuId}
         setOpenMenuId={setOpenMenuId}
         actions={menuActions}
-        onGoHome={() => setShowHome(true)}
+        onGoHome={() => setIsHomeShown(true)}
       />
 
       <DocumentTabsBar
@@ -212,26 +185,21 @@ export function App() {
         docs={session.openDocs}
         activeDocId={session.activeDocId}
         unsavedTabIds={session.unsavedTabIds}
-        onSwitch={(id) => {
-          setShowHome(false);
-          return session.handleSwitchDocumentTab(id);
-        }}
-        onClose={session.handleCloseDocumentTab}
+        isHomeShown={isHomeShown}
+        onSwitch={(id) => void session.handleSwitchDocumentTab(id)}
+        onClose={(id) => void closeOps.closeTab(id)}
         onOpenNew={session.handleTriggerOpenFilePicker}
         onTabContextMenu={openTabContextMenu}
       />
 
-      {!session.pdfDoc || showHome ? (
+      {!shownPdfDoc ? (
         <WelcomeScreen
           lang={lang}
           recentFiles={session.recentFiles}
           onOpenFilePicker={session.handleTriggerOpenFilePicker}
           onCreateBlankPdf={session.handleCreateBlankPdf}
           onLoadSample={session.handleLoadSampleDocument}
-          onOpenRecent={(rec) => {
-            setShowHome(false);
-            return session.handleOpenRecentFile(rec);
-          }}
+          onOpenRecent={(rec) => void session.handleOpenRecentFile(rec)}
           onRemoveRecent={session.removeRecent}
           onClearRecent={session.clearRecent}
           onOpenInstall={() => setIsInstallModalOpen(true)}
@@ -288,12 +256,12 @@ export function App() {
           )}
 
           <WorkspaceMain
-            pdfDoc={session.pdfDoc}
+            pdfDoc={shownPdfDoc}
             session={session}
             pageOps={pageOps}
             saveOps={saveOps}
             annotationOps={annotationOps}
-            defaultColor={defaultColor}
+            defaultColor={DEFAULT_COLOR}
             onPageContextMenu={openPageContextMenu}
             onThumbnailContextMenu={openThumbnailContextMenu}
           />
@@ -325,7 +293,7 @@ export function App() {
       <DesktopUpdateBanner lang={lang} hasUnsavedChanges={session.unsavedTabIds.size > 0} />
 
       <ModalsHost
-        pdfDoc={session.pdfDoc}
+        pdfDoc={shownPdfDoc}
         session={session}
         insertGraphicOnCurrentPage={annotationOps.insertGraphicOnCurrentPage}
       />

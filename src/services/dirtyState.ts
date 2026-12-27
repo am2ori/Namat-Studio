@@ -1,10 +1,10 @@
-import type { OpenPdfDocumentTab } from '../types/pdf';
+import type { DocEdits } from '../types/pdf';
 
-/** The parts of a document tab that make up "the user's unsaved work". */
-export type EditState = Pick<
-  OpenPdfDocumentTab,
-  'pdfBytes' | 'annotations' | 'formFields' | 'watermark' | 'pageNumbers' | 'metadata'
->;
+/** Only the parts of a document tab that make up "the user's work". */
+export function editsOf(tab: DocEdits): DocEdits {
+  const { pdfBytes, annotations, formFields, watermark, pageNumbers, metadata } = tab;
+  return { pdfBytes, annotations, formFields, watermark, pageNumbers, metadata };
+}
 
 // Page operations (rotate, delete, merge...) replace `pdfBytes` with a new array, so identity is the signal.
 const bytesIds = new WeakMap<object, number>();
@@ -22,7 +22,7 @@ function bytesId(bytes: object): number {
  * A compact fingerprint of everything the user can change. Long strings (signature / stamp images
  * as data URLs) are reduced to their length and ends so fingerprinting stays cheap.
  */
-export function editSignature(state: EditState): string {
+export function editSignature(state: DocEdits): string {
   return JSON.stringify(
     [
       bytesId(state.pdfBytes),
@@ -40,6 +40,6 @@ export function editSignature(state: EditState): string {
 }
 
 /** True when the tab holds changes that were not saved since it was opened or last saved. */
-export function hasUnsavedChanges(tab: EditState & { savedSignature?: string }): boolean {
+export function hasUnsavedChanges(tab: DocEdits & { savedSignature?: string }): boolean {
   return tab.savedSignature !== undefined && editSignature(tab) !== tab.savedSignature;
 }

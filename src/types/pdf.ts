@@ -130,6 +130,13 @@ export interface DocSnapshot {
   formFields: PdfFormField[];
 }
 
+/** Everything the user can change in a document. */
+export interface DocEdits extends DocSnapshot {
+  watermark: WatermarkSettings;
+  pageNumbers: PageNumberSettings;
+  metadata: PdfDocumentMetadata;
+}
+
 export interface OpenPdfDocumentTab {
   id: string;
   fileName: string;
@@ -147,6 +154,10 @@ export interface OpenPdfDocumentTab {
   metadata: PdfDocumentMetadata;
   /** `editSignature()` of the state when the tab was opened or last saved; differs => unsaved changes. */
   savedSignature?: string;
+  /** That state itself: what stays in "Recent files" when the tab is closed without saving. */
+  savedState: DocEdits;
+  /** Fingerprint of the file at `desktopFilePath` when it was read or written here. */
+  diskFingerprint?: string;
   /** In-memory password for encrypted PDFs opened during this session; never persisted to disk. */
   password?: string;
 }
@@ -163,6 +174,13 @@ export interface RecentPdfFileRecord {
   pdfBytes: Uint8Array;
   annotations?: PdfAnnotation[];
   formFields?: PdfFormField[];
+  watermark?: WatermarkSettings;
+  pageNumbers?: PageNumberSettings;
+  metadata?: PdfDocumentMetadata;
+  /** The edits above are not in the file itself: the app ended before they were saved. */
+  hasUnsavedEdits?: boolean;
+  /** Fingerprint of the file on disk that the edits belong to. */
+  diskFingerprint?: string;
 }
 
 /** A recent file without its (heavy) PDF bytes; what the start screen lists. */

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   RotateCw,
   RotateCcw,
@@ -91,6 +91,13 @@ export const PageOrganizerView: React.FC<PageOrganizerViewProps> = ({
   const tx = TEXT[lang];
   const [selectedPages, setSelectedPages] = useState<number[]>([]);
 
+  // The numbers of the selected pages mean other pages once pages are added, deleted or moved.
+  useEffect(() => setSelectedPages([]), [thumbnails.length]);
+  const movePage = (from: number, to: number) => {
+    setSelectedPages([]);
+    onMovePage(from, to);
+  };
+
   const toggleSelect = (pageNumber: number) => {
     setSelectedPages((prev) =>
       prev.includes(pageNumber)
@@ -128,7 +135,10 @@ export const PageOrganizerView: React.FC<PageOrganizerViewProps> = ({
                 type="file"
                 accept="application/pdf"
                 multiple
-                onChange={(e) => e.target.files && e.target.files.length > 0 && onMergeFiles(e.target.files)}
+                onChange={(e) => {
+                  if (e.target.files && e.target.files.length > 0) onMergeFiles(e.target.files);
+                  e.target.value = ''; // the same file can be chosen again
+                }}
                 className="hidden"
               />
             </label>
@@ -248,7 +258,7 @@ export const PageOrganizerView: React.FC<PageOrganizerViewProps> = ({
                   <button
                     type="button"
                     disabled={pageNum === 1}
-                    onClick={() => onMovePage(pageNum, pageNum - 1)}
+                    onClick={() => movePage(pageNum, pageNum - 1)}
                     className="p-1.5 sm:p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 flex items-center justify-center text-slate-600 dark:text-slate-300"
                     title={tx.moveBackward}
                   >
@@ -262,7 +272,7 @@ export const PageOrganizerView: React.FC<PageOrganizerViewProps> = ({
                   <button
                     type="button"
                     disabled={pageNum === thumbnails.length}
-                    onClick={() => onMovePage(pageNum, pageNum + 1)}
+                    onClick={() => movePage(pageNum, pageNum + 1)}
                     className="p-1.5 sm:p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 flex items-center justify-center text-slate-600 dark:text-slate-300"
                     title={tx.moveForward}
                   >

@@ -13,6 +13,9 @@ const PageTextModal = lazyModal(() => import('./PageTextModal'));
 const PresentationModeModal = lazyModal(() => import('./PresentationModeModal'));
 const AboutVersionModal = lazyModal(() => import('./AboutVersionModal'));
 const PasswordModal = lazyModal(() => import('./PasswordModal'));
+const PrintProgressDialog = lazyModal(() => import('./PrintProgressDialog'));
+
+const closePresentation = () => uiActions.setIsPresentationOpen(false);
 
 interface ModalsHostProps {
   pdfDoc: pdfjsLib.PDFDocumentProxy | null;
@@ -31,8 +34,8 @@ export function ModalsHost({ pdfDoc, session, insertGraphicOnCurrentPage }: Moda
   const isPageTextModalOpen = useUiStore((s) => s.isPageTextModalOpen);
   const deferredInstallPrompt = useUiStore((s) => s.deferredInstallPrompt);
   const isOffline = useUiStore((s) => s.isOffline);
+  const isPreparingPrint = useUiStore((s) => s.printProgress !== null);
   const {
-    setIsPresentationOpen,
     setIsAboutModalOpen,
     setIsSignatureModalOpen,
     setIsStampModalOpen,
@@ -46,11 +49,11 @@ export function ModalsHost({ pdfDoc, session, insertGraphicOnCurrentPage }: Moda
       {pdfDoc && (
         <PresentationModeModal
           isOpen={isPresentationOpen}
-          onClose={() => setIsPresentationOpen(false)}
+          onClose={closePresentation}
           pdfDoc={pdfDoc}
           currentPage={currentPage}
           totalPages={totalPages}
-          onChangePage={(p) => session.jumpToPage(p)}
+          onChangePage={session.jumpToPage}
           annotations={session.annotations}
           formFields={session.formFields}
           watermark={session.watermark}
@@ -110,6 +113,8 @@ export function ModalsHost({ pdfDoc, session, insertGraphicOnCurrentPage }: Moda
         onSubmit={session.submitPasswordPrompt}
         onCancel={session.cancelPasswordPrompt}
       />
+
+      <PrintProgressDialog isOpen={isPreparingPrint} />
     </>
   );
 }

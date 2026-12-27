@@ -9,11 +9,10 @@ publishes.
 1. On `dev`, make sure CI is green.
 2. In `CHANGELOG.md` rename `## [Unreleased]` to `## [X.Y.Z]` (add a fresh empty `## [Unreleased]` above it).
 3. Set `"version": "X.Y.Z"` in `package.json` (and the lock file: `npm install --package-lock-only`), the same version in
-   `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and the `namat-studio` entry of `src-tauri/Cargo.lock`, and add an
-   entry for `X.Y.Z` at the top of `CHANGELOG` in `src/version.ts` (the changelog shown inside the app, Arabic and English).
+   `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and the `namat-studio` entry of `src-tauri/Cargo.lock`.
 4. Check it locally: `node scripts/release-notes.mjs vX.Y.Z` prints the notes, or lists what is missing.
-5. Merge to `main`. When the push changes `version` in `package.json`, the Release workflow checks the version,
-   CHANGELOG and in-app changelog, creates the tag `vX.Y.Z` itself and builds the draft. (Pushing the tag by hand,
+5. Merge to `main`. When the push changes `version` in `package.json`, the Release workflow checks the version and
+   the CHANGELOG, creates the tag `vX.Y.Z` itself and builds the draft. (Pushing the tag by hand,
    `git tag vX.Y.Z && git push origin vX.Y.Z`, works too.)
 6. The workflow re-runs lint, unit tests, the build, the bundle budget and the end-to-end tests, then creates a
    draft release containing the web build (`.zip`) and a CycloneDX SBOM, with the CHANGELOG section as notes. A tag containing `-` (for example `v3.0.0-rc.1`) is marked as a pre-release.
@@ -28,8 +27,8 @@ publishes.
    button in the app, from the real update server. If that is red, turn the release back into a draft
    (`gh release edit vX.Y.Z --draft`): the update server then offers the release before it again.
 
-If the workflow stops at its first step, the message says which of tag / `package.json` / `src-tauri` / `CHANGELOG.md` /
-`src/version.ts` disagree. Fix it, delete the tag (`git push origin :refs/tags/vX.Y.Z`) and tag again.
+If the workflow stops at its first step, the message says which of tag / `package.json` / `src-tauri` / `CHANGELOG.md`
+disagree. Fix it, delete the tag (`git push origin :refs/tags/vX.Y.Z`) and tag again.
 
 To build the release of a tag that already exists without moving it (for example after fixing the workflow):
 GitHub > Actions > Release > **Run workflow**, and type the tag. The workflow file comes from the branch you pick

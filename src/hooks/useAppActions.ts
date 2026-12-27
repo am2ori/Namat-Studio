@@ -5,6 +5,7 @@ import type { ShortcutCommand } from '../services/shortcuts';
 import { toggleFullscreen, uiActions, useUiStore } from '../state/uiStore';
 import type { DocumentSession } from './useDocumentSession';
 import type { useAnnotationActions } from './useAnnotationActions';
+import type { useCloseActions } from './useCloseActions';
 import type { usePageOperations } from './usePageOperations';
 import type { useSaveActions } from './useSaveActions';
 
@@ -13,6 +14,7 @@ export interface AppActionsDeps {
   annotationOps: ReturnType<typeof useAnnotationActions>;
   saveOps: ReturnType<typeof useSaveActions>;
   pageOps: ReturnType<typeof usePageOperations>;
+  closeOps: ReturnType<typeof useCloseActions>;
   imageUploadInputRef: RefObject<HTMLInputElement | null>;
 }
 
@@ -25,12 +27,14 @@ export function useAppActions({
   annotationOps,
   saveOps,
   pageOps,
+  closeOps,
   imageUploadInputRef,
 }: AppActionsDeps) {
   const isViewOnlyLocked = useUiStore((s) => s.isViewOnlyLocked);
 
   const {
     setLang,
+    setIsHomeShown,
     setPageViewMode,
     setIsPresentationOpen,
     setIsAboutModalOpen,
@@ -47,6 +51,10 @@ export function useAppActions({
     setNightPaperMode,
   } = uiActions;
 
+  const closeActiveTab = () => {
+    if (session.activeDocId) void closeOps.closeTab(session.activeDocId);
+  };
+
   const menuActions: AppMenuActions = {
     openFile: session.handleTriggerOpenFilePicker,
     createBlank: session.handleCreateBlankPdf,
@@ -60,7 +68,7 @@ export function useAppActions({
     print: saveOps.handlePrintPdf,
     openRecent: session.handleOpenRecentFile,
     clearRecent: session.clearRecent,
-    closeActiveTab: () => session.handleCloseDocumentTab(null, session.activeDocId),
+    closeActiveTab,
     setViewMode: setPageViewMode,
     fitWidth: session.fitWidth,
     fitPage: session.fitPage,
@@ -134,9 +142,21 @@ export function useAppActions({
       case 'open':
         void session.handleTriggerOpenFilePicker();
         break;
+      case 'new':
+        void session.handleCreateBlankPdf();
+        break;
       case 'find':
         setShowSearchBar(true);
         session.requestSearchFocus();
+        break;
+      case 'findNext':
+        if (session.searchMatches.length > 0) {
+          if (command.direction === 1) session.nextMatch();
+          else session.prevMatch();
+        } else {
+          setShowSearchBar(true);
+          session.requestSearchFocus();
+        }
         break;
       case 'print':
         void saveOps.handlePrintPdf();
@@ -148,10 +168,13 @@ export function useAppActions({
         session.zoomBy(command.direction * 0.12);
         break;
       case 'closeTab':
-        void session.handleCloseDocumentTab(null, session.activeDocId);
+        closeActiveTab();
         break;
       case 'cycleTab':
-        session.cycleDocumentTab(command.direction);
+        void session.cycleDocumentTab(command.direction);
+        break;
+      case 'leaveHome':
+        setIsHomeShown(false);
         break;
       case 'deleteSelected':
         if (session.selectedAnnotationId) {

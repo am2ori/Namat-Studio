@@ -1,5 +1,4 @@
-import type { Dispatch, SetStateAction } from 'react';
-import type { AppLanguage, DocSnapshot, PdfAnnotation, PdfFormField } from '../types/pdf';
+import type { AppLanguage, DocSnapshot, PdfFormField } from '../types/pdf';
 import {
   deletePageBytes,
   destroyPdfDocument,
@@ -18,167 +17,186 @@ import {
   rotatePageBytes,
 } from '../services/pdfEngine';
 import { showToast } from '../state/uiStore';
+import type { DocumentSession } from './useDocumentSession';
+
+type Edits = Pick<DocSnapshot, 'annotations' | 'formFields'>;
+
+interface PageChange {
+  bytes: Uint8Array;
+  /** Moves the edits along with the pages they sit on. */
+  remap: (edits: Edits) => Edits;
+  /** The page to show afterwards; the current one stays when it is left out. */
+  goToPage?: number;
+  message: string;
+}
 
 export interface PageOperationsDeps {
-  pdfBytes: Uint8Array | null;
-  password?: string;
-  annotations: PdfAnnotation[];
-  formFields: PdfFormField[];
-  totalPages: number;
+  session: DocumentSession;
   lang: AppLanguage;
-  useVectorFontEngine: boolean;
-  setAnnotations: Dispatch<SetStateAction<PdfAnnotation[]>>;
-  setFormFields: Dispatch<SetStateAction<PdfFormField[]>>;
-  /** Shows new bytes in the active tab; false when they could not be loaded. */
-  reloadCurrentTabBytes: (bytes: Uint8Array) => Promise<boolean>;
   /** Remembers the state before a change so it can be undone. */
   recordHistory: (before: DocSnapshot | null, key?: string) => void;
-  jumpToPage: (page: number) => void;
 }
 
 /**
  * Rotate, delete, duplicate, move, insert and merge pages. Each one changes the PDF, remaps the edits
- * that sit on the moved pages, and records an undo step.
+ * that sit on the moved pages, and records an undo step. They run one after the other: a second click works on the
+ * result of the first one.
  */
-export function usePageOperations({
-  pdfBytes,
-  password,
-  annotations,
-  formFields,
-  totalPages,
-  lang,
-  useVectorFontEngine,
-  setAnnotations,
-  setFormFields,
-  reloadCurrentTabBytes,
-  recordHistory,
-  jumpToPage,
-}: PageOperationsDeps) {
-  // Page Organization Operations
-  const handleRotatePage = async (pageNum: number, delta: 90 | -90) => {
-    if (!pdfBytes) return;
-    const updated = await rotatePageBytes(pdfBytes, pageNum, delta, password);
-    recordHistory({ pdfBytes, annotations, formFields });
-    setAnnotations((prev) => rotateAnnotationsForPage(prev, pageNum, delta));
-    setFormFields((prev) => rotateFormFieldsForPage(prev, pageNum, delta));
-    await reloadCurrentTabBytes(updated);
-    showToast(lang === 'ar' ? `تم تدوير الصفحة ${pageNum}` : `Rotated page ${pageNum}`);
-  };
+export function usePageOperations({ session, lang, recordHistory }: PageOperationsDeps) {
+  const { enqueue, getActiveDoc, replaceActiveDocument, jumpToPage, useVectorFontEngine } = session;
 
-  const handleRotateAllPages = async (delta: 90 | -90) => {
-    if (!pdfBytes) return;
-    const updated = await rotateAllPagesBytes(pdfBytes, delta, password);
-    recordHistory({ pdfBytes, annotations, formFields });
-    setAnnotations((prev) => {
-      let next = prev;
-      for (let p = 1; p <= totalPages; p++) {
-        next = rotateAnnotationsForPage(next, p, delta);
-      }
-      return next;
-    });
-    setFormFields((prev) => {
-      let next = prev;
-      for (let p = 1; p <= totalPages; p++) {
-        next = rotateFormFieldsForPage(next, p, delta);
-      }
-      return next;
-    });
-    await reloadCurrentTabBytes(updated);
-    showToast(lang === 'ar' ? 'تم تدوير جميع صفحات المستند' : 'Rotated all pages');
-  };
-
-  const handleDeletePage = async (pageNum: number) => {
-    if (!pdfBytes) return;
-    try {
-      const updated = await deletePageBytes(pdfBytes, pageNum, password);
-      recordHistory({ pdfBytes, annotations, formFields });
-      setAnnotations((prev) =>
-        prev
-          .filter((a) => a.pageNumber !== pageNum)
-          .map((a) => (a.pageNumber > pageNum ? { ...a, pageNumber: a.pageNumber - 1 } : a))
-      );
-      setFormFields((prev) =>
-        prev
-          .filter((f) => f.pageNumber !== pageNum)
-          .map((f) => (f.pageNumber > pageNum ? { ...f, pageNumber: f.pageNumber - 1 } : f))
-      );
-      await reloadCurrentTabBytes(updated);
-      showToast(lang === 'ar' ? `تم حذف الصفحة ${pageNum}` : `Deleted page ${pageNum}`);
-    } catch (err) {
-      showToast(err instanceof Error && err.message ? err.message : 'Error');
+  const change = (
+    work: (doc: {
+      pdfBytes: Uint8Array;
+      totalPages: number;
+      password?: string;
+    }) => Promise<PageChange | null>,
+    failure: { ar: string; en: string } = {
+      ar: 'تعذر تنفيذ العملية على الصفحات',
+      en: 'Could not change the pages',
     }
-  };
-
-  const handleDuplicatePage = async (pageNum: number) => {
-    if (!pdfBytes) return;
-    const updated = await duplicatePageBytes(pdfBytes, pageNum, password);
-    recordHistory({ pdfBytes, annotations, formFields });
-    setAnnotations((prev) => remapAnnotationsOnPageDuplicate(prev, pageNum));
-    setFormFields((prev) => remapAnnotationsOnPageDuplicate(prev, pageNum));
-    await reloadCurrentTabBytes(updated);
-    showToast(lang === 'ar' ? `تم تكرار الصفحة ${pageNum}` : `Duplicated page ${pageNum}`);
-  };
-
-  const handleMovePage = async (fromPage: number, toPage: number) => {
-    if (!pdfBytes) return;
-    const updated = await movePageBytes(pdfBytes, fromPage, toPage, password);
-    recordHistory({ pdfBytes, annotations, formFields });
-    setAnnotations((prev) => remapAnnotationsOnPageMove(prev, fromPage, toPage));
-    setFormFields((prev) => remapAnnotationsOnPageMove(prev, fromPage, toPage));
-    await reloadCurrentTabBytes(updated);
-    jumpToPage(toPage);
-    showToast(
-      lang === 'ar' ? `تم نقل الصفحة ${fromPage} إلى موضع ${toPage}` : `Moved page ${fromPage} to ${toPage}`
-    );
-  };
-
-  const handleInsertBlankPage = async (afterPage: number) => {
-    if (!pdfBytes) return;
-    const updated = await insertBlankPageBytes(pdfBytes, afterPage, password);
-    recordHistory({ pdfBytes, annotations, formFields });
-    setAnnotations((prev) => remapAnnotationsOnPageInsert(prev, afterPage));
-    setFormFields((prev) => remapAnnotationsOnPageInsert(prev, afterPage));
-    await reloadCurrentTabBytes(updated);
-    jumpToPage(afterPage + 1);
-    showToast(lang === 'ar' ? 'تم إضافة صفحة بيضاء جديدة' : 'Inserted blank page');
-  };
-
-  const handleMergeFiles = async (files: FileList) => {
-    if (!pdfBytes) return;
-    try {
-      const extraBuffers: Uint8Array[] = [];
-      for (let i = 0; i < files.length; i++) {
-        const buf = await files[i].arrayBuffer();
-        extraBuffers.push(new Uint8Array(buf));
-      }
-      const pagesBefore = totalPages;
-      const merged = await mergePdfFilesBytes(pdfBytes, extraBuffers, password);
-      recordHistory({ pdfBytes, annotations, formFields });
-
-      // The merged-in pages may carry form fields: find them so they can be filled like the rest.
-      // Their ids come from other files and could clash with ours, so they get their own prefix.
-      const mergedDoc = await loadPdfJsDocument(merged, useVectorFontEngine, password);
+  ): Promise<void> =>
+    enqueue(async () => {
+      const doc = getActiveDoc();
+      if (!doc) return;
       try {
-        const incoming = (await extractAllFormFields(mergedDoc, pagesBefore + 1)).map((f) => ({
-          ...f,
-          id: `merged_${Date.now().toString(36)}_${f.id}`,
-        }));
-        if (incoming.length > 0) {
-          setFormFields((prev) => [...prev, ...incoming]);
-        }
-      } finally {
-        await destroyPdfDocument(mergedDoc);
+        const next = await work(doc);
+        if (!next) return;
+        let before: DocSnapshot | null = null;
+        const shown = await replaceActiveDocument(next.bytes, (edits) => {
+          before = { pdfBytes: doc.pdfBytes, ...edits };
+          return next.remap(edits);
+        });
+        if (!shown) return;
+        recordHistory(before);
+        if (next.goToPage) jumpToPage(next.goToPage);
+        showToast(next.message);
+      } catch (err) {
+        console.error('Page operation error:', err);
+        showToast(lang === 'ar' ? failure.ar : failure.en, 'problem');
       }
-      await reloadCurrentTabBytes(merged);
-      showToast(lang === 'ar' ? `تم دمج ${files.length} ملف بنجاح!` : `Merged ${files.length} PDF files!`);
-    } catch (err) {
-      console.error('Merge PDF error:', err);
-      showToast(
+    });
+
+  const handleRotatePage = (pageNum: number, delta: 90 | -90) =>
+    change(async ({ pdfBytes, password }) => ({
+      bytes: await rotatePageBytes(pdfBytes, pageNum, delta, password),
+      remap: ({ annotations, formFields }) => ({
+        annotations: rotateAnnotationsForPage(annotations, pageNum, delta),
+        formFields: rotateFormFieldsForPage(formFields, pageNum, delta),
+      }),
+      message: lang === 'ar' ? `تم تدوير الصفحة ${pageNum}` : `Rotated page ${pageNum}`,
+    }));
+
+  const handleRotateAllPages = (delta: 90 | -90) =>
+    change(async ({ pdfBytes, totalPages, password }) => ({
+      bytes: await rotateAllPagesBytes(pdfBytes, delta, password),
+      remap: ({ annotations, formFields }) => {
+        for (let p = 1; p <= totalPages; p++) {
+          annotations = rotateAnnotationsForPage(annotations, p, delta);
+          formFields = rotateFormFieldsForPage(formFields, p, delta);
+        }
+        return { annotations, formFields };
+      },
+      message: lang === 'ar' ? 'تم تدوير جميع صفحات المستند' : 'Rotated all pages',
+    }));
+
+  const handleDeletePage = (pageNum: number) =>
+    change(async ({ pdfBytes, totalPages, password }) => {
+      if (totalPages <= 1) {
+        showToast(
+          lang === 'ar'
+            ? 'لا يمكن حذف الصفحة الوحيدة في المستند'
+            : 'The only page of a document cannot be deleted',
+          'problem'
+        );
+        return null;
+      }
+      const withoutPage = <T extends { pageNumber: number }>(items: T[]): T[] =>
+        items
+          .filter((item) => item.pageNumber !== pageNum)
+          .map((item) => (item.pageNumber > pageNum ? { ...item, pageNumber: item.pageNumber - 1 } : item));
+      return {
+        bytes: await deletePageBytes(pdfBytes, pageNum, password),
+        remap: ({ annotations, formFields }) => ({
+          annotations: withoutPage(annotations),
+          formFields: withoutPage(formFields),
+        }),
+        message: lang === 'ar' ? `تم حذف الصفحة ${pageNum}` : `Deleted page ${pageNum}`,
+      };
+    });
+
+  const handleDuplicatePage = (pageNum: number) =>
+    change(async ({ pdfBytes, password }) => ({
+      bytes: await duplicatePageBytes(pdfBytes, pageNum, password),
+      remap: ({ annotations, formFields }) => ({
+        annotations: remapAnnotationsOnPageDuplicate(annotations, pageNum),
+        formFields: remapAnnotationsOnPageDuplicate(formFields, pageNum),
+      }),
+      message: lang === 'ar' ? `تم تكرار الصفحة ${pageNum}` : `Duplicated page ${pageNum}`,
+    }));
+
+  const handleMovePage = (fromPage: number, toPage: number) =>
+    change(async ({ pdfBytes, password }) => ({
+      bytes: await movePageBytes(pdfBytes, fromPage, toPage, password),
+      remap: ({ annotations, formFields }) => ({
+        annotations: remapAnnotationsOnPageMove(annotations, fromPage, toPage),
+        formFields: remapAnnotationsOnPageMove(formFields, fromPage, toPage),
+      }),
+      goToPage: toPage,
+      message:
         lang === 'ar'
-          ? 'تعذر دمج الملف، تأكد أنه ملف PDF سليم وغير محمي بكلمة مرور'
-          : 'Could not merge file. Make sure it is a valid, unlocked PDF'
-      );
-    }
+          ? `تم نقل الصفحة ${fromPage} إلى موضع ${toPage}`
+          : `Moved page ${fromPage} to ${toPage}`,
+    }));
+
+  const handleInsertBlankPage = (afterPage: number) =>
+    change(async ({ pdfBytes, password }) => ({
+      bytes: await insertBlankPageBytes(pdfBytes, afterPage, password),
+      remap: ({ annotations, formFields }) => ({
+        annotations: remapAnnotationsOnPageInsert(annotations, afterPage),
+        formFields: remapAnnotationsOnPageInsert(formFields, afterPage),
+      }),
+      goToPage: afterPage + 1,
+      message: lang === 'ar' ? 'تم إضافة صفحة بيضاء جديدة' : 'Inserted blank page',
+    }));
+
+  const handleMergeFiles = (files: FileList) => {
+    // Taken now: the list empties itself when the file box is cleared for the next choice.
+    const chosen = Array.from(files);
+    return change(
+      async ({ pdfBytes, totalPages, password }) => {
+        const extraBuffers = await Promise.all(
+          chosen.map(async (file) => new Uint8Array(await file.arrayBuffer()))
+        );
+        const merged = await mergePdfFilesBytes(pdfBytes, extraBuffers, password);
+
+        // The merged-in pages may carry form fields: find them so they can be filled like the rest.
+        // Their ids come from other files and could clash with ours, so they get their own prefix.
+        let incoming: PdfFormField[];
+        const mergedDoc = await loadPdfJsDocument(merged, useVectorFontEngine, password);
+        try {
+          incoming = (await extractAllFormFields(mergedDoc, totalPages + 1)).map((f) => ({
+            ...f,
+            id: `merged_${Date.now().toString(36)}_${f.id}`,
+          }));
+        } finally {
+          await destroyPdfDocument(mergedDoc);
+        }
+        return {
+          bytes: merged,
+          remap: ({ annotations, formFields }) => ({
+            annotations,
+            formFields: incoming.length > 0 ? [...formFields, ...incoming] : formFields,
+          }),
+          message:
+            lang === 'ar' ? `تم دمج ${chosen.length} ملف بنجاح!` : `Merged ${chosen.length} PDF files!`,
+        };
+      },
+      {
+        ar: 'تعذر دمج الملف، تأكد أنه ملف PDF سليم وغير محمي بكلمة مرور',
+        en: 'Could not merge file. Make sure it is a valid, unlocked PDF',
+      }
+    );
   };
 
   return {

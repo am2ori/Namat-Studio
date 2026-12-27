@@ -1,26 +1,40 @@
 import { requestConfirm } from './confirmHost';
-import { triggerDownload } from './browser';
-import type { AppUpdateInfo, AppUpdater, FileSource, OpenedFile, PlatformAdapter, SaveResult } from './types';
+import { printThisWindow } from './browser';
+import type {
+  AppUpdateInfo,
+  AppUpdater,
+  DesktopShell,
+  FileDragState,
+  FileSource,
+  OpenedFile,
+  PlatformAdapter,
+  SaveResult,
+} from './types';
 
 /** Minimal surface of Tauri v2's injected IPC bridge (`window.__TAURI_INTERNALS__`). */
 export interface TauriInternals {
-  invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T>;
+  /** Named arguments, or raw bytes with headers: bytes as named arguments would travel as a list of numbers. */
+  invoke<T = unknown>(
+    cmd: string,
+    args?: Record<string, unknown> | Uint8Array,
+    options?: { headers: Record<string, string> }
+  ): Promise<T>;
 }
 
 interface TauriWindow {
   __TAURI_INTERNALS__?: TauriInternals;
 }
 
-interface TauriFilePayload {
+/** A file the user pointed at. Its content is read with `read_opened_file`. */
+interface TauriFileInfo {
   name: string;
   fullPath: string;
-  bytes: number[];
 }
 
 interface TauriSaveAsPayload {
   status: 'saved' | 'cancelled';
-  name?: string;
-  fullPath?: string;
+  name?: string | null;
+  fullPath?: string | null;
 }
 
 const tauriWin = () =>
@@ -31,21 +45,52 @@ export function isTauriRuntime(): boolean {
   return Boolean(tauriWin()?.__TAURI_INTERNALS__?.invoke);
 }
 
-function invokeTauri<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+const invokeTauri: TauriInternals['invoke'] = (cmd, args, options) => {
   const internals = tauriWin()?.__TAURI_INTERNALS__;
   if (!internals?.invoke) {
     return Promise.reject(new Error('Tauri runtime is not available'));
   }
-  return internals.invoke<T>(cmd, args);
+  return internals.invoke(cmd, args, options);
+};
+
+async function readFile(info: TauriFileInfo): Promise<OpenedFile> {
+  const content = await invokeTauri<ArrayBuffer>('read_opened_file', { path: info.fullPath });
+  return { bytes: new Uint8Array(content), name: info.name || 'Document.pdf', fullPath: info.fullPath };
 }
 
-function toOpenedFile(payload: TauriFilePayload): OpenedFile {
-  return {
-    bytes: new Uint8Array(payload.bytes),
-    name: payload.name || 'Document.pdf',
-    fullPath: payload.fullPath,
-  };
+/** Listens for an event that the Rust side sends to this window. */
+function onShellEvent<T>(name: string, callback: (detail: T) => void): () => void {
+  const listener = (event: Event) => callback((event as CustomEvent<T>).detail);
+  window.addEventListener(name, listener);
+  return () => window.removeEventListener(name, listener);
 }
+
+const desktop: DesktopShell = {
+  setUnsavedChanges: (unsaved) => {
+    void invokeTauri('set_unsaved_changes', { unsaved }).catch(() => {});
+  },
+  onCloseRequested: (callback) =>
+    onShellEvent('namat:close-requested', () => {
+      // Without this answer the window would treat the page as stuck and close at the next try.
+      void invokeTauri('close_question_shown').catch(() => {});
+      callback();
+    }),
+  closeWindow: () => invokeTauri<void>('close_window'),
+  onFileDrag: (callback) => onShellEvent<FileDragState>('namat:drag', callback),
+  openExternal: (url) => invokeTauri<void>('open_external', { url }),
+  reopenFile: async (fullPath) => {
+    let info: TauriFileInfo | null;
+    try {
+      info = await invokeTauri<TauriFileInfo | null>('reopen_known_file', { path: fullPath });
+    } catch {
+      return 'missing';
+    }
+    return info ? readFile(info) : 'unknown';
+  },
+  forgetFiles: async (paths) => {
+    await invokeTauri<void>('forget_known_files', { paths });
+  },
+};
 
 /**
  * Native desktop implementation backed by Tauri v2 (`src-tauri/`).
@@ -56,8 +101,15 @@ function toOpenedFile(payload: TauriFilePayload): OpenedFile {
 export class TauriPlatform implements PlatformAdapter {
   readonly kind: PlatformAdapter['kind'] = 'tauri';
 
-  /** Paths already delivered to `onExternalFileOpen`, avoiding duplicates across re-subscriptions. */
-  private readonly deliveredKeys = new Set<string>();
+  readonly desktop = desktop;
+
+  /** Files that Rust handed over and nobody took yet. Rust gives each one only once. */
+  private readonly arrived: TauriFileInfo[] = [];
+  private receiver: {
+    onFile: (file: OpenedFile) => void | Promise<void>;
+    onError?: (fileName: string) => void;
+  } | null = null;
+  private delivering = false;
 
   /**
    * Updates run in Rust (`check_for_update`, `install_update`): the signature is verified there
@@ -73,60 +125,59 @@ export class TauriPlatform implements PlatformAdapter {
     },
     check: async () => (await invokeTauri<AppUpdateInfo | null>('check_for_update')) ?? null,
     install: async (onProgress) => {
-      const listener = (event: Event) => {
-        const detail = (event as CustomEvent<{ downloaded?: number; total?: number | null }>).detail;
-        if (detail && typeof detail.downloaded === 'number')
-          onProgress(detail.downloaded, detail.total ?? null);
-      };
-      window.addEventListener('namat:update-progress', listener);
+      const stop = onShellEvent<{ downloaded?: number; total?: number | null }>(
+        'namat:update-progress',
+        (detail) => {
+          if (typeof detail?.downloaded === 'number') onProgress(detail.downloaded, detail.total ?? null);
+        }
+      );
       try {
         await invokeTauri<void>('install_update');
       } finally {
-        window.removeEventListener('namat:update-progress', listener);
+        stop();
       }
     },
   };
 
   async openFiles(): Promise<OpenedFile[] | 'unsupported'> {
-    const files = await invokeTauri<TauriFilePayload[]>('open_pdf_files');
-    if (!Array.isArray(files)) return [];
-    return files.map(toOpenedFile);
+    const files = await invokeTauri<TauriFileInfo[]>('open_pdf_files');
+    const opened: OpenedFile[] = [];
+    for (const info of files ?? []) opened.push(await readFile(info));
+    return opened;
   }
 
   async saveOverwrite(bytes: Uint8Array, source: FileSource, fileName: string): Promise<SaveResult> {
-    if (source.desktopFilePath) {
-      try {
-        await invokeTauri<void>('save_pdf_overwrite', {
-          path: source.desktopFilePath,
-          bytes: Array.from(bytes),
-        });
-        return { status: 'saved', how: 'overwrite' };
-      } catch {
-        // Path was not allowlisted or no longer writable: fall back to native Save As dialog.
-      }
+    if (!source.desktopFilePath) return this.saveAs(bytes, fileName, source);
+    try {
+      await invokeTauri<void>('save_pdf_overwrite', bytes, {
+        headers: { 'x-namat-path': encodeURIComponent(source.desktopFilePath) },
+      });
+      return { status: 'saved', how: 'overwrite' };
+    } catch (err) {
+      console.warn('Could not write over the original file:', err);
+      return { status: 'not-writable' };
     }
-    return this.saveAs(bytes, fileName);
   }
 
-  async saveAs(bytes: Uint8Array, fileName: string): Promise<SaveResult> {
-    const res = await invokeTauri<TauriSaveAsPayload>('save_pdf_as', {
-      suggestedName: fileName || 'document.pdf',
-      bytes: Array.from(bytes),
+  async saveAs(bytes: Uint8Array, fileName: string, source?: FileSource): Promise<SaveResult> {
+    const res = await invokeTauri<TauriSaveAsPayload>('save_file_as', bytes, {
+      headers: {
+        'x-namat-name': encodeURIComponent(fileName || 'document.pdf'),
+        'x-namat-near': encodeURIComponent(source?.desktopFilePath ?? ''),
+      },
     });
-    if (!res || res.status === 'cancelled') {
-      return { status: 'cancelled' };
-    }
-    return { status: 'saved', how: 'picker', name: res.name || fileName, fullPath: res.fullPath };
+    if (!res || res.status === 'cancelled') return { status: 'cancelled' };
+    return {
+      status: 'saved',
+      how: 'picker',
+      name: res.name || fileName,
+      fullPath: res.fullPath ?? undefined,
+    };
   }
 
-  download(content: Uint8Array | string, fileName: string): void {
-    if (typeof content === 'string') {
-      triggerDownload(content, fileName);
-      return;
-    }
-    void this.saveAs(content, fileName).catch(() => {
-      triggerDownload(content, fileName);
-    });
+  /** There is no download folder to drop files into unseen: the user says where to put them. */
+  download(content: Uint8Array, fileName: string, source?: FileSource): Promise<SaveResult> {
+    return this.saveAs(content, fileName, source);
   }
 
   canShareFiles(): boolean {
@@ -137,56 +188,59 @@ export class TauriPlatform implements PlatformAdapter {
     return 'unsupported';
   }
 
-  print(bytes: Uint8Array): void {
-    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-    const printWindow = window.open(url, '_blank');
-    if (printWindow) {
-      printWindow.addEventListener('load', () => {
-        printWindow.print();
-        URL.revokeObjectURL(url);
-      });
-    } else {
-      URL.revokeObjectURL(url);
-      window.print();
-    }
+  /** A Mac prints the PDF itself. On Windows and Linux the page lays it out. */
+  async print(bytes: Uint8Array): Promise<'done' | 'pages'> {
+    return (await invokeTauri<boolean>('print_pdf', bytes)) ? 'done' : 'pages';
+  }
+
+  printWindow(): Promise<void> {
+    // On Linux the command returns when the dialog is closed; on Windows it returns at once and the web view
+    // sends `afterprint`.
+    return new Promise((resolve, reject) => {
+      const isLinux = /Linux/.test(navigator.userAgent);
+      const command = () => invokeTauri<void>('print_window');
+      if (isLinux) command().then(resolve, reject);
+      else printThisWindow(command).then(resolve, reject);
+    });
   }
 
   /**
-   * Receives `.pdf` files passed via OS file association (double-click on cold start or
-   * single-instance second launch). Rust queues paths and dispatches `namat:open-file` on `window`.
+   * Receives `.pdf` files that come from outside the page: a double-click in the file manager (at the start or while
+   * the app runs) and files dropped on the window. Rust queues the paths and sends `namat:open-file`.
    */
-  onExternalFileOpen(callback: (file: OpenedFile) => void | Promise<void>): () => void {
-    let active = true;
-
-    const drain = async () => {
-      try {
-        const pending = await invokeTauri<TauriFilePayload[]>('drain_pending_files');
-        if (!Array.isArray(pending)) return;
-        for (const item of pending) {
-          if (!active) return;
-          const key = `${item.fullPath}::${item.bytes.length}`;
-          if (this.deliveredKeys.has(key)) continue;
-          this.deliveredKeys.add(key);
-          if (item.bytes.length > 0) {
-            await callback(toOpenedFile(item));
-          }
-        }
-      } catch {
-        // Ignore transient IPC errors during startup/teardown.
-      }
-    };
-
-    const onEvent = () => {
-      void drain();
-    };
-
-    window.addEventListener('namat:open-file', onEvent);
-    void drain();
-
+  onExternalFileOpen(
+    callback: (file: OpenedFile) => void | Promise<void>,
+    onError?: (fileName: string) => void
+  ): () => void {
+    const receiver = { onFile: callback, onError };
+    this.receiver = receiver;
+    const stop = onShellEvent('namat:open-file', () => void this.collect());
+    void this.collect();
     return () => {
-      active = false;
-      window.removeEventListener('namat:open-file', onEvent);
+      stop();
+      if (this.receiver === receiver) this.receiver = null;
     };
+  }
+
+  private async collect(): Promise<void> {
+    try {
+      const files = await invokeTauri<TauriFileInfo[]>('drain_pending_files');
+      if (Array.isArray(files)) this.arrived.push(...files);
+    } catch {
+      // Ignore transient IPC errors during startup/teardown.
+    }
+    if (this.delivering) return; // the loop below also takes what arrives meanwhile
+    this.delivering = true;
+    while (this.receiver && this.arrived.length > 0) {
+      const info = this.arrived.shift()!;
+      try {
+        await this.receiver.onFile(await readFile(info));
+      } catch (err) {
+        console.warn('Could not read a file:', err); // moved, deleted or not readable: go on with the next
+        this.receiver?.onError?.(info.name);
+      }
+    }
+    this.delivering = false;
   }
 
   async confirm(message: string): Promise<boolean> {

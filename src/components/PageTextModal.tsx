@@ -2,6 +2,8 @@ import React, { useRef, useState } from 'react';
 import { X, Copy, Check, FileText } from 'lucide-react';
 import type { AppLanguage } from '../types/pdf';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import { copyText } from '../services/clipboard';
+import { showToast } from '../state/uiStore';
 
 interface PageTextModalProps {
   isOpen: boolean;
@@ -23,6 +25,7 @@ const TEXT = {
     fullDocText: (n: number) => `نص المستند بالكامل (${n} صفحات)`,
     copied: 'تم النسخ بنجاح ✓',
     copyAll: 'نسخ النص بالكامل',
+    copyFailed: 'تعذر نسخ النص',
     noText:
       'لا يوجد نص قابل للاستخراج في هذه الصفحة (قد تكون الصفحة عبارة عن صورة ممسوحة ضوئياً Scanned Image).',
   },
@@ -35,6 +38,7 @@ const TEXT = {
     fullDocText: (n: number) => `Full document text (${n} pages)`,
     copied: 'Copied successfully ✓',
     copyAll: 'Copy all text',
+    copyFailed: 'Could not copy the text',
     noText: 'No extractable text on this page (the page may be a scanned image).',
   },
 };
@@ -71,13 +75,12 @@ export const PageTextModal: React.FC<PageTextModalProps> = ({
 
   const handleCopy = async () => {
     if (!displayedText.trim()) return;
-    try {
-      await navigator.clipboard.writeText(displayedText);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Fallback copy
+    if (!(await copyText(displayedText))) {
+      showToast(tx.copyFailed, 'problem');
+      return;
     }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
   return (

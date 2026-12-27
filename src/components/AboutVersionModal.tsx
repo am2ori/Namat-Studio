@@ -1,29 +1,12 @@
 import React, { useRef } from 'react';
-import {
-  X,
-  Globe,
-  ShieldCheck,
-  CheckCircle2,
-  Sparkles,
-  ExternalLink,
-  Award,
-  ChevronDown,
-} from 'lucide-react';
+import { X, Globe, ShieldCheck, CheckCircle2, ExternalLink, Award } from 'lucide-react';
 import { AppLanguage } from '../types/pdf';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { desktopUpdateActions, useDesktopUpdateStore } from '../state/desktopUpdateStore';
 import { useServiceWorkerUpdateReady } from '../services/serviceWorkerUpdate';
 import { UpdateProgressBar } from './UpdateProgressBar';
 import { versionStanding } from '../services/versionStanding';
-import {
-  getAppName,
-  APP_VERSION,
-  BUILD_DATE,
-  APP_AUTHOR,
-  APP_WEBSITE,
-  APP_WEBSITE_LABEL,
-  CHANGELOG,
-} from '../version';
+import { getAppName, APP_VERSION, BUILD_DATE, APP_AUTHOR, APP_WEBSITE, APP_WEBSITE_LABEL } from '../version';
 
 interface AboutVersionModalProps {
   isOpen: boolean;
@@ -321,49 +304,6 @@ export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({
           <UpdatesSection lang={lang} hasUnsavedChanges={hasUnsavedChanges} />
 
           <VersionStatus lang={lang} />
-
-          {/* Release Notes / Changelog */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-extrabold text-slate-600 dark:text-slate-400 uppercase flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[#E11D48]" />
-              {lang === 'ar' ? 'سجل الإصدارات والتحديثات' : 'Version History & Release Notes'}
-            </h4>
-
-            <div className="space-y-3">
-              {CHANGELOG.map((entry, idx) => (
-                <details
-                  key={entry.version}
-                  open={idx === 0}
-                  className={`group rounded-2xl border ${
-                    idx === 0
-                      ? 'bg-[#FAF9F6] dark:bg-white/5 border-rose-200 dark:border-rose-900/50'
-                      : 'bg-stone-50/50 dark:bg-white/[0.02] border-stone-200 dark:border-white/10'
-                  }`}
-                >
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-3.5 [&::-webkit-details-marker]:hidden">
-                    <span className="flex items-center gap-2 font-black text-xs sm:text-sm text-rose-700 dark:text-rose-400">
-                      <ChevronDown
-                        className="w-3.5 h-3.5 transition group-open:rotate-180"
-                        aria-hidden="true"
-                      />
-                      {lang === 'ar' ? `الإصدار v${entry.version}` : `Version v${entry.version}`}
-                    </span>
-                    <span className="text-[11px] text-slate-600 dark:text-slate-400 font-mono">
-                      {entry.date}
-                    </span>
-                  </summary>
-                  <ul className="space-y-1.5 px-4 pb-4 text-xs text-slate-700 dark:text-slate-300 font-medium">
-                    {(lang === 'ar' ? entry.ar : entry.en).map((item, i) => (
-                      <li key={i} className="flex items-start gap-2">
-                        <span className="text-rose-700 dark:text-rose-400 font-black mt-0.5">•</span>
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              ))}
-            </div>
-          </div>
 
           {/* Footer Copyright */}
           <div className="pt-2 border-t border-stone-200 dark:border-white/10 flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400 font-bold">

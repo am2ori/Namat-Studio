@@ -1,14 +1,35 @@
-export type ConfirmHandler = (message: string) => Promise<boolean>;
+export interface Choice {
+  id: string;
+  label: string;
+  /** `danger` loses something, `main` is what most people want. */
+  tone: 'main' | 'danger';
+}
 
-let registeredHandler: ConfirmHandler | null = null;
+/** A question the user must answer. "Cancel" is always offered. */
+export interface Question {
+  title?: string;
+  message: string;
+  /** Without them the dialog offers a plain "confirm" (`id: 'ok'`). */
+  choices?: Choice[];
+}
 
-/** Mounted once by `ConfirmDialogHost` so `PlatformAdapter.confirm()` renders a styled modal. */
-export function registerConfirmHandler(handler: ConfirmHandler | null): void {
+/** Resolves with the `id` of the choice, or `null` for "cancel". */
+export type QuestionHandler = (question: Question) => Promise<string | null>;
+
+let registeredHandler: QuestionHandler | null = null;
+
+/** Mounted once by `ConfirmDialogHost` so that questions are asked in a styled dialog. */
+export function registerQuestionHandler(handler: QuestionHandler | null): void {
   registeredHandler = handler;
 }
 
-/** Shows the custom Namat Studio confirm dialog when mounted, otherwise falls back to `window.confirm`. */
-export function requestConfirm(message: string): Promise<boolean> {
-  if (registeredHandler) return registeredHandler(message);
-  return Promise.resolve(typeof window !== 'undefined' ? window.confirm(message) : false);
+/** Asks in the app's own dialog when it is mounted, otherwise falls back to `window.confirm` (first choice or cancel). */
+export async function askQuestion(question: Question): Promise<string | null> {
+  if (registeredHandler) return registeredHandler(question);
+  const agreed = typeof window !== 'undefined' && window.confirm(question.message);
+  return agreed ? (question.choices?.[0]?.id ?? 'ok') : null;
+}
+
+export async function requestConfirm(message: string): Promise<boolean> {
+  return (await askQuestion({ message })) !== null;
 }

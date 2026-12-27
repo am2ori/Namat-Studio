@@ -127,9 +127,9 @@ test('slideshow button opens the presentation and Escape closes it', async ({ pa
   await openPdf(page, await makeSamplePdf(2), 'two.pdf', 2);
   const bar = toolbarOf(page);
   await bar.getByTitle('بدء العرض التقديمي كشرائح (F5)').click();
-  await expect(page.getByTitle('Fit Slide')).toBeVisible();
+  await expect(page.getByTitle('ملاءمة الشريحة')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByTitle('Fit Slide')).toHaveCount(0);
+  await expect(page.getByTitle('ملاءمة الشريحة')).toHaveCount(0);
 });
 
 // Regression: with many tools (edit mode) the middle strip overflows on laptop-sized windows.

@@ -223,7 +223,10 @@ export const ThumbnailsSidebar: React.FC<ThumbnailsSidebarProps> = ({
                 type="file"
                 accept="application/pdf"
                 multiple
-                onChange={(e) => e.target.files && e.target.files.length > 0 && onMergeFiles(e.target.files)}
+                onChange={(e) => {
+                  if (e.target.files && e.target.files.length > 0) onMergeFiles(e.target.files);
+                  e.target.value = ''; // the same file can be chosen again
+                }}
                 className="hidden"
               />
             </label>

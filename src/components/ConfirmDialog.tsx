@@ -1,47 +1,59 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { registerConfirmHandler } from '../platform/confirmHost';
+import { registerQuestionHandler, type Choice, type Question } from '../platform/confirmHost';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useUiStore } from '../state/uiStore';
 
-interface PendingConfirm {
-  message: string;
-  resolve: (value: boolean) => void;
+interface PendingQuestion extends Question {
+  resolve: (choice: string | null) => void;
 }
 
-/** Global styled confirmation dialog replacing `window.confirm` (Phase 4.3 & 4.5). */
+const CHOICE_STYLE: Record<Choice['tone'], string> = {
+  main: 'bg-[#E11D48] hover:bg-[#BE123C] text-white shadow-sm',
+  danger:
+    'bg-white dark:bg-transparent border border-rose-300 dark:border-rose-400/40 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40',
+};
+
+/** Global styled dialog for questions, replacing `window.confirm` (Phase 4.3 & 4.5). */
 export function ConfirmDialogHost() {
   const lang = useUiStore((s) => s.lang);
-  const [pending, setPending] = useState<PendingConfirm | null>(null);
+  const [pending, setPending] = useState<PendingQuestion | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    registerConfirmHandler(
-      (message) =>
-        new Promise<boolean>((resolve) => {
-          setPending({ message, resolve });
+    registerQuestionHandler(
+      (question) =>
+        new Promise((resolve) => {
+          setPending((earlier) => {
+            earlier?.resolve(null); // a newer question replaces one that is still open
+            return { ...question, resolve };
+          });
         })
     );
-    return () => registerConfirmHandler(null);
+    return () => registerQuestionHandler(null);
   }, []);
 
   const answer = useCallback(
-    (value: boolean) => {
+    (choice: string | null) => {
       if (!pending) return;
-      pending.resolve(value);
+      pending.resolve(choice);
       setPending(null);
     },
     [pending]
   );
 
-  useFocusTrap(dialogRef, pending !== null, () => answer(false));
+  useFocusTrap(dialogRef, pending !== null, () => answer(null));
 
   if (!pending) return null;
 
+  const choices: Choice[] = pending.choices ?? [
+    { id: 'ok', label: lang === 'ar' ? 'تأكيد' : 'Confirm', tone: 'main' },
+  ];
+
   return (
     <div
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-      onClick={() => answer(false)}
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+      onClick={() => answer(null)}
     >
       <div
         ref={dialogRef}
@@ -60,7 +72,7 @@ export function ConfirmDialogHost() {
           </div>
           <div className="space-y-1 min-w-0">
             <h3 id="confirm-dialog-title" className="font-extrabold text-base text-[#111216] dark:text-white">
-              {lang === 'ar' ? 'تأكيد الإجراء' : 'Confirm Action'}
+              {pending.title ?? (lang === 'ar' ? 'تأكيد الإجراء' : 'Confirm Action')}
             </h3>
             <p
               id="confirm-dialog-message"
@@ -71,23 +83,26 @@ export function ConfirmDialogHost() {
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 pt-2">
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
           <button
             type="button"
             data-testid="confirm-cancel"
-            onClick={() => answer(false)}
+            onClick={() => answer(null)}
             className="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-white/5 dark:hover:bg-white/10 text-[#111216] dark:text-slate-200 font-bold text-xs transition"
           >
             {lang === 'ar' ? 'إلغاء' : 'Cancel'}
           </button>
-          <button
-            type="button"
-            data-testid="confirm-ok"
-            onClick={() => answer(true)}
-            className="px-4 py-2 rounded-xl bg-[#E11D48] hover:bg-[#BE123C] text-white font-extrabold text-xs shadow-sm transition"
-          >
-            {lang === 'ar' ? 'تأكيد' : 'Confirm'}
-          </button>
+          {choices.map((choice) => (
+            <button
+              key={choice.id}
+              type="button"
+              data-testid={`confirm-${choice.id}`}
+              onClick={() => answer(choice.id)}
+              className={`px-4 py-2 rounded-xl font-extrabold text-xs transition ${CHOICE_STYLE[choice.tone]}`}
+            >
+              {choice.label}
+            </button>
+          ))}
         </div>
       </div>
     </div>

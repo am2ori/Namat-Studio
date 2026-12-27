@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { resolveShortcut, type ShortcutCommand, type ShortcutContext } from '../services/shortcuts';
 
 export interface ShortcutHandlers {
-  context: Omit<ShortcutContext, 'inTextField'>;
+  context: Omit<ShortcutContext, 'inTextField' | 'onPage' | 'onInteractive' | 'dialogOpen'>;
   /** While the slideshow is open it handles its own keys. */
   paused: boolean;
   run: (command: ShortcutCommand) => void;
@@ -24,11 +24,21 @@ export function useKeyboardShortcuts(handlers: ShortcutHandlers): void {
     const onKeyDown = (event: KeyboardEvent) => {
       const { context, paused, run } = latest.current;
       if (paused) return;
-      const tag = (event.target as HTMLElement | null)?.tagName;
-      const inTextField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const tag = target?.tagName;
+      const isCheckbox = target instanceof HTMLInputElement && target.type === 'checkbox'; // uses only Space
+      const inTextField = (tag === 'INPUT' && !isCheckbox) || tag === 'TEXTAREA' || tag === 'SELECT';
+      const onPage = Boolean(target?.closest('[data-page-number]'));
       const onInteractive =
-        tag === 'BUTTON' || tag === 'A' || (event.target as HTMLElement | null)?.isContentEditable === true;
-      const command = resolveShortcut(event, { ...context, inTextField, onInteractive });
+        isCheckbox || tag === 'BUTTON' || tag === 'A' || target?.isContentEditable === true;
+      const dialogOpen = document.querySelector('[role="dialog"][aria-modal="true"]') !== null;
+      const command = resolveShortcut(event, {
+        ...context,
+        inTextField,
+        onPage,
+        onInteractive,
+        dialogOpen,
+      });
       if (!command) return;
       event.preventDefault();
       if (command.type !== 'swallow') run(command);

@@ -125,8 +125,8 @@ const keptUserData = (page: Page) =>
  * The desktop shell around the page: Rust commands (played by the test, so the queue of files to open survives
  * a reload like it does in Rust) and, unless `repair` is off, the script the shell injects into every page.
  */
-async function openInShell(page: Page, { pending = [] as unknown[], repair = true } = {}) {
-  const queue = [...pending];
+async function openInShell(page: Page, { pdf = undefined as Buffer | undefined, repair = true } = {}) {
+  const queue = pdf ? [{ name: 'double-clicked.pdf', fullPath: 'C:\\docs\\double-clicked.pdf' }] : [];
   const drains: string[] = [];
   await page.exposeBinding('__shellInvoke', async (_source, cmd: string, build: string) => {
     if (cmd === 'updater_enabled') return false;
@@ -134,6 +134,7 @@ async function openInShell(page: Page, { pending = [] as unknown[], repair = tru
       drains.push(build);
       return queue.splice(0);
     }
+    if (cmd === 'read_opened_file') return Array.from(pdf!);
     return null;
   });
   await page.addInitScript(() => {
@@ -142,11 +143,13 @@ async function openInShell(page: Page, { pending = [] as unknown[], repair = tru
       __TAURI_INTERNALS__: unknown;
     };
     w.__TAURI_INTERNALS__ = {
-      invoke: (cmd: string) =>
-        w.__shellInvoke(
+      invoke: async (cmd: string) => {
+        const answer = await w.__shellInvoke(
           cmd,
           document.querySelector('meta[name="test-build"]')?.getAttribute('content') ?? 'unknown'
-        ),
+        );
+        return cmd === 'read_opened_file' ? new Uint8Array(answer as number[]).buffer : answer;
+      },
     };
   });
   if (repair) await page.addInitScript({ path: SHELL_INIT });
@@ -211,10 +214,7 @@ test.describe('desktop interface after an update', () => {
         return find.call(this);
       };
     });
-    const bytes = Array.from(await makeSamplePdf(3));
-    const { drains } = await openInShell(page, {
-      pending: [{ name: 'double-clicked.pdf', fullPath: 'C:\\docs\\double-clicked.pdf', bytes }],
-    });
+    const { drains } = await openInShell(page, { pdf: await makeSamplePdf(3) });
     await page.goto(origin).catch(() => {});
     await expect(page.getByText('1 / 3').first()).toBeVisible();
     expect(await shownBuild(page)).toBe('new');

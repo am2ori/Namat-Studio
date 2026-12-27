@@ -6,6 +6,8 @@ import type { PlatformAdapter } from './types';
 
 export { isStandalonePwa };
 export type {
+  DesktopShell,
+  FileDragState,
   FileSource,
   OpenedFile,
   PlatformAdapter,

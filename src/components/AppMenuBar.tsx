@@ -165,10 +165,16 @@ export const AppMenuBar: React.FC<AppMenuBarProps> = ({
                   setOpenMenuId(null);
                   actions.createBlank();
                 }}
-                className="w-full px-3.5 py-2 text-start hover:bg-blue-50 dark:hover:bg-slate-800 flex items-center gap-2.5 font-bold whitespace-nowrap"
+                className="w-full px-3.5 py-2 text-start hover:bg-blue-50 dark:hover:bg-slate-800 flex items-center justify-between gap-3 font-bold whitespace-nowrap"
               >
-                <Plus className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>{t.newBlankPdf}</span>
+                <span className="flex items-center gap-2.5">
+                  <Plus className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>{t.newBlankPdf}</span>
+                </span>
+                {/* A browser keeps Ctrl+N for its own new window. */}
+                {platform.desktop && (
+                  <span className="text-[10px] text-slate-400 font-mono shrink-0">Ctrl+N</span>
+                )}
               </button>
 
               <button
@@ -335,10 +341,15 @@ export const AppMenuBar: React.FC<AppMenuBarProps> = ({
                       setOpenMenuId(null);
                       actions.closeActiveTab();
                     }}
-                    className="w-full px-3.5 py-2 text-start hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600 flex items-center gap-2.5 font-bold whitespace-nowrap"
+                    className="w-full px-3.5 py-2 text-start hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600 flex items-center justify-between gap-3 font-bold whitespace-nowrap"
                   >
-                    <X className="w-4 h-4 shrink-0" />
-                    <span>{t.closeCurrentTab}</span>
+                    <span className="flex items-center gap-2.5">
+                      <X className="w-4 h-4 shrink-0" />
+                      <span>{t.closeCurrentTab}</span>
+                    </span>
+                    {platform.desktop && (
+                      <span className="text-[10px] text-slate-400 font-mono shrink-0">Ctrl+W</span>
+                    )}
                   </button>
                 </>
               )}
@@ -474,29 +485,33 @@ export const AppMenuBar: React.FC<AppMenuBarProps> = ({
                 <span className="text-[10px] font-mono shrink-0">F11</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  actions.toggleSidebar();
-                  setOpenMenuId(null);
-                }}
-                className="w-full px-3.5 py-2 text-start hover:bg-blue-50 dark:hover:bg-slate-800 flex items-center gap-2.5 font-bold whitespace-nowrap"
-              >
-                <PanelRight className="w-4 h-4 text-slate-600 shrink-0" />
-                <span>{t.toggleSidebar}</span>
-              </button>
+              {hasDocument && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      actions.toggleSidebar();
+                      setOpenMenuId(null);
+                    }}
+                    className="w-full px-3.5 py-2 text-start hover:bg-blue-50 dark:hover:bg-slate-800 flex items-center gap-2.5 font-bold whitespace-nowrap"
+                  >
+                    <PanelRight className="w-4 h-4 text-slate-600 shrink-0" />
+                    <span>{t.toggleSidebar}</span>
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  actions.toggleNightPaper();
-                  setOpenMenuId(null);
-                }}
-                className="w-full px-3.5 py-2 text-start hover:bg-blue-50 dark:hover:bg-slate-800 flex items-center gap-2.5 font-bold whitespace-nowrap"
-              >
-                <Eye className="w-4 h-4 text-amber-500 shrink-0" />
-                <span>{t.nightPaper}</span>
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      actions.toggleNightPaper();
+                      setOpenMenuId(null);
+                    }}
+                    className="w-full px-3.5 py-2 text-start hover:bg-blue-50 dark:hover:bg-slate-800 flex items-center gap-2.5 font-bold whitespace-nowrap"
+                  >
+                    <Eye className="w-4 h-4 text-amber-500 shrink-0" />
+                    <span>{t.nightPaper}</span>
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>

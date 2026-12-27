@@ -25,7 +25,9 @@ import {
   PdfFormField,
   WatermarkSettings,
 } from '../types/pdf';
+import { getPlatform } from '../platform';
 import { renderPageToCanvas } from '../services/pdfEngine';
+import { shortcutKey } from '../services/shortcuts';
 import { computeArrowGeometry, getArrowEndpoints } from '../services/annotationGeometry';
 import { LazyThumbFrame } from './LazyThumbFrame';
 import { getTranslations } from '../i18n/translations';
@@ -67,6 +69,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const enteredFullscreenRef = useRef<boolean>(false);
+  const staysWithoutFullscreenRef = useRef<boolean>(false);
 
   const [slideSize, setSlideSize] = useState<{ width: number; height: number }>({
     width: 960,
@@ -134,6 +137,31 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
     };
   }, [isOpen]);
 
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) {
+      staysWithoutFullscreenRef.current = true;
+      document.exitFullscreen?.().catch(() => {});
+    } else {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    }
+  }, []);
+
+  // In fullscreen the browser takes the Escape key for itself and only leaves fullscreen. The user meant to leave the
+  // slideshow, so one press does both.
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  useEffect(() => {
+    if (!isOpen) return;
+    const onFullscreenChange = () => {
+      const isFull = Boolean(document.fullscreenElement);
+      setIsFullscreen(isFull);
+      if (!isFull && !staysWithoutFullscreenRef.current) onClose();
+      staysWithoutFullscreenRef.current = false;
+    };
+    setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, [isOpen, onClose]);
+
   // Auto-advance timer when isAutoPlaying is enabled
   useEffect(() => {
     if (!isOpen || !isAutoPlaying) return;
@@ -185,12 +213,23 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      const key = shortcutKey(e);
+      if (key === 'Escape') {
         e.preventDefault();
         onClose();
         return;
       }
-      if (e.key.toLowerCase() === 'b' || e.key === '.') {
+      if (key === 'F11') {
+        e.preventDefault();
+        toggleFullscreen();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(key)) {
+        // Nothing else of the app works here. "Print" or "reload" would act on the slideshow itself.
+        if (getPlatform().desktop || key === 'F5' || /^[ops]$/.test(key)) e.preventDefault();
+        return;
+      }
+      if (key === 'b' || key === '.') {
         e.preventDefault();
         setIsBlackScreen((prev) => !prev);
         return;
@@ -199,32 +238,42 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
         setIsBlackScreen(false);
         return;
       }
-      if (e.key === 'ArrowLeft' || e.key === 'PageDown' || e.key === ' ' || e.key === 'Enter') {
+      if (key === 'ArrowLeft' || key === 'PageDown' || key === ' ' || key === 'Enter') {
         e.preventDefault();
         if (lang === 'ar') goNextSlide();
-        else if (e.key === 'ArrowLeft') goPrevSlide();
+        else if (key === 'ArrowLeft') goPrevSlide();
         else goNextSlide();
-      } else if (e.key === 'ArrowRight' || e.key === 'PageUp' || e.key === 'Backspace') {
+      } else if (key === 'ArrowRight' || key === 'PageUp' || key === 'Backspace') {
         e.preventDefault();
         if (lang === 'ar') goPrevSlide();
-        else if (e.key === 'ArrowRight') goNextSlide();
+        else if (key === 'ArrowRight') goNextSlide();
         else goPrevSlide();
-      } else if (e.key === 'Home') {
+      } else if (key === 'Home') {
         e.preventDefault();
         onChangePage(1);
-      } else if (e.key === 'End') {
+      } else if (key === 'End') {
         e.preventDefault();
         onChangePage(totalPages);
-      } else if (e.key.toLowerCase() === 'l') {
+      } else if (key === 'l') {
         setInteractionTool((prev) => (prev === 'laser' ? 'none' : 'laser'));
-      } else if (e.key.toLowerCase() === 'p') {
+      } else if (key === 'p') {
         setInteractionTool((prev) => (prev === 'pen' ? 'none' : 'pen'));
       }
     };
 
     window.addEventListener('keydown', handleKey, true);
     return () => window.removeEventListener('keydown', handleKey, true);
-  }, [isOpen, isBlackScreen, lang, goNextSlide, goPrevSlide, onChangePage, totalPages, onClose]);
+  }, [
+    isOpen,
+    isBlackScreen,
+    lang,
+    goNextSlide,
+    goPrevSlide,
+    onChangePage,
+    totalPages,
+    onClose,
+    toggleFullscreen,
+  ]);
 
   const wakeControls = () => {
     setShowControls(true);
@@ -311,17 +360,13 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                   y: (e.clientY - rect.top) / Math.max(1, rect.height),
                 },
               ]);
-            } else if (interactionTool === 'none') {
-              // Click right/left half of slide to advance/rewind
+            } else if (e.button === 0) {
+              // A click goes to the next slide; at the side the text starts on, back to the previous one.
               const rect = e.currentTarget.getBoundingClientRect();
               const clickX = (e.clientX - rect.left) / Math.max(1, rect.width);
-              if (lang === 'ar') {
-                if (clickX < 0.35) goNextSlide();
-                else if (clickX > 0.65) goPrevSlide();
-              } else {
-                if (clickX > 0.65) goNextSlide();
-                else if (clickX < 0.35) goPrevSlide();
-              }
+              const isBack = lang === 'ar' ? clickX > 0.65 : clickX < 0.35;
+              if (isBack) goPrevSlide();
+              else goNextSlide();
             }
           }}
           onPointerUp={() => {
@@ -653,7 +698,11 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                   className="w-20 h-28 bg-white rounded overflow-hidden flex items-center justify-center"
                 >
                   {thumb ? (
-                    <img src={thumb} alt={`Slide ${pNum}`} className="w-full h-full object-contain" />
+                    <img
+                      src={thumb}
+                      alt={`${t.slideWord} ${pNum}`}
+                      className="w-full h-full object-contain"
+                    />
                   ) : (
                     <span className="text-slate-400 text-xs">{pNum}</span>
                   )}
@@ -681,6 +730,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             onClick={goPrevSlide}
             className="p-1.5 rounded-lg hover:bg-slate-700 disabled:opacity-30 transition"
             title={t.prevPage}
+            aria-label={t.prevPage}
           >
             {lang === 'ar' ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
           </button>
@@ -702,6 +752,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             onClick={goNextSlide}
             className="p-1.5 rounded-lg hover:bg-slate-700 disabled:opacity-30 transition"
             title={t.nextPage}
+            aria-label={t.nextPage}
           >
             {lang === 'ar' ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
           </button>
@@ -767,13 +818,19 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
           </button>
           <select
             value={autoPlayIntervalSec}
-            onChange={(e) => setAutoPlayIntervalSec(Number(e.target.value))}
+            onChange={(e) => {
+              setAutoPlayIntervalSec(Number(e.target.value));
+              e.target.blur(); // the arrow keys go back to moving the slides
+            }}
+            title={lang === 'ar' ? 'مدة عرض الشريحة' : 'Time per slide'}
+            aria-label={lang === 'ar' ? 'مدة عرض الشريحة' : 'Time per slide'}
             className="bg-slate-900 text-slate-200 text-[11px] font-bold px-1.5 py-0.5 rounded border border-slate-700 focus:outline-none"
           >
-            <option value={5}>5s</option>
-            <option value={8}>8s</option>
-            <option value={15}>15s</option>
-            <option value={30}>30s</option>
+            {[5, 8, 15, 30].map((seconds) => (
+              <option key={seconds} value={seconds}>
+                {lang === 'ar' ? `${seconds} ث` : `${seconds}s`}
+              </option>
+            ))}
           </select>
         </div>
 
@@ -783,7 +840,8 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             type="button"
             onClick={() => setZoomOffset((z) => Math.max(-0.5, +(z - 0.15).toFixed(2)))}
             className="p-1 rounded hover:bg-slate-700"
-            title="Zoom Out"
+            title={lang === 'ar' ? 'تصغير' : 'Zoom out'}
+            aria-label={lang === 'ar' ? 'تصغير' : 'Zoom out'}
           >
             <ZoomOut className="w-3.5 h-3.5" />
           </button>
@@ -791,15 +849,16 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             type="button"
             onClick={() => setZoomOffset(0)}
             className="px-1.5 text-[11px] font-bold hover:text-blue-400"
-            title="Fit Slide"
+            title={lang === 'ar' ? 'ملاءمة الشريحة' : 'Fit slide'}
           >
-            {zoomOffset === 0 ? 'Fit' : `${Math.round(slideScale * 100)}%`}
+            {zoomOffset === 0 ? (lang === 'ar' ? 'ملاءمة' : 'Fit') : `${Math.round(slideScale * 100)}%`}
           </button>
           <button
             type="button"
             onClick={() => setZoomOffset((z) => Math.min(1.5, +(z + 0.15).toFixed(2)))}
             className="p-1 rounded hover:bg-slate-700"
-            title="Zoom In"
+            title={lang === 'ar' ? 'تكبير' : 'Zoom in'}
+            aria-label={lang === 'ar' ? 'تكبير' : 'Zoom in'}
           >
             <ZoomIn className="w-3.5 h-3.5" />
           </button>
@@ -819,17 +878,12 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
         {/* Fullscreen Toggle */}
         <button
           type="button"
-          onClick={() => {
-            if (document.fullscreenElement) {
-              document.exitFullscreen?.().catch(() => {});
-            } else {
-              document.documentElement.requestFullscreen?.().catch(() => {});
-            }
-          }}
+          onClick={toggleFullscreen}
           className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition shrink-0"
           title={t.toggleFullscreen}
+          aria-label={t.toggleFullscreen}
         >
-          {document.fullscreenElement ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
         </button>
 
         {/* Elapsed Timer */}

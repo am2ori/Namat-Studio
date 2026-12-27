@@ -39,8 +39,18 @@ test.describe('unsaved changes are never lost silently', () => {
 
     await page.getByTitle('إغلاق التبويب الحالي').first().click();
     await expect(page.getByTestId('confirm-dialog')).toBeVisible();
-    await page.getByTestId('confirm-ok').click();
+    await page.getByTestId('confirm-discard').click();
     await expect(page.getByTitle('إغلاق التبويب الحالي')).toHaveCount(0); // the tab is gone
+  });
+
+  test('"save and close" writes the file and then closes the tab', async ({ page }) => {
+    await installFakeSavePicker(page);
+    await openPdf(page, await makeSamplePdf(3));
+    await makeAnEdit(page);
+    await page.getByTitle('إغلاق التبويب الحالي').first().click();
+    await page.getByTestId('confirm-save').click();
+    await expect(page.getByTitle('إغلاق التبويب الحالي')).toHaveCount(0);
+    expect(await readSaves(page)).toHaveLength(1);
   });
 
   test('closing a clean tab does not ask', async ({ page }) => {
