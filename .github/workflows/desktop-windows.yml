@@ -94,8 +94,12 @@ jobs:
 
   # On its own clean machine, without the signing key of the build job.
   upgrade:
-    name: Update the published release and look at the window
+    name: Update the published release and look at the window (WebView2 ${{ matrix.webview }})
     needs: windows
+    strategy:
+      fail-fast: false
+      matrix:
+        webview: [image, newest]
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -109,6 +113,21 @@ jobs:
         with:
           name: ${{ inputs.updater_dry_run && 'namat-studio-windows-updater-dry-run' || 'namat-studio-windows' }}
           path: new-build
+      # People have the newest WebView2, the runner image an older one, and the two behave differently.
+      - name: Install the newest WebView2
+        if: matrix.webview == 'newest'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $setup -UseBasicParsing
+          $signature = Get-AuthenticodeSignature $setup
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'Not signed by Microsoft' }
+          Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application\*\Installer\setup.exe' | ForEach-Object {
+            Start-Process $_.FullName '--uninstall --msedgewebview --system-level --force-uninstall' -Wait
+          }
+          Start-Process $setup '/silent /install' -Wait
+          Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application' -Directory | Select-Object -ExpandProperty Name
       - name: Update with the new installer
         shell: bash
         env:
@@ -121,13 +140,17 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: upgrade-pictures
+          name: upgrade-pictures-${{ matrix.webview }}
           path: shots
           if-no-files-found: ignore
 
   control:
-    name: Control, the upgrade test must see the fault of 2.2.1 -> 2.2.2
+    name: Control, the upgrade test must see the fault of 2.2.1 -> 2.2.2 (WebView2 ${{ matrix.webview }})
     if: inputs.control
+    strategy:
+      fail-fast: false
+      matrix:
+        webview: [image, newest]
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -137,10 +160,25 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from 2.2.1 --to 2.2.2 --expect-stale --shots shots
+      # People have the newest WebView2, the runner image an older one, and the two behave differently.
+      - name: Install the newest WebView2
+        if: matrix.webview == 'newest'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $setup -UseBasicParsing
+          $signature = Get-AuthenticodeSignature $setup
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'Not signed by Microsoft' }
+          Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application\*\Installer\setup.exe' | ForEach-Object {
+            Start-Process $_.FullName '--uninstall --msedgewebview --system-level --force-uninstall' -Wait
+          }
+          Start-Process $setup '/silent /install' -Wait
+          Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application' -Directory | Select-Object -ExpandProperty Name
+      - run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from 2.2.1 --to 2.2.2 --expect-fault --shots shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: control-pictures
+          name: control-pictures-${{ matrix.webview }}
           path: shots
           if-no-files-found: ignore

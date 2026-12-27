@@ -3,19 +3,19 @@
  * Upgrades a real Windows installation and checks what the user then sees.
  *
  *   node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from latest --to new-setup.exe
- *     [--expect-stale] [--shots <folder>]
+ *     [--expect-fault] [--shots <folder>]
  *
  * `--from` / `--to` take the path of an installer, a published version (2.2.1) or `latest`. `--shots` saves a picture of
  * the window at every stage.
  *
- * Installs the old version, uses it (opens a PDF), installs the new one over it the way the in-app updater does,
- * and starts it by "double-clicking" another PDF. It passes only when:
+ * Installs the old version, uses it (opens a PDF, starts it once more), installs the new one over it the way the in-app
+ * updater does, and starts it by "double-clicking" another PDF. It passes only when:
  *   - the interface on screen is the one embedded in the installed program file (not a cached older one),
  *     and shows the program's own version;
  *   - the second PDF is open, and both files are in Recent files after one more start;
  *   - no service worker and no worker cache are left.
- * `--expect-stale` is the control: it passes only when the old interface is still on screen, which proves that this
- * test sees the fault (2.2.1 -> 2.2.2 has it).
+ * `--expect-fault` is the control: it passes only when the new interface is NOT on screen, which proves that this test
+ * sees the fault. 2.2.1 -> 2.2.2 has it: depending on the WebView2 version, the old interface or an empty window.
  *
  * It installs and changes the real app and deletes its data, so it is meant for throwaway CI machines and refuses to
  * start without `--wipe-this-machine`.
@@ -122,7 +122,7 @@ function install(installer, extra = []) {
  * Starts the app like a user does: nobody is attached while it starts, because a debugger can hold up a service worker
  * and change the very thing this test looks at. Only then it is photographed, and only then connected to.
  */
-async function start(stage, files = []) {
+async function start(stage, files = [], { mayBeBroken = false } = {}) {
   spawn(PROGRAM, files, { detached: true, stdio: 'ignore' }).unref();
   await until('the app window', 60, async () => {
     const targets = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json();
@@ -140,10 +140,10 @@ async function start(stage, files = []) {
       .find((candidate) => candidate.url().includes('tauri.localhost'))
   );
   try {
-    await until('the interface', 30, () => page.getByTestId('app-menu-bar').isVisible());
+    await until('the interface', mayBeBroken ? 10 : 30, () => page.getByTestId('app-menu-bar').isVisible());
   } catch (error) {
     await explain(page);
-    throw error;
+    if (!mayBeBroken) throw error;
   }
   await shoot(page, `${stage}-page`);
   return { browser, page };
@@ -171,7 +171,7 @@ async function explain(page) {
     };
   });
   const answer = await Promise.race([report.catch(String), sleep(20_000, 'the page does not answer')]);
-  console.error('no interface:', answer);
+  console.log('no interface:', answer);
 }
 
 async function stop({ browser }) {
@@ -191,8 +191,7 @@ async function look(page) {
     workers: (await navigator.serviceWorker?.getRegistrations())?.length ?? 0,
     caches: await caches.keys(),
   }));
-  if (!shown.script) fail('The page has no main script to compare');
-  return { ...shown, embedded: readFileSync(PROGRAM).includes(shown.script) };
+  return { ...shown, embedded: Boolean(shown.script) && readFileSync(PROGRAM).includes(shown.script) };
 }
 
 /** The whole screen, taken by Windows itself. */
@@ -244,7 +243,7 @@ async function main() {
   if (process.platform !== 'win32' || !process.argv.includes('--wipe-this-machine')) {
     fail('This replaces the installed app and deletes its data: only for a throwaway Windows machine.');
   }
-  const expectStale = process.argv.includes('--expect-stale');
+  const expectFault = process.argv.includes('--expect-fault');
   const work = mkdtempSync(join(tmpdir(), 'namat-upgrade-'));
   const from = await installerFor(option('--from'), work);
   const to = await installerFor(option('--to'), work);
@@ -258,6 +257,8 @@ async function main() {
 
   const oldVersion = install(from);
   let app = await start(`1-installed-${oldVersion}`, [first]);
+  const { Browser: webView } = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/version`)).json();
+  console.log('web view:', webView);
   await opened(app.page, 3);
   const before = await look(app.page);
   console.log(`old program ${oldVersion}:`, before);
@@ -265,24 +266,24 @@ async function main() {
   await sleep(4000); // the old worker fills its cache, and the recent file is stored
   await stop(app);
 
+  // Nobody updates after a single start. Up to 2.2.2 this start already goes through the old worker, so it may be broken.
+  app = await start(`2-second-start-${oldVersion}`, [], { mayBeBroken: true });
+  console.log(`second start of ${oldVersion}:`, await look(app.page));
+  await stop(app);
+
   const newVersion = install(to, ['/UPDATE']);
-  app = await start(`2-updated-${oldVersion}-to-${newVersion}`, [second]);
+  app = await start(`3-updated-${oldVersion}-to-${newVersion}`, [second], { mayBeBroken: expectFault });
   const after = await look(app.page);
   console.log(`updated program ${newVersion}:`, after);
 
-  if (expectStale) {
-    const reach = await app.page.evaluate(async () => {
-      const read = (url) =>
-        fetch(url, { cache: 'no-store' }).then(
-          async (r) => `${r.status} ${(await r.text()).slice(0, 80)}`,
-          String
-        );
-      return { versionJson: await read('/version.json'), notCached: await read('/sw.js?direct') };
-    });
-    console.log('what the page can read through the old worker:', reach);
+  if (expectFault) {
     await stop(app);
-    if (after.embedded) fail('Control failed: the old interface was expected to stay on screen');
-    console.log(`CONTROL OK: program ${newVersion} still shows the interface of ${after.version}`);
+    if (after.embedded)
+      fail(`Control failed: the interface of ${newVersion} is on screen, the fault was expected`);
+    console.log(
+      `CONTROL OK (${webView}): program ${newVersion} shows ` +
+        (after.version ? `the old interface ${after.version}` : 'an empty window')
+    );
     return;
   }
 
@@ -297,7 +298,7 @@ async function main() {
   await sleep(4000);
   await stop(app);
 
-  app = await start(`3-next-start-${oldVersion}-to-${newVersion}`);
+  app = await start(`4-next-start-${oldVersion}-to-${newVersion}`);
   const again = await look(app.page);
   console.log('next start:', again);
   if (!again.embedded || again.version !== newVersion || again.workers || again.caches.length) {
@@ -307,7 +308,7 @@ async function main() {
     await until(`${name} in Recent files`, 30, () => app.page.getByText(name).first().isVisible());
   }
   await stop(app);
-  console.log(`UPGRADE OK: ${oldVersion} -> ${newVersion}, recent files kept`);
+  console.log(`UPGRADE OK (${webView}): ${oldVersion} -> ${newVersion}, recent files kept`);
 }
 
 let armed = false;
