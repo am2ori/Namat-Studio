@@ -46,7 +46,7 @@ mkdir "$HOME\.tauri" -Force; npx @tauri-apps/cli@2 signer generate -w "$HOME\.ta
 
 **شرط:** عنوان التحديث الافتراضي هو `https://github.com/<المستودع>/releases/latest/download/latest.json`، ولا يفتحه التطبيق إلا إذا كان **المستودع عاماً** والإصدار منشوراً وليس «pre-release». لو أبقيت المستودع خاصاً، ضع في **Variables** المتغيّر `TAURI_UPDATER_ENDPOINT` برابط `https` يستضيف `latest.json` (مثلاً على Cloudflare Pages).
 
-**غير مجرَّب حتى الآن:** توليد `latest.json` ورفعه إلى الإصدار تقوم به `tauri-apps/tauri-action`، ولم يُشغَّل بمفتاح حقيقي ولا بإصدار منشور. عند أول إصدار تحقق أن `latest.json` ظاهر ضمن ملفات الإصدار (Assets) قبل نشره.
+**مجرَّب بإصدار منشور (2026-12-27):** تطبيق 2.2.1 على ويندوز وجد 2.2.2 من `latest.json` ونزّله وثبّته. ظهر وقتها خلل في العرض فقط (بقيت الواجهة القديمة) وأُصلح في 2.2.3. ومن 2.2.3 يختبر خط الإصدار الترقية نفسها على ويندوز نظيف قبل النشر (`scripts/desktop-upgrade-test.mjs`): لا تنشر إذا كانت هذه الخطوة حمراء.
 
 ## 3. توقيع ويندوز (Authenticode): غير موصول
 

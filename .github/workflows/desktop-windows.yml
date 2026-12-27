@@ -1,7 +1,8 @@
 name: Desktop (Windows test build)
 
-# Manual test build: produces a Windows installer as a downloadable workflow artifact.
-# Does not create or modify any release.
+# Builds a Windows installer as a downloadable workflow artifact, installs it over the published release on the runner
+# and checks what the user then sees (scripts/desktop-upgrade-test.mjs). Runs by hand, and by itself when something that
+# can break an update changes. Does not create or modify any release.
 
 on:
   workflow_dispatch:
@@ -10,9 +11,26 @@ on:
         description: 'Check the update packaging with a throwaway key (the installer from this run cannot update real installs)'
         type: boolean
         default: false
+      upgrade_from:
+        description: 'Published versions to upgrade from, separated by spaces'
+        type: string
+        default: 'latest'
+      control:
+        description: 'Also prove that the upgrade test sees the fault of 2.2.1 -> 2.2.2'
+        type: boolean
+        default: false
   push:
-    branches: [claude/busy-bell-kwfqwb]
-    paths: ['.github/workflows/desktop-windows.yml']
+    branches: [main, claude/busy-bell-kwfqwb]
+    paths: &update_paths
+      - '.github/workflows/desktop-windows.yml'
+      - 'scripts/desktop-upgrade-test.mjs'
+      - 'src-tauri/**'
+      - 'public/sw.js'
+      - 'src/main.tsx'
+      - 'src/services/serviceWorkerUpdate.ts'
+  pull_request:
+    branches: [main, dev]
+    paths: *update_paths
 
 permissions:
   contents: read
@@ -73,3 +91,18 @@ jobs:
             src-tauri/target/release/bundle/msi/*.msi
             src-tauri/target/release/bundle/msi/*.sig
           if-no-files-found: error
+      - name: Control, the upgrade test must see the fault of 2.2.1 -> 2.2.2
+        if: inputs.control
+        env:
+          WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: --remote-debugging-port=9333
+        run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from 2.2.1 --to 2.2.2 --expect-stale
+      - name: Update the published release with this installer and look at the window
+        shell: bash
+        env:
+          WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: --remote-debugging-port=9333
+          FROM: ${{ inputs.upgrade_from || 'latest' }}
+        run: |
+          set -euo pipefail
+          for VERSION in $FROM; do
+            node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from "$VERSION" --to "$(ls src-tauri/target/release/bundle/nsis/*-setup.exe)"
+          done
