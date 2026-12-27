@@ -179,8 +179,7 @@ async function rightsOfTheApp(work) {
   const script = join(work, 'probe.cjs');
   copyFileSync(process.execPath, probe);
   if (NORMAL_USER) lowerLevel(probe);
-  // "elevated" is a mark of its own on a program, besides its level and its groups. The installer looks at that mark to
-  // decide how it starts the app again after an update.
+  // "Elevated" is also a mark of its own, which stays on here although the rights are gone: see updateByButton().
   const mark = join(work, 'mark.ps1');
   writeFileSync(
     mark,
@@ -208,7 +207,12 @@ async function rightsOfTheApp(work) {
   };
 }
 
-/** What the user does: waits for the offer and presses the button. The app does the rest and starts again. */
+/**
+ * What the user does: waits for the offer and presses the button. The app does the rest and starts again.
+ * Only the simulated normal user has to start it by hand. After an update the installer starts the app directly for a
+ * program without the mark "elevated", and otherwise with the rights of the desktop. The simulated user still has that
+ * mark but may not touch the desktop of the CI machine, so nothing starts. A real normal user has no such mark.
+ */
 async function updateByButton({ browser, page }, version, stage) {
   const banner = page.getByTestId('desktop-update-banner');
   // The app looks by itself once a day. After that people open About and press "ابحث عن تحديث".
@@ -227,6 +231,8 @@ async function updateByButton({ browser, page }, version, stage) {
   await banner.getByRole('button').first().click();
   await until('the new program file', 180, () => programVersion() === version);
   await browser.close().catch(() => {}); // the old app is gone
+  const installers = `@(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match ' /UPDATE' }).Count`;
+  await until('the installer to end', 60, () => Number(powershell(installers)) === 0);
 }
 
 /**
@@ -409,17 +415,20 @@ async function main() {
       await opened(app.page, 3);
     }
     await updateByButton(app, target, `2-${oldVersion}`);
+    if (NORMAL_USER) lowerLevel(PROGRAM); // the installer wrote a new file
     app = await start(`3-by-button-${oldVersion}-to-${target}`, [], {
-      startsItself: true,
+      startsItself: !NORMAL_USER,
       mayBeBroken: Boolean(expectFault),
     });
     const restarted = await look(app.page);
-    console.log(`program ${programVersion()} after its own restart:`, restarted);
+    console.log(
+      `program ${programVersion()} after the button${NORMAL_USER ? '' : ', started by itself'}:`,
+      restarted
+    );
     if (!expectFault && (!restarted.embedded || restarted.version !== target)) {
       fail(`After the button the window shows ${restarted.version ?? 'nothing'}, not ${target}`);
     }
     await stop(app);
-    if (NORMAL_USER) lowerLevel(PROGRAM); // the installer wrote a new file
   } else {
     await stop(app);
     install(to, ['/UPDATE']);
