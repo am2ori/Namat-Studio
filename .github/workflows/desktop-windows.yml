@@ -241,9 +241,15 @@ jobs:
 
   # The real thing: the published app, its own button, the real update server.
   button:
-    name: Update a published version with the button in the app
+    name: Update a published version with the button in the app (${{ matrix.computer }})
     if: inputs.button_from || github.event_name == 'release'
     continue-on-error: ${{ inputs.trial == true }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { computer: administrator, args: '' }
+          - { computer: normal user, args: '--normal-user' }
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -268,10 +274,10 @@ jobs:
           FROM: ${{ inputs.button_from || steps.before.outputs.version }}
           TO: ${{ github.event.release.tag_name || 'latest' }}
           FAULT: ${{ inputs.button_shows_fault && '--expect-fault old' || '' }}
-        run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from "$FROM" --to "${TO#v}" --by-button --normal-user --shots shots $FAULT
+        run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from "$FROM" --to "${TO#v}" --by-button --shots shots $FAULT ${{ matrix.args }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: button-pictures
+          name: button-pictures-${{ matrix.computer }}
           path: shots
           if-no-files-found: ignore

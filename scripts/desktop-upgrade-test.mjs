@@ -179,19 +179,32 @@ async function rightsOfTheApp(work) {
   const script = join(work, 'probe.cjs');
   copyFileSync(process.execPath, probe);
   if (NORMAL_USER) lowerLevel(probe);
+  // "elevated" is a mark of its own on a program, besides its level and its groups. The installer looks at that mark to
+  // decide how it starts the app again after an update.
+  const mark = join(work, 'mark.ps1');
+  writeFileSync(
+    mark,
+    `Add-Type -Namespace Win -Name Token -MemberDefinition '[DllImport("advapi32.dll")] public static extern bool GetTokenInformation(System.IntPtr token, int kind, out int value, int size, out int used);'
+     $value = 0; $used = 0
+     [void][Win.Token]::GetTokenInformation([Security.Principal.WindowsIdentity]::GetCurrent().Token, 20, [ref]$value, 4, [ref]$used)
+     "mark=$value"`
+  );
   // The full path, because Git brings another whoami.
   writeFileSync(
     script,
-    `const run = require('child_process').spawnSync('C:/Windows/System32/whoami.exe', ['/groups'], { encoding: 'utf8' });
-     require('fs').writeFileSync(${JSON.stringify(report)}, run.stdout);`
+    `const run = (program, args) => require('child_process').spawnSync(program, args, { encoding: 'utf8' }).stdout;
+     const groups = run('C:/Windows/System32/whoami.exe', ['/groups']);
+     const mark = run('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ${JSON.stringify(mark)}]);
+     require('fs').writeFileSync(${JSON.stringify(report)}, groups + mark);`
   );
   launch(probe, [script], 'the probe');
-  const groups = await until('the rights', 20, () => existsSync(report) && readFileSync(report, 'utf8'));
+  const groups = await until('the rights', 60, () => existsSync(report) && readFileSync(report, 'utf8'));
   const level = /S-1-16-(\d+)/.exec(groups) ?? fail('whoami shows no integrity level');
   const member = groups.split('\n').find((line) => line.includes('S-1-5-32-544')) ?? '';
   return {
     elevated: Number(level[1]) >= 12288, // 8192 is a normal program, 12288 an elevated one
     administrators: /deny only/i.test(member) ? 'deny only' : member ? 'member' : 'no',
+    markedElevated: /mark=(\d)/.exec(groups)?.[1] === '1',
   };
 }
 
@@ -463,8 +476,9 @@ try {
   await main();
 } catch (error) {
   console.error(`FAILED: ${error.message}`);
-  if (existsSync(APP_LOG)) {
-    console.error(`the app wrote:\n${readFileSync(APP_LOG, 'utf8')}`);
+  if (existsSync(APP_LOG)) console.error(`the app wrote:\n${readFileSync(APP_LOG, 'utf8')}`);
+  if (process.platform === 'win32') {
+    shootDesktop('failed-screen');
     console.error(`running:\n${processes()}`);
     console.error(`errors in the Windows log:\n${crashes()}`);
   }
