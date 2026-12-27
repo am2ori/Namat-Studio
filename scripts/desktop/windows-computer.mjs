@@ -178,11 +178,12 @@ export async function windowsComputer({ program }) {
       await ask({ do: 'keyup', key: keyNumber(held) });
       await sleep(300);
     },
-    /** Drags a file from a window that plays Explorer onto the app. */
+    /** Drags a file from a window that plays Explorer onto the app. The two stand side by side, as a user has them. */
     async drop(file, look = () => {}) {
-      const at = await origin();
+      const { id } = await main();
+      await ask({ do: 'place', id, x: 400, y: 0, width: 1000, height: 800 });
       const script = join(HERE, 'windows-dragged-file.ps1');
-      const place = ['-X', at.x, '-Y', at.y + 300].map(String);
+      const place = ['-X', '100', '-Y', '300'];
       const explorer = spawn(
         'powershell.exe',
         ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-Document', file, ...place],
@@ -191,11 +192,14 @@ export async function windowsComputer({ program }) {
       const source = await until('the window to drag from', 20, async () =>
         (await windows()).find((w) => w.title === 'NamatDragSource')
       );
-      await until('the window to drag from above the app', 10, async () => {
-        await ask({ do: 'raise', id: source.id });
+      let hit;
+      await until('the window to drag from under the mouse', 10, async () => {
+        await ask({ do: 'front', id: source.id });
         await sleep(500);
-        const hit = await ask({ do: 'at', x: source.x + 70, y: source.y + 70 });
+        hit = await ask({ do: 'at', x: source.x + 70, y: source.y + 70 });
         return hit.id === source.id;
+      }).catch((error) => {
+        throw new Error(`${error.message}; there is ${JSON.stringify(hit)}`);
       });
       await look('source');
       await move(70, 70, { from: source });
