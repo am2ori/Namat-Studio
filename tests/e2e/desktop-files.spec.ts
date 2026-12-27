@@ -567,6 +567,25 @@ test.describe('closing the window', () => {
     expect(desktop.count('save_pdf_overwrite')).toBe(1);
   });
 
+  test('"save and close" while the file is still being saved waits for it, and writes once', async ({
+    page,
+  }) => {
+    const desktop = await startDesktop(page, { [FILE]: await makeSamplePdf(3) });
+    await pageShown(page, '1 / 3');
+    await edit(page);
+    let written = () => {};
+    desktop.whileWriting = () => new Promise((resolve) => (written = resolve));
+    await page.keyboard.press('Control+s');
+    await expect.poll(() => desktop.count('save_pdf_overwrite')).toBe(1);
+    await desktop.send('namat:close-requested');
+    await page.getByTestId('confirm-save').click();
+    await page.waitForTimeout(300);
+    expect(desktop.count('close_window')).toBe(0);
+    written();
+    await expect.poll(() => desktop.count('close_window')).toBe(1);
+    expect(desktop.count('save_pdf_overwrite')).toBe(1);
+  });
+
   test('a cancelled save dialog keeps the window open', async ({ page }) => {
     const desktop = await startDesktop(page);
     await page.keyboard.press('Control+n');

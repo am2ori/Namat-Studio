@@ -23,6 +23,8 @@ export class FakeDesktop {
   picks: string[] = [];
   /** Where the user saves: gets the suggested name, null means "cancel". */
   saveTo: (suggestedName: string) => string | null = (name) => `/saved/${name}`;
+  /** Writing over a file takes as long as this. */
+  whileWriting: () => Promise<void> = async () => {};
   readonly readOnly = new Set<string>();
   /** Runs while the print dialog is "open". */
   whilePrinting: () => Promise<void> = async () => {};
@@ -113,6 +115,7 @@ export class FakeDesktop {
       }
       case 'save_pdf_overwrite':
         if (!this.allowed.has(path) || this.readOnly.has(path)) throw new Error('cannot write');
+        await this.whileWriting();
         this.disk.set(path, body!);
         return null;
       case 'save_file_as': {
