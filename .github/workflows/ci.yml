@@ -56,8 +56,16 @@ jobs:
         run: bash desktop-host/tests/host-security.sh
 
   e2e:
-    name: End-to-end tests
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: End-to-end tests
+            script: test:e2e
+          - name: Every control does something
+            script: test:controls
 
     steps:
       - name: Checkout repository
@@ -78,12 +86,12 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Run end-to-end tests
-        run: npm run test:e2e
+      - name: Run them
+        run: npm run ${{ matrix.script }}
 
       - name: Upload failure report
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-results
+          name: playwright-results-${{ strategy.job-index }}
           path: test-results/
