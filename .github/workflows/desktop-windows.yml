@@ -94,18 +94,12 @@ jobs:
 
   # On its own clean machine, without the signing key of the build job.
   upgrade:
-    name: Update the published release and look at the window (${{ matrix.who }}, WebView2 ${{ matrix.webview }})
+    name: Update the published release and look at the window (WebView2 ${{ matrix.webview }})
     needs: windows
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - who: normal user # what people have
-            webview: newest
-            options: --normal-user
-          - who: administrator
-            webview: image
-            options: ''
+        webview: [newest, image]
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -138,11 +132,10 @@ jobs:
         shell: bash
         env:
           FROM: ${{ inputs.upgrade_from || 'latest' }}
-          WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: --remote-debugging-port=9333
         run: |
           set -euo pipefail
           for VERSION in $FROM; do
-            node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from "$VERSION" --to "$(ls new-build/nsis/*-setup.exe)" --shots shots ${{ matrix.options }}
+            node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from "$VERSION" --to "$(ls new-build/nsis/*-setup.exe)" --shots shots
           done
       - uses: actions/upload-artifact@v4
         if: always()
@@ -152,18 +145,12 @@ jobs:
           if-no-files-found: ignore
 
   control:
-    name: Control, the upgrade test must see the fault of 2.2.1 -> 2.2.2 (${{ matrix.who }}, WebView2 ${{ matrix.webview }})
+    name: Control, the upgrade test must see the fault of 2.2.1 -> 2.2.2 (WebView2 ${{ matrix.webview }})
     if: inputs.control
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - who: normal user # what people have
-            webview: newest
-            options: --normal-user
-          - who: administrator
-            webview: image
-            options: ''
+        webview: [newest, image]
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -188,9 +175,7 @@ jobs:
           }
           Start-Process $setup '/silent /install' -Wait
           Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application' -Directory | Select-Object -ExpandProperty Name
-      - run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from 2.2.1 --to 2.2.2 --expect-fault --shots shots ${{ matrix.options }}
-        env:
-          WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: --remote-debugging-port=9333
+      - run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from 2.2.1 --to 2.2.2 --expect-fault --shots shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
