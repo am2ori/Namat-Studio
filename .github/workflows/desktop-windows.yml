@@ -115,16 +115,16 @@ jobs:
 
   # On its own clean machine, without the signing key of the build job.
   upgrade:
-    name: Update the published release and look at the window (WebView2 ${{ matrix.webview }}, ${{ matrix.rights }})
+    name: Update the published release and look at the window (WebView2 ${{ matrix.webview }}, ${{ matrix.computer }})
     needs: windows
     continue-on-error: ${{ inputs.trial == true }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { webview: newest, rights: administrator, args: '' }
-          - { webview: image, rights: administrator, args: '' }
-          - { webview: newest, rights: normal user, args: '--normal-user' }
+          - { webview: newest, computer: normal user, args: '--normal-user' }
+          - { webview: image, computer: administrator, args: '' }
+          - { webview: newest, computer: web server, args: '' }
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -141,6 +141,9 @@ jobs:
       # People have the newest WebView2, the runner image an older one.
       - if: matrix.webview == 'newest'
         uses: ./.github/actions/newest-webview2
+      # The runner has a web server on port 80, which decides how the fault looks (see the script). People have none.
+      - if: matrix.computer != 'web server'
+        uses: ./.github/actions/no-web-server
       - name: Update with the new installer
         shell: bash
         env:
@@ -154,21 +157,21 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: upgrade-pictures-${{ matrix.webview }}-${{ matrix.rights }}
+          name: upgrade-pictures-${{ matrix.webview }}-${{ matrix.computer }}
           path: shots
           if-no-files-found: ignore
 
   control:
-    name: Control, the test must see the fault of 2.2.1 -> 2.2.2 (WebView2 ${{ matrix.webview }}, ${{ matrix.rights }})
+    name: Control, the test must see the fault of 2.2.1 -> 2.2.2 (WebView2 ${{ matrix.webview }}, ${{ matrix.computer }})
     if: inputs.control
     continue-on-error: ${{ inputs.trial == true }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { webview: newest, rights: administrator, args: '' }
-          - { webview: image, rights: administrator, args: '' }
-          - { webview: newest, rights: normal user, args: '--normal-user' }
+          - { webview: newest, computer: normal user, fault: old, args: '--normal-user' }
+          - { webview: image, computer: administrator, fault: old, args: '' }
+          - { webview: newest, computer: web server, fault: empty, args: '' }
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -181,23 +184,14 @@ jobs:
       # People have the newest WebView2, the runner image an older one.
       - if: matrix.webview == 'newest'
         uses: ./.github/actions/newest-webview2
-      - name: Who answers on port 80
-        shell: powershell
-        run: |
-          Get-NetTCPConnection -LocalPort 80 -State Listen -ErrorAction SilentlyContinue | Format-Table LocalAddress, OwningProcess | Out-String
-          Get-Service W3SVC, WAS, Apache, nginx -ErrorAction SilentlyContinue | Format-Table Name, Status | Out-String
-          netsh http show servicestate view=requestq | Select-Object -First 60 | Out-String
-          foreach ($url in 'http://127.0.0.1/', 'http://tauri.localhost/') {
-            try { $r = Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 5; "$url -> $($r.StatusCode) $($r.Headers['Server']) length $($r.Content.Length)" } catch { "$url -> $($_.Exception.Message)" }
-          }
-          Get-Service W3SVC, WAS -ErrorAction SilentlyContinue | Stop-Service -Force -ErrorAction SilentlyContinue
-          'after stopping:'; Get-NetTCPConnection -LocalPort 80 -State Listen -ErrorAction SilentlyContinue | Format-Table LocalAddress, OwningProcess | Out-String
-          exit 0
-      - run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from 2.2.1 --to 2.2.2 --expect-fault --shots shots ${{ matrix.args }}
+      # The runner has a web server on port 80, which decides how the fault looks (see the script). People have none.
+      - if: matrix.computer != 'web server'
+        uses: ./.github/actions/no-web-server
+      - run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from 2.2.1 --to 2.2.2 --expect-fault ${{ matrix.fault }} --shots shots ${{ matrix.args }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: control-pictures-${{ matrix.webview }}-${{ matrix.rights }}
+          name: control-pictures-${{ matrix.webview }}-${{ matrix.computer }}
           path: shots
           if-no-files-found: ignore
 
@@ -260,6 +254,7 @@ jobs:
           cache: npm
       - run: npm ci
       - uses: ./.github/actions/newest-webview2
+      - uses: ./.github/actions/no-web-server
       - name: Find the release before the published one
         id: before
         if: github.event_name == 'release'
@@ -272,8 +267,8 @@ jobs:
         env:
           FROM: ${{ inputs.button_from || steps.before.outputs.version }}
           TO: ${{ github.event.release.tag_name || 'latest' }}
-          FAULT: ${{ inputs.button_shows_fault && '--expect-fault' || '' }}
-        run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from "$FROM" --to "${TO#v}" --by-button --shots shots $FAULT
+          FAULT: ${{ inputs.button_shows_fault && '--expect-fault old' || '' }}
+        run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from "$FROM" --to "${TO#v}" --by-button --normal-user --shots shots $FAULT
       - uses: actions/upload-artifact@v4
         if: always()
         with:

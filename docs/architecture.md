@@ -114,12 +114,16 @@ checks for the image on the page or re-opens the saved file and looks at the pix
   switches after unsaved work is saved (`serviceWorkerUpdate.ts`, `UpdateBanner`). The previous build's cache is
   kept so a window nobody reloaded still finds its lazy chunks.
 - **The Tauri desktop app has no service worker.** Its interface is embedded in the program file, and a worker would keep
-  answering in place of the program file: with the interface it cached first, or with an empty page (both happened up to
-  2.2.2, the empty page also on a second start without any update). `registerServiceWorker` does nothing there, and `src-tauri/src/shell-init.js`, injected by `lib.rs` before any
+  answering in place of the program file. Up to 2.2.2 it did: it asked the network for the page first, and
+  `http://tauri.localhost` is port 80 of the computer itself. Nothing answers there on nearly every computer, so the
+  window showed the interface the worker had cached (the old version after an update). With a web server there (IIS, as on
+  CI machines) the window stayed empty, from the second start on, update or not. `registerServiceWorker` does nothing in
+  the desktop app now, and `src-tauri/src/shell-init.js`, injected by `lib.rs` before any
   page script, removes a worker left by an older version: it stops the cached page before it runs (so it cannot take the
   file the user double-clicked), removes the worker and its caches, and reloads. It has to live in the shell: the cached
   page is old code that cannot repair itself. Tests: `tests/e2e/desktop-stale-interface.spec.ts` in a browser, and
-  `scripts/desktop-upgrade-test.mjs` with real installers on Windows (Release and Desktop workflows).
+  `scripts/desktop-upgrade-test.mjs` with real installers on Windows (Release and Desktop workflows). macOS and Linux have
+  the same check without a debugger, `scripts/desktop-upgrade-test-unix.mjs`, which reads the version off the screen.
 - A strict Content-Security-Policy ships in `index.html` (no `unsafe-eval`, no inline scripts; PDF.js runs with
   `isEvalSupported: false`). `tests/e2e/csp.spec.ts` fails on any violation.
 - Windows host: bound to `127.0.0.1`, per-run token on every API call, `Host`/`Origin` checks, no CORS headers,

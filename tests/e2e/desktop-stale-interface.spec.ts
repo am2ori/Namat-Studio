@@ -8,7 +8,8 @@ import { makeSamplePdf } from './helpers';
  * After an in-app update the program file is new, but versions up to 2.2.2 kept showing the interface their
  * service worker had cached (a 2.2.2 program with a 2.2.1 window). These tests rebuild that state in a plain
  * browser: the server plays the interface embedded in the program, and the worker cannot reach it, so it answers
- * from its cache. On other computers the worker got an empty page instead, and the window stayed empty: also here.
+ * from its cache. On a computer with a web server on port 80 the worker reached that instead, and the window stayed
+ * empty: also here.
  * The same is checked with real installers by `scripts/desktop-upgrade-test.mjs`.
  */
 const DIST = resolve(process.cwd(), 'dist');

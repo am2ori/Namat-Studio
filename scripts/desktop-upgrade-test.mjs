@@ -3,7 +3,7 @@
  * Upgrades a real Windows installation and checks what the user then sees.
  *
  *   node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from latest --to new-setup.exe
- *     [--by-button] [--normal-user] [--expect-fault] [--shots <folder>]
+ *     [--by-button] [--normal-user] [--expect-fault old|empty] [--shots <folder>]
  *
  * `--from` / `--to` take the path of an installer, a published version (2.2.1) or `latest`. `--shots` saves a picture of
  * the window at every stage.
@@ -18,8 +18,11 @@
  *   - the second PDF is open, and both files are in Recent files after one more start;
  *   - no service worker and no worker cache are left.
  * `--expect-fault` is the control: it passes only when the new interface is NOT on screen, which proves that this test
- * sees the fault. 2.2.1 -> 2.2.2 has it. On GitHub's machines, which run everything as administrator, the window stays
- * empty; on a user's computer the old interface was seen instead. tests/e2e/desktop-stale-interface.spec.ts has both.
+ * sees the fault. 2.2.1 -> 2.2.2 has it. The old service worker asked the network for the page, at http://tauri.localhost,
+ * which is port 80 of the computer itself:
+ *   - `old`: nothing answers there, as on nearly every computer, and the worker shows the interface it kept;
+ *   - `empty`: a web server answers there (CI machines run IIS), and the window stays empty.
+ * tests/e2e/desktop-stale-interface.spec.ts has both.
  *
  * It installs and changes the real app and deletes its data, so it is meant for throwaway CI machines and refuses to
  * start without `--wipe-this-machine`.
@@ -343,7 +346,8 @@ async function main() {
   if (process.platform !== 'win32' || !process.argv.includes('--wipe-this-machine')) {
     fail('This replaces the installed app and deletes its data: only for a throwaway Windows machine.');
   }
-  const expectFault = process.argv.includes('--expect-fault');
+  const expectFault = process.argv.includes('--expect-fault') && option('--expect-fault');
+  if (expectFault && !['old', 'empty'].includes(expectFault)) fail('--expect-fault takes "old" or "empty"');
   const work = mkdtempSync(join(tmpdir(), 'namat-upgrade-'));
   const from = await installerFor(option('--from'), work);
   const to = await installerFor(option('--to'), work);
@@ -394,7 +398,7 @@ async function main() {
     await updateByButton(app, target, `2-${oldVersion}`);
     app = await start(`3-by-button-${oldVersion}-to-${target}`, [], {
       startsItself: true,
-      mayBeBroken: expectFault,
+      mayBeBroken: Boolean(expectFault),
     });
     const restarted = await look(app.page);
     console.log(`program ${programVersion()} after its own restart:`, restarted);
@@ -408,17 +412,24 @@ async function main() {
     install(to, ['/UPDATE']);
   }
   const newVersion = programVersion();
-  app = await start(`3-updated-${oldVersion}-to-${newVersion}`, [second], { mayBeBroken: expectFault });
+  app = await start(`3-updated-${oldVersion}-to-${newVersion}`, [second], {
+    mayBeBroken: Boolean(expectFault),
+  });
   const after = await look(app.page);
   console.log(`updated program ${newVersion}:`, after);
 
   if (expectFault) {
     await stop(app);
-    if (after.embedded)
-      fail(`Control failed: the interface of ${newVersion} is on screen, the fault was expected`);
+    const seen = after.embedded
+      ? 'the new interface'
+      : after.version === oldVersion
+        ? 'old'
+        : (after.version ?? 'empty');
+    if (seen !== expectFault)
+      fail(`Control failed: "${expectFault}" was expected in ${newVersion}, not ${seen}`);
     console.log(
       `CONTROL OK (${how}): program ${newVersion} shows ` +
-        (after.version ? `the old interface ${after.version}` : 'an empty window')
+        (seen === 'old' ? `the old interface ${after.version}` : 'an empty window')
     );
     return;
   }

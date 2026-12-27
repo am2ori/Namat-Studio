@@ -1,0 +1,10 @@
+name: Stop the web server
+description: The Windows runner has IIS on port 80. Computers of users have nothing there
+runs:
+  using: composite
+  steps:
+    - shell: powershell
+      run: |
+        $ErrorActionPreference = 'Stop'
+        Stop-Service W3SVC, WAS -Force
+        if (Get-NetTCPConnection -LocalPort 80 -State Listen -ErrorAction SilentlyContinue) { throw 'Something still answers on port 80' }

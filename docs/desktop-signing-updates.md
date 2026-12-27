@@ -31,7 +31,7 @@ mkdir "$HOME\.tauri" -Force; npx @tauri-apps/cli@2 signer generate -w "$HOME\.ta
 
 - `TAURI_UPDATER_PUBKEY` = محتوى الملف العام. لنسخه: `Get-Content "$HOME\.tauri\namat.key.pub" -Raw | Set-Clipboard`
 
-**4. جرّب.** Actions ← **Desktop (Windows test build)** ← **Run workflow**. في سجل خطوة «Prepare in-app updates» يجب أن ترى `In-app updates are ON`، وفي الناتج ملفات `.sig` بجانب المثبّت.
+**4. جرّب.** Actions ← **Desktop (test build)** ← **Run workflow**. في سجل خطوة «Prepare in-app updates» يجب أن ترى `In-app updates are ON`، وفي الناتج ملفات `.sig` بجانب المثبّت.
 
 **5. احتفظ بنسخة احتياطية من الملف السري وكلمة السر.** لو ضاعا لن يقدر أي تطبيق مثبّت أن يتحدّث أبداً (يلزم تثبيت يدوي جديد). لا ترفعهما في المستودع ولا ترسلهما في محادثة. المفتاح العام وحده هو الذي يوضع في المتغيّر.
 
@@ -46,7 +46,7 @@ mkdir "$HOME\.tauri" -Force; npx @tauri-apps/cli@2 signer generate -w "$HOME\.ta
 
 **شرط:** عنوان التحديث الافتراضي هو `https://github.com/<المستودع>/releases/latest/download/latest.json`، ولا يفتحه التطبيق إلا إذا كان **المستودع عاماً** والإصدار منشوراً وليس «pre-release». لو أبقيت المستودع خاصاً، ضع في **Variables** المتغيّر `TAURI_UPDATER_ENDPOINT` برابط `https` يستضيف `latest.json` (مثلاً على Cloudflare Pages).
 
-**مجرَّب بإصدار منشور (2026-12-27):** تطبيق 2.2.1 على ويندوز وجد 2.2.2 من `latest.json` ونزّله وثبّته. ظهر وقتها خلل في العرض فقط (بقيت الواجهة القديمة) وأُصلح في 2.2.3. ومن 2.2.3 يختبر خط الإصدار الترقية نفسها على ويندوز نظيف قبل النشر (`scripts/desktop-upgrade-test.mjs`): لا تنشر إذا كانت هذه الخطوة حمراء.
+**مجرَّب بإصدار منشور (2026-12-27):** تطبيق 2.2.1 على ويندوز وجد 2.2.2 من `latest.json` ونزّله وثبّته. ظهر وقتها خلل في العرض فقط (بقيت الواجهة القديمة) وأُصلح في 2.2.3. ومن 2.2.3 يختبر خط الإصدار الترقية على أجهزة نظيفة (ويندوز وماك ولينكس) قبل النشر، ويختبر زر التحديث نفسه بعد النشر مباشرة (`scripts/desktop-upgrade-test*.mjs`). ماذا تفعل إذا كانت إحداها حمراء: [`releasing.md`](releasing.md).
 
 ## 3. توقيع ويندوز (Authenticode): غير موصول
 

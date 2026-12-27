@@ -9,20 +9,24 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- Windows desktop app: after an in-app update the window kept showing the previous version, or stayed empty. The update
-  itself was installed, but the app also ran a part meant for the web version only (a service worker), and that part
-  answered with an old copy of the interface or with an empty page. On some computers the window could stay empty without
-  an update too, from the second start. The desktop app no longer has a service worker, and a computer that is stuck
-  repairs itself the first time this version starts. Recent files and settings stay as they are, and a PDF opened by
-  double-click still opens. If the window is empty and there is no way to update inside the app, install this version from
-  the downloads page.
+- Windows desktop app: after an in-app update the window kept showing the previous version. The update itself was
+  installed, but the app also ran a part meant for the web version only (a service worker), and that part kept answering
+  with its old copy of the interface. The desktop app no longer has a service worker, and a computer that is stuck repairs
+  itself the first time this version starts. Recent files and settings stay as they are, and a PDF opened by double-click
+  still opens.
+- Windows desktop app: on a computer that runs a web server of its own (port 80, for example IIS) the same part left the
+  window empty from the second start on, with or without an update. Fixed too. An empty window has no update button, so
+  install this version from the downloads page there.
 - «About» no longer says "you are running the latest release" without having asked: it says so only after the update server
   confirmed it, and otherwise just names the installed version.
 
 ### Changed
 
-- Releases: the new Windows installer is now installed over the published release on a clean machine, and the build fails
-  unless the window then shows the new version (`scripts/desktop-upgrade-test.mjs`).
+- Releases: the new version is now put over the published one on clean Windows, macOS and Linux machines, and the build
+  fails unless the new version is then on the screen (`scripts/desktop-upgrade-test*.mjs`). After publishing, the button in
+  the app is tested against the real update server.
+- `SHA256SUMS.txt` now covers every file of a release, installers included. It used to list only the web build and the
+  SBOM. It is written last, after a check that no installer is missing and that the update feed offers exactly these files.
 
 ## [2.2.2] - 2026-12-21
 

@@ -16,13 +16,17 @@ publishes.
    CHANGELOG and in-app changelog, creates the tag `vX.Y.Z` itself and builds the draft. (Pushing the tag by hand,
    `git tag vX.Y.Z && git push origin vX.Y.Z`, works too.)
 6. The workflow re-runs lint, unit tests, the build, the bundle budget and the end-to-end tests, then creates a
-   draft release containing the web build (`.zip`), `SHA256SUMS.txt`, a CycloneDX SBOM and signed build-provenance
-   attestations, with the CHANGELOG section as notes. A tag containing `-` (for example `v3.0.0-rc.1`) is marked as a pre-release.
+   draft release containing the web build (`.zip`) and a CycloneDX SBOM, with the CHANGELOG section as notes. A tag containing `-` (for example `v3.0.0-rc.1`) is marked as a pre-release.
    The attestations need a public repository: while it is private that step is skipped and the release has no attestations.
-7. Wait until the whole workflow is green. Its Windows job installs the published release on a clean machine, updates it
-   with the new installer and checks that the window shows the new version with the recent files kept. **If that step is
-   red, do not publish**: people who update would not get the new version.
+7. Wait until the whole workflow is green. On clean Windows, macOS and Linux machines it takes the published release,
+   puts the new one over it and checks that the new version is on the screen (on Windows also that the recent files are
+   kept). **If one of these steps is red, do not publish**: people who update would not get the new version. The last job
+   checks that no installer is missing and that `latest.json` offers exactly these files, then adds `SHA256SUMS.txt` over
+   all of them and signed build-provenance attestations. A draft without `SHA256SUMS.txt` is not complete.
 8. Read the draft, then press **Publish release**.
+9. Publishing starts **Desktop (test build)** once more: it installs the release before this one and updates it with the
+   button in the app, from the real update server. If that is red, turn the release back into a draft
+   (`gh release edit vX.Y.Z --draft`): the update server then offers the release before it again.
 
 If the workflow stops at its first step, the message says which of tag / `package.json` / `src-tauri` / `CHANGELOG.md` /
 `src/version.ts` disagree. Fix it, delete the tag (`git push origin :refs/tags/vX.Y.Z`) and tag again.
@@ -34,8 +38,8 @@ GitHub > Actions > Release > **Run workflow**, and type the tag. The workflow fi
 ## Verifying a download
 
 ```bash
-sha256sum -c SHA256SUMS.txt
-gh attestation verify namat-studio-web-X.Y.Z.zip --repo am2ori/Namat-Studio   # only for releases built while the repository was public
+sha256sum -c --ignore-missing SHA256SUMS.txt   # every file of the release; up to 2.2.2 only the web build and the SBOM
+gh attestation verify <file> --repo am2ori/Namat-Studio   # only for releases built while the repository was public
 ```
 
 ## Native Desktop Builds & Code Signing (Tauri v2)

@@ -2,7 +2,8 @@
 //
 // The interface is embedded in the program file, so the desktop app must never have a service worker.
 // Up to 2.2.2 it registered one, and that worker answered in place of the program file: after an update the
-// window still showed the interface it had cached first, or, on some computers, an empty page.
+// window still showed the interface it had cached first, or, on a computer with a web server on port 80 (which the
+// worker then reached at http://tauri.localhost), an empty page.
 //
 // A page served by such a worker is old code that cannot repair itself, so the repair lives here, in the
 // shell: stop that page before it runs, remove the worker and its caches, and load the embedded interface.

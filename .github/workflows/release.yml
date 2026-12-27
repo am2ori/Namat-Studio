@@ -263,10 +263,14 @@ jobs:
 
       # The draft is only worth publishing when it really updates what people have now. A red step here means: do not
       # publish.
+      - name: Stop the web server of the runner, which people do not have
+        if: matrix.platform == 'windows-latest'
+        uses: ./.github/actions/no-web-server
+
       - name: Update the published release with this installer and look at the window
         if: matrix.platform == 'windows-latest'
         shell: bash
-        run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from latest --to "$(ls src-tauri/target/release/bundle/nsis/*-setup.exe)"
+        run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from latest --to "$(ls src-tauri/target/release/bundle/nsis/*-setup.exe)" --normal-user
 
       - name: Prepare reading the screen
         if: matrix.platform != 'windows-latest'
