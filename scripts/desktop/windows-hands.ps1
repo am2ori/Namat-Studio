@@ -46,6 +46,7 @@ public static class Hands {
   public static void Front(long w) { SetForegroundWindow(new IntPtr(w)); }
   public static void Move(int x, int y) { SetCursorPos(x, y); mouse_event(1, 0, 0, 0, UIntPtr.Zero); }
   public static void Button(string which, bool down) { mouse_event(which == "right" ? (down ? 8u : 16u) : (down ? 2u : 4u), 0, 0, 0, UIntPtr.Zero); }
+  public static void Wheel(int steps) { mouse_event(0x800, 0, 0, 120 * steps, UIntPtr.Zero); }
   public static void Key(byte key, bool down) {
     bool extended = (key >= 0x21 && key <= 0x2E);
     keybd_event(key, (byte)MapVirtualKey(key, 0), (down ? 0u : 2u) | (extended ? 1u : 0u), UIntPtr.Zero);
@@ -56,10 +57,10 @@ public static class Hands {
 }
 '@
 
-function Find-Named($id, $name) {
+function Find-Named($id, $name, $type) {
   $root = [Windows.Automation.AutomationElement]::FromHandle([IntPtr]$id)
   $all = $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
-  foreach ($one in $all) { if ($one.Current.Name -match $name -and -not $one.Current.IsOffscreen) { return $one } }
+  foreach ($one in $all) { if ($one.Current.Name -match $name -and -not $one.Current.IsOffscreen -and (-not $type -or $one.Current.ControlType.ProgrammaticName -eq "ControlType.$type")) { return $one } }
 }
 
 while ($null -ne ($line = [Console]::In.ReadLine())) {
@@ -73,6 +74,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'move' { [Hands]::Move($c.x, $c.y) }
       'down' { [Hands]::Button($c.button, $true) }
       'up' { [Hands]::Button($c.button, $false) }
+      'wheel' { [Hands]::Wheel($c.steps) }
       'keydown' { [Hands]::Key($c.key, $true) }
       'keyup' { [Hands]::Key($c.key, $false) }
       'layout' { [Hands]::Layout($c.layout, $c.id) }
@@ -83,11 +85,13 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         $answer = @($root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.ControlType.ProgrammaticName.Replace('ControlType.', '') + ':' + $_.Current.Name } | Select-Object -First 200)
       }
       'press' {
-        $found = Find-Named $c.id $c.name
+        $found = Find-Named $c.id $c.name $c.type
         if (-not $found) { throw "nothing named $($c.name)" }
         $r = $found.Current.BoundingRectangle
         [Hands]::Move([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); [Hands]::Button('left', $true); [Hands]::Button('left', $false)
       }
+      'hold' { $held = [IO.File]::Open($c.file, 'Open', 'Read', 'Read') }
+      'letgo' { $held.Close() }
       'clipboard' { $answer = [string](Get-Clipboard -Raw) }
       'setclipboard' { Set-Clipboard -Value $c.text }
       'picture' {

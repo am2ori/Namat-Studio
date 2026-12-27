@@ -1,8 +1,9 @@
 name: Desktop (test build)
 
 # Builds the desktop app, puts it over the published release and checks what the user then sees, on Windows, macOS and
-# Linux (scripts/desktop-upgrade-test*.mjs). The Windows installer is kept as a workflow artifact. Runs by hand, and by
-# itself when something that can break an update changes. When a release is published it does something else: it takes the
+# Linux (scripts/desktop-upgrade-test*.mjs). Then it uses the app on Windows and Linux the way a person does: shortcuts on
+# an English and an Arabic keyboard, printing, saving, closing, links (scripts/desktop-functions-test.mjs). The Windows
+# installer is kept as a workflow artifact. Runs by hand, and by itself when something that can break an update changes. When a release is published it does something else: it takes the
 # release before it and updates that with the button in the app. Does not create or modify any release.
 
 on:
@@ -32,8 +33,12 @@ on:
         description: 'Build nothing: only the control and the button, with published versions'
         type: boolean
         default: false
-      probe:
-        description: 'Only try what this published version does on Windows (scripts/desktop/probe.mjs)'
+      functions_control:
+        description: 'Also prove that the functions test sees the faults of this published version (2.2.3)'
+        type: string
+        default: ''
+      functions_only:
+        description: 'Only the checks of the functions test with such a name (a regular expression)'
         type: string
         default: ''
       trial:
@@ -47,11 +52,14 @@ on:
     paths: &update_paths
       - '.github/workflows/desktop-windows.yml'
       - '.github/actions/**'
-      - 'scripts/desktop-upgrade-test*.mjs'
+      - 'scripts/desktop-*-test*.mjs'
+      - 'scripts/desktop/**'
       - 'scripts/published-release.mjs'
       - 'src-tauri/**'
       - 'public/sw.js'
       - 'src/main.tsx'
+      - 'src/platform/tauri.ts'
+      - 'src/services/shortcuts.ts'
       - 'src/services/serviceWorkerUpdate.ts'
   pull_request:
     branches: [main, dev]
@@ -61,27 +69,6 @@ permissions:
   contents: read
 
 jobs:
-  probe:
-    if: inputs.probe
-    continue-on-error: true
-    runs-on: windows-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - uses: ./.github/actions/newest-webview2
-      - uses: ./.github/actions/no-web-server
-      - run: node scripts/desktop/probe.mjs ${{ inputs.probe }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: probe-pictures
-          path: shots
-
   windows:
     if: github.event_name != 'release' && !inputs.only_published
     runs-on: windows-latest
@@ -187,6 +174,59 @@ jobs:
           path: shots
           if-no-files-found: ignore
 
+  # Real keys, clicks and dialogs, on the installed program. A picture of every failure is kept.
+  functions:
+    name: Use every function of the installed app (${{ matrix.version }})
+    needs: windows
+    # Also when the build was skipped, for the control alone.
+    if: ${{ !cancelled() && (needs.windows.result == 'success' || inputs.functions_control) && github.event_name != 'release' }}
+    continue-on-error: ${{ inputs.trial == true }}
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(inputs.functions_control && (inputs.only_published && format('["{0}"]', inputs.functions_control) || format('["new", "{0}"]', inputs.functions_control)) || '["new"]') }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - if: matrix.version == 'new'
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.updater_dry_run && 'namat-studio-windows-updater-dry-run' || 'namat-studio-windows' }}
+          path: new-build
+      - uses: ./.github/actions/newest-webview2
+      - uses: ./.github/actions/no-web-server
+      - name: Install the app
+        shell: powershell
+        env:
+          VERSION: ${{ matrix.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:VERSION -eq 'new') { $setup = (Get-ChildItem new-build/nsis/*-setup.exe).FullName }
+          else {
+            $setup = Join-Path $env:RUNNER_TEMP 'published-setup.exe'
+            Invoke-WebRequest "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$env:VERSION/Namat.Studio_$($env:VERSION)_x64-setup.exe" -OutFile $setup -UseBasicParsing
+          }
+          Start-Process $setup '/S' -Wait
+          Set-DisplayResolution -Width 1440 -Height 900 -Force
+      - name: Use it
+        shell: bash
+        env:
+          ONLY: ${{ inputs.functions_only }}
+          CONTROL: ${{ matrix.version != 'new' && '--expect-faults' || '' }}
+        run: node scripts/desktop-functions-test.mjs --wipe-this-machine --program "$LOCALAPPDATA/Namat Studio/namat-studio.exe" --shots shots --only "$ONLY" $CONTROL
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: functions-pictures-windows-${{ matrix.version }}
+          path: shots
+          if-no-files-found: ignore
+
   control:
     name: Control, the test must see the fault of 2.2.1 -> 2.2.2 (WebView2 ${{ matrix.webview }}, ${{ matrix.computer }})
     if: inputs.control
@@ -258,6 +298,15 @@ jobs:
           for VERSION in $FROM; do
             node scripts/desktop-upgrade-test-unix.mjs --wipe-this-machine --from "$VERSION" --to "$(ls -d src-tauri/target/release/bundle/$BUILT)" --shots "shots/$VERSION"
           done
+      - name: Use every function of the app
+        if: runner.os == 'Linux' && !cancelled()
+        env:
+          ONLY: ${{ inputs.functions_only }}
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends openbox xdotool wmctrl xclip x11-utils x11-xkb-utils scrot webkit2gtk-driver python3-gi gir1.2-gtk-3.0
+          openbox > /dev/null 2>&1 &
+          node scripts/desktop-functions-test.mjs --wipe-this-machine --program src-tauri/target/release/namat-studio --shots shots/functions --only "$ONLY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
