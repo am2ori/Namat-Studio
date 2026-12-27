@@ -3,10 +3,11 @@
  * Upgrades a real Windows installation and checks what the user then sees.
  *
  *   node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from latest --to new-setup.exe
- *     [--expect-fault] [--shots <folder>]
+ *     [--as-user] [--expect-fault] [--shots <folder>]
  *
  * `--from` / `--to` take the path of an installer, a published version (2.2.1) or `latest`. `--shots` saves a picture of
- * the window at every stage.
+ * the window at every stage. `--as-user` starts the app without administrator rights, like people do: CI machines run
+ * everything as administrator, and WebView2 treats such an app differently.
  *
  * Installs the old version, uses it (opens a PDF, starts it once more), installs the new one over it the way the in-app
  * updater does, and starts it by "double-clicking" another PDF. It passes only when:
@@ -15,7 +16,7 @@
  *   - the second PDF is open, and both files are in Recent files after one more start;
  *   - no service worker and no worker cache are left.
  * `--expect-fault` is the control: it passes only when the new interface is NOT on screen, which proves that this test
- * sees the fault. 2.2.1 -> 2.2.2 has it: depending on the WebView2 version, the old interface or an empty window.
+ * sees the fault. 2.2.1 -> 2.2.2 has it: the old interface or an empty window, depending on the machine.
  *
  * It installs and changes the real app and deletes its data, so it is meant for throwaway CI machines and refuses to
  * start without `--wipe-this-machine`.
@@ -118,12 +119,40 @@ function install(installer, extra = []) {
   return programVersion();
 }
 
+function launch(program, args) {
+  if (!process.argv.includes('--as-user')) {
+    spawn(program, args, { detached: true, stdio: 'ignore' }).unref();
+    return;
+  }
+  // "Basic user": the same account without its administrator rights. runas wants one argument with \" inside.
+  const command = [program, ...args].map((part) => (/\s/.test(part) ? `\\"${part}\\"` : part)).join(' ');
+  const run = spawnSync('runas.exe', ['/machine:amd64', '/trustlevel:0x20000', `"${command}"`], {
+    windowsVerbatimArguments: true,
+    encoding: 'utf8',
+  });
+  if (run.status !== 0) fail(`runas ended with ${run.status}: ${run.stdout}${run.stderr}`);
+}
+
+/** "Medium" for a normal user, "High" for an administrator: measured, not assumed. */
+async function integrityLevel(work) {
+  const report = join(work, 'groups.txt');
+  const script = join(work, 'groups.cmd');
+  writeFileSync(script, `@whoami /groups > "${report}.part"\r\n@move "${report}.part" "${report}" > nul\r\n`);
+  launch(join('C:\\Windows', 'System32', 'cmd.exe'), ['/c', script]);
+  const groups = await until(
+    'the integrity level',
+    20,
+    () => existsSync(report) && readFileSync(report, 'utf8')
+  );
+  return /Mandatory Label\\(\w+)/.exec(groups)?.[1] ?? 'unknown';
+}
+
 /**
  * Starts the app like a user does: nobody is attached while it starts, because a debugger can hold up a service worker
  * and change the very thing this test looks at. Only then it is photographed, and only then connected to.
  */
 async function start(stage, files = [], { mayBeBroken = false } = {}) {
-  spawn(PROGRAM, files, { detached: true, stdio: 'ignore' }).unref();
+  launch(PROGRAM, files);
   await until('the app window', 60, async () => {
     const targets = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json();
     return targets.some((target) => target.type === 'page' && target.url.includes('tauri.localhost'));
@@ -153,11 +182,15 @@ async function start(stage, files = [], { mayBeBroken = false } = {}) {
 async function explain(page) {
   const report = page.evaluate(async () => {
     const ask = (url) =>
-      fetch(url).then(
-        async (r) => `${r.status} ${r.headers.get('content-type')} ${(await r.text()).length} characters`,
-        String
-      );
-    const scripts = [...document.scripts].map((script) => script.src).filter(Boolean);
+      fetch(url, { cache: 'no-store' }).then(async (response) => {
+        const text = await response.text();
+        return {
+          status: response.status,
+          headers: [...response.headers],
+          length: text.length,
+          text: text.slice(0, 150),
+        };
+      }, String);
     return {
       url: document.URL,
       state: document.readyState,
@@ -167,11 +200,12 @@ async function explain(page) {
       requests: performance
         .getEntriesByType('resource')
         .map((entry) => `${entry.responseStatus} ${entry.transferSize} ${entry.name}`),
-      again: await Promise.all(scripts.map(async (url) => `${url}: ${await ask(url)}`)),
+      // The worker asks outside for both before it looks in its cache: this is what it gets from there.
+      again: { version: await ask('/version.json'), uncached: await ask('/sw.js?uncached') },
     };
   });
   const answer = await Promise.race([report.catch(String), sleep(20_000, 'the page does not answer')]);
-  console.log('no interface:', answer);
+  console.dir(answer, { depth: 6 });
 }
 
 async function stop({ browser }) {
@@ -252,6 +286,10 @@ async function main() {
   await samplePdf(first, 3);
   await samplePdf(second, 5);
   for (const dir of APP_DATA) rmSync(dir, { recursive: true, force: true });
+  const level = await integrityLevel(work);
+  console.log('integrity level of the app:', level);
+  if (process.argv.includes('--as-user') && level !== 'Medium')
+    fail('The app would not run as a normal user');
   armed = true;
   openDebugPort();
 

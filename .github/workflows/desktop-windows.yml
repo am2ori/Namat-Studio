@@ -94,12 +94,18 @@ jobs:
 
   # On its own clean machine, without the signing key of the build job.
   upgrade:
-    name: Update the published release and look at the window (WebView2 ${{ matrix.webview }})
+    name: Update the published release and look at the window (${{ matrix.who }}, WebView2 ${{ matrix.webview }})
     needs: windows
     strategy:
       fail-fast: false
       matrix:
-        webview: [image, newest]
+        include:
+          - who: normal user # what people have
+            webview: newest
+            options: --as-user
+          - who: administrator
+            webview: image
+            options: ''
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -113,7 +119,7 @@ jobs:
         with:
           name: ${{ inputs.updater_dry_run && 'namat-studio-windows-updater-dry-run' || 'namat-studio-windows' }}
           path: new-build
-      # People have the newest WebView2, the runner image an older one, and the two behave differently.
+      # People have the newest WebView2, the runner image an older one.
       - name: Install the newest WebView2
         if: matrix.webview == 'newest'
         shell: powershell
@@ -135,7 +141,7 @@ jobs:
         run: |
           set -euo pipefail
           for VERSION in $FROM; do
-            node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from "$VERSION" --to "$(ls new-build/nsis/*-setup.exe)" --shots shots
+            node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from "$VERSION" --to "$(ls new-build/nsis/*-setup.exe)" --shots shots ${{ matrix.options }}
           done
       - uses: actions/upload-artifact@v4
         if: always()
@@ -145,12 +151,18 @@ jobs:
           if-no-files-found: ignore
 
   control:
-    name: Control, the upgrade test must see the fault of 2.2.1 -> 2.2.2 (WebView2 ${{ matrix.webview }})
+    name: Control, the upgrade test must see the fault of 2.2.1 -> 2.2.2 (${{ matrix.who }}, WebView2 ${{ matrix.webview }})
     if: inputs.control
     strategy:
       fail-fast: false
       matrix:
-        webview: [image, newest]
+        include:
+          - who: normal user # what people have
+            webview: newest
+            options: --as-user
+          - who: administrator
+            webview: image
+            options: ''
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -160,7 +172,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # People have the newest WebView2, the runner image an older one, and the two behave differently.
+      # People have the newest WebView2, the runner image an older one.
       - name: Install the newest WebView2
         if: matrix.webview == 'newest'
         shell: powershell
@@ -175,7 +187,7 @@ jobs:
           }
           Start-Process $setup '/silent /install' -Wait
           Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application' -Directory | Select-Object -ExpandProperty Name
-      - run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from 2.2.1 --to 2.2.2 --expect-fault --shots shots
+      - run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from 2.2.1 --to 2.2.2 --expect-fault --shots shots ${{ matrix.options }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
