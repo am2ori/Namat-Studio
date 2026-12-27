@@ -231,7 +231,8 @@ async function updateByButton({ browser, page }, version, stage) {
   await banner.getByRole('button').first().click();
   await until('the new program file', 180, () => programVersion() === version);
   await browser.close().catch(() => {}); // the old app is gone
-  const installers = `@(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match ' /UPDATE' }).Count`;
+  // Without $PID it would find itself, because the words are in its own command line.
+  const installers = `@(Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match ' /UPDATE' }).Count`;
   await until('the installer to end', 60, () => Number(powershell(installers)) === 0);
 }
 
