@@ -118,9 +118,19 @@ function install(installer, extra = []) {
   return programVersion();
 }
 
-async function start(files = []) {
+/**
+ * Starts the app like a user does: nobody is attached while it starts, because a debugger can hold up a service worker
+ * and change the very thing this test looks at. Only then it is photographed, and only then connected to.
+ */
+async function start(stage, files = []) {
   spawn(PROGRAM, files, { detached: true, stdio: 'ignore' }).unref();
-  const browser = await until('the app window', 60, () =>
+  await until('the app window', 60, async () => {
+    const targets = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json();
+    return targets.some((target) => target.type === 'page' && target.url.includes('tauri.localhost'));
+  });
+  await sleep(8000); // time to start, and for a repair to reload the page
+  shootDesktop(`${stage}-screen`);
+  const browser = await until('the debug connection', 60, () =>
     chromium.connectOverCDP(`http://127.0.0.1:${DEBUG_PORT}`, { timeout: 5000 })
   );
   const page = await until('the app page', 30, () =>
@@ -129,11 +139,39 @@ async function start(files = []) {
       .flatMap((context) => context.pages())
       .find((candidate) => candidate.url().includes('tauri.localhost'))
   );
-  const interfaceIsUp = () => until('the interface', 60, () => page.getByTestId('app-menu-bar').isVisible());
-  await interfaceIsUp();
-  await sleep(3000); // a repair reloads the page once: look at what stays
-  await interfaceIsUp();
+  try {
+    await until('the interface', 30, () => page.getByTestId('app-menu-bar').isVisible());
+  } catch (error) {
+    await explain(page);
+    throw error;
+  }
+  await shoot(page, `${stage}-page`);
   return { browser, page };
+}
+
+/** The window has no interface: what did it load, and what does the page get when it asks again? */
+async function explain(page) {
+  const report = page.evaluate(async () => {
+    const ask = (url) =>
+      fetch(url).then(
+        async (r) => `${r.status} ${r.headers.get('content-type')} ${(await r.text()).length} characters`,
+        String
+      );
+    const scripts = [...document.scripts].map((script) => script.src).filter(Boolean);
+    return {
+      url: document.URL,
+      state: document.readyState,
+      html: document.documentElement.outerHTML.slice(0, 1500),
+      worker: navigator.serviceWorker?.controller?.state,
+      caches: await caches.keys(),
+      requests: performance
+        .getEntriesByType('resource')
+        .map((entry) => `${entry.responseStatus} ${entry.transferSize} ${entry.name}`),
+      again: await Promise.all(scripts.map(async (url) => `${url}: ${await ask(url)}`)),
+    };
+  });
+  const answer = await Promise.race([report.catch(String), sleep(20_000, 'the page does not answer')]);
+  console.error('no interface:', answer);
 }
 
 async function stop({ browser }) {
@@ -157,13 +195,34 @@ async function look(page) {
   return { ...shown, embedded: readFileSync(PROGRAM).includes(shown.script) };
 }
 
+/** The whole screen, taken by Windows itself. */
+function shootDesktop(name) {
+  if (!process.argv.includes('--shots')) return;
+  const file = join(shotsFolder(), `${name}.png`);
+  const run = spawnSync('powershell.exe', [
+    '-NoProfile',
+    '-NonInteractive',
+    '-Command',
+    `Add-Type -AssemblyName System.Windows.Forms, System.Drawing; ` +
+      `$area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; ` +
+      `$image = New-Object System.Drawing.Bitmap $area.Width, $area.Height; ` +
+      `[System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size); ` +
+      `$image.Save('${file}')`,
+  ]);
+  if (run.status !== 0) console.log(`no picture "${name}"`);
+}
+
+function shotsFolder() {
+  const folder = resolve(option('--shots'));
+  mkdirSync(folder, { recursive: true });
+  return folder;
+}
+
 /** Pictures help to understand a result; a missing one never decides it. */
 async function shoot(page, name) {
   if (!process.argv.includes('--shots')) return;
-  const folder = resolve(option('--shots'));
-  mkdirSync(folder, { recursive: true });
   await page
-    .screenshot({ path: join(folder, `${name}.png`), timeout: 15_000 })
+    .screenshot({ path: join(shotsFolder(), `${name}.png`), timeout: 15_000 })
     .catch((error) => console.log(`no picture "${name}": ${error.message.split('\n')[0]}`));
 }
 
@@ -198,9 +257,8 @@ async function main() {
   openDebugPort();
 
   const oldVersion = install(from);
-  let app = await start([first]);
+  let app = await start(`1-installed-${oldVersion}`, [first]);
   await opened(app.page, 3);
-  await shoot(app.page, `1-installed-${oldVersion}`);
   const before = await look(app.page);
   console.log(`old program ${oldVersion}:`, before);
   if (!before.embedded) fail('The old version does not show its own interface on a clean machine');
@@ -208,10 +266,9 @@ async function main() {
   await stop(app);
 
   const newVersion = install(to, ['/UPDATE']);
-  app = await start([second]);
+  app = await start(`2-updated-${oldVersion}-to-${newVersion}`, [second]);
   const after = await look(app.page);
   console.log(`updated program ${newVersion}:`, after);
-  await shoot(app.page, `2-updated-${oldVersion}-to-${newVersion}`);
 
   if (expectStale) {
     const reach = await app.page.evaluate(async () => {
@@ -240,10 +297,9 @@ async function main() {
   await sleep(4000);
   await stop(app);
 
-  app = await start();
+  app = await start(`3-next-start-${oldVersion}-to-${newVersion}`);
   const again = await look(app.page);
   console.log('next start:', again);
-  await shoot(app.page, `3-next-start-${oldVersion}-to-${newVersion}`);
   if (!again.embedded || again.version !== newVersion || again.workers || again.caches.length) {
     fail(`The next start is not clean: ${JSON.stringify(again)}`);
   }
