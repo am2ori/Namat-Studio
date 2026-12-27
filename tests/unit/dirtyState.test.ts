@@ -90,4 +90,26 @@ describe('unsaved changes detection', () => {
   it('treats a tab without a baseline as clean', () => {
     expect(hasUnsavedChanges(base())).toBe(false);
   });
+
+  it('notices one digit corrected in the middle of a long text', () => {
+    const state = base();
+    const note = (amount: string) => ({
+      id: 'n',
+      pageNumber: 1,
+      type: 'note' as const,
+      x: 0,
+      y: 0,
+      width: 0.1,
+      height: 0.1,
+      color: '#000',
+      opacity: 1,
+      strokeWidth: 1,
+      fontSize: 12,
+      createdAt: 0,
+      text: `${'The first half of a long note. '.repeat(5)}${amount}${' And the second half of it.'.repeat(5)}`,
+    });
+    const saved = editSignature({ ...state, annotations: [note('1500')] });
+    expect(hasUnsavedChanges({ ...state, annotations: [note('1900')], savedSignature: saved })).toBe(true);
+    expect(hasUnsavedChanges({ ...state, annotations: [note('1500')], savedSignature: saved })).toBe(false);
+  });
 });

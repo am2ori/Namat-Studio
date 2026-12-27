@@ -19,8 +19,8 @@ function bytesId(bytes: object): number {
 }
 
 /**
- * A compact fingerprint of everything the user can change. Long strings (signature / stamp images
- * as data URLs) are reduced to their length and ends so fingerprinting stays cheap.
+ * A compact fingerprint of everything the user can change. Pictures (signatures, stamps) are reduced to their length
+ * and ends so fingerprinting stays cheap. Text is never shortened: a digit corrected in the middle is a change.
  */
 export function editSignature(state: DocEdits): string {
   return JSON.stringify(
@@ -33,7 +33,7 @@ export function editSignature(state: DocEdits): string {
       state.metadata,
     ],
     (_key, value) =>
-      typeof value === 'string' && value.length > 200
+      typeof value === 'string' && value.length > 200 && value.startsWith('data:')
         ? `#${value.length}:${value.slice(0, 40)}:${value.slice(-40)}`
         : value
   );
