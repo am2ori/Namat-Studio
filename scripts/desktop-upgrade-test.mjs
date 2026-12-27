@@ -133,18 +133,22 @@ function launch(program, args) {
   if (run.status !== 0) fail(`runas ended with ${run.status}: ${run.stdout}${run.stderr}`);
 }
 
-/** "Medium" for a normal user, "High" for an administrator: measured, not assumed. */
-async function integrityLevel(work) {
+/** Whether a program started by launch() has administrator rights: measured, not assumed. */
+async function runsAsAdministrator(work) {
   const report = join(work, 'groups.txt');
   const script = join(work, 'groups.cmd');
-  writeFileSync(script, `@whoami /groups > "${report}.part"\r\n@move "${report}.part" "${report}" > nul\r\n`);
+  writeFileSync(
+    script,
+    `@C:\\Windows\\System32\\whoami.exe /groups > "${report}.part"\r\n@move "${report}.part" "${report}" > nul\r\n`
+  );
   launch(join('C:\\Windows', 'System32', 'cmd.exe'), ['/c', script]);
   const groups = await until(
-    'the integrity level',
+    'the permission level',
     20,
     () => existsSync(report) && readFileSync(report, 'utf8')
   );
-  return /Mandatory Label\\(\w+)/.exec(groups)?.[1] ?? 'unknown';
+  const level = /S-1-16-(\d+)/.exec(groups) ?? fail('whoami shows no integrity level');
+  return Number(level[1]) >= 12288; // 8192 is a normal program, 12288 an elevated one
 }
 
 /**
@@ -286,10 +290,10 @@ async function main() {
   await samplePdf(first, 3);
   await samplePdf(second, 5);
   for (const dir of APP_DATA) rmSync(dir, { recursive: true, force: true });
-  const level = await integrityLevel(work);
-  console.log('integrity level of the app:', level);
-  if (process.argv.includes('--as-user') && level !== 'Medium')
-    fail('The app would not run as a normal user');
+  const administrator = await runsAsAdministrator(work);
+  console.log('the app runs as administrator:', administrator);
+  if (process.argv.includes('--as-user') && administrator)
+    fail('--as-user did not remove the administrator rights');
   armed = true;
   openDebugPort();
 
