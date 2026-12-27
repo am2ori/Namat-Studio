@@ -41,6 +41,14 @@ public static class Hands {
     EnumChildWindows(new IntPtr(parent), (w, d) => { if (IsWindowVisible(w)) list.Add(Of(w)); return true; }, IntPtr.Zero);
     return list.ToArray();
   }
+  [StructLayout(LayoutKind.Sequential)] struct Spot { public int X, Y; }
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Spot spot);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window, uint which);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+  // The window that a click at this place would hit.
+  public static Info At(int x, int y) { return Of(GetAncestor(WindowFromPoint(new Spot { X = x, Y = y }), 2)); }
+  // Above all others, without taking the keyboard: no move, no new size, no activation.
+  public static bool Raise(long w) { return SetWindowPos(new IntPtr(w), new IntPtr(-1), 0, 0, 0, 0, 0x53); }
   public static void Front(long w) { SetForegroundWindow(new IntPtr(w)); }
   public static void Move(int x, int y) { SetCursorPos(x, y); mouse_event(1, 0, 0, 0, UIntPtr.Zero); }
   public static void Button(string which, bool down) { mouse_event(which == "right" ? (down ? 8u : 16u) : (down ? 2u : 4u), 0, 0, 0, UIntPtr.Zero); }
@@ -75,6 +83,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'windows' { $answer = @([Hands]::Windows()) }
       'children' { $answer = @([Hands]::Children($c.id)) }
       'front' { [Hands]::Front($c.id) }
+      'raise' { $answer = [Hands]::Raise($c.id) }
+      'at' { $answer = [Hands]::At($c.x, $c.y) }
       'move' { [Hands]::Move($c.x, $c.y) }
       'down' { [Hands]::Button($c.button, $true) }
       'up' { [Hands]::Button($c.button, $false) }

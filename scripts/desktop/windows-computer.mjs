@@ -191,8 +191,12 @@ export async function windowsComputer({ program }) {
       const source = await until('the window to drag from', 20, async () =>
         (await windows()).find((w) => w.title === 'NamatDragSource')
       );
-      await sleep(2500); // until it is painted
-      console.log(`      drags from ${JSON.stringify(source)}`);
+      await until('the window to drag from above the app', 10, async () => {
+        await ask({ do: 'raise', id: source.id });
+        await sleep(500);
+        const hit = await ask({ do: 'at', x: source.x + 70, y: source.y + 70 });
+        return hit.id === source.id;
+      });
       await look('source');
       await move(70, 70, { from: source });
       await ask({ do: 'down', button: 'left' });

@@ -708,6 +708,40 @@ check(
 );
 
 check(
+  'after "save and close" the next start shows the saved file, not an older draft',
+  async () => {
+    const file = await makePdf('draft.pdf');
+    await start([file]);
+    await edit();
+    await sleep(2500); // the app keeps a draft of this
+    await edit();
+    await computer.closeButton();
+    await click('حفظ وإغلاق');
+    await until('the program to end', 10, async () => !(await computer.running()));
+    await start([file]);
+    await until('both check marks', 10, async () => (await marks()) === 2);
+    say('it is not marked as unsaved', !(await tabs())[0].includes('●'));
+  },
+  'closes without a question'
+);
+
+check(
+  'a file that another program changed is not overwritten without a question',
+  async () => {
+    const file = await makePdf('shared.pdf');
+    await start([file]);
+    await edit();
+    await makePdf('shared.pdf', [...PAGES, ...PAGES]);
+    await computer.press('Control+KeyS');
+    await shows('الملف تغيّر من برنامج آخر');
+    say('the newer file is still there', (await saved(file)) === 6);
+    await click('الحفظ فوقه');
+    await until('the file of this app on the disk', 10, async () => (await saved(file)) === 3);
+  },
+  'the newer file is lost'
+);
+
+check(
   'a recent file opens from its place on the disk, and saves back into it',
   async () => {
     const file = await makePdf('recent.pdf');
