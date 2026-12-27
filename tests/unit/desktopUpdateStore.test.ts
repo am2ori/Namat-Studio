@@ -127,6 +127,26 @@ describe('desktop update store', () => {
     expect(state().installFailed).toBe(true);
   });
 
+  it('tries a failed install again, and keeps offering that while the server cannot be reached', async () => {
+    memoryLocalStorage();
+    const check = vi.fn(async () => NEW_VERSION);
+    const install = vi.fn(async () => {});
+    install.mockRejectedValueOnce(new Error('connection lost'));
+    setPlatformForTests(fakePlatform({ check, install }));
+    await desktopUpdateActions.init();
+    await desktopUpdateActions.install();
+    expect(state().installFailed).toBe(true);
+
+    check.mockRejectedValueOnce(new Error('offline'));
+    await desktopUpdateActions.retryInstall();
+    expect(state()).toMatchObject({ status: 'error', error: 'offline', installFailed: true });
+    expect(install).toHaveBeenCalledTimes(1);
+
+    await desktopUpdateActions.retryInstall();
+    expect(install).toHaveBeenCalledTimes(2);
+    expect(state()).toMatchObject({ status: 'installing', installFailed: false });
+  });
+
   it('does not install unless an update was announced, and not twice at once', async () => {
     memoryLocalStorage();
     const install = vi.fn(async () => {});

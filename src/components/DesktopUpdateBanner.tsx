@@ -1,6 +1,8 @@
 import React from 'react';
 import { AppLanguage } from '../types/pdf';
 import { desktopUpdateActions, useDesktopUpdateStore } from '../state/desktopUpdateStore';
+import { useUiStore } from '../state/uiStore';
+import { UpdateProgressBar } from './UpdateProgressBar';
 
 const TEXT = {
   ar: {
@@ -29,7 +31,10 @@ interface DesktopUpdateBannerProps {
   hasUnsavedChanges: boolean;
 }
 
-/** Offers the native desktop app's self-update. Nothing is shown on the web or in builds without an updater. */
+/**
+ * Offers the native desktop app's self-update. Nothing is shown on the web or in builds without an updater, nor while
+ * About is open: it has the same offer, and two buttons for one update are confusing.
+ */
 export const DesktopUpdateBanner: React.FC<DesktopUpdateBannerProps> = ({ lang, hasUnsavedChanges }) => {
   const status = useDesktopUpdateStore((s) => s.status);
   const info = useDesktopUpdateStore((s) => s.info);
@@ -37,10 +42,11 @@ export const DesktopUpdateBanner: React.FC<DesktopUpdateBannerProps> = ({ lang, 
   const error = useDesktopUpdateStore((s) => s.error);
   const dismissed = useDesktopUpdateStore((s) => s.bannerDismissed);
   const failedInstall = useDesktopUpdateStore((s) => s.installFailed);
+  const aboutOpen = useUiStore((s) => s.isAboutModalOpen);
   const tx = TEXT[lang];
 
   const installing = status === 'installing';
-  const visible = installing || (!dismissed && (failedInstall || status === 'available'));
+  const visible = !aboutOpen && (installing || (!dismissed && (failedInstall || status === 'available')));
   if (!visible) return null;
 
   return (
@@ -52,18 +58,7 @@ export const DesktopUpdateBanner: React.FC<DesktopUpdateBannerProps> = ({ lang, 
       {installing ? (
         <>
           <span className="text-sm font-bold">{tx.installing}</span>
-          <div
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={percent ?? undefined}
-            className="h-2 rounded-full bg-white/15 overflow-hidden"
-          >
-            <div
-              className={`h-full bg-blue-500 transition-all ${percent === null ? 'w-1/3 animate-pulse' : ''}`}
-              style={percent === null ? undefined : { width: `${percent}%` }}
-            />
-          </div>
+          <UpdateProgressBar percent={percent} label={tx.installing} trackClassName="bg-white/15" />
         </>
       ) : (
         <>
@@ -80,12 +75,9 @@ export const DesktopUpdateBanner: React.FC<DesktopUpdateBannerProps> = ({ lang, 
             <button
               type="button"
               disabled={hasUnsavedChanges}
-              onClick={() => {
-                // After a failed install the status is 'error': ask the server again so the update is announced anew.
-                void (failedInstall
-                  ? desktopUpdateActions.check().then(() => desktopUpdateActions.install())
-                  : desktopUpdateActions.install());
-              }}
+              onClick={() =>
+                void (failedInstall ? desktopUpdateActions.retryInstall() : desktopUpdateActions.install())
+              }
               className="px-3 py-1 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-extrabold transition"
             >
               {failedInstall ? tx.retry : tx.update}

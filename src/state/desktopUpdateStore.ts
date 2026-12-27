@@ -110,12 +110,16 @@ export const desktopUpdateActions = {
     }
   },
 
-  dismissBanner(): void {
-    set({ bannerDismissed: true });
+  /** After a failed install: asks the server again, so the update is announced anew, and installs it. */
+  async retryInstall(): Promise<void> {
+    await desktopUpdateActions.check();
+    // Still offline, for example: the user asked for an install, so keep offering the retry instead of falling silent.
+    if (get().status === 'error') set({ installFailed: true });
+    else await desktopUpdateActions.install();
   },
 
-  showBanner(): void {
-    set({ bannerDismissed: false });
+  dismissBanner(): void {
+    set({ bannerDismissed: true });
   },
 
   setAutoCheck(on: boolean): void {

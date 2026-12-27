@@ -215,21 +215,28 @@ async function rightsOfTheApp(work) {
  * mark but may not touch the desktop of the CI machine, so nothing starts. A real normal user has no such mark.
  */
 async function updateByButton({ browser, page }, version, stage) {
-  const banner = page.getByTestId('desktop-update-banner');
+  let banner = page.getByTestId('desktop-update-banner');
   // The app looks by itself once a day. After that people open About and press "ابحث عن تحديث".
   await until('the offer', 20, () => banner.isVisible()).catch(async () => {
     const about = page.getByRole('button', { name: 'حول البرنامج' });
     const brand = page.getByTestId('app-menu-bar').locator('button[title*=" v"]'); // opened About up to 2.2.1
     await ((await about.count()) ? about : brand).first().click();
     await page.getByTestId('about-updates').getByRole('button', { name: 'ابحث عن تحديث' }).click();
-    await until('the offer after asking for it', 60, () => banner.isVisible());
-    await page.getByRole('button', { name: 'إغلاق' }).first().click();
+    const update = page.getByTestId('about-updates').getByRole('button', { name: 'حدّث الآن' });
+    await until(
+      'the offer after asking for it',
+      60,
+      async () => (await update.count()) || banner.isVisible()
+    );
+    // After 2.2.3 About installs the update itself. Before, its button only led to the banner behind it.
+    if (await update.count()) banner = page.getByTestId('about-updates');
+    else await page.getByRole('button', { name: 'إغلاق' }).first().click();
   });
   const offer = (await banner.innerText()).replace(/\s+/g, ' ');
   console.log('the app offers:', offer);
   if (!offer.includes(version)) fail(`The app does not offer ${version}`);
   await shoot(page, `${stage}-offer`);
-  await banner.getByRole('button').first().click();
+  await banner.getByRole('button', { name: 'حدّث الآن' }).click();
   await until('the new program file', 180, () => programVersion() === version);
   await browser.close().catch(() => {}); // the old app is gone
   // Without $PID it would find itself, because the words are in its own command line.

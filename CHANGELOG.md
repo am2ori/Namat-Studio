@@ -5,6 +5,17 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Desktop app, «About»: an update that was found is now installed right there, with one «Update now» button and the
+  progress in the same place. «Show update» only closed the window and pointed to a banner in the corner, so it looked as
+  if nothing happened. The banner steps aside while «About» is open.
+
+### Fixed
+
+- Desktop app: a failed update no longer says in «About» that looking for one failed, and «Try again» without a connection
+  keeps saying so instead of disappearing.
+
 ## [2.2.3] - 2026-12-27
 
 ### Fixed

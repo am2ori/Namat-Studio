@@ -13,6 +13,7 @@ import { AppLanguage } from '../types/pdf';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { desktopUpdateActions, useDesktopUpdateStore } from '../state/desktopUpdateStore';
 import { useServiceWorkerUpdateReady } from '../services/serviceWorkerUpdate';
+import { UpdateProgressBar } from './UpdateProgressBar';
 import { versionStanding } from '../services/versionStanding';
 import {
   getAppName,
@@ -27,6 +28,8 @@ import {
 interface AboutVersionModalProps {
   isOpen: boolean;
   onClose: () => void;
+  /** True while any open document has unsaved changes: installing an update restarts the app. */
+  hasUnsavedChanges: boolean;
   lang: AppLanguage;
 }
 
@@ -38,7 +41,11 @@ const UPDATE_TEXT = {
     upToDate: 'أنت على أحدث إصدار',
     idle: 'لم يُبحث عن تحديث في هذه الجلسة',
     available: (v: string) => `الإصدار ${v} جاهز للتثبيت`,
-    show: 'عرض التحديث',
+    update: 'حدّث الآن',
+    restarts: `أنت الآن على v${APP_VERSION}. سيُغلق التطبيق ويُفتح من جديد.`,
+    blocked: 'احفظ تعديلاتك أولاً ثم حدّث: التطبيق سيُعاد تشغيله',
+    installFailed: 'تعذّر التحديث',
+    retry: 'حاول مرة أخرى',
     installing: 'جارٍ تنزيل التحديث وتثبيته…',
     error: 'تعذّر البحث عن تحديث',
     auto: 'ابحث عن التحديثات تلقائياً عند التشغيل (مرة في اليوم)',
@@ -51,7 +58,11 @@ const UPDATE_TEXT = {
     upToDate: 'You have the latest version',
     idle: 'No update check yet in this session',
     available: (v: string) => `Version ${v} is ready to install`,
-    show: 'Show update',
+    update: 'Update now',
+    restarts: `You are on v${APP_VERSION} now. The app will close and open again.`,
+    blocked: 'Save your changes first, then update: the app will restart',
+    installFailed: 'The update failed',
+    retry: 'Try again',
     installing: 'Downloading and installing the update…',
     error: 'Could not check for updates',
     auto: 'Check for updates automatically on start (once a day)',
@@ -60,7 +71,10 @@ const UPDATE_TEXT = {
   },
 };
 
-/** Says "latest" only when the update server just confirmed it; otherwise it only names the version. */
+/**
+ * Says "latest" only when the update server just confirmed it; otherwise it only names the version. A newer version of
+ * the desktop app is not repeated here: the updates section above offers it.
+ */
 const VersionStatus: React.FC<{ lang: AppLanguage }> = ({ lang }) => {
   const status = useDesktopUpdateStore((s) => s.status);
   const newerVersion = useDesktopUpdateStore((s) => s.info?.version);
@@ -68,8 +82,8 @@ const VersionStatus: React.FC<{ lang: AppLanguage }> = ({ lang }) => {
   const standing = versionStanding({ status, newerVersion, webUpdateReady });
   const ar = lang === 'ar';
 
+  if (newerVersion) return null;
   if (standing === 'outdated') {
-    const newer = newerVersion ? ` (v${newerVersion})` : '';
     return (
       <div
         data-testid="about-version-status"
@@ -78,8 +92,8 @@ const VersionStatus: React.FC<{ lang: AppLanguage }> = ({ lang }) => {
       >
         <span>
           {ar
-            ? `يتوفر إصدار أحدث${newer} وأنت على v${APP_VERSION}`
-            : `A newer version${newer} is available; you are on v${APP_VERSION}`}
+            ? `يتوفر إصدار أحدث وأنت على v${APP_VERSION}`
+            : `A newer version is available; you are on v${APP_VERSION}`}
         </span>
       </div>
     );
@@ -115,15 +129,20 @@ const VersionStatus: React.FC<{ lang: AppLanguage }> = ({ lang }) => {
   );
 };
 
-/** Desktop app only: shown when this build can update itself. */
-const UpdatesSection: React.FC<{ lang: AppLanguage; onClose: () => void }> = ({ lang, onClose }) => {
+/** Desktop app only: looks for an update and installs it, all in this one place. */
+const UpdatesSection: React.FC<{ lang: AppLanguage; hasUnsavedChanges: boolean }> = ({
+  lang,
+  hasUnsavedChanges,
+}) => {
   const status = useDesktopUpdateStore((s) => s.status);
   const info = useDesktopUpdateStore((s) => s.info);
+  const percent = useDesktopUpdateStore((s) => s.percent);
   const error = useDesktopUpdateStore((s) => s.error);
+  const installFailed = useDesktopUpdateStore((s) => s.installFailed);
   const autoCheck = useDesktopUpdateStore((s) => s.autoCheck);
   if (status === 'unavailable') return null;
   const tx = UPDATE_TEXT[lang];
-  const busy = status === 'checking' || status === 'installing';
+  const offered = status === 'available' || installFailed;
 
   const line =
     status === 'checking'
@@ -135,7 +154,9 @@ const UpdatesSection: React.FC<{ lang: AppLanguage; onClose: () => void }> = ({ 
           : status === 'available' && info
             ? tx.available(info.version)
             : status === 'error'
-              ? tx.error
+              ? installFailed
+                ? tx.installFailed
+                : tx.error
               : tx.idle;
 
   return (
@@ -152,28 +173,40 @@ const UpdatesSection: React.FC<{ lang: AppLanguage; onClose: () => void }> = ({ 
           {error}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-2">
+      {offered && (
+        <p
+          className={`text-xs font-bold ${hasUnsavedChanges ? 'text-amber-800 dark:text-amber-300' : 'text-slate-600 dark:text-slate-400'}`}
+        >
+          {hasUnsavedChanges ? tx.blocked : tx.restarts}
+        </p>
+      )}
+      {status === 'installing' ? (
+        <UpdateProgressBar
+          percent={percent}
+          label={tx.installing}
+          trackClassName="bg-stone-200 dark:bg-white/15"
+        />
+      ) : offered ? (
         <button
           type="button"
-          disabled={busy}
+          disabled={hasUnsavedChanges}
+          onClick={() =>
+            void (installFailed ? desktopUpdateActions.retryInstall() : desktopUpdateActions.install())
+          }
+          className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-40 disabled:cursor-not-allowed text-sm font-extrabold transition"
+        >
+          {installFailed ? tx.retry : tx.update}
+        </button>
+      ) : (
+        <button
+          type="button"
+          disabled={status === 'checking'}
           onClick={() => void desktopUpdateActions.check()}
           className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-700 dark:bg-white/10 dark:hover:bg-white/20 text-white disabled:opacity-40 text-xs font-extrabold transition"
         >
           {tx.check}
         </button>
-        {status === 'available' && (
-          <button
-            type="button"
-            onClick={() => {
-              desktopUpdateActions.showBanner();
-              onClose();
-            }}
-            className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold transition"
-          >
-            {tx.show}
-          </button>
-        )}
-      </div>
+      )}
       <label className="flex items-start gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer">
         <input
           type="checkbox"
@@ -188,7 +221,12 @@ const UpdatesSection: React.FC<{ lang: AppLanguage; onClose: () => void }> = ({ 
   );
 };
 
-export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({ isOpen, onClose, lang }) => {
+export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({
+  isOpen,
+  onClose,
+  hasUnsavedChanges,
+  lang,
+}) => {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(dialogRef, isOpen, onClose);
 
@@ -280,7 +318,7 @@ export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({ isOpen, on
             </a>
           </div>
 
-          <UpdatesSection lang={lang} onClose={onClose} />
+          <UpdatesSection lang={lang} hasUnsavedChanges={hasUnsavedChanges} />
 
           <VersionStatus lang={lang} />
 

@@ -11,6 +11,8 @@ interface FakeShell {
   update: { version: string; currentVersion: string; notes: string | null; date: string | null } | null;
   /** The update server does not answer until the test calls `window.__answerCheck()`. */
   holdCheck?: boolean;
+  /** Installing fails with this message. */
+  installError?: string;
 }
 
 const NEWER = { version: '2.2.0', currentVersion: '2.1.0', notes: null, date: null };
@@ -39,6 +41,7 @@ async function installFakeShell(page: Page, shell: FakeShell) {
             window.dispatchEvent(
               new CustomEvent('namat:update-progress', { detail: { downloaded: 40, total: 100 } })
             );
+            if (cfg.installError) throw cfg.installError;
             return new Promise(() => {}); // the real command restarts the app, so it never answers
           case 'drain_pending_files':
             return [];
@@ -115,6 +118,71 @@ test.describe('desktop self-update', () => {
     await page.getByTestId('about-updates').getByRole('button', { name: 'ابحث عن تحديث' }).click();
     await expect(page.getByTestId('about-updates')).toContainText('أنت على أحدث إصدار');
     expect(await invokes(page)).toContain('check_for_update'); // a manual check still works
+  });
+
+  test('About installs the update itself: one button, and the progress in the same place', async ({
+    page,
+  }) => {
+    await installFakeShell(page, { enabled: true, update: NEWER });
+    await page.goto('/');
+    await expect(page.locator(BANNER)).toBeVisible({ timeout: START_UP_CHECK_MS });
+    await page.getByRole('button', { name: 'حول البرنامج' }).click();
+
+    // The corner banner steps aside, so there is exactly one button for the update on the screen.
+    const section = page.getByTestId('about-updates');
+    await expect(section).toContainText('الإصدار 2.2.0 جاهز للتثبيت');
+    await expect(page.locator(BANNER)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'حدّث الآن' })).toHaveCount(1);
+    await expect(page.getByTestId('about-version-status')).toHaveCount(0); // would only say the same again
+
+    await section.getByRole('button', { name: 'حدّث الآن' }).click();
+    await expect(section.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '40');
+    expect((await invokes(page)).filter((cmd) => cmd === 'install_update')).toHaveLength(1);
+    await expect(section.getByRole('button')).toHaveCount(0); // nothing to press twice
+
+    await page.keyboard.press('Escape');
+    await expect(page.locator(BANNER).getByRole('progressbar')).toBeVisible(); // still visible after closing About
+  });
+
+  test('About offers the update found by "check for updates" right where it was pressed', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => localStorage.setItem('namat_auto_update_check', '0'));
+    await installFakeShell(page, { enabled: true, update: NEWER });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'حول البرنامج' }).click();
+    const section = page.getByTestId('about-updates');
+    await section.getByRole('button', { name: 'ابحث عن تحديث' }).click();
+    await expect(section.getByRole('button')).toHaveText(['حدّث الآن']);
+    await expect(section.getByRole('button')).toBeInViewport();
+  });
+
+  test('About will not restart the app over unsaved work either', async ({ page }) => {
+    await installFakeShell(page, { enabled: true, update: NEWER });
+    await openPdf(page, await makeSamplePdf(3));
+    await page.getByRole('button', { name: 'أدوات وحفظ' }).first().click();
+    await page.locator('input[type=checkbox]').nth(0).check(); // watermark on = unsaved change
+    await page.getByPlaceholder('مثال: نسخة أصلية - سري للغاية').fill('DRAFT');
+    await expect(page.locator(BANNER)).toBeVisible({ timeout: START_UP_CHECK_MS });
+    await page.getByRole('button', { name: 'حول البرنامج' }).click();
+    const section = page.getByTestId('about-updates');
+    await expect(section).toContainText('احفظ تعديلاتك أولاً');
+    await expect(section.getByRole('button', { name: 'حدّث الآن' })).toBeDisabled();
+  });
+
+  test('About says that the update failed, why, and offers to try again', async ({ page }) => {
+    await installFakeShell(page, { enabled: true, update: NEWER, installError: 'signature mismatch' });
+    await page.goto('/');
+    await expect(page.locator(BANNER)).toBeVisible({ timeout: START_UP_CHECK_MS });
+    await page.getByRole('button', { name: 'حول البرنامج' }).click();
+    const section = page.getByTestId('about-updates');
+    await section.getByRole('button', { name: 'حدّث الآن' }).click();
+    await expect(section).toContainText('تعذّر التحديث');
+    await expect(section).toContainText('signature mismatch');
+    await section.getByRole('button', { name: 'حاول مرة أخرى' }).click();
+    await expect
+      .poll(async () => (await invokes(page)).filter((cmd) => cmd === 'install_update').length)
+      .toBe(2);
   });
 
   test('About calls this version the latest only after the update server said so', async ({ page }) => {

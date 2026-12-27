@@ -95,7 +95,12 @@ export function ModalsHost({ pdfDoc, session, insertGraphicOnCurrentPage }: Moda
         lang={lang}
       />
 
-      <AboutVersionModal isOpen={isAboutModalOpen} onClose={() => setIsAboutModalOpen(false)} lang={lang} />
+      <AboutVersionModal
+        isOpen={isAboutModalOpen}
+        onClose={() => setIsAboutModalOpen(false)}
+        hasUnsavedChanges={session.unsavedTabIds.size > 0}
+        lang={lang}
+      />
 
       <PasswordModal
         isOpen={Boolean(passwordPrompt)}
