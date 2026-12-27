@@ -5,6 +5,9 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 60_000,
+  // How long a check may wait for its condition. Playwright's 5 s is too short for saving a PDF or caching a whole build
+  // while other tests keep the computer busy; a condition that never comes true still fails.
+  expect: { timeout: 15_000 },
   fullyParallel: true,
   // One retry on CI: a timing hiccup on a shared runner is reported as "flaky" instead of failing the release.
   retries: process.env.CI ? 1 : 0,
