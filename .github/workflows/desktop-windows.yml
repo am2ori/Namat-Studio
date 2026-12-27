@@ -1,8 +1,9 @@
-name: Desktop (Windows test build)
+name: Desktop (test build)
 
-# Builds a Windows installer as a downloadable workflow artifact, installs it over the published release on the runner
-# and checks what the user then sees (scripts/desktop-upgrade-test.mjs). Runs by hand, and by itself when something that
-# can break an update changes. Does not create or modify any release.
+# Builds the desktop app, puts it over the published release and checks what the user then sees, on Windows, macOS and
+# Linux (scripts/desktop-upgrade-test*.mjs). The Windows installer is kept as a workflow artifact. Runs by hand, and by
+# itself when something that can break an update changes. When a release is published it does something else: it takes the
+# release before it and updates that with the button in the app. Does not create or modify any release.
 
 on:
   workflow_dispatch:
@@ -19,11 +20,26 @@ on:
         description: 'Also prove that the upgrade test sees the fault of 2.2.1 -> 2.2.2'
         type: boolean
         default: false
+      button_from:
+        description: 'Also update this published version to the latest one with the button in the app'
+        type: string
+        default: ''
+      button_shows_fault:
+        description: 'That latest version is known to have the fault (2.2.2)'
+        type: boolean
+        default: false
+      trial:
+        description: 'Trying things out: a failed test is only in its log, the run stays green and nobody is mailed'
+        type: boolean
+        default: false
+  release:
+    types: [published]
   push:
     branches: [main, claude/busy-bell-kwfqwb]
     paths: &update_paths
       - '.github/workflows/desktop-windows.yml'
-      - 'scripts/desktop-upgrade-test.mjs'
+      - '.github/actions/**'
+      - 'scripts/desktop-upgrade-test*.mjs'
       - 'src-tauri/**'
       - 'public/sw.js'
       - 'src/main.tsx'
@@ -37,6 +53,7 @@ permissions:
 
 jobs:
   windows:
+    if: github.event_name != 'release'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -94,12 +111,16 @@ jobs:
 
   # On its own clean machine, without the signing key of the build job.
   upgrade:
-    name: Update the published release and look at the window (WebView2 ${{ matrix.webview }})
+    name: Update the published release and look at the window (WebView2 ${{ matrix.webview }}, ${{ matrix.rights }})
     needs: windows
+    continue-on-error: ${{ inputs.trial == true }}
     strategy:
       fail-fast: false
       matrix:
-        webview: [newest, image]
+        include:
+          - { webview: newest, rights: administrator, args: '' }
+          - { webview: image, rights: administrator, args: '' }
+          - { webview: newest, rights: normal user, args: '--normal-user' }
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -114,43 +135,36 @@ jobs:
           name: ${{ inputs.updater_dry_run && 'namat-studio-windows-updater-dry-run' || 'namat-studio-windows' }}
           path: new-build
       # People have the newest WebView2, the runner image an older one.
-      - name: Install the newest WebView2
-        if: matrix.webview == 'newest'
-        shell: powershell
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $setup = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
-          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $setup -UseBasicParsing
-          $signature = Get-AuthenticodeSignature $setup
-          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'Not signed by Microsoft' }
-          Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application\*\Installer\setup.exe' | ForEach-Object {
-            Start-Process $_.FullName '--uninstall --msedgewebview --system-level --force-uninstall' -Wait
-          }
-          Start-Process $setup '/silent /install' -Wait
-          Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application' -Directory | Select-Object -ExpandProperty Name
+      - if: matrix.webview == 'newest'
+        uses: ./.github/actions/newest-webview2
       - name: Update with the new installer
         shell: bash
         env:
           FROM: ${{ inputs.upgrade_from || 'latest' }}
+          ARGS: ${{ matrix.args }}
         run: |
           set -euo pipefail
           for VERSION in $FROM; do
-            node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from "$VERSION" --to "$(ls new-build/nsis/*-setup.exe)" --shots shots
+            node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from "$VERSION" --to "$(ls new-build/nsis/*-setup.exe)" --shots shots $ARGS
           done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: upgrade-pictures-${{ matrix.webview }}
+          name: upgrade-pictures-${{ matrix.webview }}-${{ matrix.rights }}
           path: shots
           if-no-files-found: ignore
 
   control:
-    name: Control, the upgrade test must see the fault of 2.2.1 -> 2.2.2 (WebView2 ${{ matrix.webview }})
+    name: Control, the test must see the fault of 2.2.1 -> 2.2.2 (WebView2 ${{ matrix.webview }}, ${{ matrix.rights }})
     if: inputs.control
+    continue-on-error: ${{ inputs.trial == true }}
     strategy:
       fail-fast: false
       matrix:
-        webview: [newest, image]
+        include:
+          - { webview: newest, rights: administrator, args: '' }
+          - { webview: image, rights: administrator, args: '' }
+          - { webview: newest, rights: normal user, args: '--normal-user' }
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -161,24 +175,92 @@ jobs:
           cache: npm
       - run: npm ci
       # People have the newest WebView2, the runner image an older one.
-      - name: Install the newest WebView2
-        if: matrix.webview == 'newest'
-        shell: powershell
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $setup = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
-          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $setup -UseBasicParsing
-          $signature = Get-AuthenticodeSignature $setup
-          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'Not signed by Microsoft' }
-          Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application\*\Installer\setup.exe' | ForEach-Object {
-            Start-Process $_.FullName '--uninstall --msedgewebview --system-level --force-uninstall' -Wait
-          }
-          Start-Process $setup '/silent /install' -Wait
-          Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application' -Directory | Select-Object -ExpandProperty Name
-      - run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from 2.2.1 --to 2.2.2 --expect-fault --shots shots
+      - if: matrix.webview == 'newest'
+        uses: ./.github/actions/newest-webview2
+      - run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from 2.2.1 --to 2.2.2 --expect-fault --shots shots ${{ matrix.args }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: control-pictures-${{ matrix.webview }}
+          name: control-pictures-${{ matrix.webview }}-${{ matrix.rights }}
+          path: shots
+          if-no-files-found: ignore
+
+  mac-linux:
+    name: Update the published release and look at the screen (${{ matrix.system }})
+    if: github.event_name != 'release'
+    continue-on-error: ${{ inputs.trial == true }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: macos-latest, bundle: app, built: 'macos/*.app' }
+          - { system: ubuntu-22.04, bundle: appimage, built: 'appimage/*.AppImage' }
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+      - uses: ./.github/actions/screen-reading
+      - if: runner.os == 'Linux'
+        run: sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - run: npm ci
+      - run: npx --yes @tauri-apps/cli@2 build --bundles ${{ matrix.bundle }}
+      - name: Update with the new build
+        shell: bash
+        env:
+          FROM: ${{ inputs.upgrade_from || 'latest' }}
+          BUILT: ${{ matrix.built }}
+        run: |
+          set -euo pipefail
+          for VERSION in $FROM; do
+            node scripts/desktop-upgrade-test-unix.mjs --wipe-this-machine --from "$VERSION" --to "$(ls -d src-tauri/target/release/bundle/$BUILT)" --shots "shots/$VERSION"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: upgrade-pictures-${{ matrix.system }}
+          path: shots
+          if-no-files-found: ignore
+
+  # The real thing: the published app, its own button, the real update server.
+  button:
+    name: Update a published version with the button in the app
+    if: inputs.button_from || github.event_name == 'release'
+    continue-on-error: ${{ inputs.trial == true }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: ./.github/actions/newest-webview2
+      - name: Find the release before the published one
+        id: before
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release list --exclude-drafts --exclude-pre-releases --limit 2 --json tagName --jq '"version=" + .[1].tagName[1:]' >> "$GITHUB_OUTPUT"
+      - name: Press the button
+        shell: bash
+        env:
+          FROM: ${{ inputs.button_from || steps.before.outputs.version }}
+          TO: ${{ github.event.release.tag_name || 'latest' }}
+          FAULT: ${{ inputs.button_shows_fault && '--expect-fault' || '' }}
+        run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from "$FROM" --to "${TO#v}" --by-button --shots shots $FAULT
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: button-pictures
           path: shots
           if-no-files-found: ignore

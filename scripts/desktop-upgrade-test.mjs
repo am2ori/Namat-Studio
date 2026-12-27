@@ -3,10 +3,13 @@
  * Upgrades a real Windows installation and checks what the user then sees.
  *
  *   node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from latest --to new-setup.exe
- *     [--expect-fault] [--shots <folder>]
+ *     [--by-button] [--normal-user] [--expect-fault] [--shots <folder>]
  *
  * `--from` / `--to` take the path of an installer, a published version (2.2.1) or `latest`. `--shots` saves a picture of
  * the window at every stage.
+ * `--by-button` updates with the button inside the app, from the real update server, so `--to` must be what that server
+ * offers (`latest`).
+ * `--normal-user` starts the app without administrator rights, which CI machines have and people do not.
  *
  * Installs the old version, uses it (opens a PDF, starts it once more), installs the new one over it the way the in-app
  * updater does, and starts it by "double-clicking" another PDF. It passes only when:
@@ -23,7 +26,16 @@
  */
 /* global document, caches -- used inside page.evaluate(), which runs in the app window */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -51,7 +63,8 @@ function powershell(command) {
   return run.stdout.trim();
 }
 
-const programVersion = () => powershell(`(Get-Item '${PROGRAM}').VersionInfo.ProductVersion`);
+const versionOf = (file) => powershell(`(Get-Item '${file}').VersionInfo.ProductVersion`);
+const programVersion = () => versionOf(PROGRAM);
 
 /** Processes of the app itself and of the web view that belongs to it. */
 const runningCount = () =>
@@ -123,18 +136,89 @@ function install(installer, extra = []) {
   const run = spawnSync(installer, ['/S', ...extra], { stdio: 'inherit', timeout: 180_000 });
   if (run.status !== 0) fail(`${installer} ended with ${run.status ?? run.error?.message}`);
   if (!existsSync(PROGRAM)) fail(`${PROGRAM} is missing after installing ${installer}`);
+  if (NORMAL_USER) lowerLevel(PROGRAM);
   return programVersion();
+}
+
+const NORMAL_USER = process.argv.includes('--normal-user');
+
+/** Windows starts a program with the lower of two levels: its caller's and the one on its file. */
+function lowerLevel(program) {
+  const run = spawnSync('icacls.exe', [program, '/setintegritylevel', 'medium'], { encoding: 'utf8' });
+  if (run.status !== 0) fail(`icacls failed for ${program}: ${run.stdout}${run.stderr}`);
+}
+
+/**
+ * Starts a program. For a normal user it takes both halves: runas ("basic user") removes the membership of the
+ * administrators but keeps the high level, and the level on the file lowers that.
+ */
+function launch(program, args, name) {
+  if (NORMAL_USER) {
+    // runas wants the whole command as one argument, with \" inside it.
+    const command = [program, ...args].map((part) => (/\s/.test(part) ? `\\"${part}\\"` : part)).join(' ');
+    const run = spawnSync('runas.exe', ['/machine:amd64', '/trustlevel:0x20000', `"${command}"`], {
+      windowsVerbatimArguments: true,
+      encoding: 'utf8',
+    });
+    if (run.status !== 0) fail(`runas ended with ${run.status}: ${run.stdout}${run.stderr}`);
+    return;
+  }
+  const log = openSync(APP_LOG, 'a');
+  const child = spawn(program, args, { detached: true, stdio: ['ignore', log, log] });
+  child.on('exit', (code) => console.log(`${name} ended with ${code}`));
+  child.unref();
+}
+
+/** The rights the app gets: measured with a program started the same way, not assumed. */
+async function rightsOfTheApp(work) {
+  const probe = join(work, 'probe.exe');
+  const report = join(work, 'groups.txt');
+  const script = join(work, 'probe.cjs');
+  copyFileSync(process.execPath, probe);
+  if (NORMAL_USER) lowerLevel(probe);
+  // The full path, because Git brings another whoami.
+  writeFileSync(
+    script,
+    `const run = require('child_process').spawnSync('C:/Windows/System32/whoami.exe', ['/groups'], { encoding: 'utf8' });
+     require('fs').writeFileSync(${JSON.stringify(report)}, run.stdout);`
+  );
+  launch(probe, [script], 'the probe');
+  const groups = await until('the rights', 20, () => existsSync(report) && readFileSync(report, 'utf8'));
+  const level = /S-1-16-(\d+)/.exec(groups) ?? fail('whoami shows no integrity level');
+  const member = groups.split('\n').find((line) => line.includes('S-1-5-32-544')) ?? '';
+  return {
+    elevated: Number(level[1]) >= 12288, // 8192 is a normal program, 12288 an elevated one
+    administrators: /deny only/i.test(member) ? 'deny only' : member ? 'member' : 'no',
+  };
+}
+
+/** What the user does: waits for the offer and presses the button. The app does the rest and starts again. */
+async function updateByButton({ browser, page }, version, stage) {
+  const banner = page.getByTestId('desktop-update-banner');
+  // The app looks by itself once a day. After that people open About and press "ابحث عن تحديث".
+  await until('the offer', 20, () => banner.isVisible()).catch(async () => {
+    const about = page.getByRole('button', { name: 'حول البرنامج' });
+    const brand = page.getByTestId('app-menu-bar').locator('button[title*=" v"]'); // opened About up to 2.2.1
+    await ((await about.count()) ? about : brand).first().click();
+    await page.getByTestId('about-updates').getByRole('button', { name: 'ابحث عن تحديث' }).click();
+    await until('the offer after asking for it', 60, () => banner.isVisible());
+    await page.getByRole('button', { name: 'إغلاق' }).first().click();
+  });
+  const offer = (await banner.innerText()).replace(/\s+/g, ' ');
+  console.log('the app offers:', offer);
+  if (!offer.includes(version)) fail(`The app does not offer ${version}`);
+  await shoot(page, `${stage}-offer`);
+  await banner.getByRole('button').first().click();
+  await until('the new program file', 180, () => programVersion() === version);
+  await browser.close().catch(() => {}); // the old app is gone
 }
 
 /**
  * Starts the app like a user does: nobody is attached while it starts, because a debugger can hold up a service worker
  * and change the very thing this test looks at. Only then it is photographed, and only then connected to.
  */
-async function start(stage, files = [], { mayBeBroken = false } = {}) {
-  const log = openSync(APP_LOG, 'a');
-  const app = spawn(PROGRAM, files, { detached: true, stdio: ['ignore', log, log] });
-  app.on('exit', (code) => console.log(`${stage}: the app ended with ${code}`));
-  app.unref();
+async function start(stage, files = [], { mayBeBroken = false, startsItself = false } = {}) {
+  if (!startsItself) launch(PROGRAM, files, `${stage}: the app`);
   await until('the app window', 60, async () => {
     const targets = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json();
     return targets.some((target) => target.type === 'page' && target.url.includes('tauri.localhost'));
@@ -263,18 +347,30 @@ async function main() {
   const work = mkdtempSync(join(tmpdir(), 'namat-upgrade-'));
   const from = await installerFor(option('--from'), work);
   const to = await installerFor(option('--to'), work);
+  const target = versionOf(to);
+  const byButton = process.argv.includes('--by-button');
   const first = join(work, 'before-update.pdf');
   const second = join(work, 'after-update.pdf');
   await samplePdf(first, 3);
   await samplePdf(second, 5);
-  for (const dir of APP_DATA) rmSync(dir, { recursive: true, force: true });
+  const rights = await rightsOfTheApp(work);
+  console.log('rights of the app:', rights);
+  if (NORMAL_USER && (rights.elevated || rights.administrators === 'member'))
+    fail('The app is no normal user');
+  const newProfile = () => APP_DATA.forEach((dir) => rmSync(dir, { recursive: true, force: true }));
+  newProfile();
   armed = true;
   openDebugPort();
 
   const oldVersion = install(from);
   let app = await start(`1-installed-${oldVersion}`, [first]);
   const { Browser: webView } = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/version`)).json();
-  console.log('web view:', webView);
+  const how = [
+    webView,
+    rights.elevated ? 'administrator' : 'normal user',
+    byButton ? 'button in the app' : 'installer',
+  ];
+  console.log('this run:', how.join(', '));
   await opened(app.page, 3);
   const before = await look(app.page);
   console.log(`old program ${oldVersion}:`, before);
@@ -284,10 +380,34 @@ async function main() {
 
   // Nobody updates after a single start. Up to 2.2.2 this start already goes through the old worker, so it may be broken.
   app = await start(`2-second-start-${oldVersion}`, [], { mayBeBroken: true });
-  console.log(`second start of ${oldVersion}:`, await look(app.page));
-  await stop(app);
+  const secondStart = await look(app.page);
+  console.log(`second start of ${oldVersion}:`, secondStart);
 
-  const newVersion = install(to, ['/UPDATE']);
+  if (byButton) {
+    if (!secondStart.version) {
+      console.log('the window is empty, so there is no button to press: starting over with a new profile');
+      await stop(app);
+      newProfile();
+      app = await start(`2-new-profile-${oldVersion}`, [first]);
+      await opened(app.page, 3);
+    }
+    await updateByButton(app, target, `2-${oldVersion}`);
+    app = await start(`3-by-button-${oldVersion}-to-${target}`, [], {
+      startsItself: true,
+      mayBeBroken: expectFault,
+    });
+    const restarted = await look(app.page);
+    console.log(`program ${programVersion()} after its own restart:`, restarted);
+    if (!expectFault && (!restarted.embedded || restarted.version !== target)) {
+      fail(`After the button the window shows ${restarted.version ?? 'nothing'}, not ${target}`);
+    }
+    await stop(app);
+    if (NORMAL_USER) lowerLevel(PROGRAM); // the installer wrote a new file
+  } else {
+    await stop(app);
+    install(to, ['/UPDATE']);
+  }
+  const newVersion = programVersion();
   app = await start(`3-updated-${oldVersion}-to-${newVersion}`, [second], { mayBeBroken: expectFault });
   const after = await look(app.page);
   console.log(`updated program ${newVersion}:`, after);
@@ -297,7 +417,7 @@ async function main() {
     if (after.embedded)
       fail(`Control failed: the interface of ${newVersion} is on screen, the fault was expected`);
     console.log(
-      `CONTROL OK (${webView}): program ${newVersion} shows ` +
+      `CONTROL OK (${how}): program ${newVersion} shows ` +
         (after.version ? `the old interface ${after.version}` : 'an empty window')
     );
     return;
@@ -324,7 +444,7 @@ async function main() {
     await until(`${name} in Recent files`, 30, () => app.page.getByText(name).first().isVisible());
   }
   await stop(app);
-  console.log(`UPGRADE OK (${webView}): ${oldVersion} -> ${newVersion}, recent files kept`);
+  console.log(`UPGRADE OK (${how}): ${oldVersion} -> ${newVersion}, recent files kept`);
 }
 
 let armed = false;

@@ -88,8 +88,6 @@ jobs:
       TAG: ${{ needs.prepare.outputs.tag }}
     permissions:
       contents: write      # create the draft release
-      id-token: write      # sign the provenance attestation
-      attestations: write
     outputs:
       release_id: ${{ steps.create_release.outputs.release_id }}
       tag: ${{ env.TAG }}
@@ -129,20 +127,12 @@ jobs:
       - name: End-to-end tests against the build that will be released
         run: npm run test:e2e
 
-      - name: Package the web build, SBOM and checksums
+      - name: Package the web build and SBOM
         run: |
           VERSION="${TAG#v}"
           mkdir release
           (cd dist && zip -r -X "../release/namat-studio-web-${VERSION}.zip" .)
           npm sbom --sbom-format cyclonedx --omit dev > "release/namat-studio-${VERSION}.sbom.cdx.json"
-          (cd release && sha256sum -- * > SHA256SUMS.txt)
-          cat release/SHA256SUMS.txt
-
-      - name: Attest build provenance
-        if: github.event.repository.private == false
-        uses: actions/attest-build-provenance@v2
-        with:
-          subject-path: 'release/*'
 
       - name: Create the draft release
         id: create_release
@@ -271,9 +261,63 @@ jobs:
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
 
-      # The draft is only worth publishing when its installer really updates what people have now. A red step here
-      # means: do not publish.
+      # The draft is only worth publishing when it really updates what people have now. A red step here means: do not
+      # publish.
       - name: Update the published release with this installer and look at the window
         if: matrix.platform == 'windows-latest'
         shell: bash
         run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from latest --to "$(ls src-tauri/target/release/bundle/nsis/*-setup.exe)"
+
+      - name: Prepare reading the screen
+        if: matrix.platform != 'windows-latest'
+        uses: ./.github/actions/screen-reading
+
+      - name: Update the published release with this app and look at the screen
+        if: matrix.platform != 'windows-latest'
+        shell: bash
+        env:
+          BUILT: ${{ matrix.platform == 'macos-latest' && 'universal-apple-darwin/release/bundle/macos/*.app' || 'release/bundle/appimage/*.AppImage' }}
+        run: node scripts/desktop-upgrade-test-unix.mjs --wipe-this-machine --from latest --to "$(ls -d src-tauri/target/$BUILT)"
+
+  # SHA256SUMS.txt is the last file of the draft: a draft without it is not complete.
+  complete:
+    name: Check the files and write the checksums
+    needs: [release, desktop-build]
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+    permissions:
+      contents: write      # read the draft and add SHA256SUMS.txt
+      id-token: write      # sign the provenance attestation
+      attestations: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download the files of the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$TAG" --dir files
+
+      - name: Check them and write SHA256SUMS.txt
+        run: |
+          node scripts/release-checksums.mjs files "${TAG#v}"
+          (cd files && sha256sum --check SHA256SUMS.txt)
+
+      - name: Attest build provenance
+        if: github.event.repository.private == false
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: 'files/*'
+
+      - name: Add the checksums to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" files/SHA256SUMS.txt --clobber

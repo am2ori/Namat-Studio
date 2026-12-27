@@ -1,0 +1,21 @@
+name: Prepare reading the screen
+description: What scripts/desktop-upgrade-test-unix.mjs needs, tesseract and on Linux a display and a session bus
+runs:
+  using: composite
+  steps:
+    # The app needs no graphics card here, and an AppImage no FUSE.
+    - if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends xvfb imagemagick tesseract-ocr dbus-x11
+        Xvfb :99 -screen 0 1440x960x24 > /dev/null 2>&1 &
+        {
+          echo 'DISPLAY=:99'
+          echo "DBUS_SESSION_BUS_ADDRESS=$(dbus-daemon --session --fork --print-address)"
+          echo 'APPIMAGE_EXTRACT_AND_RUN=1'
+          echo 'WEBKIT_DISABLE_DMABUF_RENDERER=1'
+        } >> "$GITHUB_ENV"
+    - if: runner.os == 'macOS'
+      shell: bash
+      run: brew install tesseract

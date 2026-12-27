@@ -1,0 +1,17 @@
+name: Install the newest WebView2
+description: Replaces the WebView2 of the runner image with the one Microsoft gives to users today
+runs:
+  using: composite
+  steps:
+    - shell: powershell
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $setup = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
+        Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $setup -UseBasicParsing
+        $signature = Get-AuthenticodeSignature $setup
+        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'Not signed by Microsoft' }
+        Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application\*\Installer\setup.exe' | ForEach-Object {
+          Start-Process $_.FullName '--uninstall --msedgewebview --system-level --force-uninstall' -Wait
+        }
+        Start-Process $setup '/silent /install' -Wait
+        Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application' -Directory | Select-Object -ExpandProperty Name
