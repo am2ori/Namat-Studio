@@ -35,7 +35,7 @@ A document tab holds:
   `pageNumbers`, `metadata`, plus its undo/redo `history` (`src/state/history.ts`).
 
 **Undo/redo** is a pure, immutable structure: each entry is a `DocSnapshot` (`pdfBytes`, `annotations`,
-`formFields`) taken *before* a change. Snapshots share references with the live state (nothing is copied), so an
+`formFields`) taken _before_ a change. Snapshots share references with the live state (nothing is copied), so an
 annotation edit costs a few pointers and a page operation keeps only the previous bytes array; a byte budget
 (200 MB of distinct PDFs) and an entry limit drop the oldest steps. Changes that pass the same `key` within
 ~0.9 s (dragging, typing in a box or a form field) merge into one step. Undoing a page operation reloads the
@@ -133,13 +133,13 @@ checks for the image on the page or re-opens the saved file and looks at the pix
 
 ## Tests: what to write where
 
-| You changed… | Add a test in… |
-|---|---|
-| a pure function (geometry, text layout, fingerprint, page remapping, engine byte functions) | `tests/unit/` (Vitest, no browser) |
-| anything that needs a canvas, the DOM, IndexedDB in a real browser, or the saved file's pixels | `tests/e2e/` (Playwright; `helpers.ts` builds PDFs in memory and fakes the save picker) |
-| a new button, menu entry or dialog | nothing: `npm run test:controls` finds it, presses it in Arabic and English, fails if it does nothing, and writes what it did to `controls-report/` |
-| what only the real desktop program can show (system dialogs, printing, keyboard layouts, closing, links, dropping) | `scripts/desktop-functions-test.mjs` (Desktop workflow, on Windows and Linux) |
-| the Windows host | `desktop-host/tests/host-security.sh` |
+| You changed…                                                                                                       | Add a test in…                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a pure function (geometry, text layout, fingerprint, page remapping, engine byte functions)                        | `tests/unit/` (Vitest, no browser)                                                                                                                  |
+| anything that needs a canvas, the DOM, IndexedDB in a real browser, or the saved file's pixels                     | `tests/e2e/` (Playwright; `helpers.ts` builds PDFs in memory and fakes the save picker)                                                             |
+| a new button, menu entry or dialog                                                                                 | nothing: `npm run test:controls` finds it, presses it in Arabic and English, fails if it does nothing, and writes what it did to `controls-report/` |
+| what only the real desktop program can show (system dialogs, printing, keyboard layouts, closing, links, dropping) | `scripts/desktop-functions-test.mjs` (Desktop workflow, on Windows and Linux)                                                                       |
+| the Windows host                                                                                                   | `desktop-host/tests/host-security.sh`                                                                                                               |
 
 Habits that have paid off: write the failing test first and confirm it fails for the right reason; when a test
 guards a bug, break the code on purpose once to see it fail; never assert on a measurement you did not check is
@@ -158,6 +158,7 @@ non-zero. e2e tests run against the **built** `dist/` (`npm run build` first) an
 
 - **Dialogs:** all confirmations go through `ConfirmDialogHost` (no `window.confirm`); every modal has `role="dialog"`, `aria-modal`, focus trap and Escape to close.
 - **Text layer:** `PdfTextLayer` renders the PDF.js text layer (selection + live search highlights).
+- **Text of a page:** a PDF holds text in the order it was drawn, Arabic often letter by letter. `pageText.ts` (`readPageText`) puts the pieces of a page in reading order and finds the spaces from their places on the page; search (`searchText.ts`), the search marks (`searchMarks.ts`) and copying (`textSelection.ts`) all use that one text. The marks are boxes laid out with the measures of the PDF, because the text layer is set in another font. `scripts/pdfjs-worker.mjs` corrects one place in the PDF.js worker (the letters of lam-alef) and stops the build when a new PDF.js version changed there; the result is `src/generated/`, which is not in Git.
 - **Context menus:** `useContextMenus` + `ContextMenu` replace the browser menu on pages, thumbnails and tabs.
 - **Save formats:** the default save keeps annotations editable (`editablePdf.ts`, `/NamatEdits` catalog marker, recognized by the small `editsMarker.ts`); "Flatten & Export" burns them in.
 - **Password-protected PDFs:** `PasswordModal` + `useDocumentSession` keep the password in memory only. Work happens on unlocked bytes (`openUnlocked` in `pdfEngine.ts`, also for files that only restrict changes: their content is locked with an empty password). Saving the document itself locks it again with the same password; copies and exports are unlocked. Uses `@cantoo/pdf-lib` (maintained fork, ADR 0001).

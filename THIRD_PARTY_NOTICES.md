@@ -4,14 +4,19 @@ Namat Studio (ستوديو نمط) is built on the open-source components below.
 full texts ship inside the packages (`node_modules/<package>/LICENSE`) and, for the PDF.js
 assets that are copied into the app (`public/pdfjs/`), next to the copied files.
 
-| Component | Version | License | Used for |
-| :-- | :-- | :-- | :-- |
-| [PDF.js](https://github.com/mozilla/pdf.js) (`pdfjs-dist`) | 4.10.x | Apache-2.0 | Rendering pages, text layer and forms |
-| [`@cantoo/pdf-lib`](https://github.com/cantoo-scribe/pdf-lib) (maintained fork of `pdf-lib`) | 2.11.x | MIT | Editing, decrypting, merging and saving PDFs |
-| [React](https://react.dev) / React DOM | 18.3.x | MIT | User interface |
-| [Lucide](https://lucide.dev) (`lucide-react`) | 0.469.x | ISC | Icons |
-| [Zustand](https://github.com/pmndrs/zustand) | 5.1.x | MIT | UI state store |
-| [Tauri v2](https://github.com/tauri-apps/tauri) (`src-tauri/`, desktop builds) | 2.x | Apache-2.0 OR MIT | Native Windows, macOS & Linux desktop shell |
+| Component                                                                                    | Version | License           | Used for                                     |
+| :------------------------------------------------------------------------------------------- | :------ | :---------------- | :------------------------------------------- |
+| [PDF.js](https://github.com/mozilla/pdf.js) (`pdfjs-dist`)                                   | 4.10.x  | Apache-2.0        | Rendering pages, text layer and forms        |
+| [`@cantoo/pdf-lib`](https://github.com/cantoo-scribe/pdf-lib) (maintained fork of `pdf-lib`) | 2.11.x  | MIT               | Editing, decrypting, merging and saving PDFs |
+| [React](https://react.dev) / React DOM                                                       | 18.3.x  | MIT               | User interface                               |
+| [Lucide](https://lucide.dev) (`lucide-react`)                                                | 0.469.x | ISC               | Icons                                        |
+| [Zustand](https://github.com/pmndrs/zustand)                                                 | 5.1.x   | MIT               | UI state store                               |
+| [Tauri v2](https://github.com/tauri-apps/tauri) (`src-tauri/`, desktop builds)               | 2.x     | Apache-2.0 OR MIT | Native Windows, macOS & Linux desktop shell  |
+
+## PDF.js is used with one change
+
+The worker of PDF.js (`build/pdf.worker.min.mjs`) is changed in one place while the app is built: the letters of one Arabic
+glyph keep their order when text is read. The change is `scripts/pdfjs-worker.mjs`, and the built file says so at its top.
 
 ## Assets copied from PDF.js into the app
 

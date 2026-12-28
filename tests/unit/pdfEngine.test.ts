@@ -10,7 +10,6 @@ import {
   insertBlankPageBytes,
   mergePdfFilesBytes,
   movePageBytes,
-  normalizeArabicText,
   remapAnnotationsOnPageDuplicate,
   remapAnnotationsOnPageInsert,
   remapAnnotationsOnPageMove,
@@ -21,6 +20,7 @@ import {
   rotatePageBytes,
   verifyPdfOutput,
 } from '../../src/services/pdfEngine';
+import { normalizeArabicText } from '../../src/services/searchText';
 import type { PdfAnnotation, PdfFormField } from '../../src/types/pdf';
 
 /** Page N gets width 100*N so pages stay identifiable after reordering. */

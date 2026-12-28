@@ -1,3 +1,5 @@
+import type { TextOnPage } from './searchMarks';
+
 /**
  * Keeps the selected text steady while the pointer is not exactly over a word.
  *
@@ -7,6 +9,7 @@
  * selection has reached. This is how the viewer of PDF.js does it (`TextLayerBuilder`), which this app does not use.
  */
 const layers = new Map<HTMLElement, HTMLElement>();
+const texts = new Map<HTMLElement, TextOnPage>();
 let stopListening: AbortController | null = null;
 
 const layerOf = (node: Node): HTMLElement | null => {
@@ -27,6 +30,53 @@ function letSelect(sheet: HTMLElement, yes: boolean): void {
 
 const putAllAway = () => layers.forEach(putAway);
 
+/** The characters of an element that lie inside the range, as [from, to]. */
+function partInside(range: Range, element: HTMLElement): [number, number] {
+  const length = element.textContent?.length ?? 0;
+  const before = (node: Node, offset: number) => {
+    const part = document.createRange();
+    part.selectNodeContents(element);
+    part.setEnd(node, offset);
+    return part.toString().length;
+  };
+  return [
+    element.contains(range.startContainer) ? before(range.startContainer, range.startOffset) : 0,
+    element.contains(range.endContainer) ? before(range.endContainer, range.endOffset) : length,
+  ];
+}
+
+/**
+ * The selected text of the pages as a person reads it: whole words in the right order, whatever the order and the shapes in
+ * which the PDF holds their letters. Empty when no text of a page is selected.
+ */
+export function selectedPageText(selection: Selection | null = document.getSelection()): string {
+  if (!selection || selection.isCollapsed || !selection.rangeCount) return '';
+  const range = selection.getRangeAt(0);
+  const pages = [...texts].filter(([layer]) => range.intersectsNode(layer));
+  pages.sort(([a], [b]) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+  return pages
+    .map(([, { page, elements }]) => {
+      const parts = new Map<number, [number, number]>();
+      for (const index of page.order) {
+        if (range.intersectsNode(elements[index])) parts.set(index, partInside(range, elements[index]));
+      }
+      let out = '';
+      let separator = '';
+      for (let i = 0; i < page.text.length; i++) {
+        const part = parts.get(page.itemOf[i]);
+        if (part && page.toOf[i] > part[0] && page.fromOf[i] < part[1]) {
+          out += out ? separator + page.text[i] : page.text[i];
+          separator = '';
+        } else if (page.itemOf[i] < 0 || page.text[i] === ' ') {
+          separator = page.text[i];
+        }
+      }
+      return out;
+    })
+    .filter(Boolean)
+    .join('\n');
+}
+
 function listen(signal: AbortSignal): void {
   let pointerIsDown = false;
   let previous: Range | null = null;
@@ -38,6 +88,17 @@ function listen(signal: AbortSignal): void {
   document.addEventListener('pointerup', release, { signal, capture: true });
   document.addEventListener('pointercancel', release, { signal, capture: true });
   window.addEventListener('blur', release, { signal });
+  document.addEventListener(
+    'copy',
+    (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const text = target?.closest('input, textarea') ? '' : selectedPageText();
+      if (!text || !event.clipboardData) return;
+      event.clipboardData.setData('text/plain', text);
+      event.preventDefault();
+    },
+    { signal }
+  );
 
   document.addEventListener(
     'selectionchange',
@@ -74,13 +135,14 @@ function listen(signal: AbortSignal): void {
 }
 
 /** Call it when the words of a page are on it, and what it returns when they go away again. */
-export function steadySelection(layer: HTMLElement): () => void {
+export function steadySelection(layer: HTMLElement, text: TextOnPage): () => void {
   const sheet = document.createElement('div');
   sheet.className = 'endOfContent';
   layer.append(sheet);
   const onPress = () => layer.classList.add('selecting');
   layer.addEventListener('mousedown', onPress);
   layers.set(layer, sheet);
+  texts.set(layer, text);
   if (!stopListening) {
     stopListening = new AbortController();
     listen(stopListening.signal);
@@ -89,7 +151,10 @@ export function steadySelection(layer: HTMLElement): () => void {
     layer.removeEventListener('mousedown', onPress);
     layer.classList.remove('selecting');
     sheet.remove();
-    if (layers.get(layer) === sheet) layers.delete(layer);
+    if (layers.get(layer) === sheet) {
+      layers.delete(layer);
+      texts.delete(layer);
+    }
     if (layers.size === 0) {
       stopListening?.abort();
       stopListening = null;

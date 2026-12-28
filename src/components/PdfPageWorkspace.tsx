@@ -22,6 +22,7 @@ import {
 } from '../services/annotationGeometry';
 import { TextEditDialog } from './TextEditDialog';
 import { PdfTextLayer } from './PdfTextLayer';
+import { selectedPageText } from '../services/textSelection';
 import { PdfLinkLayer } from './PdfLinkLayer';
 import { TWO_PAGE_SCALE_FACTOR } from '../hooks/useViewport';
 
@@ -635,7 +636,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
       y: Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height))),
     };
     const sel = window.getSelection();
-    const selectedText = sel?.toString().trim() ?? '';
+    const selectedText = (selectedPageText(sel) || (sel?.toString() ?? '')).trim();
     const selectionRects: Array<{ x: number; y: number; width: number; height: number }> = [];
     if (selectedText && sel && sel.rangeCount > 0 && rect.width > 0 && rect.height > 0) {
       const range = sel.getRangeAt(0);

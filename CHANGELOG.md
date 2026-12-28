@@ -5,6 +5,17 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Search finds Arabic words in files that were made with Chrome, Word, InDesign and others. Many of these files hold a word
+  as single letters, or in letter shapes of their own, and searching them gave no result. Words with lam-alef («الإيجار»,
+  «الأولويات», «الاختراع») were not found even in ordinary files.
+- Numbers are found in Arabic and in Latin digits, whichever way they are typed, and a phrase is found when it goes on in the
+  next line.
+- The search mark lies on the word itself. In Arabic files it was often beside it, or only on a part of it.
+- Copied Arabic text reads as it does on the page. It came out with letters reversed, words joined or in the wrong order.
+- On a page that is turned, text can be selected where it stands, and search marks are on the words.
+
 ## [2.2.4] - 2026-12-28
 
 ### Added

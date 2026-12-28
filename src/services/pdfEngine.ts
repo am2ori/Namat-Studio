@@ -1,5 +1,6 @@
 import * as pdfjsLib from 'pdfjs-dist';
-import pdfjsWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+// PDF.js worker with one correction for Arabic, written by scripts/sync-pdfjs-assets.mjs on install and before a build
+import pdfjsWorkerUrl from '../generated/pdf.worker.min.mjs?url';
 
 /**
  * pdf-lib (~380 KB) is only needed once a document is edited or saved. It is loaded on first use, so
@@ -7,6 +8,7 @@ import pdfjsWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
  */
 const loadPdfLib = () => import('pdf-lib');
 const loadEditablePdf = () => import('./editablePdf');
+const loadPageText = () => import('./pageText');
 
 const saveWithoutLeftovers = async (doc: PDFDocument, options?: SaveOptions) =>
   (await loadEditablePdf()).saveWithoutLeftovers(doc, options);
@@ -24,7 +26,9 @@ import { ensureArabicFontsLoaded } from './fonts';
 import { computeArrowGeometry, getArrowEndpoints } from './annotationGeometry';
 import { detectTextDirection, wrapTextLines } from './textLayout';
 import type { PDFDocument, SaveOptions } from 'pdf-lib';
+import type { TextItem } from 'pdfjs-dist/types/src/display/api';
 import { NAMAT_OVERLAY_KEY } from './editsMarker';
+import { findInText } from './searchText';
 
 // Configure PDF.js worker using Vite bundled asset URL
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl;
@@ -323,20 +327,6 @@ export async function extractAllFormFields(
   return allFields;
 }
 
-/**
- * Normalize Arabic & Unicode text (converts Arabic Presentation Forms \uFB50-\uFEFF to standard letters
- * and strips diacritics/tatweel) so searching and copying Arabic text works reliably.
- */
-export function normalizeArabicText(input: string): string {
-  if (!input) return '';
-  return input
-    .normalize('NFKC')
-    .replace(/[\u064B-\u065F\u0670\u0640]/g, '') // Strip harakat & tatweel
-    .replace(/[أإآ]/g, 'ا')
-    .replace(/ة/g, 'ه')
-    .replace(/ى/g, 'ي');
-}
-
 function yieldToIdle(): Promise<void> {
   return new Promise((resolve) => {
     const ric = (
@@ -367,34 +357,14 @@ export async function extractAllPagesText(
   } = {}
 ): Promise<Map<number, string>> {
   const { shouldCancel, onProgress, progressEvery = 10 } = options;
+  const { readPageText } = await loadPageText();
   const map = new Map<number, string>();
   for (let i = 1; i <= pdfDoc.numPages; i++) {
     if (shouldCancel?.()) return map;
     try {
       const page = await pdfDoc.getPage(i);
-      const textContent = await page.getTextContent();
-      const parts: string[] = [];
-      let lastY: number | null = null;
-
-      for (const item of textContent.items) {
-        if (!item || !('str' in item) || typeof item.str !== 'string') continue;
-        const y = item.transform ? item.transform[5] : null;
-        if (lastY !== null && y !== null && Math.abs(y - lastY) > 6) {
-          parts.push('\n');
-        } else if (parts.length > 0 && !parts[parts.length - 1].endsWith('\n')) {
-          parts.push(' ');
-        }
-        parts.push(item.str.normalize('NFKC'));
-        if (y !== null) lastY = y;
-      }
-
-      map.set(
-        i,
-        parts
-          .join('')
-          .replace(/[ \t]+/g, ' ')
-          .trim()
-      );
+      const { items } = await page.getTextContent({ disableNormalization: true });
+      map.set(i, readPageText(items as TextItem[]).text);
     } catch {
       map.set(i, '');
     }
@@ -406,82 +376,33 @@ export async function extractAllPagesText(
   return map;
 }
 
-/**
- * Maps every character of the normalised page text (`normalizeArabicText(raw).toLowerCase()`) back to its index in
- * the raw text, so a match found in the normalised text can be cut out of, and highlighted in, the text as it is
- * written in the PDF (with its diacritics and letter variants). Returns null when the two cannot be paired
- * reliably (a character that normalises together with its neighbours); callers then fall back to plain indexes.
- */
-function normalizedToRawIndex(raw: string, normalized: string): number[] | null {
-  const map: number[] = [];
-  let built = '';
-  let rawIndex = 0;
-  for (const ch of raw) {
-    const n = normalizeArabicText(ch);
-    for (let k = 0; k < n.length; k++) map.push(rawIndex);
-    built += n;
-    rawIndex += ch.length;
-  }
-  return built.length === normalized.length && built.toLowerCase() === normalized ? map : null;
-}
-
 /** Words of context kept around a match in the result list (in characters, before and after). */
 const SNIPPET_BEFORE = 25;
 const SNIPPET_AFTER = 35;
 const SNIPPET_MARK = '...';
 
 /**
- * Finds EVERY occurrence of `query` across all pages (Arabic-normalised, case-insensitive; also tries
- * the reversed query because some PDFs store Arabic in visual order). Each hit carries a snippet of the page
- * text around it and where the hit sits inside that snippet. Pure: used by search and unit tests.
+ * Finds EVERY occurrence of `query` across all pages (see `findInText`). Each hit carries a snippet of the page text
+ * around it and where the hit sits inside that snippet. Pure: used by search and unit tests.
  */
 export function findSearchMatches(query: string, pagesText: Map<number, string>): SearchMatch[] {
   if (!query.trim()) return [];
-  const results: SearchMatch[] = [];
-  const normQuery = normalizeArabicText(query.trim()).toLowerCase();
-  const reversedQuery = normQuery.split('').reverse().join('');
-  if (!normQuery) return [];
-
   const sortedPages = Array.from(pagesText.keys()).sort((a, b) => a - b);
-  for (const pageNumber of sortedPages) {
-    const rawText = pagesText.get(pageNumber) ?? '';
-    const normPageText = normalizeArabicText(rawText).toLowerCase();
-    let toRaw: number[] | null | undefined; // built on the first hit of the page only
-    const rawIndexOf = (normIndex: number): number => {
-      if (toRaw === undefined) toRaw = normalizedToRawIndex(rawText, normPageText);
-      if (!toRaw) return Math.min(normIndex, rawText.length);
-      return normIndex < toRaw.length ? toRaw[normIndex] : rawText.length;
-    };
-
-    let occ = 0;
-    const collect = (needle: string) => {
-      let from = 0;
-      while (from <= normPageText.length - needle.length) {
-        const idx = normPageText.indexOf(needle, from);
-        if (idx === -1) break;
-        const rawStart = rawIndexOf(idx);
-        const rawEnd = Math.min(rawText.length, Math.max(rawStart + 1, rawIndexOf(idx + needle.length)));
-        const snippetStart = Math.max(0, rawStart - SNIPPET_BEFORE);
-        const snippetEnd = Math.min(rawText.length, rawEnd + SNIPPET_AFTER);
-        results.push({
-          pageNumber,
-          snippet: SNIPPET_MARK + rawText.slice(snippetStart, snippetEnd) + SNIPPET_MARK,
-          occurrenceIndexInPage: occ++,
-          snippetHighlight: toRaw
-            ? {
-                start: SNIPPET_MARK.length + rawStart - snippetStart,
-                end: SNIPPET_MARK.length + rawEnd - snippetStart,
-              }
-            : undefined,
-        });
-        from = idx + Math.max(1, needle.length);
-      }
-    };
-
-    collect(normQuery);
-    if (occ === 0 && reversedQuery.length > 1 && reversedQuery !== normQuery) collect(reversedQuery);
-  }
-  return results;
+  return sortedPages.flatMap((pageNumber) => {
+    const text = pagesText.get(pageNumber) ?? '';
+    return findInText(query, text).map(({ start, end }, occurrenceIndexInPage) => {
+      const from = Math.max(0, start - SNIPPET_BEFORE);
+      return {
+        pageNumber,
+        snippet: SNIPPET_MARK + text.slice(from, Math.min(text.length, end + SNIPPET_AFTER)) + SNIPPET_MARK,
+        occurrenceIndexInPage,
+        snippetHighlight: {
+          start: SNIPPET_MARK.length + start - from,
+          end: SNIPPET_MARK.length + end - from,
+        },
+      };
+    });
+  });
 }
 
 /**

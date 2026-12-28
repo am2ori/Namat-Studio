@@ -4,7 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'src-tauri/target', 'node_modules', 'test-results', 'playwright-report', 'public/pdfjs', 'public/sw.js'] },
+  { ignores: ['dist', 'src-tauri/target', 'node_modules', 'test-results', 'playwright-report', 'public/pdfjs', 'src/generated', 'public/sw.js'] },
   {
     files: ['src/**/*.{ts,tsx}', 'tests/**/*.ts', '*.ts'],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],

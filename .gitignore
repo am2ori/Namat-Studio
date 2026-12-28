@@ -9,6 +9,7 @@ dist-ssr/
 
 # Auto-synced PDF.js runtime assets (copied from node_modules/pdfjs-dist)
 public/pdfjs/
+src/generated/
 
 # Compiled desktop binaries (publish via GitHub Releases instead of Git)
 *.exe

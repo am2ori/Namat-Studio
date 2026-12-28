@@ -91,6 +91,17 @@
   z-index: 2;
 }
 
+/* PDF.js sets the text of a turned page as if it was not, and leaves it to the page style to turn the layer. */
+.namat-text-layer[data-main-rotation='90'] {
+  transform: rotate(90deg) translateY(-100%);
+}
+.namat-text-layer[data-main-rotation='180'] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+.namat-text-layer[data-main-rotation='270'] {
+  transform: rotate(270deg) translateX(-100%);
+}
+
 .namat-text-layer span,
 .namat-text-layer br {
   color: transparent;
@@ -125,6 +136,8 @@
 }
 
 .namat-search-mark {
+  position: absolute;
+  pointer-events: none;
   background-color: rgba(250, 204, 21, 0.55);
   color: transparent;
   border-radius: 2px;

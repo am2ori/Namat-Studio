@@ -1,7 +1,12 @@
 import { useEffect, useRef } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
-import { normalizeArabicText } from '../services/pdfEngine';
+import type { TextItem } from 'pdfjs-dist/types/src/display/api';
+import { findInText } from '../services/searchText';
+import type { TextOnPage } from '../services/searchMarks';
 import { steadySelection } from '../services/textSelection';
+
+// Only needed once a document is open.
+const loadPageText = () => Promise.all([import('../services/pageText'), import('../services/searchMarks')]);
 
 interface PdfTextLayerProps {
   pdfDoc: pdfjsLib.PDFDocumentProxy;
@@ -19,68 +24,32 @@ interface PdfTextLayerProps {
 }
 
 /**
- * Highlights all Arabic-normalized, case-insensitive occurrences of `query` inside rendered text
- * layer spans without disturbing PDF.js positioning.
+ * Marks every place on the page where `query` stands. Uses the same page text as the search itself, so there is a mark for
+ * every result, in the same order.
  */
 function applySearchHighlights(
   container: HTMLElement,
+  text: TextOnPage | null,
   query: string,
   isActivePage: boolean,
   activeOccurrenceOnPage: number
 ): void {
-  const spans = Array.from(container.querySelectorAll<HTMLSpanElement>('span[data-raw-text]'));
-  const normQuery = normalizeArabicText((query || '').trim()).toLowerCase();
-  let occurrenceCounter = 0;
-
-  for (const span of spans) {
-    const raw = span.dataset.rawText ?? '';
-    if (!normQuery) {
-      if (span.querySelector('mark')) span.textContent = raw;
-      continue;
-    }
-
-    const normRaw = normalizeArabicText(raw).toLowerCase();
-    if (!normRaw.includes(normQuery)) {
-      if (span.querySelector('mark')) span.textContent = raw;
-      continue;
-    }
-
-    // Build DOM fragments highlighting each occurrence safely (no innerHTML).
-    const frag = document.createDocumentFragment();
-    let cursor = 0;
-    let searchFrom = 0;
-    const lowerRaw = raw.toLowerCase();
-    while (searchFrom <= normRaw.length - normQuery.length) {
-      const idx =
-        lowerRaw.length === normRaw.length
-          ? normRaw.indexOf(normQuery, searchFrom)
-          : lowerRaw.indexOf(query.trim().toLowerCase(), searchFrom);
-      if (idx === -1) break;
-      const end = Math.min(raw.length, idx + query.trim().length);
-      if (idx > cursor) frag.appendChild(document.createTextNode(raw.slice(cursor, idx)));
+  container.querySelectorAll('mark').forEach((mark) => mark.remove());
+  if (!text || !query.trim()) return;
+  const marks = findInText(query, text.page.text).flatMap(({ start, end }, occurrence) =>
+    text.boxesOf(start, end).map((box) => {
       const mark = document.createElement('mark');
-      const isCurrent = isActivePage && occurrenceCounter === activeOccurrenceOnPage;
+      const isCurrent = isActivePage && occurrence === activeOccurrenceOnPage;
       mark.className = isCurrent ? 'namat-search-mark namat-search-mark-active' : 'namat-search-mark';
-      mark.textContent = raw.slice(idx, end);
-      frag.appendChild(mark);
-      occurrenceCounter++;
-      cursor = end;
-      searchFrom = Math.max(idx + 1, end);
-    }
-    if (cursor === 0) {
-      // Normalized match differed in length from raw text (e.g. Arabic diacritics): mark entire span.
-      const mark = document.createElement('mark');
-      const isCurrent = isActivePage && occurrenceCounter === activeOccurrenceOnPage;
-      mark.className = isCurrent ? 'namat-search-mark namat-search-mark-active' : 'namat-search-mark';
-      mark.textContent = raw;
-      frag.appendChild(mark);
-      occurrenceCounter++;
-    } else if (cursor < raw.length) {
-      frag.appendChild(document.createTextNode(raw.slice(cursor)));
-    }
-    span.textContent = '';
-    span.appendChild(frag);
-  }
+      mark.setAttribute('aria-hidden', 'true');
+      mark.style.left = `${box.left * 100}%`;
+      mark.style.top = `${box.top * 100}%`;
+      mark.style.width = `${(box.right - box.left) * 100}%`;
+      mark.style.height = `${(box.bottom - box.top) * 100}%`;
+      return mark;
+    })
+  );
+  container.prepend(...marks);
 }
 
 /**
@@ -98,6 +67,7 @@ export function PdfTextLayer({
   activeOccurrenceOnPage = 0,
 }: PdfTextLayerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const textRef = useRef<TextOnPage | null>(null);
   const queryRef = useRef({ searchQuery, isActiveSearchPage, activeOccurrenceOnPage });
   queryRef.current = { searchQuery, isActiveSearchPage, activeOccurrenceOnPage };
 
@@ -109,37 +79,56 @@ export function PdfTextLayer({
       return;
     }
 
+    textRef.current = null;
     let cancelled = false;
     let textLayer: pdfjsLib.TextLayer | null = null;
     let releaseSelection = () => {};
 
     const render = async () => {
       try {
-        const page = await pdfDoc.getPage(pageNumber);
+        const [page, [{ readPageText }, { boxesOf }]] = await Promise.all([
+          pdfDoc.getPage(pageNumber),
+          loadPageText(),
+        ]);
         if (cancelled) return;
         const viewport = page.getViewport({ scale });
+        const textContent = await page.getTextContent({ disableNormalization: true });
+        if (cancelled) return;
         container.replaceChildren();
         container.style.setProperty('--scale-factor', String(viewport.scale));
 
         textLayer = new pdfjsLib.TextLayer({
-          textContentSource: page.streamTextContent(),
+          textContentSource: textContent,
           container,
           viewport,
         });
         await textLayer.render();
         if (cancelled) return;
 
-        // Cache original span text once so search updates are fast and lossless.
-        container.querySelectorAll<HTMLSpanElement>('span').forEach((span) => {
-          if (span.textContent) span.dataset.rawText = span.textContent;
-        });
+        // PDF.js keeps the order of the file. In reading order a selection takes the words between its two ends.
+        const items = textContent.items as TextItem[];
+        const pageText = readPageText(items);
+        const elements = textLayer.textDivs;
+        container.replaceChildren(...pageText.order.map((index) => elements[index]));
 
-        releaseSelection = steadySelection(container);
+        // The layer is set as if the page was not turned, and then turned as a whole (index.css).
+        const flat = page.getViewport({ scale: 1, rotation: 0 });
+        const text: TextOnPage = {
+          page: pageText,
+          items,
+          elements,
+          toPage: (x, y) => {
+            const [px, py] = flat.convertToViewportPoint(x, y);
+            return [px / flat.width, py / flat.height];
+          },
+          rotation: viewport.rotation,
+          boxesOf: (start, end) => boxesOf(text, start, end),
+        };
+        textRef.current = text;
+        releaseSelection = steadySelection(container, text);
 
         const q = queryRef.current;
-        if (q.searchQuery.trim()) {
-          applySearchHighlights(container, q.searchQuery, q.isActiveSearchPage, q.activeOccurrenceOnPage);
-        }
+        applySearchHighlights(container, text, q.searchQuery, q.isActiveSearchPage, q.activeOccurrenceOnPage);
       } catch {
         // Ignore cancelled text layer tasks when scrolling quickly or switching tabs.
       }
@@ -164,14 +153,20 @@ export function PdfTextLayer({
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    applySearchHighlights(container, searchQuery, isActiveSearchPage, activeOccurrenceOnPage);
+    applySearchHighlights(
+      container,
+      textRef.current,
+      searchQuery,
+      isActiveSearchPage,
+      activeOccurrenceOnPage
+    );
   }, [searchQuery, isActiveSearchPage, activeOccurrenceOnPage]);
 
   return (
     <div
       ref={containerRef}
       data-testid="pdf-text-layer"
-      className={`textLayer namat-text-layer absolute inset-0 overflow-hidden ${
+      className={`textLayer namat-text-layer absolute left-0 top-0 overflow-hidden ${
         selectable ? 'pointer-events-auto select-text' : 'pointer-events-none select-none'
       }`}
     />
