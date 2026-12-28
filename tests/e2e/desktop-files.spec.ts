@@ -408,6 +408,7 @@ test.describe('no work is lost or mixed up', () => {
     const marks = page.locator('main [data-page-number="1"] div.group.absolute');
     await expect(marks).toHaveCount(1);
     await page.getByRole('button', { name: 'الصفحات', exact: true }).first().click();
+    await expect(page.getByRole('button', { name: 'صفحة فارغة' })).toBeVisible(); // this view loads when it is needed
     await page.evaluate(() => {
       const button = (name: string) =>
         [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!;
