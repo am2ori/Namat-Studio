@@ -18,6 +18,8 @@ export interface TextOnPage {
   toPage: (x: number, y: number) => [number, number];
   /** How far the page is turned on the screen: 0, 90, 180 or 270 degrees, clockwise. */
   rotation: number;
+  /** Where a whole item is drawn. */
+  boxOf: (index: number) => Box;
   /** `boxesOf` for this page. */
   boxesOf: (start: number, end: number) => Box[];
 }
@@ -30,7 +32,12 @@ const BELOW = 0.3;
  * Where the letters `from` to `to` begin and end inside their element, as parts of its length (0 to 1, the way the base line
  * runs). Only this is measured on the screen: the element is set in another font, so its size says nothing.
  */
-function partOfLength(element: HTMLElement | undefined, from: number, to: number, screenAngle: number) {
+export function partOfLength(
+  element: HTMLElement | undefined,
+  from: number,
+  to: number,
+  screenAngle: number
+) {
   const letters = element?.firstChild;
   const length = letters?.textContent?.length ?? 0;
   if (!element || !letters || (from === 0 && to >= length)) return [0, 1];
@@ -51,6 +58,23 @@ function partOfLength(element: HTMLElement | undefined, from: number, to: number
   return size ? [start / size, end / size] : [0, 1];
 }
 
+/** Where an item is drawn, or the part of its length that is given. */
+export function boxOfItem(
+  { items, toPage }: Pick<TextOnPage, 'items' | 'toPage'>,
+  index: number,
+  part: readonly number[] = [0, 1]
+): Box {
+  const { transform, width = 0 } = items[index];
+  const [a, b, c, d, x, y] = transform ?? [1, 0, 0, 1, 0, 0];
+  const length = width / (Math.hypot(a, b) || 1);
+  const corners = part.flatMap((at) =>
+    [ABOVE, -BELOW].map((up) => toPage(x + a * length * at + c * up, y + b * length * at + d * up))
+  );
+  const xs = corners.map(([px]) => px);
+  const ys = corners.map(([, py]) => py);
+  return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
+}
+
 /**
  * Where the characters `start` to `end` of the page text are drawn: one box for each line they stand on, also when the
  * PDF holds the words in single letters.
@@ -68,21 +92,9 @@ export function boxesOf(text: TextOnPage, start: number, end: number): Box[] {
     }
     if (index < 0) continue;
 
-    const { transform, width = 0 } = text.items[index];
-    const [a, b, c, d, x, y] = transform ?? [1, 0, 0, 1, 0, 0];
-    const length = width / (Math.hypot(a, b) || 1);
+    const [a, b] = text.items[index].transform ?? [1, 0];
     const angle = (Math.atan2(-b, a) * 180) / Math.PI + text.rotation;
-    const corners = partOfLength(text.elements[index], from, to, angle).flatMap((part) =>
-      [ABOVE, -BELOW].map((up) => text.toPage(x + a * length * part + c * up, y + b * length * part + d * up))
-    );
-    const xs = corners.map(([px]) => px);
-    const ys = corners.map(([, py]) => py);
-    const box = {
-      left: Math.min(...xs),
-      top: Math.min(...ys),
-      right: Math.max(...xs),
-      bottom: Math.max(...ys),
-    };
+    const box = boxOfItem(text, index, partOfLength(text.elements[index], from, to, angle));
 
     // the line runs from top to bottom or back
     const upright = Math.abs(b) > Math.abs(a);

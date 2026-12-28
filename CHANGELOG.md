@@ -16,6 +16,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
   next line.
 - The search mark lies on the word itself. In Arabic files it was often beside it, or only on a part of it.
 - Copied Arabic text reads as it does on the page. It came out with letters reversed, words joined or in the wrong order.
+- Selecting text with a quick movement of the mouse takes the first and the last letters of the line. They were often lost.
 - On a page that is turned, text can be selected where it stands, and search marks are on the words.
 
 ## [2.2.4] - 2026-12-28

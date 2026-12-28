@@ -3,10 +3,14 @@ import * as pdfjsLib from 'pdfjs-dist';
 import type { TextItem } from 'pdfjs-dist/types/src/display/api';
 import { findInText } from '../services/searchText';
 import type { TextOnPage } from '../services/searchMarks';
-import { steadySelection } from '../services/textSelection';
 
 // Only needed once a document is open.
-const loadPageText = () => Promise.all([import('../services/pageText'), import('../services/searchMarks')]);
+const loadPageText = () =>
+  Promise.all([
+    import('../services/pageText'),
+    import('../services/searchMarks'),
+    import('../services/textSelection'),
+  ]);
 
 interface PdfTextLayerProps {
   pdfDoc: pdfjsLib.PDFDocumentProxy;
@@ -86,7 +90,7 @@ export function PdfTextLayer({
 
     const render = async () => {
       try {
-        const [page, [{ readPageText }, { boxesOf }]] = await Promise.all([
+        const [page, [{ readPageText }, { boxesOf, boxOfItem }, { steadySelection }]] = await Promise.all([
           pdfDoc.getPage(pageNumber),
           loadPageText(),
         ]);
@@ -122,6 +126,7 @@ export function PdfTextLayer({
             return [px / flat.width, py / flat.height];
           },
           rotation: viewport.rotation,
+          boxOf: (index) => boxOfItem(text, index),
           boxesOf: (start, end) => boxesOf(text, start, end),
         };
         textRef.current = text;

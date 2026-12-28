@@ -89,6 +89,116 @@ for (const store of STORES) {
   });
 }
 
+test.describe('selecting with one quick movement of the mouse', () => {
+  test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
+
+  /** Presses at one place, is at the other one at the next movement already, and copies. */
+  async function dragAndCopy(page: Page, from: [number, number], to: [number, number]) {
+    await page.evaluate(() => navigator.clipboard.writeText('nothing'));
+    await page.mouse.move(...from);
+    await page.mouse.down();
+    await page.mouse.move(...to);
+    await page.mouse.up();
+    await page.keyboard.press('Control+c');
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).not.toBe('nothing');
+    return plain(await page.evaluate(() => navigator.clipboard.readText()));
+  }
+  const ends = async (page: Page, line: number) => {
+    const place = placeOf(LINES[line], line, LINES[line]);
+    return {
+      right: await onScreen(page, place.right - 1, place.baseLine - 5),
+      left: await onScreen(page, place.left + 1, place.baseLine - 5),
+      beyond: await onScreen(page, place.left - 30, place.baseLine - 5),
+    };
+  };
+
+  for (const store of STORES) {
+    test(`takes the first and the last letters too: ${store}`, async ({ page }) => {
+      await openPdf(page, twoPages(store), 'arabic.pdf', 2);
+      await expect(layer(page).locator('span').first()).toBeAttached();
+      const [second, third] = [await ends(page, 1), await ends(page, 2)];
+
+      expect(await dragAndCopy(page, second.right, second.left)).toBe(LINES[1]);
+      await page.mouse.click(...third.beyond); // lets go of it
+      expect(await page.evaluate(() => getSelection()!.isCollapsed)).toBe(true);
+      expect(await dragAndCopy(page, second.right, third.beyond)).toBe(`${LINES[1]}\n${LINES[2]}`);
+      await page.mouse.click(...second.beyond);
+      expect(await dragAndCopy(page, third.left, second.right)).toBe(`${LINES[1]}\n${LINES[2]}`);
+
+      // a part of a line, up to a word in its middle
+      const word = placeOf(LINES[1], 1, 'السنوي');
+      await page.mouse.click(...third.beyond);
+      expect(
+        await dragAndCopy(page, second.right, await onScreen(page, word.left + 1, word.baseLine - 5))
+      ).toBe('قيمة الإيجار السنوي');
+    });
+  }
+
+  test('goes on to the next page', async ({ page }) => {
+    await openPdf(page, twoPages('letters-from-left'), 'arabic.pdf', 2);
+    const other = page.locator('[data-page-number="2"] [data-testid="pdf-text-layer"]');
+    await expect(other.locator('span').first()).toBeAttached();
+    const { right } = await ends(page, 2);
+    const box = (await other.boundingBox())!;
+    const word = placeOf('صفحة أخرى عن الإيجار', 0, 'أخرى');
+    const to: [number, number] = [
+      box.x + ((word.left + 1) / PAGE.width) * box.width,
+      box.y + ((word.baseLine - 5) / PAGE.height) * box.height,
+    ];
+    expect(await dragAndCopy(page, right, to)).toBe(`${LINES[2]}\nصفحة أخرى`);
+  });
+
+  test('on a page that is turned', async ({ page }) => {
+    await openPdf(page, twoPages('letters-from-right'), 'arabic.pdf', 2);
+    await page.getByRole('button', { name: 'تدوير' }).first().click();
+    await expect
+      .poll(async () => {
+        const box = await page.locator('[data-page-number="1"] canvas').first().boundingBox();
+        return box ? box.height > box.width : false;
+      })
+      .toBe(true);
+    await expect(layer(page).locator('span').first()).toBeAttached();
+    const box = (await layer(page).boundingBox())!;
+    const word = placeOf(LINES[0], 0, 'إيجار وحدة');
+    const turned = (x: number): [number, number] => [
+      box.x + (1 - (word.baseLine - 5) / PAGE.height) * box.width,
+      box.y + (x / PAGE.width) * box.height,
+    ];
+    expect(await dragAndCopy(page, turned(word.right - 1), turned(word.left + 1))).toBe('إيجار وحدة');
+  });
+
+  test('the selection goes on when the page moves under a mouse that rests', async ({ page }) => {
+    await openPdf(page, twoPages('letters-from-left'), 'arabic.pdf', 2);
+    await expect(layer(page).locator('span').first()).toBeAttached();
+    const [first, second] = [await ends(page, 0), await ends(page, 1)];
+    await page.mouse.move(...first.right);
+    await page.mouse.down();
+    await page.mouse.move(...first.left);
+    // the page moves up by one line
+    await page.mouse.wheel(0, second.left[1] - first.left[1]);
+    const selected = () => page.evaluate(() => getSelection()!.toString().replace(/\s/g, '').length);
+    const letters = (count: number) => LINES.slice(0, count).join('').replace(/\s/g, '').length;
+    await expect.poll(selected).toBeGreaterThan(letters(1) + 5);
+    await page.mouse.up();
+    expect(await selected()).toBeGreaterThan(letters(1) + 5);
+    expect(await selected()).toBeLessThanOrEqual(letters(2));
+  });
+
+  test('a double click still selects a word, and Shift goes on from there', async ({ page }) => {
+    await openPdf(page, twoPages('lines'), 'arabic.pdf', 2);
+    await expect(layer(page).locator('span').first()).toBeAttached();
+    const selected = async () => (await page.evaluate(() => getSelection()!.toString())).trim();
+    const word = placeOf(LINES[0], 0, 'وحدة');
+    await page.mouse.dblclick(...(await onScreen(page, (word.left + word.right) / 2, word.baseLine - 5)));
+    expect(await selected()).toBe('وحدة');
+    const { left } = await ends(page, 0);
+    await page.keyboard.down('Shift');
+    await page.mouse.click(...left);
+    await page.keyboard.up('Shift');
+    expect(await selected()).toBe('وحدة سكنية');
+  });
+});
+
 test('a phrase that goes on in the next line gets a mark on each line', async ({ page }) => {
   await openPdf(page, twoPages('lines'), 'arabic.pdf', 2);
   await search(page, 'سكنية قيمة');

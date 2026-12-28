@@ -1,4 +1,6 @@
 import type { TextOnPage } from './searchMarks';
+import { selectedText } from './selectedText';
+import { placeAt, type Place } from './textPlace';
 
 /**
  * Keeps the selected text steady while the pointer is not exactly over a word.
@@ -77,7 +79,100 @@ export function selectedPageText(selection: Selection | null = document.getSelec
     .join('\n');
 }
 
+selectedText.of = selectedPageText;
+
+/** The place in the text of the page that lies at this point of the screen. */
+function placeOnPage(x: number, y: number): Place | null {
+  for (const [layer, text] of texts) {
+    const { left, top, right, bottom } = layer.getBoundingClientRect();
+    if (x >= left && x <= right && y >= top && y <= bottom) return placeAt(text, layer, x, y);
+  }
+  return null;
+}
+
+/** Holds a selection that is made with the mouse to where the mouse was pressed and where it is now. */
+function followMouse(signal: AbortSignal): () => void {
+  let pressed: { place: Place; x: number; y: number } | null = null;
+  let mouse: { x: number; y: number } | null = null; // once it has moved
+  let reached: Place | null = null;
+  let settled = '';
+
+  const nodes: Node[] = [];
+  const numberOf = (node: Node | null) => {
+    if (!node) return -1;
+    if (!nodes.includes(node)) nodes.push(node);
+    return nodes.indexOf(node);
+  };
+  const stateOf = (s: Selection) =>
+    [numberOf(s.anchorNode), s.anchorOffset, numberOf(s.focusNode), s.focusOffset].join();
+
+  const hold = () => {
+    const selection = document.getSelection();
+    if (!pressed || !mouse || !selection) return;
+    // Looked up each time: the page can also move under a mouse that rests at the edge of the window.
+    const place = placeOnPage(mouse.x, mouse.y) ?? reached;
+    if (!place) return;
+    const isSame = place.node === reached?.node && place.offset === reached.offset;
+    if (isSame && stateOf(selection) === settled) return;
+    reached = place;
+    selection.setBaseAndExtent(pressed.place.node, pressed.place.offset, place.node, place.offset);
+    settled = stateOf(selection); // as the browser tells it, so that this does not go round in circles
+  };
+  const forget = () => {
+    pressed = mouse = reached = null;
+    settled = '';
+    nodes.length = 0;
+  };
+
+  document.addEventListener(
+    'mousedown',
+    (event) => {
+      forget();
+      // A double click selects words, Shift goes on from before, and text that is selected already can be dragged away.
+      const onText = event.target instanceof Element && layerOf(event.target);
+      if (!onText || event.button !== 0 || event.detail !== 1 || event.shiftKey) return;
+      const place = placeOnPage(event.clientX, event.clientY);
+      const selection = document.getSelection();
+      const isSelected =
+        place &&
+        selection &&
+        !selection.isCollapsed &&
+        selection.getRangeAt(0).isPointInRange(place.node, place.offset);
+      if (place && !isSelected) pressed = { place, x: event.clientX, y: event.clientY };
+    },
+    { signal, capture: true }
+  );
+  document.addEventListener(
+    'mousemove',
+    (event) => {
+      if (!pressed) return;
+      if (!(event.buttons & 1)) return forget();
+      if (!mouse && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) < 3) return;
+      mouse = { x: event.clientX, y: event.clientY };
+      // After the browser is done with this movement: text that is selected before that counts as text to drag away.
+      window.setTimeout(hold);
+    },
+    { signal, capture: true }
+  );
+  document.addEventListener(
+    'mouseup',
+    () => {
+      hold();
+      forget();
+    },
+    { signal, capture: true }
+  );
+  document.addEventListener('scroll', hold, { signal, capture: true });
+  // Text that was not selected when the mouse was pressed is not dragged away.
+  document.addEventListener('dragstart', (event) => pressed && event.preventDefault(), {
+    signal,
+    capture: true,
+  });
+  return hold;
+}
+
 function listen(signal: AbortSignal): void {
+  const hold = followMouse(signal);
   let pointerIsDown = false;
   let previous: Range | null = null;
   const release = () => {
@@ -103,6 +198,7 @@ function listen(signal: AbortSignal): void {
   document.addEventListener(
     'selectionchange',
     () => {
+      hold();
       const selection = document.getSelection();
       if (!pointerIsDown || !selection?.rangeCount) {
         previous = null;
