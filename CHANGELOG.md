@@ -5,6 +5,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.5] - 2026-12-28
+
 ### Fixed
 
 - Search finds Arabic words in files that were made with Chrome, Word, InDesign and others. Many of these files hold a word
