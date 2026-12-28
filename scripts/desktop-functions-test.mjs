@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { PDFDocument, PDFName, PDFString, rgb } from 'pdf-lib';
+import { arabicPdf, placeOf, STORES } from '../tests/arabicPdf.ts';
 import { until } from './desktop/until.mjs';
 
 const option = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
@@ -550,6 +551,76 @@ check('copying text: selected on the page, and the whole page', async () => {
     /Hello page 1/.test(await computer.clipboard())
   );
 });
+
+for (const store of STORES) {
+  check(
+    `Arabic text that the file holds as ${store}: found, marked where it stands, copied as it reads`,
+    async () => {
+      const lines = ['دليل الأعمال والخدمات', 'قيمة الإيجار السنوي 38,500 ريال'];
+      const file = join(work, `عربي ${store}.pdf`);
+      writeFileSync(file, arabicPdf([lines, lines], store));
+      await start([file], { arabic: true });
+      await computer.press('Control+KeyF');
+      await until('the search box', 5, () =>
+        computer.page(() => /ابحث/.test(document.activeElement?.placeholder ?? ''))
+      );
+      for (const key of 'HGHULHG') await computer.press(`Key${key}`); // «الاعمال» on an Arabic keyboard
+      const typed = await computer.page(() => document.activeElement.value);
+      say(`«الاعمال» is typed, not «${typed}»`, typed === 'الاعمال');
+      await until('a result on each page', 10, () =>
+        computer.page(
+          () => document.querySelector('[data-testid="search-counter"]')?.innerText.trim() === '1 من 2'
+        )
+      );
+      const word = placeOf(lines[0], 0, 'الأعمال');
+      const place = await until('one mark on the first page', 5, () =>
+        computer.page(() => {
+          const page = document.querySelector('[data-page-number="1"]');
+          const found = page?.querySelectorAll('mark') ?? [];
+          if (found.length !== 1) return null;
+          const [mark, sheet] = [found[0], page.querySelector('canvas')].map((el) =>
+            el.getBoundingClientRect()
+          );
+          const scale = sheet.width / 500;
+          return { left: (mark.left - sheet.left) / scale, right: (mark.right - sheet.left) / scale };
+        })
+      );
+      const off = Math.max(Math.abs(place.left - word.left), Math.abs(place.right - word.right));
+      say(`the mark lies on the word, not ${off.toFixed(1)} points beside it`, off < 6);
+      await computer.press('Escape');
+
+      const second = placeOf(lines[1], 1, lines[1]);
+      let seen;
+      const line = await until('the second line, at rest', 10, async () => {
+        const sheet = await computer.page(() => {
+          const r = document.querySelector('[data-page-number="1"] canvas')?.getBoundingClientRect();
+          const ready = document.querySelector('[data-page-number="1"] .textLayer span');
+          return r && ready && r.width > 50 ? { left: r.left, top: r.top, scale: r.width / 500 } : null;
+        });
+        const atRest = sheet && JSON.stringify(sheet) === seen;
+        seen = JSON.stringify(sheet);
+        return (
+          atRest && {
+            left: sheet.left + second.left * sheet.scale,
+            right: sheet.left + second.right * sheet.scale,
+            y: sheet.top + (second.baseLine - 5) * sheet.scale,
+          }
+        );
+      });
+      await computer.emptyClipboard();
+      await computer.select({ x: line.right - 2, y: line.y }, { x: line.left + 1, y: line.y });
+      await computer.press('Control+KeyC');
+      let copied;
+      await until('the line on the clipboard', 5, async () => {
+        copied = (await computer.clipboard()).trim();
+        return copied.length > 5;
+      });
+      const plain = copied.replace(/ی/g, 'ي').replace(/ک/g, 'ك').replace(/ھ/g, 'ه');
+      say(`the copied line reads like the page, not «${copied}»`, plain === lines[1]);
+    },
+    'no Arabic word is found'
+  );
+}
 
 check(
   'copy, paste, cut, select all and undo in a text box, Arabic keyboard',
