@@ -5,6 +5,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.4] - 2026-12-28
+
 ### Added
 
 - Ctrl+N creates a new blank document (desktop app). F3 and Ctrl+G go to the next search result, with Shift to the
