@@ -35,18 +35,22 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONObject
 
 /**
- * What the Android app does with files; the agreement is `src/platform/nativeDocument.ts`. All file work runs on one
- * thread of its own, one call after the other.
+ * What the Android app does with files; the agreement is `src/platform/nativeDocument.ts`. No file work runs on the
+ * main thread. Writing into the user's documents has a thread of its own: a slow provider makes a save wait, and
+ * opening another document must not wait with it.
  */
 @CapacitorPlugin(name = "NamatDocument")
 class NamatDocumentPlugin : Plugin() {
 
     private val work = Executors.newSingleThreadExecutor()
+    private val saver = Executors.newSingleThreadExecutor()
 
     private lateinit var own: File
     private lateinit var copies: File
@@ -70,8 +74,16 @@ class NamatDocumentPlugin : Plugin() {
         saves = SafeSave(File(own, "journals"))
         pendingFile = File(own, "pending.json")
         kept = Kept(File(own, "kept"))
-        // First in the queue: whatever the last run left unfinished is ended before anything new begins.
-        work.execute { startUp() }
+        // First in both queues: whatever the last run left unfinished is ended before anything new begins.
+        val started = CountDownLatch(1)
+        saver.execute {
+            try {
+                startUp()
+            } finally {
+                started.countDown()
+            }
+        }
+        work.execute { started.await() }
     }
 
     private fun startUp() {
@@ -247,8 +259,8 @@ class NamatDocumentPlugin : Plugin() {
 
     // ---- calls of the page ---------------------------------------------------------------------------------------
 
-    private fun background(call: PluginCall, job: () -> Unit) {
-        work.execute {
+    private fun background(call: PluginCall, on: ExecutorService = work, job: () -> Unit) {
+        on.execute {
             try {
                 job()
             } catch (error: Exception) {
@@ -432,7 +444,7 @@ class NamatDocumentPlugin : Plugin() {
     // ---- saving --------------------------------------------------------------------------------------------------
 
     @PluginMethod
-    fun overwrite(call: PluginCall) = background(call) {
+    fun overwrite(call: PluginCall) = background(call, saver) {
         val content = stages.complete(required(call, "stage"))
         val known = registry.byRef(required(call, "ref"))
         val uri = known?.let { Uri.parse(it.uri) }
@@ -476,7 +488,7 @@ class NamatDocumentPlugin : Plugin() {
     private fun placeChosen(call: PluginCall?, result: ActivityResult) {
         val uri = result.data?.data.takeIf { result.resultCode == Activity.RESULT_OK }
         val flags = result.data?.flags ?: 0
-        work.execute {
+        saver.execute {
             val stage = pending()?.optString("stage")
             pendingFile.delete()
             try {

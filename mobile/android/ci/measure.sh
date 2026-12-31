@@ -22,4 +22,7 @@ for f in $files; do
 done
 kill "$logcat"
 adb pull /sdcard/namat-e2e "$out/evidence" >/dev/null 2>&1 || true
+# how a large native copy can be read in pieces: Range requests against one blob
+python3 -I ci/probe.py 300 500 2>&1 | tee "$out/probe.txt"
+
 grep NAMAT-MEASURE "$out/logcat.txt" | sed 's/^.*NAMAT-MEASURE *: //' | tee "$out/measure.txt"

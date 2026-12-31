@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.Process
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.system.Os
+import android.system.OsConstants
 import android.util.Log
 import java.io.FileNotFoundException
 import java.io.FilterOutputStream
@@ -17,13 +19,25 @@ import java.io.SyncFailedException
 /** A `content://` document, read and written through the content resolver. */
 class UriTarget(private val context: Context, private val uri: Uri) : Target {
 
+    override fun size(): Long? = context.contentResolver
+        .query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+        ?.use {
+            val column = it.getColumnIndex(OpenableColumns.SIZE)
+            if (column >= 0 && it.moveToFirst() && !it.isNull(column)) it.getLong(column) else null
+        }
+
     override fun openRead(): InputStream =
         context.contentResolver.openInputStream(uri) ?: throw FileNotFoundException("The provider gave no stream")
+
+    override var storesLater = false
+        private set
 
     override fun openWrite(): OutputStream {
         // "wt" empties the file. Providers that ignore it are cut to size afterwards where the file allows it.
         val descriptor = context.contentResolver.openFileDescriptor(uri, "wt")
             ?: throw FileNotFoundException("The provider gave no stream")
+        val type = runCatching { Os.fstat(descriptor.fileDescriptor).st_mode }.getOrDefault(0)
+        storesLater = OsConstants.S_ISFIFO(type) || OsConstants.S_ISSOCK(type)
         val stream = android.os.ParcelFileDescriptor.AutoCloseOutputStream(descriptor)
         return object : FilterOutputStream(stream) {
             private var written = 0L

@@ -18,6 +18,7 @@ import kotlin.concurrent.thread
  * - `refusing.pdf`: says it can, and refuses when somebody tries.
  * - `once.pdf`: can be read once; after that the permission is gone.
  * - `slow.pdf`: a longer document whose first write stops after a few bytes.
+ * - `cloud.pdf`: a longer document that is stored twenty seconds after it was written.
  *
  * Their content is kept in this app's external folder, where the test reads it.
  */
@@ -33,7 +34,7 @@ class TestDocuments : DocumentsProvider() {
         val file = File(folder, id)
         if (!file.exists()) {
             // the slow one has to be more than a pipe holds
-            val content = if (id == "slow.pdf") "long.pdf" else "multi-page.pdf"
+            val content = if (id == "slow.pdf" || id == "cloud.pdf") "long.pdf" else "multi-page.pdf"
             context!!.assets.open(content).use { source -> file.outputStream().use { source.copyTo(it) } }
         }
         return file
@@ -80,6 +81,7 @@ class TestDocuments : DocumentsProvider() {
             stalled = true
             return stalling(file)
         }
+        if (id == "cloud.pdf" && writing) return later(file)
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.parseMode(mode))
     }
 
@@ -100,7 +102,21 @@ class TestDocuments : DocumentsProvider() {
         return write
     }
 
+    /** As a cloud: takes the bytes through a pipe, and only after twenty seconds are they stored. */
+    private fun later(file: File): ParcelFileDescriptor {
+        val (read, write) = ParcelFileDescriptor.createPipe()
+        thread {
+            Thread.sleep(20_000)
+            val part = File(file.parentFile, "${file.name}.part")
+            ParcelFileDescriptor.AutoCloseInputStream(read).use { incoming ->
+                part.outputStream().use { incoming.copyTo(it) }
+            }
+            part.renameTo(file)
+        }
+        return write
+    }
+
     companion object {
-        val NAMES = listOf("writable.pdf", "readonly.pdf", "refusing.pdf", "once.pdf", "slow.pdf")
+        val NAMES = listOf("writable.pdf", "readonly.pdf", "refusing.pdf", "once.pdf", "slow.pdf", "cloud.pdf")
     }
 }
