@@ -158,7 +158,7 @@ class Phone {
     }
 
     private fun tapLabel(pattern: Pattern, what: String) {
-        repeat(5) {
+        for (attempt in 1..5) {
             try {
                 (waitLabel(pattern) ?: break).click()
                 return
