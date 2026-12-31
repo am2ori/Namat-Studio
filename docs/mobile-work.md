@@ -44,7 +44,7 @@ The apps need Node 24 (`/opt/node24/bin` in the cloud sessions): `cd mobile && n
    swallowed errors. A cause that is not understood is reported as such.
 7. **Small commits** with plain words about what changed for the user, ending with the co-author line you were given and
    nothing about sessions or people. The repository is public: no personal data, keys or addresses, not in tests or
-   pictures either. Sample documents use invented people.
+   pictures either (the one public key is named in `mobile-plan.md`). Sample documents use invented people.
 8. **Only your own branch.** Never `main`, no tags, no releases, no pull requests, no comments on GitHub. Never touch the
    websites of the two stores. Refused actions are reported, not worked around.
 9. **Machines on GitHub:** a workflow outside `main` cannot be started by hand. Give yours `workflow_dispatch` and `push`
