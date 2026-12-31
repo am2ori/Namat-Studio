@@ -5,9 +5,10 @@
 import { readContent } from '../services/pdfContent';
 import { flushSync } from 'react-dom';
 import type { DocSnapshot } from '../types/pdf';
+import type { PageEdit } from '../services/pdfWriter';
 import type { DocumentSession } from '../hooks/useDocumentSession';
 import {
-  loadPdfWriter,
+  loadWriterHost,
   remapAnnotationsOnPageDuplicate,
   rotateAnnotationsForPage,
   rotateFormFieldsForPage,
@@ -15,11 +16,8 @@ import {
 import { showToast, useUiStore } from '../state/uiStore';
 
 type Edits = Pick<DocSnapshot, 'annotations' | 'formFields'>;
-type Writer = Awaited<ReturnType<typeof loadPdfWriter>>;
-type PdfDocument = Awaited<ReturnType<Writer['openUnlocked']>>;
-
 interface Batch {
-  apply: (doc: PdfDocument) => Promise<void> | void;
+  edit: PageEdit;
   remap: (edits: Edits) => Edits;
   message: [arabic: string, english: string];
 }
@@ -31,10 +29,13 @@ export function usePageBatch(session: DocumentSession, recordHistory: (before: D
       try {
         const batch = make(open.totalPages);
         if (!batch) return;
-        const { openUnlocked, saveWithoutLeftovers } = await loadPdfWriter();
-        const doc = await openUnlocked(await readContent(open.pdfBytes), open.password);
-        await batch.apply(doc);
-        const bytes = await saveWithoutLeftovers(doc);
+        const { runWriter } = await loadWriterHost();
+        const given = await readContent(open.pdfBytes);
+        const bytes = await runWriter(
+          'editPages',
+          [given, open.password, batch.edit],
+          open.pdfBytes === given ? [] : [given]
+        );
         let before: DocSnapshot | null = null;
         const shown = await session.replaceActiveDocument(bytes, (edits) => {
           before = { pdfBytes: open.pdfBytes, ...edits };
@@ -55,13 +56,7 @@ export function usePageBatch(session: DocumentSession, recordHistory: (before: D
   return {
     rotate: (pages: number[], delta: 90 | -90) =>
       run(() => ({
-        apply: async (doc) => {
-          const { degrees } = await (await loadPdfWriter()).loadPdfLib();
-          for (const n of pages) {
-            const page = doc.getPage(n - 1);
-            page.setRotation(degrees((page.getRotation().angle + delta + 360) % 360));
-          }
-        },
+        edit: { kind: 'rotate', pages, delta },
         remap: (edits) =>
           pages.reduce(
             (e, n) => ({
@@ -75,12 +70,7 @@ export function usePageBatch(session: DocumentSession, recordHistory: (before: D
 
     duplicate: (pages: number[]) =>
       run(() => ({
-        apply: async (doc) => {
-          for (const n of fromEnd(pages)) {
-            const [copy] = await doc.copyPages(doc, [n - 1]);
-            doc.insertPage(n, copy);
-          }
-        },
+        edit: { kind: 'duplicate', pages },
         remap: (edits) =>
           fromEnd(pages).reduce(
             (e, n) => ({
@@ -103,7 +93,7 @@ export function usePageBatch(session: DocumentSession, recordHistory: (before: D
               pageNumber: item.pageNumber - pages.filter((n) => n < item.pageNumber).length,
             }));
         return {
-          apply: (doc) => fromEnd(pages).forEach((n) => doc.removePage(n - 1)),
+          edit: { kind: 'remove', pages },
           remap: ({ annotations, formFields }) => ({
             annotations: without(annotations),
             formFields: without(formFields),

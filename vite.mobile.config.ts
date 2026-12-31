@@ -52,6 +52,9 @@ export default defineConfig({
   define: { ...APP_DEFINES, __MOBILE__: 'true' },
   // postcss.config.js lies above this build's root and is not found from there: without it no style is generated.
   css: { postcss: __dirname },
+  // The PDF writer's worker loads pdf-lib when it needs it, as the page does: that takes module workers.
+  // The same chunk names as the page's, so that what is looked at by name (libraries of others) is found.
+  worker: { format: 'es', rollupOptions: { output: { manualChunks } } },
   build: {
     outDir: resolve(__dirname, 'dist-mobile'),
     emptyOutDir: true,
