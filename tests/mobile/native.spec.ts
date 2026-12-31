@@ -327,6 +327,8 @@ test('unsaved work that cannot be read stays listed, and the file is shown as it
   samples,
 }) => {
   await start(page, 'en');
+  // no draft can stand in: there is no room for one
+  phoneOf(page).faults.keepDraft = 'NO_SPACE';
   await openSample(page, 'en', samples, 'private.pdf');
   await press(page, 'More');
   await press(page, 'Rotate this page');
@@ -356,4 +358,79 @@ test('unsaved work that cannot be read stays listed, and the file is shown as it
   await expect(state(page)).toHaveText('Nothing to save');
   await expect.poll(async () => (await copies(page)).length).toBe(1);
   await expect.poll(() => unsavedEntry(page)).toBe(true);
+});
+
+/** The system empties the web view's storage, or the person's "clear cache" does more than it says. */
+const emptyWebStorage = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const gone = indexedDB.deleteDatabase('uts_pdf_studio_db');
+        gone.onsuccess = () => resolve();
+        gone.onerror = () => reject(gone.error);
+      })
+  );
+
+test('unsaved work comes back after the web view’s storage was emptied', async ({ page, samples }) => {
+  await start(page, 'en');
+  const phone = phoneOf(page);
+  await openSample(page, 'en', samples, 'private.pdf');
+  await change(page);
+  await expect.poll(() => phone.drafts.size).toBe(1);
+
+  await emptyWebStorage(page);
+  await page.reload();
+  await page.locator('main li > button').first().click();
+
+  await expect(marks(page)).toHaveCount(1);
+  await expect(state(page)).toHaveText('Unsaved changes');
+  await save(page);
+  await expect(state(page)).toHaveText('Nothing to save');
+  await expect.poll(() => phone.drafts.size).toBe(0);
+});
+
+test('unsaved work on a file that is gone opens from the draft', async ({ page, samples }) => {
+  await start(page, 'en');
+  const phone = phoneOf(page);
+  await openSample(page, 'en', samples, 'private.pdf');
+  await change(page);
+  await expect.poll(() => phone.drafts.size).toBe(1);
+
+  await page.reload();
+  await listed(page);
+  phone.faults.reopen = 'UNREADABLE';
+  await page.locator('main li > button').first().click();
+
+  await expect(marks(page)).toHaveCount(1);
+  await expect(page.getByTestId('page-chip')).toBeVisible();
+});
+
+test('a change is in the draft as soon as the app is put away, and removing the file drops it', async ({
+  page,
+  samples,
+}) => {
+  await start(page, 'en');
+  const phone = phoneOf(page);
+  await openSample(page, 'en', samples, 'private.pdf');
+  await press(page, 'More');
+  await press(page, 'Rotate this page');
+  await page.keyboard.press('Escape');
+  await expect.poll(() => phone.drafts.size).toBe(1);
+  const first = Buffer.from([...phone.drafts.values()][0].bytes);
+
+  // Changed pages wait ten seconds to be sent, unless the app is put away.
+  await expect(toast(page)).toHaveCount(0);
+  await press(page, 'More');
+  await press(page, 'Rotate this page');
+  await expect(toast(page)).toContainText('Rotated');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  await expect
+    .poll(() => Buffer.from([...phone.drafts.values()][0].bytes).equals(first), { timeout: 5_000 })
+    .toBe(false);
+
+  await press(page, 'Back to files');
+  await page.getByRole('button', { name: /^Options for/ }).click();
+  await press(page, 'Remove from the list');
+  await expect.poll(() => phone.drafts.size).toBe(0);
 });

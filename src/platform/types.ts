@@ -142,6 +142,17 @@ export interface MobileShell {
   keep(key: string, value: string | null): Promise<void>;
   /** What was kept, or `null`. */
   kept(key: string): Promise<string | null>;
+  readonly drafts: DraftStore;
+}
+
+/** Phones: copies of unsaved work in the app's own files, one for each entry of "Recent files" that needs one. */
+export interface DraftStore {
+  /** `bytes` null: the content stays and only `meta` is replaced; rejects with `NO_CONTENT` when there is none yet. */
+  keep(id: string, meta: string, bytes: Uint8Array | null): Promise<void>;
+  drop(ids: string[]): Promise<void>;
+  list(): Promise<{ id: string; meta: string }[]>;
+  /** The content of one draft; undefined when there is none. */
+  read(id: string): Promise<Uint8Array | undefined>;
 }
 
 /** One page of a document, drawn for the printer. */

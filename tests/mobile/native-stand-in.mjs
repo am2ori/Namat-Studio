@@ -18,6 +18,8 @@ export async function installNative(page) {
     nextFailed: [],
     /** What the picture picker hands over: `{ name, bytes }`. Null: the person goes back. */
     picture: null,
+    /** The drafts of unsaved work: id -> { meta, bytes, changedAt }. */
+    drafts: new Map(),
     /** What `keep` was given. */
     kept: new Map(),
     /** What the page said about "back". */
@@ -118,9 +120,19 @@ export async function installNative(page) {
       phone.printed.push({ bytes: bytesOf(stage) });
       return { status: 'printed' };
     },
-    keepDraft: () => undefined,
-    drafts: () => ({ drafts: [] }),
-    dropDrafts: () => undefined,
+    keepDraft: ({ stage, id, meta }) => {
+      const bytes = stage ? bytesOf(stage) : phone.drafts.get(id)?.bytes;
+      if (!bytes) throw Object.assign(new Error('NO_CONTENT'), { code: 'NO_CONTENT' });
+      phone.drafts.set(id, { meta, bytes, changedAt: Date.now() });
+    },
+    drafts: () => ({
+      drafts: [...phone.drafts].map(([id, { meta, bytes, changedAt }]) => {
+        const copy = String(++count);
+        copies.set(copy, bytes);
+        return { id, meta, url: `/__native/${copy}`, size: bytes.length, changedAt };
+      }),
+    }),
+    dropDrafts: ({ ids }) => void ids.forEach((id) => phone.drafts.delete(id)),
     keep: ({ key, value }) => void (value === null ? phone.kept.delete(key) : phone.kept.set(key, value)),
     kept: ({ key }) => ({ value: phone.kept.get(key) ?? null }),
     toggleBackButtonHandler: ({ enabled }) => void (phone.canGoBack = enabled),
@@ -138,7 +150,12 @@ export async function installNative(page) {
     const fault = phone.faults[method];
     if (fault === 'cancelled' || fault === 'not-writable') return { answer: { status: fault } };
     if (fault) return { error: fault };
-    return { answer: methods[method](options ?? {}) };
+    try {
+      return { answer: methods[method](options ?? {}) };
+    } catch (error) {
+      if (!error.code) throw error;
+      return { error: error.code };
+    }
   });
   await page.addInitScript((names) => {
     const listeners = [];

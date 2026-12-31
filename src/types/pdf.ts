@@ -179,6 +179,8 @@ export interface RecentPdfFileRecord {
   totalPages: number;
   lastPage: number;
   lastOpenedAt: number;
+  /** When the entry was last written, in milliseconds. Phones compare it with the same value in the draft. */
+  writtenAt?: number;
   fileSize: number;
   thumbnailDataUrl?: string;
   /** Left out where the file itself can be opened again (see `OpenPdfDocumentTab.contentInFile`). */

@@ -106,6 +106,24 @@ export class MobileNativePlatform implements PlatformAdapter {
     },
     keep: (key, value) => this.native.keep({ key, value }),
     kept: async (key) => (await this.native.kept({ key })).value,
+    drafts: {
+      keep: (id, meta, bytes) =>
+        bytes
+          ? this.withStage(bytes, (stage) => this.native.keepDraft({ stage, id, meta }))
+          : this.native.keepDraft({ id, meta }),
+      drop: (ids) => this.native.dropDrafts({ ids }),
+      list: async () => (await this.native.drafts()).drafts.map(({ id, meta }) => ({ id, meta })),
+      read: async (id) => {
+        const draft = (await this.native.drafts()).drafts.find((d) => d.id === id);
+        if (!draft) return undefined;
+        const response = await fetch(draft.url);
+        if (!response.ok) throw new Error(`Could not read a draft (${response.status})`);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        if (bytes.length !== draft.size)
+          throw new Error(`A draft of ${draft.size} bytes gave ${bytes.length}`);
+        return bytes;
+      },
+    },
   };
 
   readonly files: KnownFiles = {
