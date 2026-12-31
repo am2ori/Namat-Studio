@@ -318,7 +318,10 @@ export function useDocumentSession() {
     ].map(outsideFormOf);
     inUseRef.current = new Set(contents);
     contents.forEach((content) => isNativeContent(content) && adoptCopy(content));
-    void writeInTurnRef.current?.(async () => releaseUnused(inUseRef.current));
+    // Neither what stands on a copy now nor what does when it is this job's turn: a document that is closed meanwhile is
+    // still to be written, and one that is opened meanwhile is new.
+    const now = inUseRef.current;
+    void writeInTurnRef.current?.(async () => releaseUnused(new Set([...now, ...inUseRef.current])));
   }, [pdfBytes, history, openDocs]);
 
   // Keep active tab synced inside openDocs array whenever active state changes
@@ -987,11 +990,15 @@ export function useDocumentSession() {
     }
     setOpenDocs((prev) => prev.filter((d) => !ids.includes(d.id)));
     // The entry in "Recent files" gets the final state now: its regular update waits a moment after each change.
-    for (const tab of closing) {
-      if (!recentIdByTabRef.current.has(tab.id)) continue;
-      await rememberTab(tab, { asSaved: options.discardChanges });
-      recentIdByTabRef.current.delete(tab.id);
-    }
+    // All of them take their turn at once, before what they were read from may go.
+    await Promise.all(
+      closing
+        .filter((tab) => recentIdByTabRef.current.has(tab.id))
+        .map(async (tab) => {
+          await rememberTab(tab, { asSaved: options.discardChanges });
+          recentIdByTabRef.current.delete(tab.id);
+        })
+    );
     void refreshRecentFiles();
   };
 
