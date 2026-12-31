@@ -1,0 +1,351 @@
+import Capacitor
+import NamatDocumentCore
+import UIKit
+import UniformTypeIdentifiers
+
+/// The iPhone and iPad half of src/platform/nativeDocument.ts.
+@objc(NamatDocumentPlugin)
+public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "NamatDocumentPlugin"
+    public let jsName = "NamatDocument"
+    public let pluginMethods: [CAPPluginMethod] = [
+        "pick", "takeWaiting", "reopen", "forget", "release", "beginStage", "appendStage", "dropStage",
+        "overwrite", "saveAs", "share", "print", "keepDraft", "drafts", "dropDrafts", "openExternal"
+    ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
+
+    private var documents: NamatDocuments { NamatDocuments.shared }
+    /// The dialog of the system that is open, if any. Main thread.
+    private var dialog: Dialog?
+
+    override public func load() {
+        DispatchQueue.main.async { self.documents.plugin = self }
+    }
+
+    // MARK: - Opening
+
+    @objc func pick(_ call: CAPPluginCall) {
+        let multiple = call.getBool("multiple") ?? false
+        DispatchQueue.main.async {
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.pdf])
+            picker.allowsMultipleSelection = multiple
+            self.present(picker, for: call) { urls in
+                guard let urls = urls else { return call.resolve(["documents": [], "failed": []]) }
+                // Held until read: the permission belongs to these very URLs.
+                let scoped = urls.filter { $0.startAccessingSecurityScopedResource() }
+                self.documents.queue.async {
+                    defer { scoped.forEach { $0.stopAccessingSecurityScopedResource() } }
+                    var opened: [DocumentInfo] = []
+                    var failed: [String] = []
+                    var first: DocumentError?
+                    for url in urls {
+                        do {
+                            opened.append(try self.documents.store.open(url, inPlace: true))
+                        } catch {
+                            first = first ?? DocumentError.from(error)
+                            failed.append(url.lastPathComponent)
+                        }
+                    }
+                    if opened.isEmpty, let error = first { return call.reject(error) }
+                    DispatchQueue.main.async {
+                        call.resolve(["documents": opened.map(self.json), "failed": failed])
+                    }
+                }
+            }
+        }
+    }
+
+    @objc func takeWaiting(_ call: CAPPluginCall) {
+        // Behind the reading of whatever has arrived, so that nothing is still on its way when the answer goes out.
+        documents.queue.async {
+            DispatchQueue.main.async {
+                call.resolve(self.json(self.documents.arrivals.take()))
+            }
+        }
+    }
+
+    /// Main thread. Returns what nobody listens for.
+    func deliver(_ batch: Arrivals<DocumentInfo>.Batch) -> Arrivals<DocumentInfo>.Batch? {
+        guard hasListeners("documentsArrived") else { return batch }
+        notifyListeners("documentsArrived", data: json(batch))
+        return nil
+    }
+
+    @objc func reopen(_ call: CAPPluginCall) {
+        onFileQueue(call) {
+            let ref = try call.required("ref")
+            guard let info = try self.documents.store.reopen(ref) else { return ["status": "missing"] }
+            return ["status": "opened", "document": self.json(info)]
+        }
+    }
+
+    @objc func forget(_ call: CAPPluginCall) {
+        let refs = call.getArray("refs", String.self)
+        onFileQueue(call) {
+            try self.documents.store.forget(refs)
+            return [:]
+        }
+    }
+
+    @objc func release(_ call: CAPPluginCall) {
+        onFileQueue(call) {
+            self.documents.store.release(try call.required("ref"))
+            return [:]
+        }
+    }
+
+    // MARK: - Stages
+
+    @objc func beginStage(_ call: CAPPluginCall) {
+        onFileQueue(call) {
+            guard let size = call.getInt("size") else { throw DocumentError(.failed, "size is missing") }
+            return ["stage": try self.documents.stages.begin(size: size)]
+        }
+    }
+
+    @objc func appendStage(_ call: CAPPluginCall) {
+        onFileQueue(call) {
+            try self.documents.stages.append(try call.required("stage"), base64: try call.required("base64"))
+            return [:]
+        }
+    }
+
+    @objc func dropStage(_ call: CAPPluginCall) {
+        onFileQueue(call) {
+            self.documents.stages.drop(try call.required("stage"))
+            return [:]
+        }
+    }
+
+    // MARK: - Saving
+
+    @objc func overwrite(_ call: CAPPluginCall) {
+        onFileQueue(call) {
+            let stage = try self.documents.stages.complete(try call.required("stage"))
+            let ref = try call.required("ref")
+            guard let info = try self.documents.store.overwrite(ref, with: stage, beforeSwap: TestHooks.beforeSwap) else {
+                return ["status": "not-writable"]
+            }
+            return ["status": "saved", "document": self.json(info)]
+        }
+    }
+
+    @objc func saveAs(_ call: CAPPluginCall) {
+        documents.queue.async {
+            do {
+                let stage = try self.documents.stages.complete(try call.required("stage"))
+                // The dialog moves what it gets, so it gets a copy under the wanted name.
+                let outgoing = try self.documents.outgoing(stage, name: try call.required("name"))
+                DispatchQueue.main.async {
+                    let picker = UIDocumentPickerViewController(forExporting: [outgoing], asCopy: false)
+                    self.present(picker, for: call) { urls in
+                        guard let destination = urls?.first else { return call.resolve(["status": "cancelled"]) }
+                        let accessing = destination.startAccessingSecurityScopedResource()
+                        self.onFileQueue(call) {
+                            defer { if accessing { destination.stopAccessingSecurityScopedResource() } }
+                            let info = try self.documents.store.adopt(destination, stage: stage)
+                            return ["status": "saved", "document": self.json(info)]
+                        }
+                    }
+                }
+            } catch {
+                call.reject(DocumentError.from(error))
+            }
+        }
+    }
+
+    // MARK: - Out of the app
+
+    @objc func share(_ call: CAPPluginCall) {
+        documents.queue.async {
+            do {
+                let stage = try self.documents.stages.complete(try call.required("stage"))
+                let file = try self.documents.outgoing(stage, name: try call.required("name"))
+                DispatchQueue.main.async {
+                    guard let presenter = self.presenter() else { return call.reject(.busy) }
+                    let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+                    sheet.completionWithItemsHandler = { _, completed, _, error in
+                        if let error = error { return call.reject(DocumentError.from(error)) }
+                        call.resolve(["status": completed ? "shared" : "cancelled"])
+                    }
+                    // On iPad the sheet is a popover and needs a place to point at.
+                    sheet.popoverPresentationController?.sourceView = presenter.view
+                    sheet.popoverPresentationController?.sourceRect = presenter.view.bounds.middle
+                    sheet.popoverPresentationController?.permittedArrowDirections = []
+                    presenter.present(sheet, animated: true)
+                }
+            } catch {
+                call.reject(DocumentError.from(error))
+            }
+        }
+    }
+
+    @objc func print(_ call: CAPPluginCall) {
+        documents.queue.async {
+            do {
+                let stage = try self.documents.stages.complete(try call.required("stage"))
+                let job = try call.required("jobName")
+                let file = try self.documents.outgoing(stage, name: job.lowercased().hasSuffix(".pdf") ? job : job + ".pdf")
+                DispatchQueue.main.async { self.showPrintDialog(call, file: file, job: job) }
+            } catch {
+                call.reject(DocumentError.from(error))
+            }
+        }
+    }
+
+    private func showPrintDialog(_ call: CAPPluginCall, file: URL, job: String) {
+        guard UIPrintInteractionController.isPrintingAvailable else {
+            return call.reject(DocumentError(.noPrinter, "This device cannot print"))
+        }
+        guard UIPrintInteractionController.canPrint(file) else {
+            return call.reject(DocumentError(.failed, "The system cannot print this file"))
+        }
+        guard let presenter = presenter() else { return call.reject(.busy) }
+        let controller = UIPrintInteractionController.shared
+        let info = UIPrintInfo(dictionary: nil)
+        info.jobName = job
+        info.outputType = .general
+        controller.printInfo = info
+        controller.printingItem = file
+        let finished: UIPrintInteractionController.CompletionHandler = { _, completed, error in
+            if let error = error { return call.reject(DocumentError.from(error)) }
+            call.resolve(["status": completed ? "printed" : "cancelled"])
+        }
+        let shown = UIDevice.current.userInterfaceIdiom == .pad
+            ? controller.present(from: presenter.view.bounds.middle, in: presenter.view, animated: true,
+                                 completionHandler: finished)
+            : controller.present(animated: true, completionHandler: finished)
+        if !shown { call.reject(DocumentError(.failed, "The print dialog did not open")) }
+    }
+
+    @objc func openExternal(_ call: CAPPluginCall) {
+        guard let text = call.getString("url"), let url = URL(string: text),
+              ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") else {
+            return call.reject(DocumentError(.failed, "Only web pages and mail addresses are opened"))
+        }
+        DispatchQueue.main.async {
+            UIApplication.shared.open(url, options: [:]) { opened in
+                if opened { return call.resolve() }
+                call.reject(DocumentError(.failed, "Nothing on this device opens \(text)"))
+            }
+        }
+    }
+
+    // MARK: - Drafts
+
+    @objc func keepDraft(_ call: CAPPluginCall) {
+        onFileQueue(call) {
+            let stage = try self.documents.stages.complete(try call.required("stage"))
+            try self.documents.drafts.keep(id: try call.required("id"), meta: try call.required("meta"), content: stage)
+            return [:]
+        }
+    }
+
+    @objc func drafts(_ call: CAPPluginCall) {
+        onFileQueue(call) {
+            let list: [[String: Any]] = try self.documents.drafts.list().map { draft in
+                ["id": draft.id, "meta": draft.meta, "size": draft.size, "changedAt": Int(draft.changedAt),
+                 "url": self.address(.drafts, draft.folder, Drafts.contentName)]
+            }
+            return ["drafts": list]
+        }
+    }
+
+    @objc func dropDrafts(_ call: CAPPluginCall) {
+        let ids = call.getArray("ids", String.self)
+        onFileQueue(call) {
+            guard let ids = ids else { throw DocumentError(.failed, "ids is missing") }
+            try self.documents.drafts.drop(ids: ids)
+            return [:]
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func onFileQueue(_ call: CAPPluginCall, _ work: @escaping () throws -> [String: Any]) {
+        documents.queue.async {
+            do {
+                call.resolve(try work())
+            } catch {
+                call.reject(DocumentError.from(error))
+            }
+        }
+    }
+
+    private func presenter() -> UIViewController? {
+        guard dialog == nil, let root = bridge?.viewController, root.presentedViewController == nil else { return nil }
+        return root
+    }
+
+    private func present(_ picker: UIDocumentPickerViewController, for call: CAPPluginCall,
+                         then: @escaping ([URL]?) -> Void) {
+        guard let presenter = presenter() else { return call.reject(.busy) }
+        let dialog = Dialog { [weak self] urls in
+            self?.dialog = nil
+            then(urls)
+        }
+        self.dialog = dialog
+        picker.delegate = dialog
+        presenter.present(picker, animated: true)
+        picker.presentationController?.delegate = dialog
+    }
+
+    private func address(_ area: DocumentURL.Area, _ folder: String, _ name: String) -> String {
+        let origin = bridge?.config.localURL ?? URL(string: "capacitor://localhost")!
+        return DocumentURL.make(origin: origin, area: area, folder: folder, name: name)
+    }
+
+    private func json(_ info: DocumentInfo) -> [String: Any] {
+        ["ref": info.ref, "name": info.name, "size": info.size, "url": address(.open, info.folder, info.file),
+         "canOverwrite": info.canOverwrite, "isLasting": info.isLasting]
+    }
+
+    private func json(_ batch: Arrivals<DocumentInfo>.Batch) -> [String: Any] {
+        ["documents": batch.documents.map(json), "failed": batch.failed]
+    }
+}
+
+/// Answers exactly once, however the dialog was closed. `nil`: the user went back.
+private final class Dialog: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
+    private var answer: (([URL]?) -> Void)?
+
+    init(_ answer: @escaping ([URL]?) -> Void) {
+        self.answer = answer
+    }
+
+    private func finish(_ urls: [URL]?) {
+        let answer = self.answer
+        self.answer = nil
+        answer?(urls)
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        finish(urls)
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        finish(nil)
+    }
+
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        finish(nil)
+    }
+}
+
+private extension CAPPluginCall {
+    func required(_ name: String) throws -> String {
+        guard let value = getString(name) else { throw DocumentError(.failed, "\(name) is missing") }
+        return value
+    }
+
+    func reject(_ error: DocumentError) {
+        reject(error.message, error.code.rawValue)
+    }
+}
+
+private extension DocumentError {
+    static let busy = DocumentError(.failed, "Another dialog is open")
+}
+
+private extension CGRect {
+    var middle: CGRect { CGRect(x: midX, y: midY, width: 0, height: 0) }
+}

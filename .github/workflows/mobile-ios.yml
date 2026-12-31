@@ -1,0 +1,121 @@
+name: Mobile iPhone and iPad
+
+# Builds the iPhone and iPad app, tests its document part, uses it on simulators and archives it (docs/mobile/ios.md).
+# A workflow outside main cannot be started by hand, so it runs on pushes of the working branches too; there a failing
+# job does not turn the run red (docs/mobile-work.md, rule 9): read the job summary and the logs.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'mobile/ios/**'
+      - 'mobile/plugins/document/ios/**'
+      - 'mobile/plugins/document/Package.swift'
+      - '.github/workflows/mobile-ios.yml'
+
+concurrency:
+  group: mobile-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build, unit tests, start on iOS 17 and 27, archive
+    runs-on: xcode-27
+    timeout-minutes: 60
+    continue-on-error: ${{ github.ref != 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Page of the apps and the native project
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build:mobile
+          cd mobile
+          npm ci
+          npx cap sync ios
+          git diff --exit-code -- ios plugins/document/Package.swift
+          node --test ios/scripts/*.test.mjs
+          node ios/scripts/check-privacy.mjs
+          node ios/scripts/version.mjs
+          xcodebuild -version
+
+      - name: Unit tests of the document part
+        id: unit
+        run: |
+          set -euo pipefail
+          udid=$(mobile/ios/scripts/simulator.sh namat-unit "iPhone 17" 27)
+          cd mobile/plugins/document
+          scheme=$(xcodebuild -list -json | python3 -c 'import json,sys; s=json.load(sys.stdin)["workspace"]["schemes"]; print("NamatDocument-Package" if "NamatDocument-Package" in s else "NamatDocument")')
+          xcodebuild test -scheme "$scheme" -destination "id=$udid" -resultBundlePath "$RUNNER_TEMP/unit.xcresult" \
+            2>&1 | tee "$RUNNER_TEMP/unit.log" | grep -E "error:|warning: .*Namat|Test (Case|Suite)|Executed|TEST" || { tail -60 "$RUNNER_TEMP/unit.log"; exit 1; }
+
+      - name: Build for the simulator
+        run: |
+          set -euo pipefail
+          xcodebuild build -project mobile/ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
+            2>&1 | tee "$RUNNER_TEMP/build.log" | grep -E "error:|warning: .*/mobile/|BUILD" || { tail -60 "$RUNNER_TEMP/build.log"; exit 1; }
+
+      - name: What the build asks of the system
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
+          plutil -p "$app/Info.plist"
+          echo "--- libraries"
+          binaries=("$app/App")
+          if [ -f "$app/App.debug.dylib" ]; then binaries+=("$app/App.debug.dylib"); fi
+          otool -L "${binaries[@]}"
+          if otool -L "${binaries[@]}" | grep SwiftUICore; then echo "SwiftUICore is linked: iOS 17 cannot start this"; exit 1; fi
+          find "$app" -name PrivacyInfo.xcprivacy
+
+      - name: Start on iOS 27
+        run: |
+          udid=$(mobile/ios/scripts/simulator.sh namat-new "iPhone 17 Pro Max" 27)
+          mobile/ios/scripts/launch-check.sh "$udid" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app" "$RUNNER_TEMP/out/ios27"
+
+      - name: Get the iOS 17 simulator
+        id: ios17
+        if: always()
+        run: |
+          xcodebuild -downloadPlatform iOS -buildVersion 17.5 2>&1 | tail -20
+          xcrun simctl list runtimes
+
+      - name: Start on iOS 17
+        if: always() && steps.ios17.outcome == 'success'
+        run: |
+          udid=$(mobile/ios/scripts/simulator.sh namat-old "iPhone SE (3rd generation)" 17)
+          mobile/ios/scripts/launch-check.sh "$udid" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app" "$RUNNER_TEMP/out/ios17"
+
+      - name: Archive without signing
+        if: always()
+        run: |
+          set -euo pipefail
+          mobile/ios/scripts/archive.sh "$RUNNER_TEMP/Namat.xcarchive" 2>&1 | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|unsigned|ARCHIVE" || { tail -60 "$RUNNER_TEMP/archive.log"; exit 1; }
+          app="$RUNNER_TEMP/Namat.xcarchive/Products/Applications/App.app"
+          plutil -p "$app/Info.plist"
+          otool -L "$app/App"
+          if otool -L "$app/App" | grep SwiftUICore; then exit 1; fi
+          du -sh "$app"
+
+      - name: Result
+        if: always()
+        run: |
+          {
+            echo "### iPhone and iPad build: ${{ job.status }}"
+            grep -hE "Executed .* tests" "$RUNNER_TEMP/unit.log" | tail -1 || echo "Unit tests did not run"
+            echo "iOS 17 simulator: ${{ steps.ios17.outcome }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-build
+          path: |
+            ${{ runner.temp }}/out
+            ${{ runner.temp }}/*.log

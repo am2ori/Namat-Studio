@@ -1,0 +1,61 @@
+import Foundation
+import XCTest
+@testable import NamatDocumentCore
+
+final class StagesTests: FolderTestCase {
+    private func base64(_ text: String) -> String { Data(text.utf8).base64EncodedString() }
+
+    func testPiecesComeTogetherInOrder() throws {
+        let stages = Stages(folder: files.stages)
+        let id = try stages.begin(size: 6)
+        try stages.append(id, base64: base64("abc"))
+        try stages.append(id, base64: base64("def"))
+        XCTAssertEqual(try text(try stages.complete(id)), "abcdef")
+        stages.drop(id)
+        assertCode(.unknownStage) { _ = try stages.complete(id) }
+    }
+
+    func testAHalfStageIsNeverUsed() throws {
+        let stages = Stages(folder: files.stages)
+        let id = try stages.begin(size: 6)
+        try stages.append(id, base64: base64("abc"))
+        assertCode(.failed) { _ = try stages.complete(id) }
+        assertCode(.failed) { try stages.append(id, base64: base64("too much")) }
+        assertCode(.failed) { try stages.append(id, base64: "not base64!") }
+        assertCode(.unknownStage) { try stages.append("nothing", base64: base64("a")) }
+    }
+
+    func testAPieceHasALimit() throws {
+        let stages = Stages(folder: files.stages)
+        let id = try stages.begin(size: 3 << 20)
+        try stages.append(id, base64: Data(count: 1 << 20).base64EncodedString())
+        assertCode(.failed) { try stages.append(id, base64: Data(count: (1 << 20) + 1).base64EncodedString()) }
+    }
+}
+
+final class DraftsTests: FolderTestCase {
+    func testADraftIsKeptReplacedListedAndDropped() throws {
+        let drafts = Drafts(root: files.drafts)
+        try drafts.keep(id: "../an/odd id", meta: "{\"a\":1}", content: try makeFile("one", "first"),
+                        now: Date(timeIntervalSince1970: 1))
+        try drafts.keep(id: "../an/odd id", meta: "{\"a\":2}", content: try makeFile("two", "second!"),
+                        now: Date(timeIntervalSince1970: 2))
+        let list = try drafts.list()
+        XCTAssertEqual(list.count, 1)
+        XCTAssertEqual(list[0].id, "../an/odd id")
+        XCTAssertEqual(list[0].meta, "{\"a\":2}")
+        XCTAssertEqual(list[0].size, 7)
+        XCTAssertEqual(list[0].changedAt, 2000)
+        let content = files.drafts.appendingPathComponent(list[0].folder).appendingPathComponent(Drafts.contentName)
+        XCTAssertEqual(try text(content), "second!")
+        try drafts.drop(ids: ["../an/odd id", "never there"])
+        XCTAssertEqual(try drafts.list(), [])
+    }
+
+    func testAWriteThatNeverFinishedIsCleanedUp() throws {
+        let half = files.drafts.appendingPathComponent(".new-x", isDirectory: true)
+        try FileManager.default.createDirectory(at: half, withIntermediateDirectories: true)
+        XCTAssertEqual(try Drafts(root: files.drafts).list(), [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: half.path))
+    }
+}
