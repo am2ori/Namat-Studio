@@ -1,0 +1,566 @@
+/** A document: the page fills the screen; the bars above and below it come and go with a tap. */
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Highlighter,
+  Lock,
+  MessageSquare,
+  MoreVertical,
+  PenTool,
+  Redo2,
+  Save,
+  Search,
+  Share2,
+  Strikethrough,
+  Underline,
+  Undo2,
+  Wrench,
+  LayoutGrid,
+  ArrowLeft,
+  type LucideIcon,
+} from 'lucide-react';
+import { PdfPageWorkspace, pageMenuPayload, type PageTouchOptions } from '../components/PdfPageWorkspace';
+import { canRedo, canUndo } from '../state/history';
+import { uiActions, useUiStore } from '../state/uiStore';
+import type { DocumentSession } from '../hooks/useDocumentSession';
+import type { useAnnotationActions } from '../hooks/useAnnotationActions';
+import type { useContextMenus } from '../hooks/useContextMenus';
+import type { usePageOperations } from '../hooks/usePageOperations';
+import { closeAllSheets, openSheet, styleOfTool, useMobileStore, type Strip } from './mobileStore';
+import { DRAWING_TOOLS, useGestures } from './useGestures';
+import { useLayer } from './back';
+import { useShortLayout, useWideLayout } from './useLayout';
+import { EditBars } from './EditBars';
+import { MarkBar } from './MarkBar';
+import { SearchRow } from './SearchRow';
+import { PageStrip } from './PageStrip';
+import { FOCUS, IconButton, TileButton } from './ui';
+import { useStrings } from './strings';
+
+const DEFAULT_COLOR = '#1d4ed8';
+
+export interface ReaderProps {
+  session: DocumentSession;
+  annotationOps: ReturnType<typeof useAnnotationActions>;
+  pageOps: ReturnType<typeof usePageOperations>;
+  contextMenus: ReturnType<typeof useContextMenus>;
+  onBack: () => void;
+  onSave: () => void;
+  onShare: () => void;
+  /** Left out where the system gives no pictures. */
+  onPickImage?: () => void;
+}
+
+const SELECTION_ICONS: Record<string, LucideIcon> = {
+  'copy-selection': Copy,
+  'highlight-selection': Highlighter,
+  'underline-selection': Underline,
+  'strike-selection': Strikethrough,
+};
+
+export function ReaderScreen({
+  session,
+  annotationOps,
+  contextMenus,
+  onBack,
+  onSave,
+  onShare,
+  onPickImage,
+}: ReaderProps) {
+  const t = useStrings();
+  const lang = useUiStore((s) => s.lang);
+  const activeTab = useUiStore((s) => s.activeTab);
+  const activeTool = useUiStore((s) => s.activeTool);
+  const pageViewMode = useUiStore((s) => s.pageViewMode);
+  const isViewOnlyLocked = useUiStore((s) => s.isViewOnlyLocked);
+  const showSearchBar = useUiStore((s) => s.showSearchBar);
+  const nightPaperMode = useUiStore((s) => s.nightPaperMode);
+  const highlightFormFields = useUiStore((s) => s.highlightFormFields);
+  const barsHidden = useMobileStore((s) => s.barsHidden);
+  const strip = useMobileStore((s) => s.strip);
+  const thumbsOpen = useMobileStore((s) => s.thumbsOpen);
+  const sheetCount = useMobileStore((s) => s.sheets.length);
+  useMobileStore((s) => s.styles);
+  const wide = useWideLayout();
+  const short = useShortLayout();
+
+  const { pdfDoc, currentPage, totalPages, annotations, selectedAnnotationId, setSelectedAnnotationId } =
+    session;
+  const editing = activeTab === 'edit' && !isViewOnlyLocked;
+  const tool = editing ? activeTool : 'hand';
+  const drawing = editing && DRAWING_TOOLS.has(activeTool);
+  const unsaved = session.unsavedTabIds.has(session.activeDocId);
+  const selected = editing ? annotations.find((a) => a.id === selectedAnnotationId) : undefined;
+  const area = session.mainViewportRef;
+  const hidden = barsHidden && !editing && !showSearchBar;
+
+  const done = useCallback(() => {
+    setSelectedAnnotationId(null);
+    uiActions.setActiveTab('read');
+    uiActions.setActiveTool('select');
+  }, [setSelectedAnnotationId]);
+  const startEditing = (which: Strip) => {
+    useMobileStore.setState({ strip: which, barsHidden: false });
+    uiActions.setActiveTab('edit');
+    uiActions.setActiveTool(which === 'comment' ? 'highlight' : 'text');
+  };
+
+  useLayer(editing, 'edit', done);
+  useLayer(showSearchBar, 'search', () => uiActions.setShowSearchBar(false));
+  useLayer(Boolean(selected), 'mark', () => setSelectedAnnotationId(null));
+  useLayer(hidden, 'bars', () => useMobileStore.setState({ barsHidden: false }));
+
+  // The bars take room from the page: the words that were being read stay where they are.
+  const topBar = useRef<HTMLDivElement | null>(null);
+  const topHeight = useRef(0);
+  useLayoutEffect(() => {
+    const viewport = area.current;
+    if (!viewport) return;
+    if (hidden) viewport.scrollTop -= topHeight.current;
+    else {
+      const height = topBar.current?.offsetHeight ?? 0;
+      if (topHeight.current) viewport.scrollTop += height;
+      topHeight.current = height;
+    }
+  }, [hidden, area]);
+
+  // An automatic zoom follows the room that the page has, also when the side panel or the page pictures change it.
+  const { zoomMode, fitWidth, fitPage } = session;
+  const fit = useRef({ zoomMode, fitWidth, fitPage });
+  fit.current = { zoomMode, fitWidth, fitPage };
+  useEffect(() => {
+    const viewport = area.current;
+    if (!viewport) return;
+    let width = viewport.clientWidth;
+    const watcher = new ResizeObserver(() => {
+      if (viewport.clientWidth === width) return;
+      width = viewport.clientWidth;
+      if (fit.current.zoomMode === 'width') fit.current.fitWidth();
+      else if (fit.current.zoomMode === 'page') fit.current.fitPage();
+    });
+    watcher.observe(viewport);
+    return () => watcher.disconnect();
+  }, [area]);
+
+  const doubleTap = (x: number, y: number) => {
+    const viewport = area.current;
+    if (!viewport) return;
+    if (session.zoomMode === 'custom') {
+      session.fitWidth();
+      return;
+    }
+    const box = viewport.getBoundingClientRect();
+    const at = { x: x - box.left, y: y - box.top };
+    const content = { x: viewport.scrollLeft + at.x, y: viewport.scrollTop + at.y };
+    const before = viewport.scrollWidth;
+    session.zoomBy(session.scale);
+    // The tapped place stays under the finger once the pages have their new size.
+    const watcher = new ResizeObserver(() => {
+      if (viewport.scrollWidth === before) return;
+      const factor = 2;
+      viewport.scrollLeft = content.x * factor - at.x;
+      viewport.scrollTop = content.y * factor - at.y;
+      watcher.disconnect();
+    });
+    if (viewport.firstElementChild) watcher.observe(viewport.firstElementChild);
+    window.setTimeout(() => watcher.disconnect(), 1500);
+  };
+
+  const askAbout = (x: number, y: number, target: Element) => {
+    const sheet = target.closest<HTMLElement>('[data-page-number]');
+    if (!sheet) return;
+    contextMenus.openPageContextMenu(pageMenuPayload(sheet, Number(sheet.dataset.pageNumber), x, y));
+    openSheet('context');
+  };
+
+  useGestures({
+    area,
+    drawing,
+    reading: !editing,
+    onTap: () => useMobileStore.setState((s) => ({ barsHidden: !s.barsHidden })),
+    onDoubleTap: doubleTap,
+    onFlick: pageViewMode === 'continuous' ? null : (d) => session.jumpToPage(currentPage + d),
+    onLongPress: askAbout,
+  });
+
+  // Words that are selected: what can be done with them is offered above the bottom bar.
+  const [hasSelection, setHasSelection] = useState(false);
+  const menu = useRef(contextMenus);
+  menu.current = contextMenus;
+  useEffect(() => {
+    let timer = 0;
+    const onChange = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const viewport = area.current;
+        const selection = window.getSelection();
+        const node = selection?.anchorNode;
+        const sheet = (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>(
+          '[data-page-number]'
+        );
+        if (!selection || selection.isCollapsed || !sheet || !viewport?.contains(sheet)) {
+          setHasSelection(false);
+          return;
+        }
+        const box = selection.getRangeAt(0).getBoundingClientRect();
+        menu.current.openPageContextMenu(
+          pageMenuPayload(sheet, Number(sheet.dataset.pageNumber), box.left, box.top)
+        );
+        setHasSelection(true);
+      }, 250);
+    };
+    document.addEventListener('selectionchange', onChange);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('selectionchange', onChange);
+    };
+  }, [area]);
+  const selectionItems = hasSelection
+    ? (contextMenus.contextMenu?.items.filter((i) => i.id.endsWith('-selection')) ?? [])
+    : [];
+
+  const touch = useMemo<PageTouchOptions>(
+    () => ({
+      lockMarks: !editing,
+      onEditText: (id) => openSheet('text', id),
+      toolStyle: styleOfTool,
+    }),
+    [editing]
+  );
+
+  const chooseTool = (next: typeof activeTool) => {
+    closeAllSheets();
+    setSelectedAnnotationId(null);
+    uiActions.setActiveTool(next);
+  };
+
+  // The page number is in the way of the words: in the continuous view it is there while the pages move.
+  const [chipShown, setChipShown] = useState(true);
+  useEffect(() => {
+    const viewport = area.current;
+    let timer = 0;
+    const show = () => {
+      setChipShown(true);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setChipShown(false), 2000);
+    };
+    show();
+    viewport?.addEventListener('scroll', show, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      viewport?.removeEventListener('scroll', show);
+    };
+  }, [area, hidden, pageViewMode, currentPage]);
+  const chipFaded = !chipShown && pageViewMode === 'continuous';
+
+  // The one who draws with the pen or the highlighter goes on drawing; other shapes are chosen once drawn.
+  const keepsTool = activeTool === 'pen' || activeTool === 'highlight';
+  if (!pdfDoc) return null;
+
+  const documents = session.openDocs.length;
+  return (
+    <div className={`h-full flex min-h-0 ${short ? 'flex-row' : 'flex-col'}`}>
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+        {!hidden && (
+          <header
+            ref={topBar}
+            className="shrink-0 border-b border-stone-200 dark:border-white/10 bg-[#FAF9F6] dark:bg-[#14161D] pt-[env(safe-area-inset-top)] ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)]"
+          >
+            {showSearchBar ? (
+              <SearchRow session={session} onClose={() => uiActions.setShowSearchBar(false)} />
+            ) : editing ? (
+              <div className="flex items-center gap-[8px] px-[8px] py-[4px]">
+                <button
+                  type="button"
+                  onClick={done}
+                  className={`shrink-0 min-h-[48px] min-w-[64px] rounded-full flex items-center justify-center ${FOCUS}`}
+                >
+                  <span className="rounded-full bg-rose-700 text-white font-extrabold px-[16px] py-[6px]">
+                    {t.done}
+                  </span>
+                </button>
+                <h1 className="flex-1 min-w-0 text-center font-bold truncate">{t.editing}</h1>
+                <IconButton
+                  icon={Undo2}
+                  label={t.undo}
+                  mirrored
+                  disabled={!canUndo(session.history)}
+                  onClick={() => void annotationOps.handleUndo()}
+                />
+                <IconButton
+                  icon={Redo2}
+                  label={t.redo}
+                  mirrored
+                  disabled={!canRedo(session.history)}
+                  onClick={() => void annotationOps.handleRedo()}
+                />
+              </div>
+            ) : (
+              <div className="flex items-center gap-[8px] px-[4px] py-[4px]">
+                <IconButton icon={ArrowLeft} mirrored label={t.back} onClick={onBack} />
+                <h1 className="flex-1 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => openSheet('documents')}
+                    className={`w-full min-h-[48px] rounded-xl flex items-center gap-[8px] px-[4px] text-start ${FOCUS}`}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span dir="auto" data-may-shorten className="block font-extrabold truncate text-start">
+                        {session.fileName.replace(/\.pdf$/i, '')}
+                      </span>
+                      <span
+                        data-testid="save-state"
+                        className={`block text-xs font-bold ${unsaved ? 'text-rose-700 dark:text-rose-300' : 'text-stone-600 dark:text-stone-400'}`}
+                      >
+                        {unsaved ? t.unsaved : t.saved}
+                      </span>
+                      <span className="sr-only">
+                        {documents > 1 ? t.documents(documents) : t.documentMenu}
+                      </span>
+                    </span>
+                    {documents > 1 && (
+                      <>
+                        <span
+                          data-testid="document-count"
+                          aria-hidden="true"
+                          className="shrink-0 min-w-[20px] h-[20px] rounded border-2 border-current text-[11px] font-extrabold flex items-center justify-center"
+                        >
+                          {documents}
+                        </span>
+                        <ChevronDown aria-hidden="true" className="w-4 h-4 shrink-0 -ms-[6px]" />
+                      </>
+                    )}
+                  </button>
+                </h1>
+                <IconButton icon={Search} label={t.search} onClick={() => uiActions.setShowSearchBar(true)} />
+                <IconButton icon={Share2} label={t.share} onClick={onShare} />
+                <IconButton icon={MoreVertical} label={t.more} onClick={() => openSheet('more')} />
+              </div>
+            )}
+          </header>
+        )}
+
+        <div className="flex-1 min-h-0 flex relative">
+          {wide && thumbsOpen && !hidden && (sheetCount === 0 || window.innerWidth >= 900) && (
+            <PageStrip session={session} />
+          )}
+          <main className="flex-1 min-w-0 relative flex flex-col">
+            <div
+              ref={area as React.RefObject<HTMLDivElement>}
+              tabIndex={0}
+              role="region"
+              aria-label={t.viewport}
+              dir="ltr"
+              data-testid="reading-area"
+              className="flex-1 min-h-0 overflow-auto relative bg-stone-200/75 dark:bg-[#0B0C0F] focus:outline-none"
+              // Page by page, a page that fits the width is not pushed sideways by the browser: that flick turns it.
+              style={{
+                touchAction: drawing
+                  ? 'none'
+                  : pageViewMode !== 'continuous' && session.zoomMode !== 'custom'
+                    ? 'pan-y'
+                    : 'pan-x pan-y',
+              }}
+            >
+              {/* As wide as the widest page, so that a zoomed page can be reached to both of its edges. */}
+              <div className="w-max min-w-full min-h-full flex flex-col">
+                <PdfPageWorkspace
+                  pdfDoc={pdfDoc}
+                  scrollContainerRef={area}
+                  currentPage={currentPage}
+                  totalPages={totalPages}
+                  pageViewMode={pageViewMode}
+                  scrollToPageSignal={session.scrollToPageSignal}
+                  onPageVisibleInScroll={session.setCurrentPage}
+                  onJumpToPage={session.jumpToPage}
+                  scale={session.scale}
+                  nightPaperMode={nightPaperMode}
+                  activeTool={tool}
+                  onResetToolToSelect={() => {
+                    if (!keepsTool) uiActions.setActiveTool('select');
+                  }}
+                  annotations={annotations}
+                  formFields={session.formFields}
+                  highlightFormFields={highlightFormFields}
+                  isViewOnlyLocked={isViewOnlyLocked}
+                  onUpdateFormField={annotationOps.handleUpdateFormField}
+                  selectedAnnotationId={editing ? selectedAnnotationId : null}
+                  onSelectAnnotation={(id) => {
+                    if (editing && !(id && keepsTool)) setSelectedAnnotationId(id);
+                  }}
+                  onAddAnnotation={annotationOps.handleAddAnnotation}
+                  onUpdateAnnotation={annotationOps.handleUpdateAnnotation}
+                  onDeleteAnnotation={annotationOps.handleDeleteAnnotation}
+                  onDuplicateAnnotation={annotationOps.handleDuplicateAnnotation}
+                  watermark={session.watermark}
+                  pageNumbers={session.pageNumbers}
+                  defaultColor={DEFAULT_COLOR}
+                  searchQuery={session.searchQuery}
+                  activeSearchMatch={session.activeSearchMatch}
+                  onPageContextMenu={(payload) => {
+                    contextMenus.openPageContextMenu(payload);
+                    if (!payload.selectedText) openSheet('context');
+                  }}
+                  lang={lang}
+                  touch={touch}
+                />
+              </div>
+            </div>
+
+            {selected && sheetCount === 0 && (
+              <MarkBar
+                area={area}
+                mark={selected}
+                onUpdate={annotationOps.handleUpdateAnnotation}
+                onDuplicate={annotationOps.handleDuplicateAnnotation}
+                onDelete={annotationOps.handleDeleteAnnotation}
+              />
+            )}
+
+            {!hidden && !editing && selectionItems.length === 0 && (
+              <div
+                className="absolute bottom-[8px] start-[8px] z-20 flex items-center gap-[8px]"
+                dir={lang === 'ar' ? 'rtl' : 'ltr'}
+              >
+                {pageViewMode !== 'continuous' && (
+                  <IconButton
+                    icon={ChevronLeft}
+                    mirrored
+                    label={t.prevPage}
+                    disabled={currentPage <= 1}
+                    onClick={() => session.jumpToPage(currentPage - 1)}
+                    className="bg-stone-900/85 text-white"
+                  />
+                )}
+                <button
+                  type="button"
+                  data-testid="page-chip"
+                  aria-label={t.pageChip(currentPage, totalPages)}
+                  onClick={() => openSheet('goto')}
+                  className={`min-w-[64px] min-h-[48px] rounded-full bg-stone-900/85 text-white px-[14px] text-sm font-extrabold tabular-nums transition-opacity duration-300 ${
+                    chipFaded ? 'opacity-0 pointer-events-none focus-visible:opacity-100' : ''
+                  } ${FOCUS}`}
+                >
+                  <span dir="ltr">
+                    {currentPage} / {totalPages}
+                  </span>
+                </button>
+                {pageViewMode !== 'continuous' && (
+                  <IconButton
+                    icon={ChevronRight}
+                    mirrored
+                    label={t.nextPage}
+                    disabled={currentPage >= totalPages}
+                    onClick={() => session.jumpToPage(currentPage + 1)}
+                    className="bg-stone-900/85 text-white"
+                  />
+                )}
+                {isViewOnlyLocked && (
+                  <Lock
+                    role="img"
+                    aria-label={t.lock}
+                    className="w-6 h-6 text-stone-700 dark:text-stone-200"
+                  />
+                )}
+              </div>
+            )}
+          </main>
+        </div>
+
+        {selectionItems.length > 0 && (
+          <section aria-label={t.selectionActions} className="contents">
+            <div
+              role="toolbar"
+              aria-label={t.selectionActions}
+              onPointerDown={(e) => e.preventDefault()}
+              className="shrink-0 flex flex-wrap justify-center gap-[8px] p-[8px] pb-[max(8px,env(safe-area-inset-bottom))] border-t border-stone-200 dark:border-white/10"
+            >
+              {selectionItems.map((item) => (
+                <TileButton
+                  key={item.id}
+                  icon={SELECTION_ICONS[item.id] ?? Copy}
+                  label={item.label}
+                  onClick={() => {
+                    item.onSelect();
+                    window.getSelection()?.removeAllRanges();
+                    setHasSelection(false);
+                    contextMenus.closeContextMenu();
+                  }}
+                  className="max-w-[120px]"
+                />
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+
+      {/* On a phone on its side a sheet takes the tools' place while it is open: the page stays wide enough to judge. */}
+      <div className={short && sheetCount > 0 ? 'hidden' : 'contents'}>
+        {editing ? (
+          <EditBars
+            side={short}
+            strip={strip}
+            activeTool={activeTool}
+            onTool={chooseTool}
+            onQuickInsert={annotationOps.handleQuickInsertSymbolOrDate}
+            onPickImage={onPickImage}
+          />
+        ) : (
+          !hidden &&
+          selectionItems.length === 0 && (
+            <nav
+              aria-label={t.toolStrip}
+              className={`shrink-0 flex gap-[8px] justify-center bg-[#FAF9F6] dark:bg-[#14161D] border-stone-200 dark:border-white/10 pe-[max(8px,env(safe-area-inset-right))] pb-[max(4px,env(safe-area-inset-bottom))] ${
+                short
+                  ? 'flex-col items-stretch w-[96px] box-content border-s ps-[8px] pt-[max(4px,env(safe-area-inset-top))] overflow-y-auto [&>button]:flex-none [&>button]:basis-auto [&>button]:max-w-none'
+                  : 'flex-wrap border-t ps-[max(8px,env(safe-area-inset-left))] pt-[4px]'
+              }`}
+            >
+              <TileButton
+                icon={MessageSquare}
+                label={t.comment}
+                disabled={isViewOnlyLocked}
+                onClick={() => startEditing('comment')}
+                className="max-w-[120px]"
+              />
+              <TileButton
+                icon={PenTool}
+                label={t.signShort}
+                full={t.fillSign}
+                disabled={isViewOnlyLocked}
+                onClick={() => startEditing('fill')}
+                className="max-w-[120px]"
+              />
+              <TileButton
+                icon={LayoutGrid}
+                label={t.pagesEntry}
+                disabled={isViewOnlyLocked}
+                onClick={() => uiActions.setActiveTab('pages')}
+                className="max-w-[120px]"
+              />
+              <TileButton
+                icon={Wrench}
+                label={t.tools}
+                onClick={() => openSheet('tools')}
+                className="max-w-[120px]"
+              />
+              {/* Filled while there is something to save. */}
+              <TileButton
+                icon={Save}
+                label={t.save}
+                data-unsaved={unsaved}
+                badge={unsaved}
+                badgeLabel={t.unsaved}
+                onClick={onSave}
+                className={`max-w-[120px] ${unsaved ? '!bg-rose-700 !text-white' : 'text-stone-600 dark:text-stone-400'}`}
+              />
+            </nav>
+          )
+        )}
+      </div>
+    </div>
+  );
+}

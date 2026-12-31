@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import '../fonts.css';
 import '../index.css';
+import './mobile.css';
 import { ensureArabicFontsLoaded } from '../services/fonts';
 import { MobileApp } from './MobileApp';
 

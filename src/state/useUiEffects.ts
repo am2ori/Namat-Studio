@@ -19,7 +19,13 @@ export function useUiEffects(): void {
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.lang = lang;
     document.documentElement.setAttribute('translate', 'no');
-    document.title = lang === 'ar' ? 'ستوديو نمط — Namat Studio' : 'Namat Studio — ستوديو نمط';
+    document.title = __MOBILE__
+      ? lang === 'ar'
+        ? 'نمط PDF'
+        : 'Namat PDF'
+      : lang === 'ar'
+        ? 'ستوديو نمط — Namat Studio'
+        : 'Namat Studio — ستوديو نمط';
   }, [lang]);
 
   useEffect(() => {
@@ -33,6 +39,7 @@ export function useUiEffects(): void {
   // The native desktop app looks for an update a few seconds after start, once the first screen is up.
   // Web and unsigned builds have no updater, so this does nothing there.
   useEffect(() => {
+    if (__MOBILE__) return; // the store updates the phone apps
     const timer = window.setTimeout(() => void desktopUpdateActions.init(), 4000);
     return () => window.clearTimeout(timer);
   }, []);
@@ -53,6 +60,7 @@ export function useUiEffects(): void {
 
   // The PWA install prompt and the online / offline status.
   useEffect(() => {
+    if (__MOBILE__) return; // nothing to install, and nothing that needs the network
     const onBeforeInstall = (event: Event) => {
       event.preventDefault();
       uiActions.setDeferredInstallPrompt(event as BeforeInstallPromptEvent);

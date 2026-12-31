@@ -15,7 +15,6 @@ import type {
 } from '../types/pdf';
 import {
   createBlankPdfDocumentBytes,
-  createSamplePdfBytes,
   destroyPdfDocument,
   extractAllFormFields,
   loadPdfJsDocument,
@@ -34,7 +33,7 @@ import {
 import { fingerprintBytes, makeRecentFileId } from '../services/fileFingerprint';
 import { loadViewPrefs, removeViewPrefs, saveViewPrefs, type FileViewPrefs } from '../services/viewPrefs';
 import { editSignature, hasUnsavedChanges } from '../services/dirtyState';
-import { APP_AUTHOR, APP_WEBSITE_LABEL } from '../version';
+import { DOCUMENT_AUTHOR } from '../version';
 import { getPlatform, type OpenedFile, type WritableFileHandle } from '../platform';
 import { emptyHistory, type History } from '../state/history';
 import { showToast, uiActions, useUiStore } from '../state/uiStore';
@@ -203,7 +202,7 @@ export function useDocumentSession() {
   const [pageNumbers, setPageNumbers] = useState<PageNumberSettings>(DEFAULT_PAGE_NUMBERS);
   const [metadata, setMetadata] = useState<PdfDocumentMetadata>({
     title: '',
-    author: `${APP_AUTHOR} (${APP_WEBSITE_LABEL})`,
+    author: DOCUMENT_AUTHOR,
     subject: '',
     keywords: 'PDF, Namat Studio, ستوديو نمط',
   });
@@ -547,12 +546,28 @@ export function useDocumentSession() {
           ? { ...envelope.metadata }
           : {
               title: name.replace(/\.pdf$/i, ''),
-              author: `${APP_AUTHOR} (${APP_WEBSITE_LABEL})`,
+              author: DOCUMENT_AUTHOR,
               subject: 'PDF Document',
               keywords: 'PDF, Namat Studio, ستوديو نمط',
             },
       };
       const edits: DocEdits = { ...inFile, ...options.restored };
+      // Pictures in documents that were saved before pictures were cleaned (see services/cleanPicture).
+      if ([...inFile.annotations, ...edits.annotations].some((a) => a.imageDataUrl)) {
+        const { cleanMarkPictures } = await import('../services/cleanPicture');
+        const clean = await cleanMarkPictures(inFile.annotations);
+        inFile.annotations = clean.marks;
+        const restored = await cleanMarkPictures(edits.annotations);
+        edits.annotations = restored.marks;
+        if (clean.failed + restored.failed > 0) {
+          showToast(
+            lang === 'ar'
+              ? 'تعذر تنظيف صورة في هذا الملف: قد يبقى فيها مكان التقاطها وتاريخه'
+              : 'A picture in this file could not be cleaned: it may still say where and when it was taken',
+            'problem'
+          );
+        }
+      }
       const savedState = options.restored && options.restoredIsUnsaved === false ? edits : inFile;
 
       const recId =
@@ -867,6 +882,8 @@ export function useDocumentSession() {
   );
 
   const getDocs = useCallback(() => openDocsRef.current, []);
+  /** The "Recent files" entry of an open document. */
+  const recentIdOfTab = __MOBILE__ ? (tabId: string) => recentIdByTabRef.current.get(tabId) : undefined;
   const getActiveDoc = useCallback(
     () => openDocsRef.current.find((d) => d.id === activeDocIdRef.current),
     []
@@ -1021,8 +1038,8 @@ export function useDocumentSession() {
     if (openedCount > 1) {
       showToast(
         lang === 'ar'
-          ? `تم فتح ${openedCount} ملفات PDF في تبويبات!`
-          : `Opened ${openedCount} PDF files in tabs!`
+          ? `تم فتح ${openedCount} ملفات PDF${__MOBILE__ ? '' : ' في تبويبات'}!`
+          : `Opened ${openedCount} PDF files${__MOBILE__ ? '' : ' in tabs'}!`
       );
     } else if (openedCount === 0) {
       showToast(lang === 'ar' ? 'الرجاء اختيار ملف بصيغة PDF' : 'Please select a valid PDF file', 'problem');
@@ -1039,6 +1056,7 @@ export function useDocumentSession() {
   };
 
   const handleLoadSampleDocument = async () => {
+    const { createSamplePdfBytes } = await import('../services/samplePdf'); // only when asked for
     const bytes = await createSamplePdfBytes();
     await openNewDocumentTab(
       bytes,
@@ -1061,6 +1079,7 @@ export function useDocumentSession() {
     unsavedTabIds,
     getDocs,
     getActiveDoc,
+    recentIdOfTab,
     handleSwitchDocumentTab,
     closeTabs,
     forgetUnsavedEdits,

@@ -48,8 +48,20 @@ export type NativeDocumentErrorCode =
   'NO_SPACE' | 'NO_ACCESS' | 'UNREADABLE' | 'UNKNOWN_STAGE' | 'NO_PRINTER' | 'FAILED';
 
 export interface NativeDocumentPlugin {
-  /** The system's own picker, PDF files only. Empty when the user went back. */
-  pick(options: { multiple: boolean }): Promise<{ documents: NativeDocument[] }>;
+  /**
+   * The system's own picker, PDF files only. Empty when the user went back. `failed` has the names of chosen files that
+   * cannot be read; when that is all of them, the promise is rejected with `UNREADABLE`.
+   */
+  pick(options: { multiple: boolean }): Promise<{ documents: NativeDocument[]; failed: string[] }>;
+
+  /**
+   * One picture, from the picture picker of the system: no permission, and never `<input type="file">`, which offers the
+   * camera on an iPhone and loses its answer on Android when the system ended the app. JPEG, PNG or WebP; other kinds
+   * (HEIC) are handed over as JPEG. The copy behind `url` goes with `release`.
+   */
+  pickImage(): Promise<
+    { status: 'chosen'; picture: { ref: string; name: string; url: string } } | { status: 'cancelled' }
+  >;
 
   /**
    * Documents that arrived before the page could listen: the app was started by "open with" or "share", or the system
@@ -71,7 +83,12 @@ export interface NativeDocumentPlugin {
   /** The user removed documents from "Recent files" (`null`: all). Access to them is given back to the system. */
   forget(options: { refs: string[] | null }): Promise<void>;
 
-  /** The page has read the document: deletes the copy behind its `url`. */
+  /**
+   * The page has read the document: deletes the copy behind its `url`. For a document that arrived by itself this is also
+   * the receipt. Until then the native side keeps it and gives it to `takeWaiting` again when the page starts anew, because
+   * the system may end the page (and only the page) while it is reading. It does so once more at most: the document may be
+   * what ends the page. After that its name is in `failed`, so that the person is told.
+   */
   release(options: { ref: string }): Promise<void>;
 
   /** Begins to hand over a document of the page. */
@@ -107,6 +124,13 @@ export interface NativeDocumentPlugin {
   keepDraft(options: { stage: string; id: string; meta: string }): Promise<void>;
   drafts(): Promise<{ drafts: NativeDraft[] }>;
   dropDrafts(options: { ids: string[] }): Promise<void>;
+
+  /**
+   * Small things that must outlive the web view's own storage, which the system may empty: signatures, settings. Text of
+   * at most 1 MB for each key, in the app's own files, left out of the device's backup. `null` removes it.
+   */
+  keep(options: { key: string; value: string | null }): Promise<void>;
+  kept(options: { key: string }): Promise<{ value: string | null }>;
 
   /** Opens a web page or mail address outside the app. */
   openExternal(options: { url: string }): Promise<void>;

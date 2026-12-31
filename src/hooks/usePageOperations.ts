@@ -159,7 +159,7 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
       message: lang === 'ar' ? 'تم إضافة صفحة بيضاء جديدة' : 'Inserted blank page',
     }));
 
-  const handleMergeFiles = (files: FileList) => {
+  const handleMergeFiles = (files: FileList | File[]) => {
     // Taken now: the list empties itself when the file box is cleared for the next choice.
     const chosen = Array.from(files);
     return change(

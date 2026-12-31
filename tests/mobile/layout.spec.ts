@@ -1,0 +1,162 @@
+/** Every screen at every size, in both languages, holds what `check.ts` asks. */
+import type { Page } from '@playwright/test';
+import { checkScreen } from './check';
+import { button, inArea, LANGS, openSample, start, test, type Lang } from './helpers';
+
+const SIZES = [
+  { name: '360x640', viewport: { width: 360, height: 640 }, scale: 1 },
+  { name: '390x844', viewport: { width: 390, height: 844 }, scale: 1 },
+  { name: '844x390', viewport: { width: 844, height: 390 }, scale: 1 },
+  { name: '768x1024', viewport: { width: 768, height: 1024 }, scale: 1 },
+  { name: '1280x800', viewport: { width: 1280, height: 800 }, scale: 1 },
+  { name: '360x640 large font', viewport: { width: 360, height: 640 }, scale: 2 },
+];
+
+type Words = [string, string];
+
+async function screens(page: Page, lang: Lang, check: (state: string) => Promise<void>) {
+  const press = (w: Words) => button(page, w[0], w[1], lang).click();
+  const back = () => page.keyboard.press('Escape');
+  const close = async () => {
+    while ((await page.getByRole('dialog').count()) > 0) await back();
+  };
+
+  await check('reader');
+  await press(['المزيد', 'More']);
+  await check('more');
+  for (const [state, row] of [
+    ['outline', ['الفهرس', 'Outline']],
+    ['fields', ['حقول النموذج', 'Form fields']],
+    ['copy text', ['نسخ النص', 'Copy text']],
+    ['details', ['خصائص المستند', 'Document details']],
+    ['settings', ['الإعدادات', 'Settings']],
+  ] as [string, Words][]) {
+    await press(row);
+    await check(state);
+    await back();
+  }
+  await press(['الإعدادات', 'Settings']);
+  for (const [state, row] of [
+    ['licences', ['التراخيص', 'Licences']],
+    ['privacy', ['الخصوصية', 'Privacy']],
+    ['support', ['الدعم', 'Support']],
+  ] as [string, Words][]) {
+    await press(row);
+    await check(state);
+    await back();
+  }
+  await close();
+
+  await press(['أدوات', 'Tools']);
+  await check('tools');
+  for (const [state, row] of [
+    ['watermark', ['علامة مائية', 'Watermark']],
+    ['page numbers', ['ترقيم الصفحات', 'Page numbers']],
+    ['smaller file', ['تصغير حجم الملف', 'Smaller file']],
+    ['password', ['نسخة محمية بكلمة سر', 'Password-protected copy']],
+    ['extract', ['استخراج صفحات', 'Extract pages']],
+    ['export', ['تصدير', 'Export']],
+  ] as [string, Words][]) {
+    await press(row);
+    await check(state);
+    await back();
+  }
+  await close();
+
+  await page.getByTestId('page-chip').focus(); // faded while nothing scrolls, there for a keyboard
+  await page.keyboard.press('Enter');
+  await check('go to page');
+  await close();
+  await page.getByRole('heading', { level: 1 }).getByRole('button').click();
+  await check('documents');
+  await close();
+
+  await press(['بحث', 'Search']);
+  await page.getByRole('searchbox').fill(lang === 'ar' ? 'سلمى' : 'Nora');
+  await page.getByTestId('search-counter').waitFor();
+  await check('search');
+  await press(['كل النتائج', 'All results']);
+  await check('results');
+  await close();
+  await back();
+
+  await press(['تعليق', 'Comment']);
+  await check('comment tools');
+  await press(['مستطيل', 'Box']);
+  const from = await inArea(page, 0.3, 0.45);
+  const to = await inArea(page, 0.7, 0.75);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 4 });
+  await page.mouse.up();
+  await page
+    .getByRole('toolbar', { name: lang === 'ar' ? 'خيارات العنصر المحدد' : 'Options of the chosen item' })
+    .waitFor();
+  await check('chosen mark');
+  await press(['تم', 'Done']);
+
+  await press(['توقيع وتعبئة', 'Fill & sign']);
+  await check('fill tools');
+  await press(['توقيع', 'Signature']);
+  await check('signature');
+  await close();
+  await press(['ختم', 'Stamp']);
+  await check('stamps');
+  await close();
+  await press(['تم', 'Done']);
+
+  await press(['الصفحات', 'Pages']);
+  await check('pages');
+  await press(['تحديد الصفحات', 'Select pages']);
+  await button(page, 'صفحة 2', 'Page 2', lang).click();
+  await check('pages, choosing');
+  await back();
+  await back();
+
+  await press(['المزيد', 'More']);
+  await press(['عرض تقديمي', 'Presentation']);
+  // The slide starts at a size of its own and glides to the size that fits once the page is drawn.
+  await page.waitForFunction(() => {
+    const stage = document.querySelector('[aria-label="الشريحة"], [aria-label="Slide"]');
+    const slide = stage?.firstElementChild;
+    if (!stage || !slide) return false;
+    const gliding = slide.getAnimations().length > 0;
+    return !gliding && stage.scrollWidth <= stage.clientWidth && slide.clientWidth < stage.clientWidth;
+  });
+  await check('presentation');
+  await back();
+
+  await back();
+  await page.getByRole('heading', { name: lang === 'ar' ? 'نمط PDF' : 'Namat PDF' }).waitFor();
+  await page.locator('li img').first().waitFor();
+  await check('files with a recent file');
+  await page.getByRole('button', { name: lang === 'ar' ? /^خيارات الملف/ : /^Options for/ }).click();
+  await check('recent file');
+  await close();
+}
+
+// Without motion nothing is caught half faded in the middle of a check.
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
+
+for (const lang of LANGS) {
+  for (const size of SIZES) {
+    test(`every screen holds at ${size.name} (${lang})`, async ({ page, samples }) => {
+      test.setTimeout(150_000);
+      await page.setViewportSize(size.viewport);
+      await start(page, lang, size.scale);
+      await checkScreen(page, 'files, empty');
+      await openSample(page, lang, samples);
+      await screens(page, lang, (state) => checkScreen(page, state));
+    });
+  }
+
+  test(`dark screens keep their contrast (${lang})`, async ({ page, samples }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await start(page, lang);
+    await checkScreen(page, 'files, dark');
+    await openSample(page, lang, samples);
+    await checkScreen(page, 'reader, dark');
+    await button(page, 'المزيد', 'More', lang).click();
+    await checkScreen(page, 'more, dark');
+  });
+}
