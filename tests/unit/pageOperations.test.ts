@@ -12,19 +12,18 @@ import {
   StandardFonts,
   decodePDFRawStream,
 } from 'pdf-lib';
+import { extractAllFormFields, loadPdfJsDocument } from '../../src/services/pdfEngine';
 import {
   deletePageBytes,
   duplicatePageBytes,
-  extractAllFormFields,
   extractPagesBytes,
   insertBlankPageBytes,
-  loadPdfJsDocument,
   mergePdfFilesBytes,
   movePageBytes,
   protectPdfBytes,
   rotatePageBytes,
   verifyPdfOutput,
-} from '../../src/services/pdfEngine';
+} from '../../src/services/pdfWriter';
 import { mergeRestoredFormFields } from '../../src/services/editablePdf';
 
 // The app's own address for it is one of its web server.

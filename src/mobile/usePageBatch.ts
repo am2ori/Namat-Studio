@@ -6,17 +6,16 @@ import { flushSync } from 'react-dom';
 import type { DocSnapshot } from '../types/pdf';
 import type { DocumentSession } from '../hooks/useDocumentSession';
 import {
-  loadPdfLib,
-  openUnlocked,
+  loadPdfWriter,
   remapAnnotationsOnPageDuplicate,
   rotateAnnotationsForPage,
   rotateFormFieldsForPage,
-  saveWithoutLeftovers,
 } from '../services/pdfEngine';
 import { showToast, useUiStore } from '../state/uiStore';
 
 type Edits = Pick<DocSnapshot, 'annotations' | 'formFields'>;
-type PdfDocument = Awaited<ReturnType<typeof openUnlocked>>;
+type Writer = Awaited<ReturnType<typeof loadPdfWriter>>;
+type PdfDocument = Awaited<ReturnType<Writer['openUnlocked']>>;
 
 interface Batch {
   apply: (doc: PdfDocument) => Promise<void> | void;
@@ -31,6 +30,7 @@ export function usePageBatch(session: DocumentSession, recordHistory: (before: D
       try {
         const batch = make(open.totalPages);
         if (!batch) return;
+        const { openUnlocked, saveWithoutLeftovers } = await loadPdfWriter();
         const doc = await openUnlocked(open.pdfBytes, open.password);
         await batch.apply(doc);
         const bytes = await saveWithoutLeftovers(doc);
@@ -55,7 +55,7 @@ export function usePageBatch(session: DocumentSession, recordHistory: (before: D
     rotate: (pages: number[], delta: 90 | -90) =>
       run(() => ({
         apply: async (doc) => {
-          const { degrees } = await loadPdfLib();
+          const { degrees } = await (await loadPdfWriter()).loadPdfLib();
           for (const n of pages) {
             const page = doc.getPage(n - 1);
             page.setRotation(degrees((page.getRotation().angle + delta + 360) % 360));

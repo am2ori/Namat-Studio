@@ -15,10 +15,10 @@ import type {
   WatermarkSettings,
 } from '../types/pdf';
 import {
-  createBlankPdfDocumentBytes,
   destroyPdfDocument,
   extractAllFormFields,
   loadPdfJsDocument,
+  loadPdfWriter,
   renderPageThumbnail,
 } from '../services/pdfEngine';
 import { hasNamatEditsMarker } from '../services/editsMarker';
@@ -1151,6 +1151,7 @@ export function useDocumentSession() {
   };
 
   const handleCreateBlankPdf = async () => {
+    const { createBlankPdfDocumentBytes } = await loadPdfWriter();
     const bytes = await createBlankPdfDocumentBytes();
     await openNewDocumentTab(bytes, lang === 'ar' ? 'مستند-جديد-فارغ.pdf' : 'New-Blank-Document.pdf', {
       recentId: `file_new_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, // two of them may be equal
