@@ -42,6 +42,24 @@ final class RealPageTests: NamatTestCase {
         XCTAssertNotEqual(fileState("fixture.pdf"), after)
     }
 
+    /// Merging asks for several files: the picker then waits for "Open".
+    func testMergingAsksForSeveralFilesAndSavesIntoTheSameFile() {
+        resetFiles()
+        let before = fileState("fixture.pdf")
+        app.launch()
+        button(["Open a file", "فتح ملف"]).tap()
+        pickTheFile("fixture.pdf")
+        button(["Pages", "الصفحات"]).tap()
+        button(["Merge a file", "دمج ملف"]).tap()
+        pickTheFile("second.pdf", several: true)
+        button(["Done", "تم"]).tap()
+        button(["Save", "حفظ"]).tap()
+        let saved = app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS 'Saved into the file' OR label CONTAINS 'حُفظ في الملف'")).firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 60), "The app does not say that it saved into the file")
+        XCTAssertNotEqual(fileState("fixture.pdf"), before)
+    }
+
     /// Two fingers on a page of text make it larger, and go on doing so while the text is drawn anew.
     func testPinchingAPageOfTextMakesItLarger() {
         resetFiles()

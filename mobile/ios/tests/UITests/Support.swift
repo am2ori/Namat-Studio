@@ -163,15 +163,19 @@ class NamatTestCase: XCTestCase {
         app.cells.matching(NSPredicate(format: "identifier BEGINSWITH %@ OR label BEGINSWITH %@", start, start)).firstMatch
     }
 
-    /// In the picker that is open.
-    func pickTheFile(_ name: String) {
+    /// In the picker that is open. Opening takes one press; a picker for `several` files (merging) waits for "Open".
+    func pickTheFile(_ name: String, several: Bool = false) {
         let file = cell((name as NSString).deletingPathExtension)
         browseToDevice(until: file)
         XCTAssertTrue(file.waitForExistence(timeout: 30), "The picker does not show \(name)")
         file.tap()
-        // A picker that takes several files (the app's own interface) waits to be told that the choice is made.
         let confirm = app.buttons.matching(NSPredicate(format: "label == 'Open' OR label == 'فتح'")).firstMatch
-        if confirm.waitForExistence(timeout: 3) && confirm.isHittable { confirm.tap() }
+        if several {
+            XCTAssertTrue(confirm.waitForExistence(timeout: 10), "No 'Open' in the picker for several files")
+            confirm.tap()
+        } else {
+            XCTAssertFalse(confirm.waitForExistence(timeout: 3), "Opening one file asks for a second press")
+        }
     }
 
     /// "On My iPhone" (or iPad), unless the target is already on the screen.
