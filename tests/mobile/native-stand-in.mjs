@@ -6,13 +6,13 @@
 import { createHash } from 'node:crypto';
 
 export async function installNative(page) {
-  const documents = new Map(); // ref -> { name, bytes, canOverwrite }
+  const documents = new Map(); // ref -> { name, bytes, canOverwrite, isLasting }
   const copies = new Map(); // what the page reads: id -> bytes
   const stages = new Map();
   let count = 0;
 
   const phone = {
-    /** What the next picker hands over: `{ name, bytes, canOverwrite? }`. Empty: the person goes back. */
+    /** What the next picker hands over: `{ name, bytes, canOverwrite?, isLasting? }`. Empty: the person goes back. */
     next: [],
     /** Names of chosen files that cannot be read, handed over by the next picker. */
     nextFailed: [],
@@ -55,6 +55,8 @@ export async function installNative(page) {
     slowWhole: 0,
     /** Copies can no longer be read. */
     gone: false,
+    /** The same, once this many bytes were read in parts. */
+    goneAfter: Infinity,
     /** How copies were read: whole, or in parts. */
     reads: { whole: 0, parts: 0, bytes: 0 },
     /** Copies the page still holds. */
@@ -84,7 +86,7 @@ export async function installNative(page) {
     return ref;
   };
   const handOver = (ref) => {
-    const { name, bytes, canOverwrite, isLasting = true } = documents.get(ref);
+    const { name, bytes, canOverwrite, isLasting } = documents.get(ref);
     const id = String(++count);
     copies.set(id, bytes);
     const sha256 = createHash('sha256').update(bytes).digest('hex');
@@ -115,7 +117,7 @@ export async function installNative(page) {
       return { documents: files.map((f) => handOver(keep(f))), failed: [] };
     },
     reopen: ({ ref }) =>
-      !documents.has(ref) || phone.missing.has(ref)
+      !documents.get(ref)?.isLasting || phone.missing.has(ref)
         ? { status: 'missing' }
         : { status: 'opened', document: handOver(ref) },
     forget: () => undefined,
@@ -175,7 +177,8 @@ export async function installNative(page) {
     }
     const body = copies.get(route.request().url().split('/').pop());
     // A copy that is gone, or a phone that says it has lost it.
-    if (!body || phone.gone) return route.fulfill({ status: 404, body: '' });
+    if (!body || phone.gone || phone.reads.bytes >= phone.goneAfter)
+      return route.fulfill({ status: 404, body: '' });
     const range = /bytes=(\d+)-(\d+)/.exec(route.request().headers().range ?? '');
     if (!range) {
       phone.reads.whole += 1;

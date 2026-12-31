@@ -189,6 +189,8 @@ export interface RecentPdfFileRecord {
   writtenAt?: number;
   /** Phones, an entry written again from its draft: its pages were changed, so the file itself does not stand in. */
   contentInDraft?: boolean;
+  /** Phones: the fingerprint of the content the draft holds for this entry, which then keeps no copy of its own. */
+  draftContent?: string;
   fileSize: number;
   thumbnailDataUrl?: string;
   /** Left out where the file itself can be opened again (see `OpenPdfDocumentTab.contentInFile`). */

@@ -177,18 +177,20 @@ export async function getRecentFileBytes(id: string): Promise<Uint8Array | undef
 
 /**
  * Stores a file (when it is opened, or when its bytes change) and prunes the oldest saved ones. The bytes go in as a
- * blob where that is safe (see `keepsBlobs`). A record without bytes keeps none: an earlier copy goes.
+ * blob where that is safe (see `keepsBlobs`). A record without bytes keeps none: an earlier copy goes. False when
+ * nothing was written.
  */
-export async function saveRecentFileRecord(record: RecentPdfFileRecord): Promise<void> {
+export async function saveRecentFileRecord(record: RecentPdfFileRecord): Promise<boolean> {
   const write = async (content: Blob | Uint8Array | undefined) => {
     const db = await openRecentDb();
     const tx = db.transaction([META_STORE, BLOB_STORE], 'readwrite');
     const meta = tx.objectStore(META_STORE);
     const blobs = tx.objectStore(BLOB_STORE);
 
-    meta.put(toMeta(record));
+    // The content first: should it be refused on the spot, no light record is left behind that speaks of it.
     if (content) blobs.put({ id: record.id, pdfBytes: content, length: record.pdfBytes!.byteLength });
     else blobs.delete(record.id);
+    meta.put(toMeta(record));
 
     const all = meta.getAll();
     all.onsuccess = () => {
@@ -208,7 +210,7 @@ export async function saveRecentFileRecord(record: RecentPdfFileRecord): Promise
   try {
     if (!pdfBytes || !keepsBlobs()) {
       await write(pdfBytes && new Uint8Array(pdfBytes));
-      return;
+      return true;
     }
     try {
       await write(new Blob([pdfBytes as BlobPart]));
@@ -219,8 +221,36 @@ export async function saveRecentFileRecord(record: RecentPdfFileRecord): Promise
       console.warn('Could not keep the recent file as a blob:', err);
       await write(new Uint8Array(pdfBytes));
     }
+    return true;
   } catch (err) {
     console.warn('Could not save recent file to IndexedDB:', err);
+    return false;
+  }
+}
+
+/**
+ * Phones: the draft holds the content of this entry now, so the entry's own copy goes. Only while the entry has unsaved
+ * edits: a draft lasts no longer than those. True when the copy went.
+ */
+export async function giveContentToDraft(id: string, content: string): Promise<boolean> {
+  let gave = false;
+  try {
+    const db = await openRecentDb();
+    const tx = db.transaction([META_STORE, BLOB_STORE], 'readwrite');
+    const store = tx.objectStore(META_STORE);
+    const get = store.get(id);
+    get.onsuccess = () => {
+      const existing = get.result as RecentPdfFileMeta | undefined;
+      if (!existing?.hasUnsavedEdits) return;
+      store.put({ ...existing, contentInDraft: true, draftContent: content });
+      tx.objectStore(BLOB_STORE).delete(id);
+      gave = true;
+    };
+    await done(tx);
+    return gave;
+  } catch (err) {
+    console.warn('Could not give a recent file to its draft:', err);
+    return false;
   }
 }
 

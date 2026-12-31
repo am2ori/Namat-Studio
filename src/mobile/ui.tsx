@@ -128,7 +128,9 @@ export function Toggle({
       onClick={() => onChange(!checked)}
       className={`${BLEED} min-h-[52px] rounded-xl py-[8px] flex items-center gap-[12px] text-start font-bold disabled:opacity-35 ${FOCUS}`}
     >
-      <span className="flex-1 min-w-0 break-words">{label}</span>
+      <span className="flex-1 min-w-0 break-words">
+        <bdi>{label}</bdi>
+      </span>
       <span
         aria-hidden="true"
         className={`shrink-0 w-[48px] h-[28px] rounded-full p-[3px] flex ${checked ? 'bg-rose-600 justify-end' : 'bg-stone-400 dark:bg-stone-600 justify-start'}`}

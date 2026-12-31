@@ -3,6 +3,7 @@
  * not saved yet, under the entry's own id. This part sends; `draftSync` decides what and when at the start.
  */
 import type { DraftStore } from '../platform/types';
+import { fingerprintBytes } from './fileFingerprint';
 
 /** A content that changed is sent once it stayed as it is for this long, or at once when the app is put away. */
 export const CONTENT_SETTLES_MS = 10_000;
@@ -16,8 +17,8 @@ export interface MirroredEntry {
   locked: boolean;
   /** Larger than the app edits: there are no edits to lose. */
   tooLarge: boolean;
-  /** Everything of the entry but the content, as JSON. */
-  meta: string;
+  /** Everything of the entry but the content. */
+  meta: object;
   /** A number that stays the same for as long as the content does. */
   version: number;
   /** The content, asked for only when it has to travel. */
@@ -25,6 +26,8 @@ export interface MirroredEntry {
 }
 
 export interface DraftMirrorEvents {
+  /** The draft holds this version of the content now; `content` is its fingerprint, which the draft records too. */
+  kept?(id: string, version: number, content: string): void;
   /** There is no room to keep this document's edits. Said once for each document, while they are still on screen. */
   noRoom(fileName: string): void;
 }
@@ -32,8 +35,8 @@ export interface DraftMirrorEvents {
 const codeOf = (error: unknown) => (error as { code?: unknown } | null)?.code;
 
 export function createDraftMirror(store: DraftStore, events: DraftMirrorEvents) {
-  /** The version of the content each draft holds, so that it travels only when it changed. */
-  const held = new Map<string, number>();
+  /** The content each draft holds, so that it travels only when it changed. */
+  const held = new Map<string, { version: number; content: string }>();
   const told = new Set<string>();
   /** The ids that have a draft, as far as this run knows: listed at the start, or written since. */
   const known = new Set<string>();
@@ -66,20 +69,30 @@ export function createDraftMirror(store: DraftStore, events: DraftMirrorEvents) 
     // After a start that could not read the drafts, one from before may be the only copy of older work: it is left
     // alone, and the entry carries what is new.
     if (!mayDrop && !held.has(id) && (await store.list()).some((draft) => draft.id === id)) return;
+    const beside = (content: string) => JSON.stringify({ ...meta, draftContent: content });
+    const whole = async () => {
+      const bytes = await read();
+      const content = await fingerprintBytes(bytes);
+      await store.keep(id, beside(content), bytes);
+      return content;
+    };
     try {
-      if (held.get(id) !== version) {
+      const now = held.get(id);
+      let content = now?.content;
+      if (!content || now!.version !== version) {
         held.delete(id);
-        await store.keep(id, meta, await read());
+        content = await whole();
       } else {
         // The draft may be gone (the app's data was cleared): then, and only then, the content goes along again.
-        await store.keep(id, meta, null).catch(async (error: unknown) => {
+        await store.keep(id, beside(content), null).catch(async (error: unknown) => {
           if (codeOf(error) !== 'NO_CONTENT') throw error;
-          await store.keep(id, meta, await read());
+          content = await whole();
         });
       }
-      held.set(id, version);
+      held.set(id, { version, content });
       known.add(id);
       told.delete(id);
+      events.kept?.(id, version, content);
     } catch (error) {
       if (codeOf(error) !== 'NO_SPACE') throw error;
       if (!told.has(id)) events.noRoom(fileName);
@@ -104,7 +117,7 @@ export function createDraftMirror(store: DraftStore, events: DraftMirrorEvents) 
         return inTurn(() => (mayDrop && known.has(id) ? forget([id]) : Promise.resolve()));
       }
       // Changed pages: not at every step. The draft stays as it was meanwhile, content and what is beside it.
-      if (held.has(id) && held.get(id) !== entry.version) {
+      if (held.has(id) && held.get(id)!.version !== entry.version) {
         const timer = setTimeout(() => {
           sendWaiting(id).catch((error: unknown) => console.warn('Could not keep a draft:', error));
         }, CONTENT_SETTLES_MS);

@@ -314,7 +314,12 @@ export function ReaderScreen({
                     className={`w-full min-h-[48px] rounded-xl flex items-center gap-[8px] px-[4px] text-start ${FOCUS}`}
                   >
                     <span className="min-w-0 flex-1">
-                      <span dir="auto" data-may-shorten className="block font-extrabold truncate text-start">
+                      {/* As wide as the name: it then begins where the line below begins, in either script. */}
+                      <span
+                        dir="auto"
+                        data-may-shorten
+                        className="block w-fit max-w-full font-extrabold truncate"
+                      >
                         {session.fileName.replace(/\.pdf$/i, '')}
                       </span>
                       <span
