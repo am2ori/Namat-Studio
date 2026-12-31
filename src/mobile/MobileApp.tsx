@@ -16,7 +16,7 @@ import { showToast, uiActions, useUiStore } from '../state/uiStore';
 import { closeAllSheets, useMobileStore } from './mobileStore';
 import { closeTopmost, useLayer, watchCanGoBack } from './back';
 import { getPlatform } from '../platform';
-import { watchKeyboard } from './useLayout';
+import { useShortLayout, useWideLayout, watchKeyboard } from './useLayout';
 import { FilesScreen } from './FilesScreen';
 import { ReaderScreen } from './ReaderScreen';
 import { SheetsHost } from './SheetsHost';
@@ -36,6 +36,10 @@ export function MobileApp() {
   const activeTab = useUiStore((s) => s.activeTab);
   const isViewOnlyLocked = useUiStore((s) => s.isViewOnlyLocked);
   const presenting = useMobileStore((s) => s.presenting);
+  // A sheet that stands beside the screen stands at its edge, where the system's bar may be.
+  const wide = useWideLayout();
+  const short = useShortLayout();
+  const sheetBeside = useMobileStore((s) => s.sheets.length > 0) && (wide || short);
 
   // The appearance starts as the system's, and then stays as chosen.
   useEffect(() => {
@@ -185,7 +189,7 @@ export function MobileApp() {
         </>
       )}
 
-      <div className="relative flex-1 min-w-0 h-full">
+      <div className={`relative flex-1 min-w-0 h-full ${sheetBeside ? '[--safe-end:0px]' : ''}`}>
         {/* The document stays in place under the other screens, so that it comes back as it was left. */}
         {hasDocument && (
           <div className={`absolute inset-0 ${reading && !showPages ? '' : 'invisible'}`}>

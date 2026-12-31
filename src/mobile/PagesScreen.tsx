@@ -163,7 +163,7 @@ export function PagesScreen({
         />
       </header>
 
-      <main className="flex-1 min-h-0 overflow-y-auto p-[12px]">
+      <main className="flex-1 min-h-0 overflow-y-auto p-[12px] ps-[max(12px,var(--safe-start))] pe-[max(12px,var(--safe-end))]">
         <ul
           ref={grid}
           className="grid gap-[8px] grid-cols-[repeat(auto-fill,minmax(min(100%,104px),1fr))] sm:grid-cols-[repeat(auto-fill,minmax(150px,1fr))] select-none"

@@ -35,7 +35,7 @@ import { editSignature, hasUnsavedChanges } from '../services/dirtyState';
 import { DOCUMENT_AUTHOR } from '../version';
 import { getPlatform, type OpenedFile, type WritableFileHandle } from '../platform';
 import { emptyHistory, type History } from '../state/history';
-import { parkHistory, parkUnless, versionOf } from '../services/pdfContent';
+import { parkHistory, parkUnless, provePark, versionOf } from '../services/pdfContent';
 import { showToast, uiActions, useUiStore } from '../state/uiStore';
 import { useThumbnails } from './useThumbnails';
 import { useRecentFiles, looseId } from './useRecentFiles';
@@ -267,21 +267,28 @@ export function useDocumentSession() {
   });
 
   // Only the version on the screen stays in the page's memory: what undo and "as saved" hold of others is parked.
+  const savedBytes = openDocs.find((doc) => doc.id === activeDocId)?.savedState.pdfBytes;
   useEffect(() => {
     if (!pdfBytes) return;
     const onScreen = versionOf(pdfBytes);
-    setHistory((h) => parkHistory(h, onScreen));
-    setOpenDocs((prev) => {
-      let changed = false;
-      const next = prev.map((doc) => {
-        if (doc.id !== activeDocId) return doc;
-        const savedState = parkUnless(doc.savedState, onScreen);
-        changed = savedState !== doc.savedState;
-        return changed ? { ...doc, savedState } : doc;
+    const others = [...history.past, ...history.future, ...(savedBytes ? [{ pdfBytes: savedBytes }] : [])]
+      .map((state) => state.pdfBytes)
+      .filter((content) => content instanceof Uint8Array && versionOf(content) !== onScreen);
+    if (others.length === 0) return;
+    void Promise.all(others.map(provePark)).then(() => {
+      setHistory((h) => parkHistory(h, onScreen));
+      setOpenDocs((prev) => {
+        let changed = false;
+        const next = prev.map((doc) => {
+          if (doc.id !== activeDocId) return doc;
+          const savedState = parkUnless(doc.savedState, onScreen);
+          changed = savedState !== doc.savedState;
+          return changed ? { ...doc, savedState } : doc;
+        });
+        return changed ? next : prev;
       });
-      return changed ? next : prev;
     });
-  }, [pdfBytes, history, activeDocId, setOpenDocs]);
+  }, [pdfBytes, history, savedBytes, activeDocId, setOpenDocs]);
 
   // Keep active tab synced inside openDocs array whenever active state changes
   useEffect(() => {

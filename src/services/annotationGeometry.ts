@@ -6,7 +6,7 @@ import type { NormalizedPoint, PdfAnnotation } from '../types/pdf';
  */
 
 /** The part of an annotation that describes where it is. */
-export type AnnotationBox = Pick<PdfAnnotation, 'x' | 'y' | 'width' | 'height'> & {
+export type AnnotationBox = Pick<PdfAnnotation, 'x' | 'y' | 'width' | 'height' | 'imageDataUrl'> & {
   points?: NormalizedPoint[];
 };
 
@@ -43,6 +43,19 @@ export function moveAnnotationPatch(orig: AnnotationBox, x: number, y: number): 
 }
 
 /**
+ * A picture's box grows and shrinks in its shape and inside the page: by the side that changed more, and by the sum
+ * where one side grew and the other shrank, so that the box never jumps under the finger.
+ */
+function inShape(orig: AnnotationBox, width: number, height: number): { width: number; height: number } {
+  const [dx, dy] = [width / orig.width - 1, height / orig.height - 1];
+  const wanted = 1 + (dx * dy < 0 ? dx + dy : Math.abs(dx) >= Math.abs(dy) ? dx : dy);
+  const least = Math.min(1, Math.max(0.04 / orig.width, 0.03 / orig.height));
+  const most = Math.min((1 - orig.x) / orig.width, (1 - orig.y) / orig.height);
+  const factor = Math.max(least, Math.min(wanted, most));
+  return { width: orig.width * factor, height: orig.height * factor };
+}
+
+/**
  * Patch that resizes an annotation's box to width x height (keeping its top-left corner).
  * Drawings made of points are stretched with the box.
  */
@@ -51,6 +64,7 @@ export function resizeAnnotationPatch(
   width: number,
   height: number
 ): Partial<PdfAnnotation> {
+  if (orig.imageDataUrl && orig.width > 0 && orig.height > 0) return inShape(orig, width, height);
   const patch: Partial<PdfAnnotation> = { width, height };
   if (orig.points && orig.points.length > 0) {
     const sx = orig.width > 0 ? width / orig.width : 1;
