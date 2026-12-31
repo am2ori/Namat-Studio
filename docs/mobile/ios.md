@@ -1,0 +1,85 @@
+# iPhone and iPad app: hand-over
+
+Code: `mobile/ios/` (project, `scripts/`, `tests/`), `mobile/plugins/document/ios/` and `mobile/plugins/document/Package.swift`,
+machine: `.github/workflows/mobile-ios.yml`.
+
+## Decided, and why
+
+| Decision | Why |
+| --- | --- |
+| The app starts with UIKit (`AppDelegate`, `SceneDelegate`), not with Capacitor's SwiftUI template | With the new SDK that template links SwiftUICore, which iOS 17 does not have ([Capacitor 8844](https://github.com/ionic-team/capacitor/issues/8844), open). The machine fails when SwiftUICore is linked. Scene life cycle stays; the launch screen is `UILaunchScreen` in `Info.plist` |
+| Documents are served on the page's own origin, `capacitor://localhost/_namat_doc/…` | The content security policy stays as it is |
+| `NamatViewController` gives Capacitor's file handler a subclass of itself (`object_setClass`) | Capacitor's handler reads a whole file into memory on the main thread; documents are streamed in 1 MB pieces instead |
+| The app is 17.4, the Swift packages say 17 | Capacitor's generated `CapApp-SPM` can only name a whole iOS version |
+| `Library/WebKit` is left out of the backup, as are the app's own folders | The page keeps signatures in the web view's storage until it moves them to `keep` |
+| `CFBundleVersion` = MAJOR·1000000 + MINOR·1000 + PATCH, plus `.N` from `NAMAT_BUILD` | Grows with every version of `package.json` (`scripts/version.mjs`, tested) |
+| No required-reason API | `scripts/check-privacy.mjs` checks the app's and Capacitor's sources; the archive's symbols are checked too |
+| No `UIFileSharingEnabled`, no usage text, no `ITSAppUsesNonExemptEncryption` | Nothing needs them; the last one is the lead's to decide |
+
+## When Capacitor is updated
+
+1. `npx cap sync ios`, then look at `git diff`: `CapApp-SPM/Package.swift` changes, the plugin's `Package.swift` must not.
+2. The new iOS template is **not** taken over: the app keeps its own `AppDelegate` and `SceneDelegate`.
+3. `NamatViewController`: check that Capacitor's handler is still `WebViewAssetHandler` for the `capacitor` scheme
+   (the app logs it when not, and the tests that read a document fail).
+4. Run the machine: SwiftUICore check, privacy check, start on iOS 17, user interface tests.
+
+## Build and test
+
+```
+npm ci && npm run build:mobile && (cd mobile && npm ci && npx cap sync ios) && node mobile/ios/scripts/version.mjs
+mobile/ios/scripts/archive.sh            # unsigned without NAMAT_APPLE_TEAM_ID
+(cd mobile/plugins/document && xcodebuild test -scheme <see xcodebuild -list> -destination …)
+node mobile/ios/tests/build-test-page.mjs && build App && (cd mobile/ios/tests && xcodegen generate) && xcodebuild test …
+```
+
+The user interface tests put a test page (`tests/page/`) in place of the app's page and use a second app, `FileOwner`,
+whose files they open, save into and compare byte for byte.
+
+## Machines
+
+- `xcode-27`: build, 31 unit tests, unsigned archive, tests on iOS 27 (iPhone 17 Pro Max, iPad Pro 11").
+- `macos-15`: iOS 17 on an iPhone SE, with the app that Xcode 27 built. Xcode 27 offers no iOS 17 simulator
+  (`iOS 17.5 is not available for download`, run 52959473772). On `macos-15` the first try to download it ended with
+  `Finding content...Unable to connect to simulator`, exit code 70 (run 52966748191): the simulator service is now
+  started first (`xcodebuild -runFirstLaunch`, `xcrun simctl list runtimes`).
+
+## Answers to the questions of the plan
+
+| Question | Answer | Proof |
+| --- | --- | --- |
+| Start on iOS 17 | open | |
+| Opening in place from another app, saving into the same file | Works for "share to" on iPad, iOS 27.2 | run 52966748191, `testSentFromAnotherAppAtAColdStartAndWhileRunning` |
+| The same through the picker, and again after a restart | open | |
+| Largest file | open | |
+| Web view process killed | The page comes back | run 52966748191, `testThePageComesBackWhenItsProcessIsKilled` |
+| Keyboard at the bottom of a page | The field stays above the keyboard (iPad) | same run, `testAFieldAtTheBottomStaysAboveTheKeyboard` |
+| Printing | open | |
+| Content security policy | No change needed; reading a document works | same run, the share test reads the document through `fetch` |
+| Pencil and palm | A finger arrives as `pointerType=touch`, `pressure=0`, width 65 (iPad simulator). A simulator has no Pencil and no palm | same run, `testPointerEventsOfAFinger` |
+
+## For a person with a real device
+
+iCloud (a simulator has no account):
+
+1. Put a PDF into iCloud Drive, then in Files choose "Remove Download" for it.
+2. In Namat PDF open it through the picker while online: it must download and open. Change, save, and look at it on
+   another device.
+3. Close the app, restart the device, open it again from the app's recent files: it must open the same file.
+4. Remove the download again, switch on flight mode, open it from recent files: the app must say it cannot be read, and
+   nothing may hang for good.
+
+Apple Pencil (needs the interface's drawing screen):
+
+1. Draw with the Pencil while the palm rests on the screen: only the Pencil draws.
+2. Write down what the page receives: `pointerType` (expected `pen`), `pressure` between 0 and 1, and whether the palm
+   arrives as `touch` pointers.
+3. Scroll with one finger while the Pencil is away: the page scrolls and nothing is drawn.
+
+## Open
+
+- A picture from the system's picker may carry the place where it was taken (the picker says "Location Included"). The
+  page decides what of the picture ends up in the PDF.
+- The phone page still has file inputs that accept pictures; `scripts/check-permissions.mjs` fails on them until the
+  interface uses `pickImage`. It is replaced by the shared `check-mobile-page.mjs` once that exists.
+- "Open in" from the Files app, signing with a real team, a real device: not tried.
