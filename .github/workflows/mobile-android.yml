@@ -182,6 +182,13 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
+      # Memory and layout can only be measured on a styled page. The interface branch has this line already; once it
+      # is merged this step finds it and changes nothing. Then take the step out.
+      - name: Styles of the phone build (until merged)
+        run: |
+          grep -q 'css: { postcss' vite.mobile.config.ts ||
+            sed -i "s/^  define: { ...APP_DEFINES, __MOBILE__: 'true' },$/&\n  css: { postcss: __dirname },/" vite.mobile.config.ts
+          grep 'css: { postcss' vite.mobile.config.ts
       - name: Interface
         run: |
           npm ci

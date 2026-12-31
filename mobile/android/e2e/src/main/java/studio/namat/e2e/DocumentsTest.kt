@@ -190,11 +190,11 @@ class DocumentsTest {
         phone.ctrl(KeyEvent.KEYCODE_P)
 
         // "Save as PDF" is the printer the system always has; the dialog may not start with it.
-        device.wait(Until.findObject(By.text("Select a printer")), 5_000)?.let {
-            it.click()
-            phone.find(By.text("Save as PDF"), "the printer that writes a PDF").click()
+        if (device.wait(Until.hasObject(By.text("Select a printer")), 5_000)) {
+            phone.tap(By.text("Select a printer"), "the list of printers")
+            phone.tap(By.text("Save as PDF"), "the printer that writes a PDF")
         }
-        phone.find(By.desc(Pattern.compile("(?i)save to pdf")), "the print dialog's PDF button").click()
+        phone.tap(By.desc(Pattern.compile("(?i)save to pdf")), "the print dialog's PDF button")
         phone.savePicker(printed)
         phone.until("the printout is a PDF") { phone.inDownloads(printed).isWholePdf() }
         phone.assertSees(name)

@@ -81,7 +81,9 @@ class MeasureTest {
             peakOpen = measuring {
                 phone.openPicker()
                 phone.choose(name)
+                val before = phone.drawingProcesses()
                 phone.until("$name is open", 600_000) {
+                    check(phone.drawingProcesses() == before) { "the process drawing the page was ended" }
                     phone.device.hasObject(By.pkg(APP).textContains(name)) || phone.device.hasObject(By.textContains("تعذر"))
                 }
                 check(!phone.device.hasObject(By.textContains("تعذر"))) { "the app says it could not open it" }
@@ -114,21 +116,28 @@ class MeasureTest {
 
     @Test
     fun measuresTheFiles() {
-        assumeTrue(argument != null)
+        assumeTrue(argument != null && argument != "field.pdf")
         report("memory of this device: " + phone.shell("cat /proc/meminfo").lines().first())
         argument!!.split(",").forEach { measure(it) }
     }
 
     @Test
     fun looksWhetherTheKeyboardCoversAFieldAtTheBottom() {
-        assumeTrue(argument != null)
+        assumeTrue(argument == "field.pdf")
         phone.freshApp()
         phone.shell("settings put secure show_ime_with_hard_keyboard 1")
         phone.start()
         phone.openFromDownloads("field.pdf")
         SystemClock.sleep(3_000)
         phone.keepEvidence("keyboard-before")
-        val field = phone.find(By.clazz("android.widget.EditText"), "the field on the page")
+        // to the bottom of the page
+        val width = phone.device.displayWidth
+        val height = phone.device.displayHeight
+        repeat(4) { phone.device.swipe(width / 2, height * 3 / 4, width / 2, height / 4, 20) }
+        SystemClock.sleep(2_000)
+        phone.keepEvidence("keyboard-scrolled")
+        val field = phone.device.findObjects(By.pkg(APP).clazz("android.widget.EditText"))
+            .maxByOrNull { it.visibleBounds.top } ?: error("no field is on the screen")
         report("field before: ${field.visibleBounds}")
         field.click()
         phone.until("the keyboard shows") { phone.shell("dumpsys input_method").contains("mInputShown=true") }

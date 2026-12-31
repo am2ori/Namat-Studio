@@ -62,6 +62,8 @@ class MainActivity : BridgeActivity() {
                 stops.add(SystemClock.elapsedRealtime())
                 (view.parent as? ViewGroup)?.removeView(view)
                 view.destroy()
+                // without this a document too large for the device would just leave an empty start screen
+                Toast.makeText(applicationContext, R.string.page_stopped, Toast.LENGTH_LONG).show()
                 recreate()
                 return true
             }
