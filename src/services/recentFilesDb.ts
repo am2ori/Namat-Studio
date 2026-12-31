@@ -136,33 +136,69 @@ export async function getAllRecentFiles(): Promise<RecentPdfFileMeta[]> {
   }
 }
 
-/** The PDF bytes of one recent file, or undefined when they are gone. */
-export async function getRecentFileBytes(id: string): Promise<Uint8Array | undefined> {
-  try {
-    const db = await openRecentDb();
-    return await new Promise<Uint8Array | undefined>((resolve, reject) => {
-      const req = db.transaction(BLOB_STORE, 'readonly').objectStore(BLOB_STORE).get(id);
-      req.onsuccess = () => {
-        const bytes = (req.result as { pdfBytes?: Uint8Array } | undefined)?.pdfBytes;
-        resolve(bytes ? new Uint8Array(bytes) : undefined);
-      };
-      req.onerror = () => reject(req.error);
-    });
-  } catch {
-    return undefined;
+/** A content is stored but cannot be given back as it was: not the same as none. */
+export class UnreadableContentError extends Error {
+  readonly reason: unknown;
+  constructor(reason?: unknown) {
+    super('The kept content of this file cannot be read');
+    this.name = 'UnreadableContentError';
+    this.reason = reason;
   }
 }
 
-/** Stores a file with its bytes (when it is opened, or when its bytes change) and prunes the oldest saved ones. */
-export async function saveRecentFileRecord(record: RecentPdfFileRecord): Promise<void> {
+/**
+ * Whether content may be kept as a blob, which stays outside the page's memory. Proved in Chromium only: WebKit (the
+ * Mac app, the Linux app, iPhone and iPad) has versions in which a kept blob becomes unreadable later, and unsaved work
+ * can be the only thing in it. To be lifted for an engine once writing, restarting and reading back was tried on it.
+ */
+const keepsBlobs = (): boolean => {
+  const data = (typeof navigator !== 'undefined' ? navigator : undefined) as
+    { userAgentData?: { brands: { brand: string }[] } } | undefined;
+  return Boolean(data?.userAgentData?.brands.some(({ brand }) => brand === 'Chromium'));
+};
+
+/**
+ * The PDF bytes of one recent file, or undefined when the entry holds none. Rejects when there is a content that cannot
+ * be read. Entries of older versions, and of engines without blobs, hold an array.
+ */
+export async function getRecentFileBytes(id: string): Promise<Uint8Array | undefined> {
+  let kept: { pdfBytes?: Uint8Array | Blob; length?: number } | undefined;
   try {
+    const db = await openRecentDb();
+    kept = await new Promise((resolve, reject) => {
+      const req = db.transaction(BLOB_STORE, 'readonly').objectStore(BLOB_STORE).get(id);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  } catch (err) {
+    throw new UnreadableContentError(err);
+  }
+  const stored = kept?.pdfBytes;
+  if (stored === undefined) return undefined;
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(stored instanceof Blob ? await stored.arrayBuffer() : stored);
+  } catch (err) {
+    throw new UnreadableContentError(err);
+  }
+  if (kept?.length !== undefined && bytes.length !== kept.length) throw new UnreadableContentError();
+  return bytes;
+}
+
+/**
+ * Stores a file (when it is opened, or when its bytes change) and prunes the oldest saved ones. The bytes go in as a
+ * blob where that is safe (see `keepsBlobs`). A record without bytes keeps none: an earlier copy goes.
+ */
+export async function saveRecentFileRecord(record: RecentPdfFileRecord): Promise<void> {
+  const write = async (content: Blob | Uint8Array | undefined) => {
     const db = await openRecentDb();
     const tx = db.transaction([META_STORE, BLOB_STORE], 'readwrite');
     const meta = tx.objectStore(META_STORE);
     const blobs = tx.objectStore(BLOB_STORE);
 
     meta.put(toMeta(record));
-    blobs.put({ id: record.id, pdfBytes: new Uint8Array(record.pdfBytes) });
+    if (content) blobs.put({ id: record.id, pdfBytes: content, length: record.pdfBytes!.byteLength });
+    else blobs.delete(record.id);
 
     const all = meta.getAll();
     all.onsuccess = () => {
@@ -177,6 +213,22 @@ export async function saveRecentFileRecord(record: RecentPdfFileRecord): Promise
       }
     };
     await done(tx);
+  };
+  const { pdfBytes } = record;
+  try {
+    if (!pdfBytes || !keepsBlobs()) {
+      await write(pdfBytes && new Uint8Array(pdfBytes));
+      return;
+    }
+    try {
+      await write(new Blob([pdfBytes as BlobPart]));
+    } catch (err) {
+      // Some browsers refuse blobs in their private windows. A full storage is another matter: no second try.
+      const name = (err as { name?: string } | null)?.name;
+      if (name !== 'DataCloneError' && name !== 'UnknownError') throw err;
+      console.warn('Could not keep the recent file as a blob:', err);
+      await write(new Uint8Array(pdfBytes));
+    }
   } catch (err) {
     console.warn('Could not save recent file to IndexedDB:', err);
   }

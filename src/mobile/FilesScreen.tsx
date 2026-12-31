@@ -22,8 +22,8 @@ export function FilesScreen({ recentFiles, unsavedIds, onOpen, onNew, onOpenRece
     new Intl.DateTimeFormat(lang === 'ar' ? 'ar' : 'en', { dateStyle: 'medium' }).format(at);
 
   return (
-    <main className="h-full flex flex-col ps-[var(--safe-area-inset-left,env(safe-area-inset-left))] pe-[var(--safe-area-inset-right,env(safe-area-inset-right))]">
-      <header className="flex items-center gap-[8px] ps-[16px] pe-[8px] pt-[max(8px,var(--safe-area-inset-top,env(safe-area-inset-top)))] pb-[8px] shrink-0">
+    <main className="h-full flex flex-col ps-[var(--safe-left)] pe-[var(--safe-right)]">
+      <header className="flex items-center gap-[8px] ps-[16px] pe-[8px] pt-[max(8px,var(--safe-top))] pb-[8px] shrink-0">
         <h1 className="flex-1 min-w-0 min-h-[48px] flex items-center text-2xl leading-none font-extrabold break-words">
           {t.appName}
         </h1>
@@ -98,7 +98,7 @@ export function FilesScreen({ recentFiles, unsavedIds, onOpen, onNew, onOpenRece
         )}
       </section>
 
-      <div className="shrink-0 flex flex-wrap gap-[8px] p-[12px] pb-[max(12px,var(--safe-area-inset-bottom,env(safe-area-inset-bottom)))] border-t border-stone-200 dark:border-white/10 md:justify-center">
+      <div className="shrink-0 flex flex-wrap gap-[8px] p-[12px] pb-[max(12px,var(--safe-bottom))] border-t border-stone-200 dark:border-white/10 md:justify-center">
         <button type="button" onClick={onOpen} className={`${PRIMARY} !w-auto flex-[2_1_10rem] max-w-md`}>
           <FolderOpen aria-hidden="true" className="w-6 h-6" />
           {t.openFile}

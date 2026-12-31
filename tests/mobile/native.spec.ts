@@ -245,3 +245,115 @@ test('a chosen file that cannot be read is named, and the others open', async ({
   await expect(toast(page)).toContainText('torn.pdf');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('whole');
 });
+
+/** The copies of documents that "Recent files" holds in the web view's storage, as their ids. */
+const copies = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<string[]>((resolve) => {
+        const open = indexedDB.open('uts_pdf_studio_db');
+        open.onsuccess = () => {
+          const keys = open.result.transaction('recent_blobs').objectStore('recent_blobs').getAllKeys();
+          keys.onsuccess = () => {
+            open.result.close();
+            resolve(keys.result.map(String));
+          };
+        };
+      })
+  );
+/** Whether an entry of "Recent files" was written with edits that are not saved. */
+const unsavedEntry = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<boolean>((resolve) => {
+        const open = indexedDB.open('uts_pdf_studio_db');
+        open.onsuccess = () => {
+          const all = open.result.transaction('recent_meta').objectStore('recent_meta').getAll();
+          all.onsuccess = () => {
+            open.result.close();
+            resolve(all.result.some((entry) => entry.hasUnsavedEdits));
+          };
+        };
+      })
+  );
+const listed = (page: Page) => expect(page.locator('main li img')).toBeVisible();
+
+test('no copy of a file is kept that can be opened again from where it is', async ({ page, samples }) => {
+  await start(page, 'en');
+  await openSample(page, 'en', samples, 'private.pdf');
+  await change(page);
+  await press(page, 'Back to files');
+  await listed(page);
+  await expect.poll(() => unsavedEntry(page)).toBe(true);
+  expect(await copies(page)).toEqual([]);
+
+  // Edits that were not saved come back, onto the file as it is read again.
+  await page.reload();
+  await page.locator('main li > button').first().click();
+  await expect(marks(page)).toHaveCount(1);
+  await expect(state(page)).toHaveText('Unsaved changes');
+  await save(page);
+  await expect(state(page)).toHaveText('Nothing to save');
+  expect(await copies(page)).toEqual([]);
+});
+
+test('changed pages that are not saved are kept until they are in the file', async ({ page, samples }) => {
+  await start(page, 'en');
+  await openSample(page, 'en', samples, 'private.pdf');
+  await press(page, 'More');
+  await press(page, 'Rotate this page');
+  await expect(toast(page)).toContainText('Rotated');
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await copies(page)).length).toBe(1);
+  await save(page);
+  await expect.poll(() => copies(page)).toEqual([]);
+});
+
+test('a recent file that cannot be reached stays in the list', async ({ page, samples }) => {
+  await start(page, 'en');
+  const phone = phoneOf(page);
+  await openSample(page, 'en', samples, 'cloud.pdf');
+  await press(page, 'Back to files');
+  await listed(page);
+  await page.reload();
+  phone.faults.reopen = 'UNREADABLE';
+  await page.locator('main li > button').first().click();
+  await expect(toast(page)).toContainText('cannot be reached now');
+  await expect(page.locator('main li')).toHaveCount(1);
+});
+
+test('unsaved work that cannot be read stays listed, and the file is shown as it is', async ({
+  page,
+  samples,
+}) => {
+  await start(page, 'en');
+  await openSample(page, 'en', samples, 'private.pdf');
+  await press(page, 'More');
+  await press(page, 'Rotate this page');
+  await expect(toast(page)).toContainText('Rotated');
+  await page.keyboard.press('Escape');
+  await expect.poll(() => unsavedEntry(page)).toBe(true);
+  await expect.poll(async () => (await copies(page)).length).toBe(1);
+  // What is stored is no longer what was kept.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const open = indexedDB.open('uts_pdf_studio_db');
+        open.onsuccess = () => {
+          const tx = open.result.transaction('recent_blobs', 'readwrite');
+          const all = tx.objectStore('recent_blobs').getAll();
+          all.onsuccess = () => tx.objectStore('recent_blobs').put({ ...all.result[0], length: 1 });
+          tx.oncomplete = () => {
+            open.result.close();
+            resolve();
+          };
+        };
+      })
+  );
+  await page.reload();
+  await page.locator('main li > button').first().click();
+  await expect(toast(page)).toContainText('could not be read');
+  await expect(state(page)).toHaveText('Nothing to save');
+  await expect.poll(async () => (await copies(page)).length).toBe(1);
+  await expect.poll(() => unsavedEntry(page)).toBe(true);
+});

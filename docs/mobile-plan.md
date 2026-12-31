@@ -168,7 +168,8 @@ One session leads, the others build. Builders run on Sonnet.
   The next builder gets that note.
 - The lead merges the branches of the builders into the working branch. `main` gets it only with the owner's yes. Nobody but the owner publishes,
   submits, accepts an agreement or answers a legal question, and no session ever asks for a password in the chat.
-- Keys live only in GitHub secrets. No name, address or phone number of the owner in the repository: it is public.
+- Keys live only in GitHub secrets. One exception: `mobile/android/app/trial.keystore` is public on purpose. It signs only
+  the trial builds, so that a newer one installs over the older, and the store gate refuses a release signed with it. No name, address or phone number of the owner in the repository: it is public.
 
 ## 9. Open with the owner
 

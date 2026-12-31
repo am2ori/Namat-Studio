@@ -31,6 +31,8 @@ export interface OpenedFile {
   /** Full path on disk (Tauri desktop app or legacy desktop host). */
   fullPath?: string;
   handle?: WritableFileHandle;
+  /** Phones: `fullPath` also opens the file after the app was closed. */
+  lasting?: boolean;
 }
 
 export type SaveResult =
@@ -45,6 +47,8 @@ export type SaveResult =
       /** New canonical path on disk when chosen via native desktop Save As (Tauri). */
       fullPath?: string;
       handle?: WritableFileHandle;
+      /** As on `OpenedFile`, for the file that was written. */
+      lasting?: boolean;
     };
 
 export type ShareResult = 'shared' | 'cancelled' | 'unsupported';

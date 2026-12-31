@@ -189,7 +189,16 @@ export function useViewport({
     let pinchStartDist = 0;
     let pinchStartScale = 1;
 
+    // A finger's events go to the element it came down on, even after that has left the page, and from there no further.
+    // Drawing at the new size replaces the text under the fingers, so the elements themselves are listened to.
+    const touched = new Set<EventTarget>();
+
     const onTouchStart = (e: TouchEvent) => {
+      const target = e.target!;
+      touched.add(target);
+      target.addEventListener('touchmove', onTouchMove as EventListener, { passive: false });
+      target.addEventListener('touchend', onTouchEnd as EventListener, { passive: true });
+      target.addEventListener('touchcancel', onTouchEnd as EventListener, { passive: true });
       if (e.touches.length === 2) {
         pinchStartDist = touchDistance(e.touches[0], e.touches[1]);
         pinchStartScale = scaleRef.current;
@@ -207,20 +216,23 @@ export function useViewport({
     };
 
     const onTouchEnd = (e: TouchEvent) => {
-      if (e.touches.length < 2) {
-        pinchStartDist = 0;
+      if (e.touches.length < 2) pinchStartDist = 0;
+      if (e.touches.length === 0) letGo();
+    };
+
+    const letGo = () => {
+      for (const target of touched) {
+        target.removeEventListener('touchmove', onTouchMove as EventListener);
+        target.removeEventListener('touchend', onTouchEnd as EventListener);
+        target.removeEventListener('touchcancel', onTouchEnd as EventListener);
       }
+      touched.clear();
     };
 
     el.addEventListener('touchstart', onTouchStart, { passive: true });
-    el.addEventListener('touchmove', onTouchMove, { passive: false });
-    el.addEventListener('touchend', onTouchEnd, { passive: true });
-    el.addEventListener('touchcancel', onTouchEnd, { passive: true });
     return () => {
       el.removeEventListener('touchstart', onTouchStart);
-      el.removeEventListener('touchmove', onTouchMove);
-      el.removeEventListener('touchend', onTouchEnd);
-      el.removeEventListener('touchcancel', onTouchEnd);
+      letGo();
     };
   }, [pdfDoc, activeTab]);
 
