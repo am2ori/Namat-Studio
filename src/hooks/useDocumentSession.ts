@@ -559,11 +559,11 @@ export function useDocumentSession() {
         inFile.annotations = clean.marks;
         const restored = await cleanMarkPictures(edits.annotations);
         edits.annotations = restored.marks;
-        if (clean.unreadable + restored.unreadable > 0) {
+        if (clean.failed + restored.failed > 0) {
           showToast(
             lang === 'ar'
-              ? 'صورة في هذا الملف تعذرت قراءتها فأُزيلت'
-              : 'A picture in this file could not be read and was removed',
+              ? 'تعذر تنظيف صورة في هذا الملف: قد يبقى فيها مكان التقاطها وتاريخه'
+              : 'A picture in this file could not be cleaned: it may still say where and when it was taken',
             'problem'
           );
         }

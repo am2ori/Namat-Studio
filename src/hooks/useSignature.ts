@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { cleanPicture, needsCleaning } from '../services/cleanPicture';
+import { cleanPicture, needsCleaning, plainDataUrl } from '../services/cleanPicture';
 import { showToast, useUiStore } from '../state/uiStore';
 
 /** Where saved signatures live, where that is not the web view's storage. */
@@ -133,8 +133,7 @@ export function useSignature({ isOpen, onClose, onSelectSignature, store }: Sign
 
   const handleConfirmDraw = () => {
     if (!canvasRef.current || !hasDrawn) return;
-    const dataUrl = canvasRef.current.toDataURL('image/png');
-    saveAndUse(dataUrl);
+    saveAndUse(plainDataUrl(canvasRef.current.toDataURL('image/png')));
   };
 
   const handleConfirmTyped = () => {
@@ -159,7 +158,7 @@ export function useSignature({ isOpen, onClose, onSelectSignature, store }: Sign
     ctx.quadraticCurveTo(canvas.width / 2, canvas.height / 2 + 62, 460, canvas.height / 2 + 34);
     ctx.stroke();
 
-    saveAndUse(canvas.toDataURL('image/png'));
+    saveAndUse(plainDataUrl(canvas.toDataURL('image/png')));
   };
 
   /** A signature from a picture: drawn anew, without what the camera wrote into it, then kept and placed. */
@@ -186,12 +185,12 @@ export function useSignature({ isOpen, onClose, onSelectSignature, store }: Sign
     if (!kept.some(needsCleaning)) return;
     const cleaned = new Map<string, string>();
     for (const signature of kept.filter(needsCleaning)) {
-      // One that cannot be read cannot be shown either: it is let go.
+      // One that fails stays kept, is not offered, and is tried again next time.
       await cleanPicture(signature)
         .then((c) => cleaned.set(signature, c))
-        .catch(() => {});
+        .catch((err: unknown) => console.warn('Could not clean a signature:', err));
     }
-    change((current) => current.flatMap((s) => (needsCleaning(s) ? (cleaned.get(s) ?? []) : s)));
+    change((current) => current.map((s) => cleaned.get(s) ?? s));
     if (!store) localStorage.removeItem('uts_pdf_saved_signatures');
   };
 
