@@ -77,6 +77,15 @@ class GateTest(unittest.TestCase):
                  'service worker')
         self.one(files_faults({'base/assets/public/assets/index-1.js': b'Also for Windows'}), 'another system')
 
+    def test_a_hook_for_tests(self):
+        def code(content):
+            return gate.check_code(['base/dex/classes.dex'], {'base/dex/classes.dex': content}.__getitem__)
+
+        self.assertEqual(code(b'..studio/namat/pdf/MainActivity..'), [])
+        for word in (b'namat.test.script', b'NAMAT-READ', b'chrome://crash'):
+            self.one(code(b'..' + word + b'..'), 'hook for tests')
+        self.one(gate.check_code([], {}.__getitem__), 'no compiled code')
+
     def test_code_from_elsewhere(self):
         page = b'<meta content="script-src \'self\'"><script src="https://example.com/a.js">'
         self.one(files_faults({'base/assets/public/index.html': page}), 'from an address')

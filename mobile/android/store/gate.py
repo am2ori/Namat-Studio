@@ -154,6 +154,23 @@ def check_files(names, read):
     return faults
 
 
+# What only the tests' hooks say (app/src/debug). The activity is open to every app, so a package that holds them lets any
+# of them run a script inside the page.
+TEST_HOOKS = (b'namat.test', b'NAMAT-READ', b'chrome://crash')
+
+
+def check_code(names, read):
+    """The compiled code of the package (`classes.dex`)."""
+    faults = []
+    code = [n for n in names if re.search(r'(^|/)classes\d*\.dex$', n)]
+    if not code:
+        faults.append('no compiled code was found to look into')
+    for name in code:
+        content = read(name)
+        faults += [f'a hook for tests in {name}: {word.decode()}' for word in TEST_HOOKS if word in content]
+    return faults
+
+
 def check_strings(resources):
     """`resources`: what `aapt2 dump resources` prints."""
     faults = []
@@ -246,7 +263,8 @@ def gate(path):
         xmltree, resources = read_manifest_and_resources(bundle)
         permissions = [line for line in listed('permissions.txt').splitlines() if line and not line.startswith('#')]
         return (check_manifest(xmltree, listed('manifest.txt'), permissions, version)
-                + check_files(bundle.namelist(), bundle.read) + check_strings(resources)
+                + check_files(bundle.namelist(), bundle.read) + check_code(bundle.namelist(), bundle.read)
+                + check_strings(resources)
                 + check_signer(bundle.namelist(), bundle.read))
 
 

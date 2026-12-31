@@ -2,12 +2,11 @@ package studio.namat.pdf
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
-import android.util.Log
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebSettings
@@ -20,9 +19,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.WebViewListener
-import java.io.File
-import org.json.JSONArray
-import org.json.JSONTokener
 import studio.namat.document.NamatDocumentPlugin
 
 class MainActivity : BridgeActivity() {
@@ -48,46 +44,15 @@ class MainActivity : BridgeActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // For the tests only: ends the process that draws the page, as the system does when memory runs out.
-        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return
-        if (intent.getBooleanExtra("namat.test.crashPage", false)) bridge?.webView?.loadUrl("chrome://crash")
-        intent.getStringExtra("namat.test.probe")?.let { runProbe(it) }
-        intent.getStringExtra("namat.test.script")?.let { bridge?.webView?.evaluateJavascript(it, null) }
-        if (intent.getBooleanExtra("namat.test.crashOnResult", false)) crashOnResult = true
+        TestHooks.newIntent(this, bridge?.webView, intent)
     }
 
-    private var crashOnResult = false
-
-    // For the tests only (set above, in debug builds): the page's process ends just as a picker's answer comes back,
-    // which the system can do when it is short of memory.
+    // Nothing here but what the tests of a debug build hang on it: a release build has an empty `TestHooks`.
     @Deprecated("Deprecated in the system's Activity")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (crashOnResult) {
-            crashOnResult = false
-            bridge?.webView?.loadUrl("chrome://crash")
-        }
+        TestHooks.activityResult(bridge?.webView)
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
-    }
-
-    /**
-     * For measurements only: runs a script the test put into the app's files inside the page and copies the lines it
-     * collects in `window.__probe` to the log, until it says "done".
-     */
-    private fun runProbe(name: String) {
-        val view = bridge?.webView ?: return
-        view.evaluateJavascript(File(filesDir, name).readText(), null)
-        var copied = 0
-        val collect = object : Runnable {
-            override fun run() {
-                view.evaluateJavascript("JSON.stringify(window.__probe || [])") { answer ->
-                    val lines = JSONArray(JSONTokener(answer).nextValue() as String)
-                    while (copied < lines.length()) Log.i("NAMAT-READ", lines.getString(copied++))
-                    if (copied == 0 || lines.getString(copied - 1) != "done") view.postDelayed(this, 500)
-                }
-            }
-        }
-        view.postDelayed(collect, 500)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -137,9 +102,12 @@ class MainActivity : BridgeActivity() {
     }
 
     private fun showNoWebView(message: Int) {
-        setContentView(R.layout.no_web_view)
+        // Under the name Capacitor shows when it cannot make a web view at all, so that one screen serves both.
+        setContentView(R.layout.no_webview)
         findViewById<TextView>(R.id.no_web_view_message).setText(message)
-        findViewById<Button>(R.id.no_web_view_button).setOnClickListener {
+        val button = findViewById<Button>(R.id.no_web_view_button)
+        button.visibility = View.VISIBLE
+        button.setOnClickListener {
             val id = "com.google.android.webview"
             val places = listOf("market://details?id=$id", "https://play.google.com/store/apps/details?id=$id")
             val opened = places.any {
