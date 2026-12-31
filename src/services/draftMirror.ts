@@ -6,7 +6,7 @@
 
 /** The native drafts, as far as the mirror uses them. */
 export interface DraftStore {
-  /** `bytes` null: the content stays and only `meta` is replaced; rejects when there is no content yet. */
+  /** `bytes` null: the content stays and only `meta` is replaced; rejects with `NO_CONTENT` when there is none yet. */
   keep(id: string, meta: string, bytes: Uint8Array | null): Promise<void>;
   drop(ids: string[]): Promise<void>;
   list(): Promise<{ id: string; meta: string; changedAt: number }[]>;
@@ -32,9 +32,18 @@ export interface DraftMirrorEvents {
   noRoom(fileName: string): void;
 }
 
+const codeOf = (error: unknown) => (error as { code?: unknown } | null)?.code;
+
 export function createDraftMirror(store: DraftStore, events: DraftMirrorEvents) {
-  /** The content each draft holds now, so that it travels only when it changed. */
-  const held = new Map<string, Uint8Array>();
+  // A number for each content, not the content itself: the mirror must not keep documents in memory.
+  const numbers = new WeakMap<Uint8Array, number>();
+  let count = 0;
+  const numberOf = (bytes: Uint8Array) => {
+    if (!numbers.has(bytes)) numbers.set(bytes, ++count);
+    return numbers.get(bytes)!;
+  };
+  /** The number of the content each draft holds now, so that it travels only when it changed. */
+  const held = new Map<string, number>();
   const told = new Set<string>();
   // One after the other: an older state never lands on top of a newer one.
   let last: Promise<unknown> = Promise.resolve();
@@ -51,14 +60,18 @@ export function createDraftMirror(store: DraftStore, events: DraftMirrorEvents) 
   };
 
   const keep = async ({ id, meta, bytes }: MirroredEntry) => {
-    if (held.get(id) !== bytes) {
+    const content = numberOf(bytes);
+    if (held.get(id) !== content) {
       held.delete(id);
       await store.keep(id, meta, bytes);
     } else {
-      // The draft may be gone (the app's data was cleared): then the content goes along again.
-      await store.keep(id, meta, null).catch(() => store.keep(id, meta, bytes));
+      // The draft may be gone (the app's data was cleared): then, and only then, the content goes along again.
+      await store.keep(id, meta, null).catch((error: unknown) => {
+        if (codeOf(error) !== 'NO_CONTENT') throw error;
+        return store.keep(id, meta, bytes);
+      });
     }
-    held.set(id, bytes);
+    held.set(id, content);
   };
 
   return {
@@ -70,7 +83,7 @@ export function createDraftMirror(store: DraftStore, events: DraftMirrorEvents) 
           await keep(entry);
           told.delete(entry.id);
         } catch (error) {
-          if ((error as { code?: unknown } | null)?.code !== 'NO_SPACE') throw error;
+          if (codeOf(error) !== 'NO_SPACE') throw error;
           if (!told.has(entry.id)) events.noRoom(entry.fileName);
           told.add(entry.id);
         }

@@ -299,14 +299,14 @@ class DocumentsTest {
         phone.tap(By.descStartsWith("Photo taken"), "the photo in the system's picker")
 
         phone.find(By.pkg(APP).textStartsWith(Words.DELETE), "the picture's own actions: it is on the page")
+        // judged on the drawn page: saving draws all marks of a page into one picture of the page's size
+        phone.until("the photo is on the page, red above blue") { phone.photoIsUpright() == true }
         phone.press(Words.DONE)
         phone.assertSees(Words.UNSAVED)
         save()
         waitForSave(name)
-        val saved = String(phone.inDownloads(name), Charsets.ISO_8859_1)
-        // the file holds the picture lying down and turned by its own notes: upright it is 40 wide and 80 high
-        assertTrue("not upright: ${Regex("/(Width|Height) \\d+").findAll(saved).map { it.value }.toList()}",
-            Regex("/Width 40\\b").containsMatchIn(saved) && Regex("/Height 80\\b").containsMatchIn(saved))
+        val saved = phone.inDownloads(name).contents()
+        assertTrue("the editable mark is not in the file, so nothing was searched", saved.contains("data:image/"))
         assertFalse("the place it was taken is in the PDF", saved.contains("NAMAT-SECRET-PLACE"))
     }
 

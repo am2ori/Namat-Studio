@@ -1,6 +1,7 @@
 package studio.namat.e2e
 
 import android.content.ContentValues
+import android.graphics.Color
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.MediaStore
@@ -40,6 +41,45 @@ class Phone {
 
     /** The content of the test sender's `slow.pdf`. */
     val longSample: ByteArray by lazy { context.assets.open("long.pdf").use { it.readBytes() } }
+
+    private class Spot {
+        var top = Int.MAX_VALUE
+        var bottom = -1
+        var left = Int.MAX_VALUE
+        var right = -1
+        val found get() = bottom >= 0
+
+        fun add(x: Int, y: Int) {
+            top = minOf(top, y)
+            bottom = maxOf(bottom, y)
+            left = minOf(left, x)
+            right = maxOf(right, x)
+        }
+    }
+
+    /**
+     * The test photo as the screen shows it: it is red over blue and twice as high as wide only when it was turned as
+     * its own notes say. Null while the two colours are not both there.
+     */
+    fun photoIsUpright(): Boolean? {
+        val screen = instrumentation.uiAutomation.takeScreenshot() ?: return null
+        val red = Spot()
+        val blue = Spot()
+        for (y in 0 until screen.height step 3) {
+            for (x in 0 until screen.width step 3) {
+                val pixel = screen.getPixel(x, y)
+                val (r, g, b) = Triple(Color.red(pixel), Color.green(pixel), Color.blue(pixel))
+                // narrow enough that no colour of the interface counts
+                if (r > 180 && g < 50 && b < 45) red.add(x, y)
+                if (r < 50 && g < 80 && b > 180) blue.add(x, y)
+            }
+        }
+        screen.recycle()
+        if (!red.found || !blue.found) return null
+        val width = maxOf(red.right, blue.right) - minOf(red.left, blue.left)
+        val height = maxOf(red.bottom, blue.bottom) - minOf(red.top, blue.top)
+        return red.bottom <= blue.top + 12 && height > width * 3 / 2
+    }
 
     fun webViewVersion(): Int =
         WebView.getCurrentWebViewPackage()!!.versionName!!.substringBefore('.').toInt()
@@ -182,7 +222,13 @@ class Phone {
         until("$place is chosen in the picker's menu") {
             try {
                 device.findObject(menu)?.findObject(By.text(place))?.click() != null &&
-                    device.wait(Until.hasObject(By.res(Pattern.compile(".*:id/header_title")).textContains(place)), 5_000)
+                    // Android 11 writes the heading in capitals
+                    device.wait(
+                        Until.hasObject(
+                            By.res(Pattern.compile(".*:id/header_title")).text(Pattern.compile("(?i).*$place.*"))
+                        ),
+                        5_000
+                    )
             } catch (redrawn: StaleObjectException) {
                 false
             }
@@ -255,3 +301,25 @@ class Evidence(private val phone: () -> Phone) : org.junit.rules.TestWatcher() {
         runCatching { phone().keepEvidence("${description.className.substringAfterLast('.')}-${description.methodName}") }
     }
 }
+
+/**
+ * All that a PDF holds, also what is compressed in it, and the pictures kept in it as text: where a file is searched
+ * for what must not be there.
+ */
+fun ByteArray.contents(): String {
+    val raw = String(this, Charsets.ISO_8859_1)
+    val inflated = Regex("stream\r?\n").findAll(raw).map { start ->
+        val from = start.range.last + 1
+        val to = raw.indexOf("endstream", from)
+        runCatching {
+            java.util.zip.InflaterInputStream(inputStreamOf(from, to)).readBytes().toString(Charsets.ISO_8859_1)
+        }.getOrDefault("")
+    }.joinToString("\n")
+    val all = raw + inflated
+    val pictures = Regex("data:image/[a-z]+;base64,([A-Za-z0-9+/=]+)").findAll(all).map {
+        String(java.util.Base64.getDecoder().decode(it.groupValues[1]), Charsets.ISO_8859_1)
+    }.joinToString("\n")
+    return all + pictures
+}
+
+private fun ByteArray.inputStreamOf(from: Int, to: Int) = java.io.ByteArrayInputStream(this, from, maxOf(0, to - from))

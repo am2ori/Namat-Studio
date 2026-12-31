@@ -68,7 +68,7 @@ class StoresTest {
     @Test
     fun aDraftCanChangeWhatIsBesideItWithoutSendingTheContentAgain() {
         val drafts = Drafts(folder.newFolder(), free = { Long.MAX_VALUE })
-        assertEquals(Codes.FAILED, assertThrows(NamatException::class.java) { drafts.keep("a", "1", null) }.code)
+        assertEquals(Codes.NO_CONTENT, assertThrows(NamatException::class.java) { drafts.keep("a", "1", null) }.code)
         drafts.keep("a", "1", folder.newFile().apply { writeText("content") })
         drafts.keep("a", "2", null)
 

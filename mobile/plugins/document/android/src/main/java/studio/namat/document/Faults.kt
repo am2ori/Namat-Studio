@@ -13,6 +13,8 @@ object Codes {
     const val UNKNOWN_STAGE = "UNKNOWN_STAGE"
     const val NO_PRINTER = "NO_PRINTER"
     const val UNCONFIRMED = "UNCONFIRMED"
+    /** keepDraft without content where there is none yet. */
+    const val NO_CONTENT = "NO_CONTENT"
     const val FAILED = "FAILED"
 }
 

@@ -51,25 +51,8 @@ jobs:
           npm ci
           npm run build:mobile
           cd mobile && npm ci && npx cap sync android
-      # The upload key of Google Play, from the repository's secrets and only on main: whoever can push a branch could
-      # otherwise read it. Without it the release stays unsigned, and the summary says so.
-      - name: Signing key
-        env:
-          KEY: ${{ github.ref == 'refs/heads/main' && secrets.NAMAT_KEYSTORE_BASE64 || '' }}
-        run: |
-          if [ -n "$KEY" ]; then
-            echo "$KEY" | base64 -d > "$RUNNER_TEMP/upload.jks"
-            echo "NAMAT_KEYSTORE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
-            echo "The release build is signed." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "No signing key here: the release build is UNSIGNED." >> "$GITHUB_STEP_SUMMARY"
-          fi
       - name: Debug and release, unit tests, lint
         working-directory: mobile/android
-        env:
-          NAMAT_KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.NAMAT_KEYSTORE_PASSWORD || '' }}
-          NAMAT_KEY_ALIAS: ${{ github.ref == 'refs/heads/main' && secrets.NAMAT_KEY_ALIAS || '' }}
-          NAMAT_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.NAMAT_KEY_PASSWORD || '' }}
         run: ./gradlew assembleDebug :app:bundleRelease :app:assembleRelease testDebugUnitTest :app:lintDebug :app:lintRelease :namat-document:lintDebug --console=plain
       - name: What the release holds
         if: success() || failure()
@@ -97,7 +80,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success() && github.ref == 'refs/heads/main'
         with:
-          name: android-release
+          name: android-release-unsigned
           path: |
             mobile/android/app/build/outputs/bundle/release/*.aab
             mobile/android/app/build/outputs/mapping/release/
@@ -116,6 +99,52 @@ jobs:
             mobile/android/app/build/reports/*.html
             mobile/plugins/document/android/build/reports/*.html
           retention-days: 7
+
+  # Signing is apart from building: the key lives in the GitHub environment "google-play", which only main may deploy
+  # to, and this job runs nothing but the repository's own gate and what the runner brings (no npm, no Gradle).
+  sign:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: google-play
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            mobile/android/store
+            package.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-release-unsigned
+          path: release
+      - name: Sign the bundle
+        env:
+          KEYSTORE_BASE64: ${{ secrets.NAMAT_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.NAMAT_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.NAMAT_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.NAMAT_KEY_PASSWORD }}
+        run: |
+          bundle=$(find release -name '*.aab')
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "No signing key in the environment google-play: the bundle stays UNSIGNED." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          jarsigner -keystore "$RUNNER_TEMP/upload.jks" -storepass:env STORE_PASSWORD -keypass:env KEY_PASSWORD \
+            -sigalg SHA256withRSA -digestalg SHA-256 "$bundle" "$KEY_ALIAS"
+          rm "$RUNNER_TEMP/upload.jks"
+          jarsigner -verify "$bundle"
+      - name: Store gate on what would be uploaded
+        run: python3 mobile/android/store/gate.py "$(find release -name '*.aab')" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-release
+          path: release
+          retention-days: 90
 
   emulator:
     name: ${{ matrix.name }}

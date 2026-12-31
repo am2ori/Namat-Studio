@@ -26,7 +26,7 @@ class Drafts(
         val own = File(folder, nameOf(id))
         val before = all().firstOrNull { it.id == id }
         val data = if (content == null) {
-            before?.data ?: throw NamatException(Codes.FAILED, "There is no draft of this id to keep the content of")
+            before?.data ?: throw NamatException(Codes.NO_CONTENT, "There is no draft of this id to keep the content of")
         } else {
             val others = all().filter { it.id != id }.sumOf { it.data.length() }
             // the old content stays until the new one is whole, so both need their room for a moment
