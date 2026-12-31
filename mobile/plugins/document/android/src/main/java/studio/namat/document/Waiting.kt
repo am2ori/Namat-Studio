@@ -26,18 +26,23 @@ class Waiting(private val file: File) {
     fun take(): Pair<List<JSONObject>, List<String>> {
         val (documents, failed) = read()
         val new = documents.filter { it.getString("copy") !in given }
-        // One that was given to pages that never read it may be what ends them: it is not offered forever.
         new.forEach { it.put(TRIES, it.optInt(TRIES) + 1) }
+        // One that was given to pages that never read it may be what ends them: it is not offered forever, and the
+        // person is told.
+        val (offered, dropped) = new.partition { it.optInt(TRIES) <= MOST_TRIES }
         write(documents.filter { it.optInt(TRIES) <= MOST_TRIES }, emptyList())
-        val offered = new.filter { it.optInt(TRIES) <= MOST_TRIES }
         offered.forEach { given.add(it.getString("copy")) }
-        return offered to failed
+        return offered to failed + dropped.map { it.optString("name", "?") }
     }
 
-    /** The documents of `add` went to the page at once. */
+    /** The documents of `add` went to the page at once: that was the first time each was given. */
     @Synchronized
     fun gave(documents: List<JSONObject>) {
-        documents.forEach { given.add(it.getString("copy")) }
+        val copies = documents.map { it.getString("copy") }.toSet()
+        given.addAll(copies)
+        val (waiting, failed) = read()
+        waiting.filter { it.getString("copy") in copies }.forEach { it.put(TRIES, it.optInt(TRIES) + 1) }
+        write(waiting, failed)
     }
 
     /** The page has read the document. */

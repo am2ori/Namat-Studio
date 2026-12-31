@@ -12,6 +12,20 @@ export async function installNative(page) {
   const phone = {
     /** What the next picker hands over: `{ name, bytes, canOverwrite? }`. Empty: the person goes back. */
     next: [],
+    /** Names of chosen files that cannot be read, handed over by the next picker. */
+    nextFailed: [],
+    /** What the picture picker hands over: `{ name, bytes }`. Null: the person goes back. */
+    picture: null,
+    /** What `keep` was given. */
+    kept: new Map(),
+    /** What the page said about "back". */
+    canGoBack: true,
+    /** The system's "back" (Android): reaches the page only while it said it has something to close. */
+    async back() {
+      if (!phone.canGoBack) return false;
+      await page.evaluate(() => window.__back());
+      return true;
+    },
     /** Documents that arrived before the page listened ("open with" that started the app). */
     waiting: [],
     saved: [],
@@ -45,8 +59,19 @@ export async function installNative(page) {
   const methods = {
     pick: () => {
       const files = phone.next;
+      const failed = phone.nextFailed;
       phone.next = [];
-      return { documents: files.map((f) => handOver(keep(f))), failed: [] };
+      phone.nextFailed = [];
+      return { documents: files.map((f) => handOver(keep(f))), failed };
+    },
+    pickImage: () => {
+      if (!phone.picture) return { status: 'cancelled' };
+      const id = String(++count);
+      copies.set(id, phone.picture.bytes);
+      return {
+        status: 'chosen',
+        picture: { ref: `ref:${id}`, name: phone.picture.name, url: `/__native/${id}` },
+      };
     },
     takeWaiting: () => {
       const files = phone.waiting;
@@ -90,8 +115,9 @@ export async function installNative(page) {
     keepDraft: () => undefined,
     drafts: () => ({ drafts: [] }),
     dropDrafts: () => undefined,
-    keep: () => undefined,
-    kept: () => ({ value: null }),
+    keep: ({ key, value }) => void (value === null ? phone.kept.delete(key) : phone.kept.set(key, value)),
+    kept: ({ key }) => ({ value: phone.kept.get(key) ?? null }),
+    toggleBackButtonHandler: ({ enabled }) => void (phone.canGoBack = enabled),
     openExternal: ({ url }) => void phone.opened.push(url),
   };
 
@@ -122,7 +148,17 @@ export async function installNative(page) {
         if (error) throw Object.assign(new Error(error), { code: error });
         return answer;
       };
-    window.Capacitor = { Plugins: { NamatDocument: plugin } };
+    const backListeners = [];
+    window.__back = () => backListeners.forEach((l) => l());
+    const app = {
+      addListener: async (_event, listener) => {
+        backListeners.push(listener);
+        return { remove: async () => void backListeners.splice(backListeners.indexOf(listener), 1) };
+      },
+      toggleBackButtonHandler: plugin.toggleBackButtonHandler,
+    };
+    delete plugin.toggleBackButtonHandler;
+    window.Capacitor = { Plugins: { NamatDocument: plugin, App: app } };
   }, Object.keys(methods));
 
   return phone;

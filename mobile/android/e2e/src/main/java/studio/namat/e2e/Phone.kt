@@ -128,8 +128,9 @@ class Phone {
      * come from another provider.
      */
     fun choose(name: String, place: String = "Downloads") {
-        // A wide screen shows the menu all the time.
-        if (device.wait(Until.hasObject(By.desc("Show roots")), 5_000)) tap(By.desc("Show roots"), "the picker's menu")
+        // Where the screen is wide enough the menu shows all the time and there is nothing to open.
+        val drawer = device.wait(Until.hasObject(By.desc("Show roots")), 5_000)
+        if (drawer) tap(By.desc("Show roots"), "the picker's menu")
         // The same word also heads the list behind the menu: only the menu's own entry is meant.
         val menu = By.res(Pattern.compile(".*:id/roots_list"))
         until("$place is chosen in the picker's menu") {
@@ -140,6 +141,8 @@ class Phone {
                 false
             }
         }
+        // Opened, the menu lies over the files and normally closes by itself; a place already shown may leave it up.
+        if (drawer && !device.wait(Until.gone(menu), 5_000)) device.pressBack()
         // The heading changes before the list does: a tap then would choose from the place just left.
         device.waitForIdle()
         // A tap while the list still moves does nothing: tap again until the picker is gone.
