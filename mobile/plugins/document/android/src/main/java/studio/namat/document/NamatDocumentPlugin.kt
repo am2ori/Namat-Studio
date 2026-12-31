@@ -506,7 +506,10 @@ class NamatDocumentPlugin : Plugin() {
 
     @PluginMethod
     fun overwrite(call: PluginCall) = background(call, saver) {
-        val content = stages.complete(required(call, "stage"))
+        val stage = required(call, "stage")
+        val filled = stages.age(stage) // how long the page took to hand the document over
+        val since = System.currentTimeMillis()
+        val content = stages.complete(stage)
         val known = registry.byRef(required(call, "ref"))
         val uri = known?.let { Uri.parse(it.uri) }
         if (known == null || uri == null || !Content.canWrite(context, uri)) {
@@ -524,7 +527,10 @@ class NamatDocumentPlugin : Plugin() {
             call.resolve(JSObject().put("status", "not-writable"))
             return@background
         }
-        call.resolve(JSObject().put("status", "saved").put("document", forPage(saved(known, content))))
+        val document = forPage(saved(known, content))
+        // sizes and times only, as for a draft
+        Log.i(TAG, "saved: ${content.length()} bytes, stage filled in $filled ms, written in ${System.currentTimeMillis() - since} ms")
+        call.resolve(JSObject().put("status", "saved").put("document", document))
     }
 
     /** The document as it is after a save: its content is the stage that was written. */

@@ -78,6 +78,7 @@ class MeasureTest {
         var outcome = "opened and saved"
         var openedAfter = -1L
         var savedAfter = -1L
+        var parts = "-"
         var peakOpen = Peak()
         var peakScroll = Peak()
         var afterScroll = Peak()
@@ -111,6 +112,7 @@ class MeasureTest {
             }
             afterScroll = measuring { SystemClock.sleep(3_000) }
             check(phone.drawingProcesses() == drawing) { "the process drawing the page was ended on scrolling" }
+            phone.shell("logcat -c")
             val saving = SystemClock.uptimeMillis()
             peakSave = measuring {
                 phone.ctrl(KeyEvent.KEYCODE_S)
@@ -122,6 +124,9 @@ class MeasureTest {
                 }
             }
             savedAfter = SystemClock.uptimeMillis() - saving
+            // said by the plugin once the provider has it
+            parts = phone.shell("logcat -d -s NamatDocument").lines().lastOrNull { "saved: " in it }
+                ?.substringAfter("bytes, ") ?: "-"
         } catch (failure: Throwable) {
             val untouched = md5(name) == before
             outcome = "FAILED (${failure.message?.lines()?.first()?.take(120)}); original untouched: $untouched"
@@ -130,7 +135,7 @@ class MeasureTest {
         report(
             "$name | $size bytes | $outcome | open ${openedAfter}ms, app ${peakOpen.app} MB, page ${peakOpen.page} MB" +
                 " | scrolled to page $readTo, page while ${peakScroll.page} MB, after ${afterScroll.page} MB" +
-                " | save ${savedAfter}ms, app ${peakSave.app} MB, page ${peakSave.page} MB"
+                " | save ${savedAfter}ms, app ${peakSave.app} MB, page ${peakSave.page} MB ($parts)"
         )
     }
 
