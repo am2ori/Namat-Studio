@@ -51,7 +51,7 @@ tests() {
   xcrun simctl terminate "$udid" studio.namat.pdf 2>/dev/null
   TEST_RUNNER_NAMAT_OUT="$out" xcodebuild test -project mobile/ios/tests/NamatTests.xcodeproj -scheme NamatUITests \
     -destination "id=$udid" -derivedDataPath "${RUNNER_TEMP:-/tmp}/dd-tests" "$@" \
-    2>&1 | tee "$log" | grep -E "error:|Test Case .*(passed|failed|skipped)|Executed|NAMAT-|\*\* TEST"
+    2>&1 | tee "$log" | grep --line-buffered -E "error:|Test Case .*(passed|failed|skipped)|Executed|NAMAT-|\*\* TEST"
   local status=${PIPESTATUS[0]}
   if [ "$status" != 0 ]; then
     echo "--- What failed, and why"

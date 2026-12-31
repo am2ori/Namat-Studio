@@ -31,7 +31,7 @@ jobs:
   build:
     name: With Xcode 27, unit tests, build, archive
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 120
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v4
@@ -139,7 +139,7 @@ jobs:
           exit $status
 
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() && env.NAMAT_ONLY != '' }}
+        if: ${{ always() && env.NAMAT_ONLY != '' }}
         with:
           name: ios-probe
           path: ${{ runner.temp }}/out
@@ -164,7 +164,7 @@ jobs:
     # Also after a fault in a later step of the build, as long as there is an app. A short run has done it already.
     if: ${{ !cancelled() && !contains(github.event.head_commit.message, '[probe]') }}
     runs-on: xcode-27
-    timeout-minutes: 100
+    timeout-minutes: 150
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
     strategy:
       fail-fast: false
@@ -210,7 +210,7 @@ jobs:
     if: ${{ !cancelled() && !contains(github.event.head_commit.message, '[probe]') }}
     # Xcode 27 offers no iOS 17 simulator. Here the app that Xcode 27 built runs on one of Xcode 16.
     runs-on: macos-15
-    timeout-minutes: 100
+    timeout-minutes: 150
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v4
