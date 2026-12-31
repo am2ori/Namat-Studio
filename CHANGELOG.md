@@ -16,6 +16,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
   into the saved PDF. Anyone who received such a PDF could read them. Files saved before lose them when they are opened
   and saved again, and so do signatures kept from before. Very large pictures are made smaller, and a picture that cannot
   be read gives a message.
+- Searching just after a long document was opened could find nothing until another letter was typed, although the word
+  was there.
 
 ## [2.2.5] - 2026-12-28
 
