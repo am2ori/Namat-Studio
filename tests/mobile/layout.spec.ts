@@ -218,3 +218,30 @@ for (const lang of LANGS) {
     await checkScreen(page, 'more, dark');
   });
 }
+
+for (const lang of LANGS)
+  test(`the name of a file begins where the line below it begins, in either script (${lang})`, async ({
+    page,
+    samples,
+  }) => {
+    await start(page, lang);
+    /** How far the words of an element are from the side where lines begin. */
+    const indent = (selector: string) =>
+      page
+        .locator(selector)
+        .first()
+        .evaluate((el) => {
+          const words = document.createRange();
+          words.selectNodeContents(el);
+          const box = el.getBoundingClientRect(); // a long name is cut off at its end
+          const { left, right } = words.getBoundingClientRect();
+          return document.documentElement.dir === 'rtl'
+            ? innerWidth - Math.min(right, box.right)
+            : Math.max(left, box.left);
+        });
+    for (const name of ['report.pdf', 'تقرير.pdf', `${'a long name of a report '.repeat(6)}.pdf`]) {
+      await openSample(page, lang, samples, name);
+      const below = await indent('[data-testid="save-state"]');
+      expect(Math.abs((await indent('h1 [dir="auto"]')) - below), name).toBeLessThan(2);
+    }
+  });

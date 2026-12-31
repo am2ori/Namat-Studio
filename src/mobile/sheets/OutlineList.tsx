@@ -37,8 +37,10 @@ export function OutlineList({
             style={{ paddingInlineStart: depth * 16 }}
             className={`w-full min-h-[48px] rounded-xl py-[6px] flex items-center gap-[8px] text-start disabled:opacity-50 ${entry === current ? 'bg-rose-100 dark:bg-rose-950 font-extrabold' : 'font-bold'}`}
           >
-            <span dir="auto" className="flex-1 min-w-0 break-words">
-              {entry.title}
+            <span className="flex-1 min-w-0">
+              <span dir="auto" className="block w-fit max-w-full break-words">
+                {entry.title}
+              </span>
             </span>
             {entry.pageNumber !== null && <span className="tabular-nums text-sm">{entry.pageNumber}</span>}
           </button>

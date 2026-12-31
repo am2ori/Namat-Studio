@@ -53,9 +53,13 @@ export interface PrintProgress {
   cancel: () => void;
 }
 
+/** What the app speaks until told otherwise: on a phone the language set for it there, elsewhere Arabic. */
+export const defaultLang = (): AppLanguage =>
+  __MOBILE__ && !navigator.language.toLowerCase().startsWith('ar') ? 'en' : 'ar';
+
 function readLang(): AppLanguage {
   const saved = localStorage.getItem('namat_lang') ?? localStorage.getItem('uts_pdf_lang');
-  return saved === 'en' ? 'en' : 'ar';
+  return saved === 'en' || (__MOBILE__ && saved === 'ar') ? saved : defaultLang();
 }
 
 function readViewMode(): PageViewMode {

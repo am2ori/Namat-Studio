@@ -1,5 +1,11 @@
-import { useEffect } from 'react';
-import { notifyWentOffline, uiActions, useUiStore, type BeforeInstallPromptEvent } from './uiStore';
+import { useEffect, useLayoutEffect } from 'react';
+import {
+  defaultLang,
+  notifyWentOffline,
+  uiActions,
+  useUiStore,
+  type BeforeInstallPromptEvent,
+} from './uiStore';
 import { desktopUpdateActions } from './desktopUpdateStore';
 import { isFullscreen } from '../services/fullscreen';
 
@@ -13,9 +19,11 @@ export function useUiEffects(): void {
   const darkMode = useUiStore((s) => s.darkMode);
   const openMenuId = useUiStore((s) => s.openMenuId);
 
-  // Language and direction on <html>, without triggering the browser's translate pop-up.
-  useEffect(() => {
-    localStorage.setItem('namat_lang', lang);
+  // Language and direction on <html> before the first picture, without triggering the browser's translate pop-up.
+  useLayoutEffect(() => {
+    // Only a choice against the phone's language is kept, so that the app follows when that is changed.
+    if (__MOBILE__ && lang === defaultLang()) localStorage.removeItem('namat_lang');
+    else localStorage.setItem('namat_lang', lang);
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.lang = lang;
     document.documentElement.setAttribute('translate', 'no');

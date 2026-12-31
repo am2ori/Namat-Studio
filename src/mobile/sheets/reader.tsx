@@ -418,7 +418,7 @@ export function ResultsSheet({ session }: SheetContext) {
                 className="w-full min-h-[52px] rounded-xl border border-stone-200 dark:border-white/10 px-[12px] py-[8px] text-start aria-pressed:bg-rose-100 dark:aria-pressed:bg-rose-950"
               >
                 <span className="block text-sm font-extrabold">{t.page(m.pageNumber)}</span>
-                <span dir="auto" className="block break-words">
+                <span dir="auto" className="block w-fit max-w-full break-words">
                   {parts.before}
                   <mark>{parts.hit}</mark>
                   {parts.after}
