@@ -4,6 +4,8 @@ The Android part of the store gate (docs/mobile-plan.md, section 5): opens the f
     python3 gate.py app-release.aab            fails and lists what is wrong
     python3 gate.py app-release.aab --write    writes manifest.txt and permissions.txt anew, to be reviewed and committed
 
+    python3 gate.py app-release.aab --release   for what goes to the store: a dead privacy or support page fails too
+
 Needs the SDK's aapt2 (ANDROID_HOME).
 """
 import difflib
@@ -14,6 +16,8 @@ import struct
 import subprocess
 import sys
 import tempfile
+import urllib.error
+import urllib.request
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -162,6 +166,33 @@ def check_strings(resources):
     return faults
 
 
+def status_of(address):
+    """The code a plain visit of the page ends with, or why there was none."""
+    request = urllib.request.Request(address, headers={'User-Agent': 'store-gate'})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as answer:
+            return answer.status
+    except urllib.error.HTTPError as error:
+        return error.code
+    except (urllib.error.URLError, TimeoutError) as error:
+        return str(getattr(error, 'reason', error))
+
+
+def check_pages(addresses, names, read, status=status_of):
+    """The privacy and support pages: the app leads to them and they answer."""
+    faults = []
+    ours = b''.join(read(n) for n in names
+                    if n.startswith('base/assets/public/') and n.endswith('.js') and not LIBRARY_CHUNKS.search(n))
+    for site in sorted({re.match(r'https://[^/]+', address).group(0) for address in addresses}):
+        if site.encode() not in ours:
+            faults.append(f'the app does not lead to {site}')
+    for address in addresses:
+        answer = status(address)
+        if answer != 200:
+            faults.append(f'no page at {address} ({answer})')
+    return faults
+
+
 def read_manifest_and_resources(bundle):
     """aapt2 reads the bundle's own form of manifest and resources once they lie like a package's."""
     aapt2 = os.path.join(os.environ['ANDROID_HOME'], 'build-tools')
@@ -183,6 +214,10 @@ def read_manifest_and_resources(bundle):
 def listed(name):
     with open(os.path.join(HERE, name), encoding='utf-8') as file:
         return file.read()
+
+
+def addresses():
+    return [line for line in listed('addresses.txt').splitlines() if line and not line.startswith('#')]
 
 
 def gate(path):
@@ -209,9 +244,16 @@ def main(arguments):
     faults = gate(path)
     with zipfile.ZipFile(path) as bundle:
         signed = any(re.match(r'META-INF/.*\.(RSA|EC|DSA)$', n) for n in bundle.namelist())
+        pages = check_pages(addresses(), bundle.namelist(), bundle.read)
+    open_points = []
+    if '--release' in arguments:
+        faults += pages
+    else:
+        open_points = pages
     print(f'### Store gate (Android): {"FAILED" if faults else "passed"}, the bundle is '
           f'{"signed" if signed else "UNSIGNED"}\n')
     print('\n'.join(f'- {fault}' for fault in faults))
+    print('\n'.join(f'- open, stops a release: {point}' for point in open_points))
     return 1 if faults else 0
 
 

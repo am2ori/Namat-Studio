@@ -136,9 +136,13 @@ jobs:
           jarsigner -keystore "$RUNNER_TEMP/upload.jks" -storepass:env STORE_PASSWORD -keypass:env KEY_PASSWORD \
             -sigalg SHA256withRSA -digestalg SHA-256 "$bundle" "$KEY_ALIAS"
           rm "$RUNNER_TEMP/upload.jks"
-          jarsigner -verify "$bundle"
+          # `-verify` also ends well for "jar is unsigned"
+          jarsigner -verify "$bundle" | tee "$RUNNER_TEMP/verify.txt"
+          grep -q '^jar verified\.' "$RUNNER_TEMP/verify.txt"
       - name: Store gate on what would be uploaded
-        run: python3 mobile/android/store/gate.py "$(find release -name '*.aab')" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: >
+          python3 mobile/android/store/gate.py "$(find release -name '*.aab')" --release |
+          tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
       - uses: actions/upload-artifact@v4
         with:
