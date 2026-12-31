@@ -31,6 +31,9 @@ N: android=http://schemas.android.com/apk/res/android
         A: http://schemas.android.com/apk/res/android:appComponentFactory(0x0101057a)="androidx.core.app.CoreComponentFactory" (Raw: "androidx.core.app.CoreComponentFactory")
         A: http://schemas.android.com/apk/res/android:dataExtractionRules(0x0101063e)=@resource
         A: http://schemas.android.com/apk/res/android:enableOnBackInvokedCallback(0x0101066c)=true
+          E: meta-data
+            A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.webkit.WebView.MetricsOptOut" (Raw: "android.webkit.WebView.MetricsOptOut")
+            A: http://schemas.android.com/apk/res/android:value(0x01010024)=true
           E: activity
             A: http://schemas.android.com/apk/res/android:theme(0x01010000)=@resource
             A: http://schemas.android.com/apk/res/android:label(0x01010001)=@resource
