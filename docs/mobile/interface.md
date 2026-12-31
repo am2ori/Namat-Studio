@@ -65,6 +65,20 @@ also be filled from "Form fields". File names are shortened in the top bar and s
 touch events. `words.spec.ts` looks for names of other systems in our own part of the build;
 `scripts/check-mobile-page.mjs` is the wider check of the whole page.
 
+## Memory and time of large files
+
+The page process in desktop Chromium, not a phone (MB, empty page of about 115 included; noise scans, median of three
+runs, `e4f358d` against the state before reading in parts):
+
+| File  | Held after opening | Peak opening | Peak saving | Peak turning a page | Seconds to open |
+| ----- | ------------------ | ------------ | ----------- | ------------------- | --------------- |
+| 50 MB | 350 → 267          | 374 → 291    | 641 → 640   | 719 → 659           | 0.9 → 0.9       |
+| 150   | 554 → 300          | 582 → 478    | 1121 → 898  | 1321 → 903          | 2.4 → 1.3       |
+| 300   | 863 → 337          | 907 → 687    | 1864 → 1646 | 2621 → 1967         | 4.2 → 1.9       |
+
+Saving takes a little longer (300 MB: 18.8 → 19.9 s), because the file is read for it. On a phone each part goes through
+the app, so the time to open has to be measured there.
+
 ## Open, and not tried
 
 - "Back", links, the picture picker and the kept signatures go through `MobileShell` (`mobileNative.ts`). Here they are
