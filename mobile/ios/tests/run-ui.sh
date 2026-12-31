@@ -53,9 +53,15 @@ tests() {
 
 if [ -n "${NAMAT_ONLY:-}" ]; then
   # A short run that asks one question: NAMAT_ONLY has test names, as for -only-testing.
-  only=()
-  for name in $NAMAT_ONLY; do only+=("-only-testing:$name"); done
-  tests "$apps/test/App.app" ui.log "${only[@]}" || failed+=("the tests asked for")
+  page=() own=()
+  for name in $NAMAT_ONLY; do
+    case "$name" in
+      NamatUITests/RealPageTests*) own+=("-only-testing:$name") ;;
+      *) page+=("-only-testing:$name") ;;
+    esac
+  done
+  [ "${#page[@]}" = 0 ] || tests "$apps/test/App.app" ui.log "${page[@]}" || failed+=("the tests asked for")
+  [ "${#own[@]}" = 0 ] || tests "$apps/real/App.app" ui-real.log "${own[@]}" || failed+=("the tests of the app's own interface")
   [ "${#failed[@]}" = 0 ] || { printf 'FAILED: %s\n' "${failed[@]}"; exit 1; }
   exit 0
 fi
