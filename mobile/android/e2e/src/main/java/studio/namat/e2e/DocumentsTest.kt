@@ -323,7 +323,11 @@ class DocumentsTest {
         phone.press(Words.TYPE_NAME)
         phone.find(By.pkg(APP).clazz("android.widget.EditText"), "the name box").text = "Nora Hale"
         phone.press(Words.PLACE_SIGNATURE)
-        phone.until("the signature is kept") { phone.shell("run-as $APP ls files/namat/kept").isNotBlank() }
+        // two files, the signature and then the list that names it: ended between the two, there is no signature
+        phone.until("the signature and the list naming it are kept") {
+            val kept = phone.shell("run-as $APP ls files/namat/kept").lines()
+            kept.count { it.isNotBlank() && !it.endsWith(".part") } >= 2
+        }
 
         // what the web view stored is gone, what the app kept is not
         phone.shell("am force-stop $APP")

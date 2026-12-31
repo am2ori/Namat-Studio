@@ -358,11 +358,10 @@ class Phone {
         if (waitLabel(containing(Words.PAGE_CHIP)) == null) fail("no page counter for $name:\n${describe()}")
     }
 
-    /** The "More" sheet stays open after this one of its rows, so it is closed as a person would, with "back". */
+    /** The "More" sheet closes by itself after this one of its rows. */
     fun turnThePage() {
         press(Words.MORE)
         press(Words.TURN_PAGE)
-        device.pressBack() // the sheet stays open after turning, and hides what is behind it from being read
         assertGone(Words.TURN_PAGE, "the sheet")
         assertSees(Words.UNSAVED)
     }
