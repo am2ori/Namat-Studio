@@ -93,6 +93,39 @@ class DocumentsTest {
         assertTrue("no second file next to it", phone.shell("ls /sdcard/Download").lines().count { it.contains(name.removeSuffix(".pdf")) } == 1)
     }
 
+    /**
+     * Debug builds only. The process drawing the page is ended while the document is being written; the slow provider
+     * makes sure of the moment, taking nothing for twenty seconds. The document has to end whole and the app to come
+     * back. What the person then sees is written to the log and kept as pictures.
+     */
+    @Test
+    fun endsTheSaveAndComesBackWhenThePageIsEndedWhileTheDocumentIsWritten() {
+        phone.send("view", "cloud.pdf")
+        phone.assertOpen("cloud.pdf")
+        phone.turnThePage()
+        val app = phone.processOf(APP)
+        val drawing = phone.drawingProcesses()
+        phone.shell("logcat -c")
+        save()
+        phone.until("the document is being written") { "saving: " in phone.pluginLog() }
+
+        phone.shell("am start -W -n $APP/.MainActivity --ez namat.test.crashPage true")
+        phone.until("another process draws the page") {
+            phone.drawingProcesses().let { it.isNotEmpty() && it != drawing }
+        }
+        assertTrue("the save was over before the page was ended", phone.ofSender("cloud.pdf").contentEquals(phone.longSample))
+
+        phone.until("the document is whole, with what was saved", 150_000) { phone.ofSender("cloud.pdf").savedByNamat() }
+        assertEquals("the app itself was ended", app, phone.processOf(APP))
+        phone.waitForPage()
+        Log.i("namat-e2e", "after the page was ended during a save, the files:\n${phone.describe()}")
+        phone.keepEvidence("ended-during-save-files")
+        phone.pressEntry("cloud.pdf")
+        phone.assertOpen("cloud.pdf")
+        Log.i("namat-e2e", "and the document opened again:\n${phone.describe()}")
+        phone.keepEvidence("ended-during-save-opened")
+    }
+
     /** Debug builds only. Where the web view cannot carry bytes, a save's pieces go as text: that way is kept sound. */
     @Test
     fun savesWithThePiecesHandedOverAsText() {

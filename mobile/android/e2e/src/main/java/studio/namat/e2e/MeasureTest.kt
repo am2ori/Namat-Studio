@@ -68,6 +68,29 @@ class MeasureTest {
 
     private fun ending(name: String) = phone.shell("tail -c 32 /sdcard/Download/$name")
 
+    /**
+     * The page was ended during a save. The app is left alone until its save is over (at most three minutes); then the
+     * document is one of: the old content whole, the new content whole, neither. The last is a fault of the app.
+     */
+    private fun afterThePageEnded(name: String, before: String): String {
+        val begun = Regex("saving: (\\d+) bytes").find(phone.pluginLog())?.groupValues?.get(1)
+            ?: return "the process drawing the page was ended before the document was touched"
+        val over = runCatching {
+            phone.until("the save is over", 180_000) {
+                val log = phone.pluginLog()
+                "saved: " in log || "overwrite failed" in log
+            }
+        }.isSuccess
+        val size = phone.shell("stat -c %s /sdcard/Download/$name").trim()
+        val content = when {
+            md5(name) == before -> "the old content whole"
+            size == begun && ending(name).contains("%%EOF") -> "the new content whole"
+            else -> "NEITHER the old nor the new content ($size bytes), a fault of the app"
+        }
+        return "the process drawing the page was ended during the save; " +
+            (if (over) "" else "not over after three minutes; ") + content
+    }
+
     private fun measure(name: String) {
         phone.freshApp()
         phone.start()
@@ -94,9 +117,9 @@ class MeasureTest {
                 val before = phone.drawingProcesses()
                 phone.until("$name is open", 600_000) {
                     check(phone.drawingProcesses() == before) { "the process drawing the page was ended" }
-                    phone.sees(name, 0) || phone.device.hasObject(By.textContains("تعذر"))
+                    phone.sees(name, 0) || phone.saysItFailed()
                 }
-                check(!phone.device.hasObject(By.textContains("تعذر"))) { "the app says it could not open it" }
+                check(!phone.saysItFailed()) { "the app says it could not open it" }
                 // the first pages are drawn and the memory has stopped climbing
                 SystemClock.sleep(8_000)
             }
@@ -116,22 +139,29 @@ class MeasureTest {
             check(phone.drawingProcesses() == drawing) { "the process drawing the page was ended on scrolling" }
             phone.shell("logcat -c")
             val saving = SystemClock.uptimeMillis()
+            var pageEnded = false
             peakSave = measuring {
                 phone.ctrl(KeyEvent.KEYCODE_S)
+                // The app's own sign on the screen. Nothing reads the file meanwhile: that would load the disk it is
+                // being written to, and what a command hands over of a file still growing can be all of it.
                 phone.until("$name is saved", 900_000) {
-                    check(!phone.device.hasObject(By.textContains("تعذر"))) { "the app says it could not save it" }
                     check(phone.processOf(APP) == app) { "the app was ended" }
-                    check(phone.drawingProcesses() == drawing) { "the process drawing the page was ended" }
-                    ending(name).contains("%%EOF") && md5(name) != before
+                    pageEnded = phone.drawingProcesses() != drawing
+                    if (!pageEnded) {
+                        check(!phone.saysItFailed()) { "the app says it could not save it" }
+                    }
+                    pageEnded || phone.sees(Words.SAVED_IN_PLACE, 0)
                 }
             }
+            if (pageEnded) error(afterThePageEnded(name, before))
+            check(md5(name) != before && ending(name).contains("%%EOF")) { "it says saved, and the file is not" }
             savedAfter = SystemClock.uptimeMillis() - saving
             // said by the plugin once the provider has it
             parts = phone.shell("logcat -d -s NamatDocument").lines().lastOrNull { "saved: " in it }
                 ?.substringAfter("bytes, ") ?: "-"
         } catch (failure: Throwable) {
             val untouched = md5(name) == before
-            outcome = "FAILED (${failure.message?.lines()?.first()?.take(120)}); original untouched: $untouched"
+            outcome = "FAILED (${failure.message?.lines()?.first()?.take(200)}); original untouched: $untouched"
             phone.keepEvidence("measure-$name")
         }
         report(

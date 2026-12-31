@@ -410,6 +410,10 @@ class Phone {
         device.swipe(x, device.displayHeight * 7 / 10, x, device.displayHeight * 3 / 10, 10)
     }
 
+    /** A message of the app that something could not be done. */
+    fun saysItFailed(): Boolean =
+        listOf("تعذر", "Could not", "Error saving").any { device.hasObject(By.pkg(APP).textContains(it)) }
+
     /** The document is on the screen, its pages counted. */
     fun assertOpen(name: String) {
         assertSees(name)
@@ -490,7 +494,8 @@ class Phone {
         if (!sees(text)) fail("“$text” is not on the screen:\n${describe()}")
     }
 
-    private fun describe(): String =
+    /** Every text on the screen, for the log. */
+    fun describe(): String =
         (device.findObjects(By.textContains("")).mapNotNull { it.text } +
             device.findObjects(By.descContains("")).mapNotNull { it.contentDescription }).joinToString("\n").take(3000)
 

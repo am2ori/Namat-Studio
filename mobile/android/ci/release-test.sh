@@ -15,6 +15,7 @@ if [ -f app/build/outputs/apk/release/app-release.apk ]; then
   debug_only="$debug_only,studio.namat.e2e.DocumentsTest#opensTheChosenDocumentThoughThePageWasEndedAsThePickerAnswered"
   debug_only="$debug_only,studio.namat.e2e.DocumentsTest#keepsTheCopyOfAnOpenDocumentWhenTheAddressInsideThePageChanges"
   debug_only="$debug_only,studio.namat.e2e.DocumentsTest#savesWithThePiecesHandedOverAsText"
+  debug_only="$debug_only,studio.namat.e2e.DocumentsTest#endsTheSaveAndComesBackWhenThePageIsEndedWhileTheDocumentIsWritten"
   adb shell am instrument -w -e namatLanguage "$language" -e notClass "$debug_only" \
     studio.namat.e2e/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$out/release.txt"
   grep -q '^OK (' "$out/release.txt" || status=1
