@@ -179,7 +179,7 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
       { log: 'Save overwrite', ar: 'حدث خطأ أثناء حفظ الملف', en: 'Error saving PDF file' },
       async (tab) => {
         const result = await writeEditable(tab, 'original');
-        if (!result) return;
+        if (!result) return null;
         const savedName = result.name || tab.fileName;
         showToast(
           result.how === 'overwrite'
@@ -194,6 +194,7 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
                 ? `تم حفظ الملف بنفس الاسم الأصلي (${tab.fileName}) ✓`
                 : `Saved file as (${tab.fileName}) ✓`
         );
+        return { ...result, name: savedName };
       }
     );
 

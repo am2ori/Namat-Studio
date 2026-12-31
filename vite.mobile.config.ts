@@ -27,6 +27,8 @@ export default defineConfig({
   publicDir: resolve(__dirname, 'public'),
   plugins: [react(), contentSecurityPolicyPlugin(), onlyWhatPhonesNeedPlugin()],
   define: { ...APP_DEFINES, __MOBILE__: 'true' },
+  // postcss.config.js lies above this build's root and is not found from there: without it no style is generated.
+  css: { postcss: __dirname },
   build: {
     outDir: resolve(__dirname, 'dist-mobile'),
     emptyOutDir: true,

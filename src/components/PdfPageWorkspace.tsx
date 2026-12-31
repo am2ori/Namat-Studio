@@ -38,7 +38,20 @@ export interface PageContextMenuPayload {
   selectionRects: Array<{ x: number; y: number; width: number; height: number }>;
 }
 
+/**
+ * How the pages behave under fingers (the phone and tablet apps). Left out, everything is as on the desktop.
+ */
+export interface PageTouchOptions {
+  /** Marks cannot be picked or moved, so that a finger scrolls over them (reading). */
+  lockMarks: boolean;
+  /** Opens the box in which the words of a text or note are written. */
+  onEditText: (annotationId: string, text: string) => void;
+  /** What the person chose for the next mark of a tool: colour, width, size. */
+  toolStyle: (tool: ToolType) => Partial<Pick<PdfAnnotation, 'color' | 'strokeWidth' | 'fontSize'>>;
+}
+
 interface PdfPageWorkspaceProps {
+  touch?: PageTouchOptions;
   pdfDoc: pdfjsLib.PDFDocumentProxy;
   scrollContainerRef?: React.RefObject<HTMLElement | null>;
   currentPage: number;
@@ -108,6 +121,37 @@ function ArrowShape({
   );
 }
 
+/** What a menu about a place on a page is told: the place, and the words that are selected there. */
+export function pageMenuPayload(
+  sheet: HTMLElement,
+  pageNumber: number,
+  clientX: number,
+  clientY: number
+): PageContextMenuPayload {
+  const rect = sheet.getBoundingClientRect();
+  const normalizedPoint: NormalizedPoint = {
+    x: Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width))),
+    y: Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height))),
+  };
+  const sel = window.getSelection();
+  const selectedText = (pageSelection.of(sel) || (sel?.toString() ?? '')).trim();
+  const selectionRects: Array<{ x: number; y: number; width: number; height: number }> = [];
+  if (selectedText && sel && sel.rangeCount > 0 && rect.width > 0 && rect.height > 0) {
+    const range = sel.getRangeAt(0);
+    for (const r of Array.from(range.getClientRects())) {
+      if (r.width < 2 || r.height < 2) continue;
+      const x = Math.max(0, Math.min(1, (r.left - rect.left) / rect.width));
+      const y = Math.max(0, Math.min(1, (r.top - rect.top) / rect.height));
+      const right = Math.max(0, Math.min(1, (r.right - rect.left) / rect.width));
+      const bottom = Math.max(0, Math.min(1, (r.bottom - rect.top) / rect.height));
+      if (right > x && bottom > y) {
+        selectionRects.push({ x, y, width: right - x, height: bottom - y });
+      }
+    }
+  }
+  return { clientX, clientY, pageNumber, normalizedPoint, selectedText, selectionRects };
+}
+
 const TEXT = {
   ar: {
     defaultNoteTitle: 'ملاحظة هامة',
@@ -158,6 +202,7 @@ const TEXT = {
 };
 
 interface SinglePageSheetProps {
+  touch?: PageTouchOptions;
   pdfDoc: pdfjsLib.PDFDocumentProxy;
   scrollContainerRef?: React.RefObject<HTMLElement | null>;
   pageNumber: number;
@@ -223,6 +268,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
   onPageContextMenu,
   registerPageRef,
   lang,
+  touch,
 }: SinglePageSheetProps) {
   const tx = TEXT[lang];
   const sheetContainerRef = useRef<HTMLDivElement | null>(null);
@@ -407,16 +453,9 @@ const SinglePageSheet = memo(function SinglePageSheet({
     };
   };
 
-  const handleOverlayPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.target !== overlayRef.current) return;
+  const tapRef = useRef<{ x: number; y: number } | null>(null);
 
-    if (activeTool === 'hand' || activeTool === 'select') {
-      onSelectAnnotation(null);
-      return;
-    }
-
-    const pt = getNormalizedCoords(e);
-
+  const placeTextOrNote = (pt: NormalizedPoint) => {
     if (activeTool === 'text') {
       const w = 0.34;
       const h = 0.055;
@@ -435,11 +474,13 @@ const SinglePageSheet = memo(function SinglePageSheet({
         fontSize: 16,
         text: '',
         createdAt: Date.now(),
+        ...touch?.toolStyle(activeTool),
       };
       onAddAnnotation(newAnn);
       onSelectAnnotation(newAnn.id);
       onResetToolToSelect();
-      if (window.innerWidth < 640) {
+      if (touch) touch.onEditText(newAnn.id, '');
+      else if (window.innerWidth < 640) {
         onOpenTextModal(newAnn.id, '');
       }
       return;
@@ -464,13 +505,33 @@ const SinglePageSheet = memo(function SinglePageSheet({
         noteTitle: tx.defaultNoteTitle,
         text: '',
         createdAt: Date.now(),
+        ...touch?.toolStyle(activeTool),
       };
       onAddAnnotation(newAnn);
       onSelectAnnotation(newAnn.id);
       onResetToolToSelect();
-      if (window.innerWidth < 640) {
+      if (touch) touch.onEditText(newAnn.id, '');
+      else if (window.innerWidth < 640) {
         onOpenTextModal(newAnn.id, '');
       }
+      return;
+    }
+  };
+
+  const handleOverlayPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.target !== overlayRef.current) return;
+
+    if (activeTool === 'hand' || activeTool === 'select') {
+      onSelectAnnotation(null);
+      return;
+    }
+
+    const pt = getNormalizedCoords(e);
+
+    if (activeTool === 'text' || activeTool === 'note') {
+      // A finger that lands may be about to scroll: under touch, the text is placed when the finger is lifted.
+      if (touch) tapRef.current = { x: e.clientX, y: e.clientY };
+      else placeTextOrNote(pt);
       return;
     }
 
@@ -508,7 +569,20 @@ const SinglePageSheet = memo(function SinglePageSheet({
     }
   };
 
-  const handleOverlayPointerUp = () => {
+  /** The system took the finger (it scrolls, or a second one landed): nothing is drawn. */
+  const handleOverlayPointerCancel = () => {
+    tapRef.current = null;
+    setDrawingPoints([]);
+    setDragCreateBox(null);
+  };
+
+  const handleOverlayPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const tap = tapRef.current;
+    tapRef.current = null;
+    if (tap) {
+      if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12) placeTextOrNote(getNormalizedCoords(e));
+      return;
+    }
     if (drawingPoints.length > 1 && (activeTool === 'pen' || activeTool === 'highlight')) {
       const xs = drawingPoints.map((p) => p.x);
       const ys = drawingPoints.map((p) => p.y);
@@ -531,6 +605,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
         fontSize: 16,
         points: drawingPoints,
         createdAt: Date.now(),
+        ...touch?.toolStyle(activeTool),
       };
       onAddAnnotation(newAnn);
       onSelectAnnotation(newAnn.id);
@@ -563,6 +638,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
         fontSize: 16,
         points: [start, end],
         createdAt: Date.now(),
+        ...touch?.toolStyle(activeTool),
       };
       onAddAnnotation(newArrow);
       onSelectAnnotation(newArrow.id);
@@ -594,6 +670,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
         strokeWidth: 3,
         fontSize: 16,
         createdAt: Date.now(),
+        ...(activeTool === 'whiteout' ? {} : touch?.toolStyle(activeTool)),
       };
       onAddAnnotation(newAnn);
       onSelectAnnotation(newAnn.id);
@@ -630,35 +707,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
     const sheet = sheetContainerRef.current;
     if (!sheet) return;
     e.preventDefault();
-    const rect = sheet.getBoundingClientRect();
-    const normalizedPoint: NormalizedPoint = {
-      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width))),
-      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height))),
-    };
-    const sel = window.getSelection();
-    const selectedText = (pageSelection.of(sel) || (sel?.toString() ?? '')).trim();
-    const selectionRects: Array<{ x: number; y: number; width: number; height: number }> = [];
-    if (selectedText && sel && sel.rangeCount > 0 && rect.width > 0 && rect.height > 0) {
-      const range = sel.getRangeAt(0);
-      for (const r of Array.from(range.getClientRects())) {
-        if (r.width < 2 || r.height < 2) continue;
-        const x = Math.max(0, Math.min(1, (r.left - rect.left) / rect.width));
-        const y = Math.max(0, Math.min(1, (r.top - rect.top) / rect.height));
-        const right = Math.max(0, Math.min(1, (r.right - rect.left) / rect.width));
-        const bottom = Math.max(0, Math.min(1, (r.bottom - rect.top) / rect.height));
-        if (right > x && bottom > y) {
-          selectionRects.push({ x, y, width: right - x, height: bottom - y });
-        }
-      }
-    }
-    onPageContextMenu({
-      clientX: e.clientX,
-      clientY: e.clientY,
-      pageNumber,
-      normalizedPoint,
-      selectedText,
-      selectionRects,
-    });
+    onPageContextMenu(pageMenuPayload(sheet, pageNumber, e.clientX, e.clientY));
   };
 
   return (
@@ -682,7 +731,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
       }}
     >
       {/* Subtle Page Number Badge in Continuous / Two-page View */}
-      {totalPages > 1 && (
+      {totalPages > 1 && !touch && (
         <div
           dir="ltr"
           className="pointer-events-none absolute top-2 right-2 z-20 px-2 py-0.5 rounded-md bg-slate-900/60 backdrop-blur-sm text-white text-[10px] font-extrabold tabular-nums"
@@ -782,8 +831,12 @@ const SinglePageSheet = memo(function SinglePageSheet({
           <path
             d={drawingPoints.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x * 1000} ${p.y * 1000}`).join(' ')}
             fill="none"
-            stroke={activeTool === 'highlight' ? '#facc15' : defaultColor}
-            strokeWidth={activeTool === 'highlight' ? 28 : 6}
+            stroke={
+              touch?.toolStyle(activeTool).color ?? (activeTool === 'highlight' ? '#facc15' : defaultColor)
+            }
+            strokeWidth={
+              (touch?.toolStyle(activeTool).strokeWidth ?? (activeTool === 'highlight' ? 17.5 : 3.75)) * 1.6
+            }
             strokeLinecap="round"
             strokeLinejoin="round"
             opacity={activeTool === 'highlight' ? 0.4 : 1}
@@ -833,6 +886,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
         onPointerDown={handleOverlayPointerDown}
         onPointerMove={handleOverlayPointerMove}
         onPointerUp={handleOverlayPointerUp}
+        onPointerCancel={handleOverlayPointerCancel}
         className={`absolute inset-0 ${canSelectText ? 'pointer-events-none' : ''} ${getTouchAndCursorClass()}`}
       >
         {/* ==================== NATIVE INTERACTIVE ACROFORM FIELDS LAYER ==================== */}
@@ -1018,7 +1072,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
               onPointerDown={(e) => {
                 e.stopPropagation();
                 onSelectAnnotation(ann.id);
-                if ((ann.type === 'text' || ann.type === 'note') && isSelected) {
+                if (!touch && (ann.type === 'text' || ann.type === 'note') && isSelected) {
                   return;
                 }
                 setInteractionState({
@@ -1038,7 +1092,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
                 top: `${ann.y * 100}%`,
                 width: `${ann.width * 100}%`,
                 height: `${ann.height * 100}%`,
-                pointerEvents: isDrawingMode ? 'none' : 'auto',
+                pointerEvents: isDrawingMode || touch?.lockMarks ? 'none' : 'auto',
               }}
               data-annotation-id={ann.id}
               className={`group absolute touch-none transition-shadow ${
@@ -1048,7 +1102,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
               } ${ann.type === 'text' && isSelected ? 'cursor-text' : 'cursor-move'}`}
             >
               {/* Floating Quick-Control Bar */}
-              {isSelected && (
+              {isSelected && !touch && (
                 <div
                   onPointerDown={(e) => e.stopPropagation()}
                   className={`absolute ${placeToolbarBelow ? '-bottom-12' : '-top-12'} ${
@@ -1251,7 +1305,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
                   onDoubleClick={() => onOpenTextModal(ann.id, ann.text || '')}
                   className="w-full h-full flex flex-col overflow-hidden"
                 >
-                  {isSelected ? (
+                  {isSelected && !touch ? (
                     <textarea
                       autoFocus
                       dir="auto"
@@ -1309,7 +1363,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
                     </span>
                     <Move className="w-3 h-3 opacity-60" />
                   </div>
-                  {isSelected ? (
+                  {isSelected && !touch ? (
                     <textarea
                       autoFocus
                       dir="auto"
@@ -1362,7 +1416,10 @@ const SinglePageSheet = memo(function SinglePageSheet({
                       origPoints: ann.points,
                     });
                   }}
-                  className="absolute -bottom-3 -right-3 w-7 h-7 rounded-full bg-blue-600 border-2 border-white shadow-lg flex items-center justify-center cursor-nwse-resize z-40 touch-none"
+                  data-resize-handle
+                  className={`absolute rounded-full bg-blue-600 border-2 border-white shadow-lg flex items-center justify-center cursor-nwse-resize z-40 touch-none ${
+                    touch ? '-bottom-6 -right-6 w-12 h-12' : '-bottom-3 -right-3 w-7 h-7'
+                  }`}
                   title={tx.resizeHandleTitle}
                 >
                   <span className="w-2 h-2 rounded-full bg-white" />
@@ -1414,6 +1471,7 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
   onJumpToPage,
   onPageContextMenu,
   lang,
+  touch,
 }) => {
   const pageRefsMap = useRef<Map<number, HTMLDivElement>>(new Map());
   const isProgrammaticScrollRef = useRef<boolean>(false);
@@ -1598,6 +1656,7 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
           onPageContextMenu={onPageContextMenu}
           registerPageRef={registerPageRef}
           lang={lang}
+          touch={touch}
         />
       ))}
 
