@@ -81,6 +81,21 @@ class Phone {
         return red.bottom <= blue.top + 12 && height > width * 3 / 2
     }
 
+    /** The photo picker of Android 17 ticks the photo and waits for “Done”; older ones give it to the app at once. */
+    fun confirmPickedPhoto() {
+        until("the picker has given the photo to the app") {
+            device.findObject(By.text("Done"))?.click()
+            waitLabel(exactly(Words.DELETE), 1_000) != null
+        }
+    }
+
+    /** A slow drag upwards near the edge of the window, where no mark lies: the page moves a part of its height. */
+    fun scrollPageBesideMarks() {
+        val x = device.displayWidth / 20
+        device.swipe(x, device.displayHeight * 6 / 10, x, device.displayHeight * 4 / 10, 40)
+        device.waitForIdle()
+    }
+
     fun webViewVersion(): Int =
         WebView.getCurrentWebViewPackage()!!.versionName!!.substringBefore('.').toInt()
 
