@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.ViewGroup
@@ -13,6 +14,7 @@ import android.webkit.WebView
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.getcapacitor.BridgeActivity
@@ -27,6 +29,15 @@ class MainActivity : BridgeActivity() {
         // An activity that is built again still holds the intent it was started with: its documents were handed out.
         if (savedInstanceState?.getBoolean(INTENT_TAKEN) == true) {
             intent = Intent(this, javaClass).setAction(Intent.ACTION_MAIN)
+        }
+        // Added before the app's own, so that one (on while the page has something to close) comes first. Android 12 and
+        // later already only put the app away when it is left by "back" from where it was started.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    moveTaskToBack(true)
+                }
+            })
         }
         super.onCreate(savedInstanceState)
     }

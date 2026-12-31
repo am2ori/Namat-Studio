@@ -25,6 +25,7 @@ function fakeNative() {
   const waiting: { documents: NativeDocument[]; failed: string[] } = { documents: [], failed: [] };
   const fail = new Map<string, Error>();
   const log: string[] = [];
+  const kept = new Map<string, string>();
   let listener: ((arrived: typeof waiting) => void) | null = null;
   let next = 0;
 
@@ -67,7 +68,7 @@ function fakeNative() {
   const native: NativeDocumentPlugin = {
     pick: async () => {
       call('pick');
-      return { documents: [...files.keys()].map(describeDocument) };
+      return { documents: [...files.keys()].map(describeDocument), failed: [] };
     },
     takeWaiting: async () => {
       call('takeWaiting');
@@ -134,6 +135,18 @@ function fakeNative() {
     drafts: async () => ({ drafts: [] }),
     dropDrafts: async () => call('dropDrafts'),
     openExternal: async () => call('openExternal'),
+    pickImage: async () => {
+      call('pickImage');
+      const url = 'https://localhost/copy/picture';
+      copies.set(url, { ref: 'picture', content: bytesOf(6, 3) });
+      return { status: 'chosen', picture: { ref: 'picture', name: 'photo.jpg', url } };
+    },
+    keep: async ({ key, value }) => {
+      call('keep');
+      if (value === null) kept.delete(key);
+      else kept.set(key, value);
+    },
+    kept: async ({ key }) => ({ value: kept.get(key) ?? null }),
   };
 
   return {
@@ -187,7 +200,7 @@ describe('opening', () => {
     fake.add('b', 'b.pdf', bytesOf(10));
     const gone = fake.describeDocument('a');
     fake.copies.delete(gone.url);
-    fake.native.pick = async () => ({ documents: [gone, fake.describeDocument('b')] });
+    fake.native.pick = async () => ({ documents: [gone, fake.describeDocument('b')], failed: ['c.pdf'] });
     const unreadable: string[] = [];
     platform.onExternalFileOpen(
       () => {},
@@ -197,7 +210,7 @@ describe('opening', () => {
     const opened = await platform.openFiles();
 
     expect(opened).toHaveLength(1);
-    expect(unreadable).toEqual(['a.pdf']);
+    expect(unreadable).toEqual(['c.pdf', 'a.pdf']);
   });
 
   it('refuses a copy that is shorter than the document', async () => {
@@ -340,5 +353,51 @@ describe('files of earlier sessions', () => {
     await platform.files.forgetFiles(['a']);
     expect(await platform.files.reopenFile('a')).toBe('missing');
     await expect(platform.files.readAgain('a')).rejects.toThrow();
+  });
+});
+
+describe('what only a phone does', () => {
+  it('reads the picture that was picked and lets its copy go', async () => {
+    expect(await platform.mobile.pickImage()).toEqual({ bytes: bytesOf(6, 3), name: 'photo.jpg' });
+    expect(fake.copies.size).toBe(0);
+    fake.native.pickImage = async () => ({ status: 'cancelled' });
+    expect(await platform.mobile.pickImage()).toBeNull();
+  });
+
+  it('keeps small texts and says when it could not', async () => {
+    await platform.mobile.keep('k', 'v');
+    expect(await platform.mobile.kept('k')).toBe('v');
+    await platform.mobile.keep('k', null);
+    expect(await platform.mobile.kept('k')).toBeNull();
+    fake.fail.set('keep', fault('NO_SPACE'));
+    await expect(platform.mobile.keep('k', 'v')).rejects.toMatchObject({ code: 'NO_SPACE' });
+  });
+
+  it('leaves "back" to the system until the interface has something to close', async () => {
+    const switched: boolean[] = [];
+    const listeners: (() => void)[] = [];
+    vi.stubGlobal('window', {
+      Capacitor: {
+        Plugins: {
+          App: {
+            addListener: async (_event: string, listener: () => void) => {
+              listeners.push(listener);
+              return { remove: async () => void listeners.splice(listeners.indexOf(listener), 1) };
+            },
+            toggleBackButtonHandler: async ({ enabled }: { enabled: boolean }) => void switched.push(enabled),
+          },
+        },
+      },
+    });
+    const phone = new MobileNativePlatform(fake.native);
+    let backs = 0;
+    const stop = phone.mobile.onBack(() => backs++);
+    phone.mobile.setCanGoBack(true);
+    listeners.forEach((listener) => listener());
+    stop();
+
+    await vi.waitFor(() => expect(listeners).toHaveLength(0));
+    expect(switched).toEqual([false, true]);
+    expect(backs).toBe(1);
   });
 });

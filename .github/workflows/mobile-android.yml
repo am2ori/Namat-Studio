@@ -70,7 +70,7 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Unit test summary
         if: success() || failure()
-        run: python3 mobile/android/ci/summary.py 'mobile/plugins/document/android/build/test-results/**/*.xml' 'Unit tests' >> "$GITHUB_STEP_SUMMARY"
+        run: python3 mobile/android/ci/summary.py 'mobile/plugins/document/android/build/test-results/**/*.xml' 'Unit tests' | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: success() || failure()
         with:
@@ -145,7 +145,7 @@ jobs:
       - name: Test summary
         if: success() || failure()
         run: |
-          python3 mobile/android/ci/summary.py 'mobile/android/e2e/build/outputs/androidTest-results/**/*.xml' "${{ matrix.name }}" >> "$GITHUB_STEP_SUMMARY"
+          python3 mobile/android/ci/summary.py 'mobile/android/e2e/build/outputs/androidTest-results/**/*.xml' "${{ matrix.name }}" | tee -a "$GITHUB_STEP_SUMMARY"
           cat mobile/android/ci-results/device.txt >> "$GITHUB_STEP_SUMMARY" || true
           echo "Release build: $(grep -E '^(OK \(|Tests run)' mobile/android/ci-results/release.txt || echo 'NOT TESTED')" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
@@ -182,13 +182,6 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
-      # Memory and layout can only be measured on a styled page. The interface branch has this line already; once it
-      # is merged this step finds it and changes nothing. Then take the step out.
-      - name: Styles of the phone build (until merged)
-        run: |
-          grep -q 'css: { postcss' vite.mobile.config.ts ||
-            sed -i "s/^  define: { ...APP_DEFINES, __MOBILE__: 'true' },$/&\n  css: { postcss: __dirname },/" vite.mobile.config.ts
-          grep 'css: { postcss' vite.mobile.config.ts
       - name: Interface
         run: |
           npm ci
