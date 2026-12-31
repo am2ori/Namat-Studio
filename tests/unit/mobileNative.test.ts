@@ -70,8 +70,8 @@ function fakeNative() {
   };
 
   const native: NativeDocumentPlugin = {
-    pick: async () => {
-      call('pick');
+    pick: async ({ multiple }) => {
+      call(multiple ? 'pick several' : 'pick one');
       return { documents: [...files.keys()].map(describeDocument), failed: [] };
     },
     takeWaiting: async () => {
@@ -198,6 +198,21 @@ afterEach(() => {
 });
 
 describe('opening', () => {
+  it.each([
+    ['ios', {}, 'pick one'],
+    ['ios', { several: true }, 'pick several'],
+    ['android', {}, 'pick several'],
+    ['android', { several: true }, 'pick several'],
+  ])(
+    'on %s opening with %o shows a picker that opens with one press (%s)',
+    async (system, options, shown) => {
+      vi.stubGlobal('window', { Capacitor: { getPlatform: () => system } });
+      await platform.openFiles(options);
+      vi.unstubAllGlobals();
+      expect(fake.log).toContain(shown);
+    }
+  );
+
   it('reads the picked documents, names them by their ref and deletes the copies', async () => {
     fake.add('a', 'a.pdf', bytesOf(10, 1));
     fake.add('b', 'b.pdf', bytesOf(20, 2), false);

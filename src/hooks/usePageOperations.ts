@@ -1,21 +1,15 @@
 import { flushSync } from 'react-dom';
 import type { AppLanguage, DocSnapshot, PdfFormField } from '../types/pdf';
 import {
-  deletePageBytes,
   destroyPdfDocument,
-  duplicatePageBytes,
   extractAllFormFields,
-  insertBlankPageBytes,
   loadPdfJsDocument,
-  mergePdfFilesBytes,
-  movePageBytes,
+  loadPdfWriter,
   remapAnnotationsOnPageDuplicate,
   remapAnnotationsOnPageInsert,
   remapAnnotationsOnPageMove,
-  rotateAllPagesBytes,
   rotateAnnotationsForPage,
   rotateFormFieldsForPage,
-  rotatePageBytes,
 } from '../services/pdfEngine';
 import { showToast } from '../state/uiStore';
 import type { DocumentSession } from './useDocumentSession';
@@ -47,11 +41,10 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
   const { enqueueForActiveDoc, replaceActiveDocument, jumpToPage, useVectorFontEngine } = session;
 
   const change = (
-    work: (doc: {
-      pdfBytes: Uint8Array;
-      totalPages: number;
-      password?: string;
-    }) => Promise<PageChange | null>,
+    work: (
+      doc: { pdfBytes: Uint8Array; totalPages: number; password?: string },
+      writer: Awaited<ReturnType<typeof loadPdfWriter>>
+    ) => Promise<PageChange | null>,
     failure: { ar: string; en: string } = {
       ar: 'تعذر تنفيذ العملية على الصفحات',
       en: 'Could not change the pages',
@@ -59,7 +52,7 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
   ): Promise<void> =>
     enqueueForActiveDoc(async (doc) => {
       try {
-        const next = await work(doc);
+        const next = await work(doc, await loadPdfWriter());
         if (!next) return;
         let before: DocSnapshot | null = null;
         const shown = await replaceActiveDocument(next.bytes, (edits) => {
@@ -77,8 +70,8 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
     });
 
   const handleRotatePage = (pageNum: number, delta: 90 | -90) =>
-    change(async ({ pdfBytes, password }) => ({
-      bytes: await rotatePageBytes(pdfBytes, pageNum, delta, password),
+    change(async ({ pdfBytes, password }, writer) => ({
+      bytes: await writer.rotatePageBytes(pdfBytes, pageNum, delta, password),
       remap: ({ annotations, formFields }) => ({
         annotations: rotateAnnotationsForPage(annotations, pageNum, delta),
         formFields: rotateFormFieldsForPage(formFields, pageNum, delta),
@@ -87,8 +80,8 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
     }));
 
   const handleRotateAllPages = (delta: 90 | -90) =>
-    change(async ({ pdfBytes, totalPages, password }) => ({
-      bytes: await rotateAllPagesBytes(pdfBytes, delta, password),
+    change(async ({ pdfBytes, totalPages, password }, writer) => ({
+      bytes: await writer.rotateAllPagesBytes(pdfBytes, delta, password),
       remap: ({ annotations, formFields }) => {
         for (let p = 1; p <= totalPages; p++) {
           annotations = rotateAnnotationsForPage(annotations, p, delta);
@@ -100,7 +93,7 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
     }));
 
   const handleDeletePage = (pageNum: number) =>
-    change(async ({ pdfBytes, totalPages, password }) => {
+    change(async ({ pdfBytes, totalPages, password }, writer) => {
       if (totalPages <= 1) {
         showToast(
           lang === 'ar'
@@ -115,7 +108,7 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
           .filter((item) => item.pageNumber !== pageNum)
           .map((item) => (item.pageNumber > pageNum ? { ...item, pageNumber: item.pageNumber - 1 } : item));
       return {
-        bytes: await deletePageBytes(pdfBytes, pageNum, password),
+        bytes: await writer.deletePageBytes(pdfBytes, pageNum, password),
         remap: ({ annotations, formFields }) => ({
           annotations: withoutPage(annotations),
           formFields: withoutPage(formFields),
@@ -125,8 +118,8 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
     });
 
   const handleDuplicatePage = (pageNum: number) =>
-    change(async ({ pdfBytes, password }) => ({
-      bytes: await duplicatePageBytes(pdfBytes, pageNum, password),
+    change(async ({ pdfBytes, password }, writer) => ({
+      bytes: await writer.duplicatePageBytes(pdfBytes, pageNum, password),
       remap: ({ annotations, formFields }) => ({
         annotations: remapAnnotationsOnPageDuplicate(annotations, pageNum),
         formFields: remapAnnotationsOnPageDuplicate(formFields, pageNum),
@@ -135,8 +128,8 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
     }));
 
   const handleMovePage = (fromPage: number, toPage: number) =>
-    change(async ({ pdfBytes, password }) => ({
-      bytes: await movePageBytes(pdfBytes, fromPage, toPage, password),
+    change(async ({ pdfBytes, password }, writer) => ({
+      bytes: await writer.movePageBytes(pdfBytes, fromPage, toPage, password),
       remap: ({ annotations, formFields }) => ({
         annotations: remapAnnotationsOnPageMove(annotations, fromPage, toPage),
         formFields: remapAnnotationsOnPageMove(formFields, fromPage, toPage),
@@ -149,8 +142,8 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
     }));
 
   const handleInsertBlankPage = (afterPage: number) =>
-    change(async ({ pdfBytes, password }) => ({
-      bytes: await insertBlankPageBytes(pdfBytes, afterPage, password),
+    change(async ({ pdfBytes, password }, writer) => ({
+      bytes: await writer.insertBlankPageBytes(pdfBytes, afterPage, password),
       remap: ({ annotations, formFields }) => ({
         annotations: remapAnnotationsOnPageInsert(annotations, afterPage),
         formFields: remapAnnotationsOnPageInsert(formFields, afterPage),
@@ -163,11 +156,11 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
     // Taken now: the list empties itself when the file box is cleared for the next choice.
     const chosen = Array.from(files);
     return change(
-      async ({ pdfBytes, totalPages, password }) => {
+      async ({ pdfBytes, totalPages, password }, writer) => {
         const extraBuffers = await Promise.all(
           chosen.map(async (file) => new Uint8Array(await file.arrayBuffer()))
         );
-        const merged = await mergePdfFilesBytes(pdfBytes, extraBuffers, password);
+        const merged = await writer.mergePdfFilesBytes(pdfBytes, extraBuffers, password);
 
         // The merged-in pages may carry form fields: find them so they can be filled like the rest.
         // Their ids come from other files and could clash with ours, so they get their own prefix.

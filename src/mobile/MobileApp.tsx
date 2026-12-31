@@ -142,6 +142,9 @@ export function MobileApp() {
     );
   };
 
+  // What the app is busy with, in the words of the document's bar: only a save says "saving".
+  const busy = saveOps.isSaving ? t.saving : saveOps.isExporting ? t.preparing : null;
+
   const unsavedIds = new Set(
     session.openDocs
       .filter((d) => session.unsavedTabIds.has(d.id))
@@ -192,7 +195,7 @@ export function MobileApp() {
               pageOps={pageOps}
               contextMenus={contextMenus}
               onBack={toFiles}
-              saving={saveOps.isExporting}
+              busy={busy}
               onSave={() => void save()}
               onShare={() => void saveOps.handleSharePdf()}
               onPickImage={canPickImage ? () => void pickImage() : undefined}
@@ -212,7 +215,7 @@ export function MobileApp() {
                   session.jumpToPage(page);
                 }}
                 onDone={() => uiActions.setActiveTab('read')}
-                saving={saveOps.isExporting}
+                busy={busy}
               />
             </Suspense>
           </div>
@@ -232,7 +235,7 @@ export function MobileApp() {
 
       {/* There before it has something to say, so that screen readers hear it. */}
       <p role="status" data-testid="saving-announcement" className="sr-only">
-        {saveOps.isExporting ? t.saving : ''}
+        {busy ?? ''}
       </p>
 
       <SheetsHost

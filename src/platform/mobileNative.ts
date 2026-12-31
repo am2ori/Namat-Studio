@@ -26,16 +26,24 @@ interface AppBackPlugin {
 
 /** What the native bridge puts into the page. Present only inside the Android and iPhone/iPad apps. */
 interface CapacitorWindow {
-  Capacitor?: { Plugins?: { NamatDocument?: NativeDocumentPlugin; App?: AppBackPlugin } };
+  Capacitor?: {
+    getPlatform?: () => string;
+    Plugins?: { NamatDocument?: NativeDocumentPlugin; App?: AppBackPlugin };
+  };
 }
 
-const appPlugin = (): AppBackPlugin | undefined =>
-  typeof window === 'undefined' ? undefined : (window as unknown as CapacitorWindow).Capacitor?.Plugins?.App;
+const bridge = () =>
+  typeof window === 'undefined' ? undefined : (window as unknown as CapacitorWindow).Capacitor;
 
-export const nativeDocumentPlugin = (): NativeDocumentPlugin | undefined =>
-  typeof window === 'undefined'
-    ? undefined
-    : (window as unknown as CapacitorWindow).Capacitor?.Plugins?.NamatDocument;
+const appPlugin = (): AppBackPlugin | undefined => bridge()?.Plugins?.App;
+
+/**
+ * On an iPhone and iPad a picker that takes several files opens none by a tap: each is ticked, then "Open" pressed.
+ * Android's opens the one that is tapped, and takes several after a long press.
+ */
+const needsASecondPress = (): boolean => bridge()?.getPlatform?.() === 'ios';
+
+export const nativeDocumentPlugin = (): NativeDocumentPlugin | undefined => bridge()?.Plugins?.NamatDocument;
 
 /** Less than the 1 MB that one piece may be. */
 const PIECE = 768 * 1024;
@@ -161,8 +169,8 @@ export class MobileNativePlatform implements PlatformAdapter {
       .catch((err: unknown) => console.warn('Could not release a copy:', err));
   }
 
-  async openFiles(): Promise<OpenedFile[] | 'unsupported'> {
-    const { documents, failed } = await this.native.pick({ multiple: true });
+  async openFiles({ several = false } = {}): Promise<OpenedFile[] | 'unsupported'> {
+    const { documents, failed } = await this.native.pick({ multiple: several || !needsASecondPress() });
     failed.forEach((name) => this.receiver?.onError?.(name));
     const opened: OpenedFile[] = [];
     for (const document of documents) {

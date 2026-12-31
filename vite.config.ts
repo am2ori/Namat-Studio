@@ -89,7 +89,7 @@ export function contentSecurityPolicyPlugin(): Plugin {
 }
 
 // Stable, separately cached vendor files: an app update re-downloads only the (small) app chunk.
-// pdf-lib is imported on demand (see pdfEngine.ts), so its chunk is not loaded at start-up.
+// pdf-lib is imported on demand (see pdfWriter.ts), so its chunk is not loaded at start-up.
 export function manualChunks(id: string): string | undefined {
   if (id.includes('node_modules/pdfjs-dist')) return 'vendor-pdfjs';
   if (id.includes('node_modules/pdf-lib') || id.includes('node_modules/@pdf-lib')) {

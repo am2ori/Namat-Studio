@@ -1,25 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
 import {
-  deletePageBytes,
-  duplicatePageBytes,
-  exportFlattenedPdfBytes,
-  extractPagesBytes,
   findSearchMatches,
-  InvalidPdfOutputError,
-  insertBlankPageBytes,
-  mergePdfFilesBytes,
-  movePageBytes,
   remapAnnotationsOnPageDuplicate,
   remapAnnotationsOnPageInsert,
   remapAnnotationsOnPageMove,
   remapAnnotationsOnPagesExtract,
-  rotateAllPagesBytes,
   rotateAnnotationsForPage,
   rotateFormFieldsForPage,
+} from '../../src/services/pdfEngine';
+import {
+  deletePageBytes,
+  duplicatePageBytes,
+  exportFlattenedPdfBytes,
+  extractPagesBytes,
+  insertBlankPageBytes,
+  mergePdfFilesBytes,
+  movePageBytes,
+  rotateAllPagesBytes,
   rotatePageBytes,
   verifyPdfOutput,
-} from '../../src/services/pdfEngine';
+} from '../../src/services/pdfWriter';
+import { InvalidPdfOutputError } from '../../src/services/pdfOutputError';
 import { normalizeArabicText } from '../../src/services/searchText';
 import type { PdfAnnotation, PdfFormField } from '../../src/types/pdf';
 

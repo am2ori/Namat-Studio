@@ -434,3 +434,110 @@ test('a change is in the draft as soon as the app is put away, and removing the 
   await press(page, 'Remove from the list');
   await expect.poll(() => phone.drafts.size).toBe(0);
 });
+
+/** A save that the app keeping the file has not confirmed. */
+async function unconfirmed(page: Page, samples: Record<'ar' | 'en', Buffer>) {
+  await start(page, 'en');
+  const phone = phoneOf(page);
+  await openSample(page, 'en', samples, 'cloud.pdf');
+  await change(page);
+  phone.faults.overwrite = 'UNCONFIRMED';
+  await save(page);
+  await expect(toast(page)).toContainText('Not confirmed yet');
+  delete phone.faults.overwrite;
+  return phone;
+}
+const comeBack = (page: Page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+const question = (page: Page) =>
+  page.getByRole('dialog').filter({ hasText: 'Another program changed this file' });
+
+test('a save that arrives late counts when the app comes back', async ({ page, samples, errors }) => {
+  const phone = await unconfirmed(page, samples);
+  phone.arrive();
+  await comeBack(page);
+  await expect(state(page)).toHaveText('Nothing to save');
+  expect(phone.saved).toEqual([]);
+  errors.length = 0;
+});
+
+test('saving again after a late arrival writes nothing and asks nothing', async ({
+  page,
+  samples,
+  errors,
+}) => {
+  const phone = await unconfirmed(page, samples);
+  phone.arrive();
+  await save(page);
+  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(question(page)).toHaveCount(0);
+  expect(phone.saved).toEqual([]);
+
+  // What is changed afterwards is saved over it as usual.
+  await change(page);
+  await save(page);
+  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(question(page)).toHaveCount(0);
+  expect(phone.saved.map((s) => s.how)).toEqual(['overwrite']);
+  errors.length = 0;
+});
+
+test('changed since and then arrived: saved over without a question', async ({ page, samples, errors }) => {
+  const phone = await unconfirmed(page, samples);
+  await change(page);
+  phone.arrive();
+  await save(page);
+  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(question(page)).toHaveCount(0);
+  expect(phone.saved.map((s) => s.how)).toEqual(['overwrite']);
+  errors.length = 0;
+});
+
+test('a save that never arrives is simply saved again', async ({ page, samples, errors }) => {
+  const phone = await unconfirmed(page, samples);
+  await comeBack(page);
+  await expect(state(page)).toHaveText('Unsaved changes');
+  await save(page);
+  await expect(state(page)).toHaveText('Nothing to save');
+  expect(phone.saved.map((s) => s.how)).toEqual(['overwrite']);
+  errors.length = 0;
+});
+
+test('a file that someone else changed is still asked about', async ({ page, samples, errors }) => {
+  const phone = await unconfirmed(page, samples);
+  phone.changeElsewhere(samples.ar);
+  await save(page);
+  await expect(question(page)).toBeVisible();
+  expect(phone.saved).toEqual([]);
+  errors.length = 0;
+});
+
+test('a save that arrives after the app was closed is known as our own', async ({
+  page,
+  samples,
+  errors,
+}) => {
+  const phone = await unconfirmed(page, samples);
+  await expect.poll(() => unsavedEntry(page)).toBe(true);
+  phone.arrive();
+  await page.reload();
+  await page.locator('main li > button').first().click();
+  await expect(marks(page)).toHaveCount(1);
+  await expect(state(page)).toHaveText('Nothing to save');
+  await change(page);
+  await save(page);
+  await expect(question(page)).toHaveCount(0);
+  await expect.poll(() => phone.saved.map((s) => s.how)).toEqual(['overwrite']);
+  errors.length = 0;
+});
+
+test('a share says that it is preparing, not saving', async ({ page, samples }) => {
+  await start(page, 'en');
+  const phone = phoneOf(page);
+  await openSample(page, 'en', samples);
+  let shared = () => {};
+  phone.holds.share = new Promise<void>((resolve) => (shared = resolve));
+  await press(page, 'Share');
+  await expect(state(page)).toHaveText('Preparing…');
+  shared();
+  await expect(state(page)).toHaveText('Nothing to save');
+});
