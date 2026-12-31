@@ -196,7 +196,7 @@ export function useRecentFiles(
       const path = latestList.current.find((rec) => rec.id === id)?.desktopFilePath;
       await removeRecentFileRecord(id);
       removeViewPrefs(id);
-      if (path) await getPlatform().desktop?.forgetFiles([path]);
+      if (path) await getPlatform().files?.forgetFiles([path]);
       await refreshRecentFiles();
     },
     [refreshRecentFiles, latestList]
@@ -211,7 +211,7 @@ export function useRecentFiles(
     if (!confirmed) return;
     await clearAllRecentFiles();
     clearViewPrefs();
-    await getPlatform().desktop?.forgetFiles(null);
+    await getPlatform().files?.forgetFiles(null);
     await refreshRecentFiles();
   }, [refreshRecentFiles]);
 

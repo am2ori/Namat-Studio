@@ -1,0 +1,332 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MobileNativePlatform } from '../../src/platform/mobileNative';
+import type { NativeDocument, NativeDocumentPlugin } from '../../src/platform/nativeDocument';
+import type { OpenedFile } from '../../src/platform/types';
+
+// The interface's store reads the browser's storage when it loads.
+vi.mock('../../src/state/uiStore', () => ({
+  showToast: vi.fn(),
+  useUiStore: { getState: () => ({ lang: 'en' }) },
+}));
+
+const bytesOf = (length: number, seed = 1) => Uint8Array.from({ length }, (_, i) => (i * 31 + seed) % 256);
+
+const fault = (code: string) => Object.assign(new Error(code), { code });
+
+/**
+ * Behaves like the native side: documents live behind refs, the page gets a copy behind a url that `release` deletes
+ * (all copies of that ref), stages must be filled to their announced size with pieces of at most 1 MB, and every call
+ * can be made to fail.
+ */
+function fakeNative() {
+  const files = new Map<string, { name: string; content: Uint8Array; writable: boolean }>();
+  const copies = new Map<string, { ref: string; content: Uint8Array }>();
+  const stages = new Map<string, { size: number; pieces: Uint8Array[] }>();
+  const waiting: { documents: NativeDocument[]; failed: string[] } = { documents: [], failed: [] };
+  const fail = new Map<string, Error>();
+  const log: string[] = [];
+  let listener: ((arrived: typeof waiting) => void) | null = null;
+  let next = 0;
+
+  const add = (ref: string, name: string, content: Uint8Array, writable = true) =>
+    files.set(ref, { name, content, writable });
+
+  const describeDocument = (ref: string): NativeDocument => {
+    const file = files.get(ref)!;
+    const url = `https://localhost/copy/${++next}`;
+    copies.set(url, { ref, content: file.content.slice() });
+    return {
+      ref,
+      name: file.name,
+      size: file.content.length,
+      url,
+      canOverwrite: file.writable,
+      isLasting: true,
+    };
+  };
+
+  const call = (name: string) => {
+    log.push(name);
+    const error = fail.get(name);
+    if (error) throw error;
+  };
+
+  const content = (stage: string) => {
+    const s = stages.get(stage);
+    if (!s) throw fault('UNKNOWN_STAGE');
+    const all = new Uint8Array(s.pieces.reduce((n, p) => n + p.length, 0));
+    let at = 0;
+    for (const piece of s.pieces) {
+      all.set(piece, at);
+      at += piece.length;
+    }
+    if (all.length !== s.size) throw fault('FAILED');
+    return all;
+  };
+
+  const native: NativeDocumentPlugin = {
+    pick: async () => {
+      call('pick');
+      return { documents: [...files.keys()].map(describeDocument) };
+    },
+    takeWaiting: async () => {
+      call('takeWaiting');
+      return { documents: waiting.documents.splice(0), failed: waiting.failed.splice(0) };
+    },
+    addListener: async (_event, callback) => {
+      call('addListener');
+      listener = callback;
+      return { remove: async () => void (listener = null) };
+    },
+    reopen: async ({ ref }) => {
+      call('reopen');
+      return files.has(ref) ? { status: 'opened', document: describeDocument(ref) } : { status: 'missing' };
+    },
+    forget: async ({ refs }) => {
+      call('forget');
+      for (const ref of refs ?? [...files.keys()]) files.delete(ref);
+    },
+    release: async ({ ref }) => {
+      call('release');
+      for (const [url, copy] of copies) if (copy.ref === ref) copies.delete(url);
+    },
+    beginStage: async ({ size }) => {
+      call('beginStage');
+      const stage = `stage-${++next}`;
+      stages.set(stage, { size, pieces: [] });
+      return { stage };
+    },
+    appendStage: async ({ stage, base64 }) => {
+      call('appendStage');
+      const piece = new Uint8Array(Buffer.from(base64, 'base64'));
+      if (piece.length > 1024 * 1024) throw fault('FAILED');
+      stages.get(stage)!.pieces.push(piece);
+    },
+    dropStage: async ({ stage }) => {
+      call('dropStage');
+      stages.delete(stage);
+    },
+    overwrite: async ({ stage, ref }) => {
+      call('overwrite');
+      const bytes = content(stage);
+      const file = files.get(ref);
+      if (!file?.writable) return { status: 'not-writable' };
+      file.content = bytes;
+      return { status: 'saved', document: describeDocument(ref) };
+    },
+    saveAs: async ({ stage, name }) => {
+      call('saveAs');
+      const ref = `ref-${++next}`;
+      add(ref, name, content(stage));
+      return { status: 'saved', document: describeDocument(ref) };
+    },
+    share: async ({ stage }) => {
+      call('share');
+      content(stage);
+      return { status: 'shared' };
+    },
+    print: async ({ stage }) => {
+      call('print');
+      content(stage);
+      return { status: 'printed' };
+    },
+    keepDraft: async () => call('keepDraft'),
+    drafts: async () => ({ drafts: [] }),
+    dropDrafts: async () => call('dropDrafts'),
+    openExternal: async () => call('openExternal'),
+  };
+
+  return {
+    native,
+    files,
+    copies,
+    stages,
+    waiting,
+    fail,
+    log,
+    add,
+    describeDocument,
+    arrive: (documents: NativeDocument[], failed: string[] = []) => listener?.({ documents, failed }),
+  };
+}
+
+let fake: ReturnType<typeof fakeNative>;
+let platform: MobileNativePlatform;
+
+beforeEach(() => {
+  fake = fakeNative();
+  platform = new MobileNativePlatform(fake.native);
+  vi.stubGlobal('fetch', async (url: string) => {
+    const copy = fake.copies.get(url);
+    return copy ? new Response(copy.content.slice()) : new Response(null, { status: 404 });
+  });
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('opening', () => {
+  it('reads the picked documents, names them by their ref and deletes the copies', async () => {
+    fake.add('a', 'a.pdf', bytesOf(10, 1));
+    fake.add('b', 'b.pdf', bytesOf(20, 2), false);
+
+    const opened = await platform.openFiles();
+
+    expect(opened).toEqual([
+      { bytes: bytesOf(10, 1), name: 'a.pdf', fullPath: 'a' },
+      { bytes: bytesOf(20, 2), name: 'b.pdf', fullPath: 'b' },
+    ]);
+    expect(fake.copies.size).toBe(0);
+  });
+
+  it('goes on with the others when one copy cannot be read, and says which', async () => {
+    fake.add('a', 'a.pdf', bytesOf(10));
+    fake.add('b', 'b.pdf', bytesOf(10));
+    const gone = fake.describeDocument('a');
+    fake.copies.delete(gone.url);
+    fake.native.pick = async () => ({ documents: [gone, fake.describeDocument('b')] });
+    const unreadable: string[] = [];
+    platform.onExternalFileOpen(
+      () => {},
+      (name) => unreadable.push(name)
+    );
+
+    const opened = await platform.openFiles();
+
+    expect(opened).toHaveLength(1);
+    expect(unreadable).toEqual(['a.pdf']);
+  });
+
+  it('refuses a copy that is shorter than the document', async () => {
+    fake.add('a', 'a.pdf', bytesOf(10));
+    const document = fake.describeDocument('a');
+    fake.copies.set(document.url, { ref: 'a', content: bytesOf(4) });
+    fake.native.reopen = async () => ({ status: 'opened', document });
+
+    await expect(platform.files.readAgain('a')).rejects.toThrow('4 of 10');
+    expect(fake.copies.size).toBe(0);
+  });
+
+  it('keeps the copies of a document until its last reader is done', async () => {
+    fake.add('a', 'a.pdf', bytesOf(10));
+
+    const [first, second] = await Promise.all([
+      platform.files.reopenFile('a'),
+      platform.files.reopenFile('a'),
+    ]);
+
+    expect(first).toEqual(second);
+    expect(fake.copies.size).toBe(0);
+  });
+
+  it('gives each document that arrived once, waiting ones and later ones', async () => {
+    fake.add('a', 'a.pdf', bytesOf(5, 1));
+    fake.add('b', 'b.pdf', bytesOf(5, 2));
+    fake.waiting.documents.push(fake.describeDocument('a'));
+    fake.waiting.failed.push('broken.pdf');
+    const got: OpenedFile[] = [];
+    const failed: string[] = [];
+    const first = platform.onExternalFileOpen(
+      (file) => void got.push(file),
+      (name) => failed.push(name)
+    );
+    await vi.waitFor(() => expect(got).toHaveLength(1));
+    first();
+    platform.onExternalFileOpen(
+      (file) => void got.push(file),
+      (name) => failed.push(name)
+    );
+
+    fake.arrive([fake.describeDocument('b')]);
+
+    await vi.waitFor(() => expect(got).toHaveLength(2));
+    expect(got.map((f) => f.name)).toEqual(['a.pdf', 'b.pdf']);
+    expect(failed).toEqual(['broken.pdf']);
+    expect(fake.log.filter((c) => c === 'takeWaiting')).toHaveLength(1);
+    expect(fake.log.indexOf('addListener')).toBeLessThan(fake.log.indexOf('takeWaiting'));
+  });
+});
+
+describe('saving', () => {
+  const big = bytesOf(2_000_000, 7); // several pieces
+
+  it('writes into the original, in pieces, and drops the stage', async () => {
+    fake.add('a', 'a.pdf', bytesOf(5));
+
+    const result = await platform.saveOverwrite(big, { desktopFilePath: 'a' }, 'a.pdf');
+
+    expect(result).toEqual({ status: 'saved', how: 'overwrite' });
+    expect(fake.files.get('a')!.content).toEqual(big);
+    expect(fake.log.filter((c) => c === 'appendStage')).toHaveLength(3);
+    expect(fake.stages.size).toBe(0);
+    expect(fake.copies.size).toBe(0);
+  });
+
+  it('says when the sender does not let us write', async () => {
+    fake.add('a', 'a.pdf', bytesOf(5), false);
+
+    expect(await platform.saveOverwrite(big, { desktopFilePath: 'a' }, 'a.pdf')).toEqual({
+      status: 'not-writable',
+    });
+    expect(fake.files.get('a')!.content).toEqual(bytesOf(5));
+    expect(fake.stages.size).toBe(0);
+  });
+
+  it.each(['appendStage', 'overwrite'])(
+    'leaves the original and no stage behind when %s fails',
+    async (step) => {
+      fake.add('a', 'a.pdf', bytesOf(5));
+      fake.fail.set(step, fault('NO_SPACE'));
+
+      await expect(platform.saveOverwrite(big, { desktopFilePath: 'a' }, 'a.pdf')).rejects.toMatchObject({
+        code: 'NO_SPACE',
+      });
+      expect(fake.files.get('a')!.content).toEqual(bytesOf(5));
+      expect(fake.stages.size).toBe(0);
+    }
+  );
+
+  it('asks for a place when the document has none, and remembers the place of a PDF', async () => {
+    const result = await platform.saveOverwrite(bytesOf(9), {}, 'new.pdf');
+
+    expect(result).toMatchObject({ status: 'saved', how: 'picker', name: 'new.pdf' });
+    expect(fake.files.get((result as { fullPath: string }).fullPath)!.content).toEqual(bytesOf(9));
+  });
+
+  it('does not take a picture for a place to save the document into', async () => {
+    const result = await platform.download(bytesOf(9), 'page.png');
+
+    expect(result).toMatchObject({ status: 'saved', fullPath: undefined });
+  });
+
+  it('answers cancelled when the user went back from the dialog', async () => {
+    fake.native.saveAs = async () => ({ status: 'cancelled' });
+
+    expect(await platform.saveAs(bytesOf(3), 'a.pdf')).toEqual({ status: 'cancelled' });
+    expect(fake.stages.size).toBe(0);
+  });
+
+  it('shares and prints through a stage that is dropped afterwards', async () => {
+    expect(await platform.shareFile(bytesOf(3), 'a')).toBe('shared');
+    expect(await platform.print(bytesOf(3))).toBe('done');
+    expect(fake.stages.size).toBe(0);
+  });
+});
+
+describe('files of earlier sessions', () => {
+  it('opens one again, says when it is missing, and forgets', async () => {
+    fake.add('a', 'a.pdf', bytesOf(4));
+
+    expect(await platform.files.reopenFile('a')).toEqual({
+      bytes: bytesOf(4),
+      name: 'a.pdf',
+      fullPath: 'a',
+    });
+    await platform.files.forgetFiles(['a']);
+    expect(await platform.files.reopenFile('a')).toBe('missing');
+    await expect(platform.files.readAgain('a')).rejects.toThrow();
+  });
+});

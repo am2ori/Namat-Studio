@@ -121,6 +121,7 @@ export class TauriPlatform implements PlatformAdapter {
   readonly kind: PlatformAdapter['kind'] = 'tauri';
 
   readonly desktop = desktop;
+  readonly files = desktop;
 
   /** Files that Rust handed over and nobody took yet. Rust gives each one only once. */
   private readonly arrived: TauriFileInfo[] = [];
