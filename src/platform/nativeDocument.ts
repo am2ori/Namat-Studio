@@ -137,7 +137,12 @@ export interface NativeDocumentPlugin {
   /** Every stage ends with this, whatever was done with it. */
   dropStage(options: { stage: string }): Promise<void>;
 
-  /** Puts the stage in place of a document. `not-writable`: ask the user for another place. */
+  /**
+   * Puts the stage in place of a document. `not-writable`: ask the user for another place. A save that has begun goes on to
+   * its end when the page is ended or loaded anew. Until then nothing else touches the document: `reopen` of it waits, and
+   * what puts interrupted saves right at a start leaves it alone, because it is not interrupted. The page writes down what
+   * it hands over before it calls this, so that the next page knows its own save by its content.
+   */
   overwrite(options: {
     stage: string;
     ref: string;
