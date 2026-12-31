@@ -27,7 +27,7 @@ npm run check:mobile-page   # after build:mobile: no file input and none of the 
 - A phone on its side (lower than 480, wider than high) has the tools beside the page, and a sheet takes their place
   beside it.
 - Signatures go into the app's own files (`MobileShell.keep`, one key each and one for their order, `signatureStore.ts`; `signatureList.ts` writes nothing before the kept ones were read); those in the web
-  view's storage are moved once. Until the shell exists they stay where they were.
+  view's storage are moved once.
 - "Recent files" keeps no copy of a file that can be opened again by its reference (`contentInFile`), except while
   changed pages are not saved. Such an entry stays when its file cannot be reached just now.
   Its unsaved marks then have no content to stand on, so the draft mirror must send the bytes of **every** document with
@@ -41,7 +41,8 @@ npm run check:mobile-page   # after build:mobile: no file input and none of the 
 - Pictures are drawn anew before use (`services/cleanPicture.ts`, also on the desktop).
 - The page number fades in the continuous view while nothing scrolls; a keyboard and a screen reader still reach it.
 - Once a pen was seen, the tool's settings offer "Draw with the finger".
-- The only addresses are the product's privacy and support pages (`links.ts`). **Those pages do not exist yet.** Nobody
+- The only addresses are the product's privacy and support pages (`links.ts`). The pages are in `site/`; whether they
+  answer at those addresses is for the store gate to check, not tried here. Nobody
   is named as author: `src/version.ts` leaves author and website out of this build.
 - PDF.js has a file input in a tool the app does not use; `vite.mobile.config.ts` makes it a hidden field and fails the
   build if PDF.js changes there.
@@ -64,10 +65,8 @@ touch events. `words.spec.ts` looks for names of other systems in our own part o
 
 ## Open, and not tried
 
-- **`mobileNative.ts` has no `mobile` shell yet** (`onBack`, `setCanGoBack`, `openExternal`, `pickImage`). Until it has,
-  Android's back does nothing of ours and pictures (image on a page, signature picture) are not offered, so both are
-  untested. The interface is wired for it.
-- The signature store is unit-tested only: there is no shell to run it against in the page yet.
+- "Back", links, the picture picker and the kept signatures go through `MobileShell` (`mobileNative.ts`). Here they are
+  tried against the stand-in; the apps' own tests try them against the real native parts.
 - **Nothing was run on a phone or tablet**, only in Chromium with touch. Above all: a real pen and palm, the on-screen
   keyboard (`--kb` in `useLayout.ts`), safe areas and notches, long press on iPhone, text selection with its handles,
   screen readers (TalkBack, VoiceOver), and the system's large font (the test enlarges the root size instead).
