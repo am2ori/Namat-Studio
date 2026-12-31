@@ -304,9 +304,27 @@ test('changed pages that are not saved are kept until they are in the file', asy
   await press(page, 'Rotate this page');
   await expect(toast(page)).toContainText('Rotated');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect.poll(async () => (await copies(page)).length).toBe(1);
-  await save(page);
+  // They are on the disk once: the draft holds them, and the list gave its own copy up.
+  await expect.poll(() => phoneOf(page).drafts.size).toBe(1);
+  await expect.poll(() => unsavedEntry(page)).toBe(true);
   await expect.poll(() => copies(page)).toEqual([]);
+  await page.reload();
+  await page.locator('main li > button').first().click();
+  await expect(state(page)).toHaveText('Unsaved changes');
+  await save(page);
+  await expect(state(page)).toHaveText('Nothing to save');
+  const [first] = (await PDFDocument.load(phoneOf(page).saved[0].bytes)).getPages();
+  expect(first.getRotation().angle).toBe(90);
+});
+
+test('where no draft can be made, the list keeps the changed pages itself', async ({ page, samples }) => {
+  await start(page, 'en');
+  phoneOf(page).faults.keepDraft = 'NO_SPACE';
+  await openSample(page, 'en', samples, 'private.pdf');
+  await press(page, 'More');
+  await press(page, 'Rotate this page');
+  await expect(toast(page)).toContainText('no room to keep');
+  await expect.poll(async () => (await copies(page)).length).toBe(1);
 });
 
 test('a recent file that cannot be reached stays in the list', async ({ page, samples }) => {

@@ -11,6 +11,7 @@ import {
   clearAllRecentFiles,
   getAllRecentFiles,
   getRecentFileBytes,
+  giveContentToDraft,
   moveRecentFileRecord,
   removeRecentFileRecord,
   saveRecentFileRecord,
@@ -78,7 +79,18 @@ export function useRecentFiles(
     waitingRef.current?.write();
     return writeInTurn(async () => {});
   }, [writeInTurn]);
-  const drafts = useDrafts({ activeDoc, isTooLargeToEdit, writeNow });
+  // Phones: once the draft holds the changed pages, the list needs no second copy of them on the disk.
+  const onKept = useCallback(
+    (id: string, version: number, content: string) => {
+      if (!__MOBILE__) return;
+      void writeInTurn(async () => {
+        // the entry may hold a newer content, or none, by now
+        if (persistedRecentBytesRef.current.get(id) === version) await giveContentToDraft(id, content);
+      });
+    },
+    [writeInTurn]
+  );
+  const drafts = useDrafts({ activeDoc, isTooLargeToEdit, writeNow, onKept });
   /** The content of an entry: its own copy, or on phones what its draft holds. */
   const contentOf = __MOBILE__
     ? drafts.contentOf
@@ -145,6 +157,8 @@ export function useRecentFiles(
       // new or changed PDF (e.g. a page was deleted)
       await saveRecentFileRecord({
         ...written,
+        // a new content is the entry's own until the draft has taken it over
+        ...(__MOBILE__ && { contentInDraft: false, draftContent: undefined }),
         pdfBytes: version === null ? undefined : await readContent(edits.pdfBytes),
       });
       persistedRecentBytesRef.current.set(id, version);

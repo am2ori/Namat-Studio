@@ -123,7 +123,7 @@ describe('at the start', () => {
       unsaved: false,
       locked: false,
       tooLarge: false,
-      meta: '{}',
+      meta: {},
       version: 1,
       read: async () => inEntry,
     });
@@ -148,6 +148,24 @@ describe('at the start', () => {
 });
 
 describe('the content of an entry', () => {
+  it('is the draft’s where the entry gave its copy up for that very content, whatever is beside it', async () => {
+    await saveRecentFileRecord(
+      entry(7, { pdfBytes: undefined, contentInDraft: true, draftContent: '3-abc' })
+    );
+    draft(5, { draftContent: '3-abc' });
+
+    expect(await sync().contentOf((await getAllRecentFiles())[0])).toEqual(inDraft);
+  });
+
+  it('is not an older draft’s that holds another content than the entry gave up', async () => {
+    await saveRecentFileRecord(
+      entry(7, { pdfBytes: undefined, contentInDraft: true, draftContent: '3-new' })
+    );
+    draft(5, { draftContent: '3-old' });
+
+    expect(await sync().contentOf((await getAllRecentFiles())[0])).toBeUndefined();
+  });
+
   it('is not taken from a draft that is older than the entry', async () => {
     await saveRecentFileRecord(entry(7));
     draft(5);

@@ -9,6 +9,7 @@ import { hasUnsavedChanges } from '../services/dirtyState';
 import { readContent, versionOf, type PdfContent } from '../services/pdfContent';
 import { getRecentFileBytes } from '../services/recentFilesDb';
 import type { DraftSync } from '../services/draftSync';
+import { useLatest } from './useLatest';
 import { showToast, useUiStore } from '../state/uiStore';
 
 export interface PhoneDrafts {
@@ -28,6 +29,8 @@ interface Options {
   isTooLargeToEdit: (size: number) => boolean;
   /** Writes what is still to be written into "Recent files"; resolves when it is there. */
   writeNow: () => Promise<void>;
+  /** A draft holds this version of an entry's content now. */
+  onKept: (id: string, version: number, content: string) => void;
 }
 
 /** Nothing: every use of it stands behind `__MOBILE__`. */
@@ -36,13 +39,15 @@ export const useNoDrafts = (_options: Options) => null as unknown as PhoneDrafts
 const say = (ar: string, en: string) => showToast(useUiStore.getState().lang === 'ar' ? ar : en, 'problem');
 const warn = (error: unknown) => console.warn('Drafts:', error);
 
-export function usePhoneDrafts({ activeDoc, isTooLargeToEdit, writeNow }: Options): PhoneDrafts {
+export function usePhoneDrafts({ activeDoc, isTooLargeToEdit, writeNow, onKept }: Options): PhoneDrafts {
+  const kept = useLatest(onKept);
   const loaded = useRef<Promise<DraftSync | null> | null>(null);
   const sync = useCallback((): Promise<DraftSync | null> => {
     loaded.current ??= import('../services/draftSync').then(({ createDraftSync }) => {
       const shell = getPlatform().mobile;
       if (!shell) return null;
       return createDraftSync(shell.drafts, shell, {
+        kept: (id, version, content) => kept.current(id, version, content),
         noRoom: (name) =>
           say(
             `لا توجد مساحة كافية للاحتفاظ بتعديلات «${name}». احفظ الملف`,
@@ -56,7 +61,7 @@ export function usePhoneDrafts({ activeDoc, isTooLargeToEdit, writeNow }: Option
       });
     });
     return loaded.current;
-  }, []);
+  }, [kept]);
 
   const api = useRef<PhoneDrafts | null>(null);
   api.current ??= {
@@ -74,7 +79,7 @@ export function usePhoneDrafts({ activeDoc, isTooLargeToEdit, writeNow }: Option
             unsaved: Boolean(entry.hasUnsavedEdits),
             locked,
             tooLarge: isTooLargeToEdit(content.byteLength),
-            meta: JSON.stringify(entry),
+            meta: entry,
             version: versionOf(content),
             read: () => readContent(content),
           })

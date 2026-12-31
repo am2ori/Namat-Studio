@@ -97,8 +97,11 @@ export function createDraftSync(
         if (!entry.hasUnsavedEdits) return undefined;
         const draft = (await store.list()).find((d) => d.id === entry.id);
         const meta = draft && metaOf(draft.meta);
-        // an older draft holds older pages: the marks of the entry may not fit them
-        return meta && meta.writtenAt! >= (entry.writtenAt ?? 0) ? store.read(entry.id) : undefined;
+        if (!meta) return undefined;
+        // The very content the entry gave up its copy for, however old what is beside it. Else an older draft holds
+        // older pages: the marks of the entry may not fit them.
+        const same = Boolean(entry.draftContent) && meta.draftContent === entry.draftContent;
+        return same || meta.writtenAt! >= (entry.writtenAt ?? 0) ? store.read(entry.id) : undefined;
       };
       try {
         return (await getRecentFileBytes(entry.id)) ?? (await fromDraft());

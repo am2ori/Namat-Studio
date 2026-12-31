@@ -224,6 +224,25 @@ export async function saveRecentFileRecord(record: RecentPdfFileRecord): Promise
   }
 }
 
+/** Phones: the draft holds the content of this entry now, so the entry's own copy goes. */
+export async function giveContentToDraft(id: string, content: string): Promise<void> {
+  try {
+    const db = await openRecentDb();
+    const tx = db.transaction([META_STORE, BLOB_STORE], 'readwrite');
+    const store = tx.objectStore(META_STORE);
+    const get = store.get(id);
+    get.onsuccess = () => {
+      const existing = get.result as RecentPdfFileMeta | undefined;
+      if (!existing) return;
+      store.put({ ...existing, contentInDraft: true, draftContent: content });
+      tx.objectStore(BLOB_STORE).delete(id);
+    };
+    await done(tx);
+  } catch (err) {
+    console.warn('Could not give a recent file to its draft:', err);
+  }
+}
+
 /** Updates only the light record (last page, edits, thumbnail...). Never touches the PDF bytes. */
 export async function updateRecentFileMeta(id: string, patch: Partial<RecentPdfFileMeta>): Promise<void> {
   try {
