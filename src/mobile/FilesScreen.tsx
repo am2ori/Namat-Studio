@@ -72,7 +72,7 @@ export function FilesScreen({ recentFiles, unsavedIds, onOpen, onNew, onOpenRece
                       )}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span dir="auto" className="block font-bold break-words line-clamp-2 text-start">
+                      <span dir="auto" className="block w-fit max-w-full font-bold break-words line-clamp-2">
                         {file.fileName}
                       </span>
                       <span className="block text-sm text-stone-600 dark:text-stone-400">

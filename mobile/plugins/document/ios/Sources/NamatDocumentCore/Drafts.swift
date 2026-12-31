@@ -30,15 +30,33 @@ public struct Drafts {
         SHA256.hash(data: Data(id.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
-    public func keep(id: String, meta: String, content: URL, now: Date = Date()) throws {
+    /// What all drafts together may take.
+    public static var mostBytes = 500 << 20
+
+    /// Replaces the draft of this id. Without `content` only `meta` is replaced, and there must be a draft. Nothing of
+    /// another draft is ever dropped to make room.
+    public func keep(id: String, meta: String, content: URL?, now: Date = Date()) throws {
         let manager = FileManager.default
         let target = root.appendingPathComponent(Drafts.folderName(id), isDirectory: true)
+        let info = Info(id: id, meta: meta, changedAt: Int64(now.timeIntervalSince1970 * 1000))
+        guard let content = content else {
+            guard manager.fileExists(atPath: target.appendingPathComponent(Drafts.contentName).path) else {
+                throw DocumentError(.noContent, "There is no draft of this document yet")
+            }
+            try Space.require(meta.utf8.count, at: root)
+            try JSONEncoder().encode(info).write(to: target.appendingPathComponent(Drafts.infoName), options: .atomic)
+            return
+        }
+        let size = try AppFiles.size(of: content)
+        let others = try list().filter { $0.id != id }.reduce(0) { $0 + $1.size }
+        guard others + size <= Drafts.mostBytes else {
+            throw DocumentError(.noSpace, "The drafts would take more than \(Drafts.mostBytes >> 20) MB")
+        }
         let fresh = root.appendingPathComponent(".new-" + UUID().uuidString, isDirectory: true)
         defer { try? manager.removeItem(at: fresh) }
-        try Space.require(try AppFiles.size(of: content), at: root)
+        try Space.require(size, at: root)
         try manager.createDirectory(at: fresh, withIntermediateDirectories: true)
         try manager.copyItem(at: content, to: fresh.appendingPathComponent(Drafts.contentName))
-        let info = Info(id: id, meta: meta, changedAt: Int64(now.timeIntervalSince1970 * 1000))
         try JSONEncoder().encode(info).write(to: fresh.appendingPathComponent(Drafts.infoName))
         if manager.fileExists(atPath: target.path) {
             _ = try manager.replaceItemAt(target, withItemAt: fresh)
