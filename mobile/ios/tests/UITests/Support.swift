@@ -9,6 +9,8 @@ class NamatTestCase: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
+        // An app that a test left in the background has refused to be ended; brought forward first, it can be.
+        if app.state == .runningBackground || app.state == .runningBackgroundSuspended { app.activate() }
         app.terminate()
         owner.terminate()
     }

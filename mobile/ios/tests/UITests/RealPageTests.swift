@@ -156,7 +156,8 @@ final class RealPageTests: NamatTestCase {
 
         app.launch()
         button(["fixture"]).tap()
-        let unsaved = app.staticTexts.matching(
+        // In the reader these words are part of the button with the file's name, not a text of their own.
+        let unsaved = app.descendants(matching: .any).matching(
             NSPredicate(format: "label CONTAINS 'Unsaved changes' OR label CONTAINS 'تعديلات غير محفوظة'")).firstMatch
         XCTAssertTrue(unsaved.waitForExistence(timeout: 60), "The app does not say there is unsaved work")
         keep("came-back")
