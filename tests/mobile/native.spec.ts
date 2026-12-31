@@ -506,7 +506,6 @@ test('changed pages come back from the draft too, though the file itself can sti
   await press(page, 'More');
   await press(page, 'Rotate this page');
   await expect(toast(page)).toContainText('Rotated');
-  await page.keyboard.press('Escape');
   await expect.poll(() => phone.drafts.size).toBe(1);
 
   await emptyWebStorage(page);
@@ -544,7 +543,6 @@ test('a change is in the draft as soon as the app is put away, and removing the 
   await openSample(page, 'en', samples, 'private.pdf');
   await press(page, 'More');
   await press(page, 'Rotate this page');
-  await page.keyboard.press('Escape');
   await expect.poll(() => phone.drafts.size).toBe(1);
   const first = Buffer.from([...phone.drafts.values()][0].bytes);
 
@@ -553,7 +551,6 @@ test('a change is in the draft as soon as the app is put away, and removing the 
   await press(page, 'More');
   await press(page, 'Rotate this page');
   await expect(toast(page)).toContainText('Rotated');
-  await page.keyboard.press('Escape');
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
   await expect
     .poll(() => Buffer.from([...phone.drafts.values()][0].bytes).equals(first), { timeout: 5_000 })
