@@ -381,6 +381,22 @@ class Phone {
 
     fun assertGone(label: String, what: String) = until("$what is gone") { waitLabel(exactly(label), 0) == null }
 
+    /** The page the reader says it is on; null while it says nothing. */
+    fun pageNumber(): Int? =
+        try {
+            waitLabel(containing(Words.PAGE_CHIP), 0)?.let { chip ->
+                Regex("\\d+").find(chip.text ?: chip.contentDescription ?: "")?.value?.toInt()
+            }
+        } catch (redrawn: StaleObjectException) {
+            null
+        }
+
+    /** A quick swipe up through the middle of the screen, which the page goes on rolling after. */
+    fun swipeOnwards() {
+        val x = device.displayWidth / 2
+        device.swipe(x, device.displayHeight * 7 / 10, x, device.displayHeight * 3 / 10, 10)
+    }
+
     /** The document is on the screen, its pages counted. */
     fun assertOpen(name: String) {
         assertSees(name)

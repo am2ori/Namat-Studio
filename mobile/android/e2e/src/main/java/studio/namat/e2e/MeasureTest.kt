@@ -17,6 +17,10 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class MeasureTest {
+    private companion object {
+        const val SCROLL_PAST = 10
+    }
+
     private val phone = Phone()
     private val argument = InstrumentationRegistry.getArguments().getString("measure")
 
@@ -75,6 +79,9 @@ class MeasureTest {
         var openedAfter = -1L
         var savedAfter = -1L
         var peakOpen = Peak()
+        var peakScroll = Peak()
+        var afterScroll = Peak()
+        var readTo = 0
         var peakSave = Peak()
         try {
             val start = SystemClock.uptimeMillis()
@@ -92,6 +99,18 @@ class MeasureTest {
             }
             openedAfter = SystemClock.uptimeMillis() - start
             drawing = phone.drawingProcesses()
+            // through ten pages at least, as a person leafs through: a rise that stays is told from one that goes again
+            peakScroll = measuring {
+                phone.until("$name is scrolled past page $SCROLL_PAST", 600_000) {
+                    check(phone.drawingProcesses() == drawing) { "the process drawing the page was ended on scrolling" }
+                    phone.swipeOnwards()
+                    readTo = phone.pageNumber() ?: readTo
+                    readTo > SCROLL_PAST
+                }
+                SystemClock.sleep(5_000)
+            }
+            afterScroll = measuring { SystemClock.sleep(3_000) }
+            check(phone.drawingProcesses() == drawing) { "the process drawing the page was ended on scrolling" }
             val saving = SystemClock.uptimeMillis()
             peakSave = measuring {
                 phone.ctrl(KeyEvent.KEYCODE_S)
@@ -110,6 +129,7 @@ class MeasureTest {
         }
         report(
             "$name | $size bytes | $outcome | open ${openedAfter}ms, app ${peakOpen.app} MB, page ${peakOpen.page} MB" +
+                " | scrolled to page $readTo, page while ${peakScroll.page} MB, after ${afterScroll.page} MB" +
                 " | save ${savedAfter}ms, app ${peakSave.app} MB, page ${peakSave.page} MB"
         )
     }
