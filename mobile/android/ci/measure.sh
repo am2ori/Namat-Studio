@@ -14,11 +14,23 @@ adb logcat -v threadtime > "$out/logcat.txt" &
 logcat=$!
 ./gradlew :e2e:installDebug :app:installDebug --console=plain
 # one file at a time: the picker then shows just that one, and a fault stays with its file
-for f in $files; do
+# Near the limit the outcome changes from run to run: every file three times, and a size fits only when all three do.
+measure() { # file, then the arguments of the instrumentation
   adb shell 'rm -f /sdcard/Download/*.pdf'
-  adb push "$RUNNER_TEMP/samples/$f" /sdcard/Download/ >/dev/null
-  adb shell am instrument -w -e class studio.namat.e2e.MeasureTest -e measure "$f" \
-    studio.namat.e2e/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee -a "$out/instrument.txt"
+  adb push "$RUNNER_TEMP/samples/$1" /sdcard/Download/ >/dev/null
+  shift
+  adb shell am instrument -w "$@" studio.namat.e2e/androidx.test.runner.AndroidJUnitRunner 2>&1 |
+    tee -a "$out/instrument.txt"
+}
+for round in 1 2 3; do
+  for f in $files; do
+    # the keyboard is looked at once
+    if [ "$f" = field.pdf ] && [ "$round" -gt 1 ]; then continue; fi
+    measure "$f" -e class studio.namat.e2e.MeasureTest -e measure "$f"
+  done
+  for size in 50 150; do
+    measure "scan-${size}mb.pdf" -e class 'studio.namat.e2e.MeasureTest#measuresADraft' -e draft "scan-${size}mb.pdf"
+  done
 done
 kill "$logcat"
 adb pull /sdcard/namat-e2e "$out/evidence" >/dev/null 2>&1 || true

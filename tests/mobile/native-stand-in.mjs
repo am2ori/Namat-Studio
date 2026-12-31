@@ -6,13 +6,13 @@
 import { createHash } from 'node:crypto';
 
 export async function installNative(page) {
-  const documents = new Map(); // ref -> { name, bytes, canOverwrite }
+  const documents = new Map(); // ref -> { name, bytes, canOverwrite, isLasting }
   const copies = new Map(); // what the page reads: id -> bytes
   const stages = new Map();
   let count = 0;
 
   const phone = {
-    /** What the next picker hands over: `{ name, bytes, canOverwrite? }`. Empty: the person goes back. */
+    /** What the next picker hands over: `{ name, bytes, canOverwrite?, isLasting? }`. Empty: the person goes back. */
     next: [],
     /** Names of chosen files that cannot be read, handed over by the next picker. */
     nextFailed: [],
@@ -51,6 +51,25 @@ export async function installNative(page) {
     changeElsewhere(bytes) {
       documents.values().next().value.bytes = bytes;
     },
+    /** Milliseconds that the answer to a read of a whole copy takes. */
+    slowWhole: 0,
+    /** Copies can no longer be read. */
+    gone: false,
+    /** The same, once this many bytes were read in parts. */
+    goneAfter: Infinity,
+    /** How copies were read: whole, or in parts. */
+    reads: { whole: 0, parts: 0, bytes: 0 },
+    /** Copies the page still holds. */
+    held: () => copies.size,
+    /** The process that drew the page was ended and the page loads anew: the app deletes the copies it had. */
+    async newPage() {
+      // The old page is gone first: nothing of it still reads when its copies go.
+      const address = page.url();
+      await page.route('**/__away', (route) => route.fulfill({ contentType: 'text/html', body: '<p></p>' }));
+      await page.goto('/__away');
+      copies.clear();
+      await page.goto(address);
+    },
     /** A document sent to the app while it runs. */
     async send(files, failed = []) {
       const arrived = { documents: files.map((f) => handOver(keep(f))), failed };
@@ -58,17 +77,20 @@ export async function installNative(page) {
     },
   };
 
-  const keep = ({ name, bytes, canOverwrite = true }) => {
+  const keep = ({ name, bytes, canOverwrite = true, again = false, isLasting = true }) => {
+    // `again`: the document that was chosen before, not another one of the same name.
+    const before = again && [...documents].find(([, document]) => document.name === name);
+    if (before) return before[0];
     const ref = `ref:${++count}:${name}`;
-    documents.set(ref, { name, bytes, canOverwrite });
+    documents.set(ref, { name, bytes, canOverwrite, isLasting });
     return ref;
   };
   const handOver = (ref) => {
-    const { name, bytes, canOverwrite } = documents.get(ref);
+    const { name, bytes, canOverwrite, isLasting } = documents.get(ref);
     const id = String(++count);
     copies.set(id, bytes);
     const sha256 = createHash('sha256').update(bytes).digest('hex');
-    return { ref, name, size: bytes.length, sha256, url: `/__native/${id}`, canOverwrite, isLasting: true };
+    return { ref, name, size: bytes.length, sha256, url: `/__native/${id}`, canOverwrite, isLasting };
   };
   const bytesOf = (stage) => Buffer.concat(stages.get(stage));
 
@@ -95,7 +117,7 @@ export async function installNative(page) {
       return { documents: files.map((f) => handOver(keep(f))), failed: [] };
     },
     reopen: ({ ref }) =>
-      !documents.has(ref) || phone.missing.has(ref)
+      !documents.get(ref)?.isLasting || phone.missing.has(ref)
         ? { status: 'missing' }
         : { status: 'opened', document: handOver(ref) },
     forget: () => undefined,
@@ -148,12 +170,30 @@ export async function installNative(page) {
     openExternal: ({ url }) => void phone.opened.push(url),
   };
 
-  await page.route('**/__native/*', (route) =>
-    route.fulfill({
-      body: copies.get(route.request().url().split('/').pop()) ?? Buffer.alloc(0),
+  await page.route('**/__native/*', async (route) => {
+    // A large file takes its time to read, while a release is answered at once.
+    if (phone.slowWhole && !route.request().headers().range) {
+      await new Promise((resolve) => setTimeout(resolve, phone.slowWhole));
+    }
+    const body = copies.get(route.request().url().split('/').pop());
+    // A copy that is gone, or a phone that says it has lost it.
+    if (!body || phone.gone || phone.reads.bytes >= phone.goneAfter)
+      return route.fulfill({ status: 404, body: '' });
+    const range = /bytes=(\d+)-(\d+)/.exec(route.request().headers().range ?? '');
+    if (!range) {
+      phone.reads.whole += 1;
+      return route.fulfill({ body, contentType: 'application/octet-stream' });
+    }
+    const [from, to] = [Number(range[1]), Math.min(Number(range[2]) + 1, body.length)];
+    phone.reads.parts += 1;
+    phone.reads.bytes += to - from;
+    return route.fulfill({
+      status: 206,
+      headers: { 'content-range': `bytes ${from}-${to - 1}/${body.length}` },
+      body: body.subarray(from, to),
       contentType: 'application/octet-stream',
-    })
-  );
+    });
+  });
   await page.exposeFunction('__phone', async (method, options) => {
     await phone.holds[method];
     const fault = phone.faults[method];

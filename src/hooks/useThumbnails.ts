@@ -17,9 +17,18 @@ export function useThumbnails() {
   const [pagesTextMap, setPagesTextMap] = useState<Map<number, string>>(new Map());
   const taskGenRef = useRef<number>(0);
   const queueRef = useRef<ThumbnailQueue | null>(null);
+  /** Set while the text of this document waits for someone to need it. */
+  const textWaits = useRef<(() => void) | null>(null);
+  const readTextNow = useCallback(() => {
+    textWaits.current?.();
+    textWaits.current = null;
+  }, []);
 
-  /** Starts thumbnails and text indexing for a freshly loaded document. */
-  const populateThumbnailsAndText = useCallback(async (doc: pdfjsLib.PDFDocumentProxy) => {
+  /**
+   * Starts thumbnails and text indexing for a freshly loaded document. `textLater`: reading the text of every page also
+   * reads the pictures of a scan, so for a large file on a phone it waits for `readTextNow` (search, "copy text").
+   */
+  const populateThumbnailsAndText = useCallback(async (doc: pdfjsLib.PDFDocumentProxy, textLater = false) => {
     const genId = ++taskGenRef.current;
     queueRef.current?.dispose();
 
@@ -43,6 +52,11 @@ export function useThumbnails() {
     queue.request(1); // the first page is always needed (recent files card)
 
     const isStale = () => taskGenRef.current !== genId;
+    textWaits.current = null;
+    if (textLater) {
+      await new Promise<void>((resolve) => (textWaits.current = resolve));
+      if (isStale()) return;
+    }
     const textMap = await extractAllPagesText(doc, {
       shouldCancel: isStale,
       onProgress: (partial) => {
@@ -78,5 +92,6 @@ export function useThumbnails() {
     requestThumbnail,
     cancelThumbnail,
     clearThumbnails,
+    readTextNow,
   };
 }

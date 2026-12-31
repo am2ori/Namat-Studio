@@ -19,5 +19,6 @@ object Words {
     const val PICTURE = "صورة"
     const val DONE = "تم"
     const val DELETE = "حذف"
+    const val CHECK_MARK = "صح"
     const val OPEN_DOCUMENTS = "مستندات مفتوحة"
 }

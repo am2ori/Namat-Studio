@@ -9,7 +9,7 @@ import { askQuestion } from '../platform/confirmHost';
 import { editSignature, editsOf, hasUnsavedChanges } from '../services/dirtyState';
 import { useLatest } from './useLatest';
 import { fingerprintBytes } from '../services/fileFingerprint';
-import { versionOf } from '../services/pdfContent';
+import { readContent, versionOf } from '../services/pdfContent';
 import { getPlatform, type SaveResult } from '../platform';
 import { showToast, uiActions } from '../state/uiStore';
 import type { DocumentSession } from './useDocumentSession';
@@ -23,7 +23,7 @@ const buildPdfBytes = async (
 ): Promise<Uint8Array> => {
   const { exportEditablePdfBytes, exportFlattenedPdfBytes } = await loadPdfWriter();
   return (mode === 'editable' ? exportEditablePdfBytes : exportFlattenedPdfBytes)(
-    pdfBytes,
+    await readContent(pdfBytes),
     annotations,
     formFields,
     watermark,
@@ -129,6 +129,10 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
   /** What the file of a tab holds now; null when that cannot be told. */
   const fingerprintOnDisk = async ({ desktopFilePath }: OpenPdfDocumentTab) => {
     if (!platform.files || !desktopFilePath) return null;
+    // A phone's native side knows it without the file being read.
+    if (platform.files.fingerprintOf) {
+      return platform.files.fingerprintOf(desktopFilePath).catch(() => null);
+    }
     const onDisk = await platform.files.readAgain(desktopFilePath).catch(() => null);
     return onDisk === null ? null : fingerprintBytes(onDisk);
   };
@@ -365,7 +369,7 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
         const extracted = await buildPdfBytes(
           {
             ...tab,
-            pdfBytes: await extractPagesBytes(tab.pdfBytes, valid, tab.password),
+            pdfBytes: await extractPagesBytes(await readContent(tab.pdfBytes), valid, tab.password),
             annotations: remapAnnotationsOnPagesExtract(tab.annotations, valid),
             formFields: remapAnnotationsOnPagesExtract(tab.formFields, valid),
           },

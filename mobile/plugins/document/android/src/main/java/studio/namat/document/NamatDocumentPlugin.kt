@@ -19,6 +19,7 @@ import android.print.PrintJob
 import android.print.PrintManager
 import android.provider.DocumentsContract
 import android.util.Base64
+import android.util.Log
 import android.webkit.WebView
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -99,7 +100,7 @@ class NamatDocumentPlugin : Plugin() {
         try {
             recoverSaves()
         } catch (error: Exception) {
-            android.util.Log.e(TAG, "Could not finish an interrupted save", error)
+            Log.e(TAG, "Could not finish an interrupted save", error)
         }
         // Copies of the last run that nobody will read; those still waiting for the page stay.
         copies.newPage()
@@ -233,7 +234,7 @@ class NamatDocumentPlugin : Plugin() {
             try {
                 documents.add(open(uri, lasting(uri)))
             } catch (error: Exception) {
-                android.util.Log.w(TAG, "Could not read a document", error)
+                Log.w(TAG, "Could not read a document", error)
                 full = full || faultOf(error, Codes.UNREADABLE).code == Codes.NO_SPACE
                 failed.add(runCatching { Content.name(context, uri) }.getOrDefault("?"))
             }
@@ -292,7 +293,7 @@ class NamatDocumentPlugin : Plugin() {
 
     private fun reject(call: PluginCall, error: Throwable, otherwise: String = Codes.FAILED) {
         val fault = faultOf(error, otherwise)
-        android.util.Log.w(TAG, "${call.methodName} failed: ${fault.code}", error)
+        Log.w(TAG, "${call.methodName} failed: ${fault.code}", error)
         call.reject(fault.message, fault.code)
     }
 
@@ -447,7 +448,7 @@ class NamatDocumentPlugin : Plugin() {
     private fun withCopy(call: PluginCall, action: (File) -> Unit) {
         val url = required(call, "url")
         val copy = copies.named(url)
-        if (copy != null) action(copy) else android.util.Log.w(TAG, "${call.methodName}: no copy is at $url")
+        if (copy != null) action(copy) else Log.w(TAG, "${call.methodName}: no copy is at $url")
         call.resolve()
     }
 
@@ -544,7 +545,7 @@ class NamatDocumentPlugin : Plugin() {
                     deliver(listOf(document), emptyList())
                 }
             } catch (error: Exception) {
-                if (isLive(call)) reject(call!!, error) else android.util.Log.e(TAG, "Could not save", error)
+                if (isLive(call)) reject(call!!, error) else Log.e(TAG, "Could not save", error)
             }
         }
     }
@@ -677,7 +678,7 @@ class NamatDocumentPlugin : Plugin() {
                     }
                     callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
                 } catch (error: Exception) {
-                    android.util.Log.w(TAG, "Could not hand the document to the printer", error)
+                    Log.w(TAG, "Could not hand the document to the printer", error)
                     callback.onWriteFailed(error.message)
                 }
             }
@@ -706,8 +707,11 @@ class NamatDocumentPlugin : Plugin() {
 
     @PluginMethod
     fun keepDraft(call: PluginCall) = background(call) {
-        val content = call.getString("stage")?.let(stages::complete)
+        val stage = call.getString("stage")
+        val content = stage?.let(stages::complete)
         drafts.keep(required(call, "id"), required(call, "meta"), content)
+        // sizes and times only, for measurements and for a device that is slow
+        if (content != null) Log.i(TAG, "draft kept: ${content.length()} bytes in ${stages.age(stage)} ms")
         call.resolve()
     }
 

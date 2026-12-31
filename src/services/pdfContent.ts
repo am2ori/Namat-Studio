@@ -3,16 +3,21 @@
  * browser keeps outside the page's memory. A version keeps its identity wherever it is, as an array or as a blob.
  */
 import type { History } from '../state/history';
+import { isNativeContent, readWhole, type NativeContent } from './nativeCopy';
 
 export interface ParkedContent {
   readonly blob: Blob;
   readonly byteLength: number;
 }
 
-export type PdfContent = Uint8Array | ParkedContent;
+/** An array, a blob, or on phones a copy that the native side keeps. */
+export type PdfContent = Uint8Array | ParkedContent | NativeContent;
+
+/** What can stand for an array outside the page. */
+type Outside = ParkedContent | NativeContent;
 
 const versions = new WeakMap<object, number>();
-const parkedForms = new WeakMap<Uint8Array, ParkedContent>();
+const parkedForms = new WeakMap<Uint8Array, Outside>();
 let nextVersion = 1;
 
 /**
@@ -58,7 +63,10 @@ export async function provePark(content: PdfContent): Promise<void> {
 /** The bytes again. Rejects when the browser cannot give the blob back. */
 export async function readContent(content: PdfContent): Promise<Uint8Array> {
   if (content instanceof Uint8Array) return content;
-  const bytes = new Uint8Array(await content.blob.arrayBuffer());
+  const bytes =
+    __MOBILE__ && isNativeContent(content)
+      ? await readWhole(content)
+      : new Uint8Array(await (content as ParkedContent).blob.arrayBuffer());
   versions.set(bytes, versionOf(content));
   parkedForms.set(bytes, content);
   return bytes;
@@ -82,3 +90,7 @@ export function parkHistory<T extends { pdfBytes: PdfContent }>(
   const same = (a: T[], b: T[]) => a.every((state, i) => state === b[i]);
   return same(past, history.past) && same(future, history.future) ? history : { ...history, past, future };
 }
+
+/** What stands for a content outside the page: itself, or what an array was read from or parked as. */
+export const outsideFormOf = (content: PdfContent): object =>
+  (content instanceof Uint8Array ? parkedForms.get(content) : undefined) ?? content;

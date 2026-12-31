@@ -347,7 +347,8 @@ export function PageTextSheet({ session }: SheetContext) {
   const t = useStrings();
   const lang = useUiStore((s) => s.lang);
   const [scope, setScope] = useState<'page' | 'all'>('page');
-  const { pagesTextMap, currentPage, totalPages } = session;
+  const { pagesTextMap, currentPage, totalPages, readTextNow } = session;
+  useEffect(() => readTextNow(), [readTextNow]);
   const all = Array.from({ length: totalPages }, (_, i) => pagesTextMap.get(i + 1) ?? '')
     .filter((s) => s.trim())
     .join('\n\n');

@@ -47,8 +47,8 @@ export interface NativeDraft {
 /**
  * Codes of rejected promises:
  * `NO_SPACE` storage is full; `NO_ACCESS` the system refuses the file; `UNREADABLE` it cannot be read (offline cloud
- * file, broken transfer); `UNKNOWN_STAGE` there is no such stage; `NO_CONTENT` (keepDraft without `stage`) the draft
- * has no content yet; `NO_PRINTER` this device cannot print;
+ * file, broken transfer); `UNKNOWN_STAGE` there is no such stage; `NO_COPY` there is no such copy; `NO_CONTENT`
+ * (keepDraft without `stage`) the draft has no content yet; `NO_PRINTER` this device cannot print;
  * `UNCONFIRMED` (saving) the app that keeps the document took everything but has not confirmed it in 90 s: it may still
  * arrive, so this is no failure and nothing is written again, and the document stays unsaved; `FAILED` everything else,
  * with the reason in the message.
@@ -58,6 +58,7 @@ export type NativeDocumentErrorCode =
   | 'NO_ACCESS'
   | 'UNREADABLE'
   | 'UNKNOWN_STAGE'
+  | 'NO_COPY'
   | 'NO_CONTENT'
   | 'NO_PRINTER'
   | 'UNCONFIRMED'
@@ -117,6 +118,12 @@ export interface NativeDocumentPlugin {
   beginStage(options: { size: number }): Promise<{ stage: string }>;
   /** The next piece, in order: at most 1 MB before Base64. */
   appendStage(options: { stage: string; base64: string }): Promise<void>;
+  /**
+   * A stage with the content of a copy (`NativeDocument.url`), made by the native side alone: nothing of it passes through
+   * the page. A clone or a link where the file system has them. It does not end with the copy's `release`. Rejected with
+   * `NO_COPY` when there is no such copy.
+   */
+  stageCopy(options: { url: string }): Promise<{ stage: string }>;
   /** Every stage ends with this, whatever was done with it. */
   dropStage(options: { stage: string }): Promise<void>;
 
