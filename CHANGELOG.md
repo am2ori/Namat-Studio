@@ -5,6 +5,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.6] - 2026-12-31
+
 ### Fixed
 
 - A photo put on a page, or used as a signature, no longer carries the place where it was taken, the date or the camera
