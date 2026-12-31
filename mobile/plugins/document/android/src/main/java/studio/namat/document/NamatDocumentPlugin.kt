@@ -69,7 +69,16 @@ class NamatDocumentPlugin : Plugin() {
     override fun load() {
         own = File(context.filesDir, "namat")
         shares = File(context.cacheDir, "namat/share")
-        stages = Stages(File(context.cacheDir, "namat/stages"))
+        stages = Stages(File(context.cacheDir, "namat/stages"), link = { from, to ->
+            // said in the log, for measurements: which way a stage from a copy was made on this device
+            try {
+                java.nio.file.Files.createLink(to.toPath(), from.toPath())
+                Log.i(TAG, "stage from a copy: a link")
+            } catch (refused: Exception) {
+                Log.i(TAG, "stage from a copy: written again, no link here (${refused.javaClass.simpleName})")
+                throw refused
+            }
+        })
         drafts = Drafts(File(own, "drafts"))
         registry = Registry(File(own, "documents.json"))
         waiting = Waiting(File(own, "waiting.json"))

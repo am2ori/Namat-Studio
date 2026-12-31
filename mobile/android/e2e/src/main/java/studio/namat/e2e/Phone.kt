@@ -5,7 +5,6 @@ import android.graphics.Color
 import android.graphics.Point
 import android.graphics.Rect
 import android.graphics.pdf.PdfRenderer
-import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -98,12 +97,15 @@ class Phone {
 
     /**
      * In the picker the system has for pictures: its photo picker, or, where Android 10 and 11 have none, the file
-     * picker, where a person finds a new photo under "Recent".
+     * picker, where a person finds a new photo under "Recent". The picker of the Android 10 image lists no pictures of
+     * the media store at all (neither there nor under "Images"), so on that version the photo is in "Downloads".
      */
     fun choosePhoto(name: String) {
         val photo = By.descStartsWith("Photo taken")
         until("a picker for pictures is open") { device.hasObject(photo) || device.hasObject(pickerWindow()) }
-        if (device.hasObject(pickerWindow())) {
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+            choose(name)
+        } else if (device.hasObject(pickerWindow())) {
             // a list read a moment too early stays as it was: then the picker is closed and opened once more
             if (!openPlace(name, "Recent")) {
                 // "back" may first return to the place shown before
@@ -112,17 +114,7 @@ class Phone {
                     device.wait(Until.gone(pickerWindow()), 3_000)
                 }
                 press(Words.PICTURE)
-                // Android 10 can leave "Recent" without the new photo: a person then looks under "Images"
-                if (!openPlace(name, "Recent")) {
-                    openPlace(name, "Images")
-                    tap(pickerWindow().text("Pictures"), "the album of pictures")
-                    if (!device.wait(Until.hasObject(pickerWindow().text(name)), 5_000)) {
-                        device.findObject(pickerWindow().desc("List view"))?.click()
-                    }
-                    pickShown(name, "Images")
-                    confirmPickedPhoto()
-                    return
-                }
+                openPlace(name, "Recent")
             }
             pickShown(name, "Recent")
         } else {
@@ -213,29 +205,29 @@ class Phone {
 
     fun inDownloads(name: String): ByteArray = output("cat /sdcard/Download/$name")
 
-    /** A HEIC photo among the pictures, as a camera would leave it. */
+    /** A HEIC photo, where `choosePhoto` will look for it. */
     fun takePhoto(name: String) {
+        val inDownloads = Build.VERSION.SDK_INT == Build.VERSION_CODES.Q
+        val store =
+            if (inDownloads) MediaStore.Downloads.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, name)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/heic")
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, "image/heic")
             // pending while it is written: at the end of that the system looks at the file, on Android 10 too
-            put(MediaStore.Images.Media.IS_PENDING, 1)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)!!
+        val uri = context.contentResolver.insert(store, values)!!
         context.assets.open("photo.heic").use { source ->
             context.contentResolver.openOutputStream(uri)!!.use { source.copyTo(it) }
         }
-        val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+        val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
         context.contentResolver.update(uri, done, null, null)
         // the picker reads the media store once when it opens: the photo has to be there in full before that
-        until("the media store lists the photo among the pictures") {
-            val listed = shell("content query --uri content://media/external/images/media --projection _display_name")
-                .contains("_display_name=$name")
-            if (!listed) {
-                MediaScannerConnection.scanFile(context, arrayOf("/storage/emulated/0/Pictures/$name"), null, null)
-                SystemClock.sleep(1_000)
+        until("the media store knows the photo, its kind and its size") {
+            val columns = arrayOf(MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.SIZE)
+            context.contentResolver.query(uri, columns, null, null, null)!!.use {
+                it.moveToFirst() && !it.isNull(0) && it.getLong(1) > 0
             }
-            listed
         }
     }
 
@@ -362,8 +354,11 @@ class Phone {
     /** Something of the app whose name holds `text`, such as a file in the list. */
     fun pressContaining(text: String) = tapLabel(containing(text), "“$text”")
 
-    /** A file in the list of recent files: by its name alone, which the button for its options holds too. */
-    fun pressEntry(name: String) = tapLabel(exactly(name), "“$name” in the list")
+    /**
+     * A file in the list of recent files. Its button is read as its name and what stands under it, so by how that begins:
+     * the button for its options holds the name too.
+     */
+    fun pressEntry(name: String) = tapLabel(startingWith(name), "“$name” in the list")
 
     /** The button of the reader's bar; its name grows by a word while there is something to save. */
     fun save() = tapLabel(saveButton, "the save button")

@@ -41,6 +41,7 @@ class Stages(
         val stage = UUID.randomUUID().toString()
         val file = File(folder, stage)
         val size = copy.length()
+        val since = System.currentTimeMillis() // a second writing is part of what the stage took
         try {
             link(copy, file)
         } catch (refused: Exception) {
@@ -48,7 +49,7 @@ class Stages(
             file.writeWhole { out -> copy.inputStream().use { it.copyTo(out) } }
         }
         sizes[stage] = size
-        begun[stage] = System.currentTimeMillis()
+        begun[stage] = since
         whole.add(stage)
         return stage
     }
