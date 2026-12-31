@@ -6,8 +6,8 @@ import org.json.JSONObject
 
 /**
  * Documents that arrived and that the page has not read yet. On disk, so that they survive the system ending the app,
- * or the process drawing the page, between their arrival and the page reading them. A document stays until the page
- * says it has read it (`taken`); each page is given it once.
+ * or the process drawing the page, between their arrival and the page reading them. A copy stays until the page says
+ * it has read it (`taken`); each page is given it once.
  */
 class Waiting(private val file: File) {
 
@@ -30,6 +30,8 @@ class Waiting(private val file: File) {
         // One that was given to pages that never read it may be what ends them: it is not offered forever, and the
         // person is told.
         val (offered, dropped) = new.partition { it.optInt(TRIES) <= MOST_TRIES }
+        // what an earlier page released without its receipt is offered anew, and is this page's to release
+        new.forEach { it.remove(RELEASED) }
         write(documents.filter { it.optInt(TRIES) <= MOST_TRIES }, emptyList())
         offered.forEach { given.add(it.getString("copy")) }
         return offered to failed + dropped.map { it.optString("name", "?") }
@@ -45,11 +47,23 @@ class Waiting(private val file: File) {
         write(waiting, failed)
     }
 
-    /** The page has read the document. */
+    /** The page has read this copy. True when it had released it before: then nothing reads it any more. */
     @Synchronized
-    fun taken(ref: String) {
+    fun taken(copy: String): Boolean {
         val (documents, failed) = read()
-        write(documents.filter { it.getString("ref") != ref }, failed)
+        val released = documents.any { it.getString("copy") == copy && it.optBoolean(RELEASED) }
+        write(documents.filter { it.getString("copy") != copy }, failed)
+        return released
+    }
+
+    /** The page needs this copy no more. True while its receipt is still to come: then it is only marked. */
+    @Synchronized
+    fun released(copy: String): Boolean {
+        val (documents, failed) = read()
+        val waiting = documents.filter { it.getString("copy") == copy }
+        waiting.forEach { it.put(RELEASED, true) }
+        if (waiting.isNotEmpty()) write(documents, failed)
+        return waiting.isNotEmpty()
     }
 
     /** The names of the copies that are still needed. */
@@ -77,6 +91,7 @@ class Waiting(private val file: File) {
 
     private companion object {
         const val TRIES = "tries"
+        const val RELEASED = "released"
         const val MOST_TRIES = 2
     }
 }

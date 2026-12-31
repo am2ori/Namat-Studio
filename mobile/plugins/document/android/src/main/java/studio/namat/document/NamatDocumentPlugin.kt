@@ -53,7 +53,7 @@ class NamatDocumentPlugin : Plugin() {
     private val saver = Executors.newSingleThreadExecutor()
 
     private lateinit var own: File
-    private lateinit var copies: File
+    private lateinit var copies: Copies
     private lateinit var shares: File
     private lateinit var stages: Stages
     private lateinit var drafts: Drafts
@@ -65,12 +65,12 @@ class NamatDocumentPlugin : Plugin() {
 
     override fun load() {
         own = File(context.filesDir, "namat")
-        copies = File(own, "copies")
         shares = File(context.cacheDir, "namat/share")
         stages = Stages(File(context.cacheDir, "namat/stages"))
         drafts = Drafts(File(own, "drafts"))
         registry = Registry(File(own, "documents.json"))
         waiting = Waiting(File(own, "waiting.json"))
+        copies = Copies(File(own, "copies"), waiting)
         saves = SafeSave(File(own, "journals"))
         pendingFile = File(own, "pending.json")
         kept = Kept(File(own, "kept"))
@@ -94,7 +94,7 @@ class NamatDocumentPlugin : Plugin() {
         }
         // Copies of the last run that nobody will read; those still waiting for the page stay.
         val wanted = waiting.copies()
-        copies.listFiles()?.forEach { if (it.name !in wanted) it.delete() }
+        copies.folder.listFiles()?.forEach { if (it.name !in wanted) it.delete() }
         stages.clearLeftOvers(setOfNotNull(pending()?.optString("stage")), DAY)
         shares.listFiles()?.forEach {
             if (System.currentTimeMillis() - it.lastModified() > DAY) it.deleteRecursively()
@@ -113,7 +113,9 @@ class NamatDocumentPlugin : Plugin() {
                     result.before to context.getString(R.string.namat_recovered_before, stem),
                     result.wanted to context.getString(R.string.namat_recovered_saved, stem)
                 ).map { (file, shownName) ->
-                    file.inputStream().use { copyIn(it, UUID.randomUUID().toString(), shownName, false, false) }
+                    file.inputStream().use {
+                        copyIn(it, null, UUID.randomUUID().toString(), shownName, false, false, guarded = false)
+                    }
                 }
                 waiting.add(documents, emptyList())
                 saves.discard(result.journal)
@@ -126,24 +128,28 @@ class NamatDocumentPlugin : Plugin() {
     /** Copies a content into the app and describes it for the page. */
     private fun copyIn(
         source: java.io.InputStream,
+        declared: Long?,
         ref: String,
         name: String,
         canOverwrite: Boolean,
-        lasting: Boolean
+        lasting: Boolean,
+        guarded: Boolean = true
     ): JSONObject {
-        val copy = File(copies.made(), "${ref}_${UUID.randomUUID()}")
-        var size = 0L
-        copy.writeWhole { size = source.copyHashed(it).size }
-        val url = bridge.localUrl + Bridge.CAPACITOR_FILE_START + Uri.encode(copy.absolutePath, "/")
+        val copy = "${ref}_${UUID.randomUUID()}"
+        val content = copies.write(copy, source, declared, guarded)
         return JSONObject()
             .put("ref", ref)
             .put("name", name)
-            .put("size", size)
-            .put("url", url)
+            .put("size", content.size)
+            .put("sha256", content.sha256)
+            .put("url", urlOf(File(copies.folder, copy)))
             .put("canOverwrite", canOverwrite)
             .put("isLasting", lasting)
-            .put("copy", copy.name)
+            .put("copy", copy)
     }
+
+    private fun urlOf(file: File): String =
+        bridge.localUrl + Bridge.CAPACITOR_FILE_START + Uri.encode(file.absolutePath, "/")
 
     /** The document at `uri`, copied into the app. */
     private fun open(uri: Uri, lasting: Boolean): JSONObject {
@@ -152,7 +158,8 @@ class NamatDocumentPlugin : Plugin() {
         val known = registry.remember(uri.toString(), name, lasting)
         val stream = context.contentResolver.openInputStream(uri)
             ?: throw NamatException(Codes.UNREADABLE, "The provider gave no content")
-        return stream.use { copyIn(it, known.ref, name, canWrite, known.lasting) }
+        val declared = runCatching { UriTarget(context, uri).size() }.getOrNull()
+        return stream.use { copyIn(it, declared, known.ref, name, canWrite, known.lasting) }
     }
 
     /** Asks the system to keep letting us in after the app is closed, giving back old permissions when it is full. */
@@ -201,23 +208,29 @@ class NamatDocumentPlugin : Plugin() {
 
     private fun forPage(document: JSONObject): JSObject {
         val result = JSObject()
-        for (key in listOf("ref", "name", "size", "url", "canOverwrite", "isLasting")) result.put(key, document.get(key))
+        for (key in listOf("ref", "name", "size", "sha256", "url", "canOverwrite", "isLasting")) {
+            result.put(key, document.get(key))
+        }
         return result
     }
 
-    /** Opens each, and names those that cannot be read. */
-    private fun openAll(uris: List<Uri>, lasting: (Uri) -> Boolean): Pair<List<JSONObject>, List<String>> {
+    /** What could be opened, the names of what could not, and whether one of those failed for want of room. */
+    private data class Opened(val documents: List<JSONObject>, val failed: List<String>, val full: Boolean)
+
+    private fun openAll(uris: List<Uri>, lasting: (Uri) -> Boolean): Opened {
         val documents = mutableListOf<JSONObject>()
         val failed = mutableListOf<String>()
+        var full = false
         for (uri in uris) {
             try {
                 documents.add(open(uri, lasting(uri)))
             } catch (error: Exception) {
                 android.util.Log.w(TAG, "Could not read a document", error)
+                full = full || faultOf(error, Codes.UNREADABLE).code == Codes.NO_SPACE
                 failed.add(runCatching { Content.name(context, uri) }.getOrDefault("?"))
             }
         }
-        return documents to failed
+        return Opened(documents, failed, full)
     }
 
     /** Only another app's `content://` documents: never our own files, whoever names them. */
@@ -301,14 +314,15 @@ class NamatDocumentPlugin : Plugin() {
         work.execute {
             pendingFile.delete()
             try {
-                val (documents, failed) = openAll(uris.filter(::isForeign)) { keepAccess(it, flags) }
+                val (documents, failed, full) = openAll(uris.filter(::isForeign)) { keepAccess(it, flags) }
                 // The system ended the app while the picker was open: nobody waits for the answer any more.
                 if (!isLive(call)) {
                     deliver(documents, failed)
                     return@execute
                 }
                 if (documents.isEmpty() && failed.isNotEmpty()) {
-                    throw NamatException(Codes.UNREADABLE, "Could not read ${failed.joinToString()}")
+                    val code = if (full) Codes.NO_SPACE else Codes.UNREADABLE
+                    throw NamatException(code, "Could not read ${failed.joinToString()}")
                 }
                 call!!.resolve(arrival(documents, failed))
             } catch (error: Exception) {
@@ -334,11 +348,10 @@ class NamatDocumentPlugin : Plugin() {
             return
         }
         background(call!!) {
-            val ref = UUID.randomUUID().toString()
-            val copy = File(copies.made(), "${ref}_picture")
+            val copy = File(copies.folder.made(), "${UUID.randomUUID()}_picture")
+            copies.requireRoom(runCatching { UriTarget(context, uri).size() }.getOrNull() ?: 0)
             Pictures.copy(context, uri, copy)
-            val url = bridge.localUrl + Bridge.CAPACITOR_FILE_START + Uri.encode(copy.absolutePath, "/")
-            val picture = JSObject().put("ref", ref).put("name", Content.name(context, uri)).put("url", url)
+            val picture = JSObject().put("name", Content.name(context, uri)).put("url", urlOf(copy))
             call.resolve(JSObject().put("status", "chosen").put("picture", picture))
         }
     }
@@ -370,7 +383,7 @@ class NamatDocumentPlugin : Plugin() {
     @PluginMethod
     fun takeWaiting(call: PluginCall) = background(call) {
         val (documents, failed) = waiting.take()
-        call.resolve(arrival(documents.filter { File(copies, it.getString("copy")).isFile }, failed))
+        call.resolve(arrival(documents.filter { File(copies.folder, it.getString("copy")).isFile }, failed))
     }
 
     @PluginMethod
@@ -413,11 +426,20 @@ class NamatDocumentPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun received(call: PluginCall) = background(call) {
+        withCopy(call, copies::received)
+    }
+
+    @PluginMethod
     fun release(call: PluginCall) = background(call) {
-        val ref = required(call, "ref")
-        waiting.taken(ref)
-        val prefix = ref + "_"
-        copies.listFiles()?.filter { it.name.startsWith(prefix) }?.forEach { it.delete() }
+        withCopy(call, copies::release)
+    }
+
+    /** An address that means no copy does nothing; it is only written into the log. */
+    private fun withCopy(call: PluginCall, action: (File) -> Unit) {
+        val url = required(call, "url")
+        val copy = copies.named(url)
+        if (copy != null) action(copy) else android.util.Log.w(TAG, "${call.methodName}: no copy is at $url")
         call.resolve()
     }
 
@@ -452,9 +474,13 @@ class NamatDocumentPlugin : Plugin() {
             call.resolve(JSObject().put("status", "not-writable"))
             return@background
         }
+        val target = UriTarget(context, uri)
+        // the journal holds the old content and the new one, and the page gets a copy of the new
+        val old = runCatching { target.size() }.getOrNull() ?: content.length()
+        copies.requireRoom(2 * content.length() + old)
         try {
             val describe = JSONObject().put("uri", known.uri).put("name", known.name).toString()
-            saves.replace(known.ref, describe, UriTarget(context, uri), content)
+            saves.replace(known.ref, describe, target, content)
         } catch (refused: SafeSave.NotWritable) {
             call.resolve(JSObject().put("status", "not-writable"))
             return@background
@@ -467,7 +493,8 @@ class NamatDocumentPlugin : Plugin() {
         val uri = Uri.parse(known.uri)
         registry.remember(known.uri, known.name, known.lasting)
         return content.inputStream().use {
-            copyIn(it, known.ref, known.name, Content.canWrite(context, uri), known.lasting)
+            val canWrite = Content.canWrite(context, uri)
+            copyIn(it, content.length(), known.ref, known.name, canWrite, known.lasting, guarded = false)
         }
     }
 
@@ -517,12 +544,15 @@ class NamatDocumentPlugin : Plugin() {
     /** The place may be a new, empty document or one the user chose to replace. */
     private fun writeToNewPlace(uri: Uri, content: File) {
         val target = UriTarget(context, uri)
-        if (Content.size(context, uri) > 0) {
+        val old = Content.size(context, uri)
+        if (old > 0) {
+            copies.requireRoom(2 * content.length() + old)
             val describe = JSONObject().put("uri", uri.toString()).put("name", Content.name(context, uri)).toString()
             saves.replace(UUID.randomUUID().toString(), describe, target, content)
             return
         }
         try {
+            copies.requireRoom(content.length())
             saves.fill(target, content)
         } catch (unconfirmed: SafeSave.Unconfirmed) {
             throw unconfirmed // it may still arrive
@@ -546,6 +576,7 @@ class NamatDocumentPlugin : Plugin() {
     @PluginMethod
     fun share(call: PluginCall) = background(call) {
         val content = stages.complete(required(call, "stage"))
+        copies.requireRoom(content.length())
         val folder = File(shares, UUID.randomUUID().toString()).made()
         val file = File(folder, safeName(required(call, "name")))
         content.inputStream().use { source -> file.writeWhole { source.copyHashed(it) } }
@@ -578,6 +609,7 @@ class NamatDocumentPlugin : Plugin() {
             throw NamatException(Codes.NO_PRINTER, "This device cannot print")
         }
         val content = stages.complete(required(call, "stage"))
+        copies.requireRoom(content.length())
         val copy = File(shares.parentFile!!.made(), "print.pdf")
         content.inputStream().use { source -> copy.writeWhole { source.copyHashed(it) } }
         val jobName = required(call, "jobName")

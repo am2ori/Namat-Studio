@@ -132,7 +132,7 @@ class StoresTest {
         assertEquals(listOf("broken.pdf"), failed)
         assertTrue(page.take().first.isEmpty())
 
-        page.taken("a")
+        page.taken("a_1")
         assertEquals(setOf("b_1"), page.copies())
         // the page died before it read "b": the next one gets it
         assertEquals(listOf("b"), Waiting(file).take().first.map { it.getString("ref") })
@@ -163,6 +163,114 @@ class StoresTest {
 
         assertEquals(1, Waiting(file).take().first.size)
         assertEquals(listOf("a.pdf"), Waiting(file).take().second)
+    }
+
+    private val ref = "0aaaaaaa-1111-2222-3333-444444444444"
+
+    private fun copies(waiting: Waiting = Waiting(File(folder.root, "waiting.json")), free: Long = Long.MAX_VALUE) =
+        Copies(File(folder.root, "copies"), waiting, leaveFree = 100, free = { free })
+
+    /** A copy as the plugin writes it, with the address the page is given. */
+    private fun Copies.make(n: Int, content: String = "content $n"): Pair<File, String> {
+        val name = "${ref}_${ref.dropLast(1)}$n"
+        write(name, content.byteInputStream(), null)
+        val file = File(this.folder, name)
+        return file to "https://localhost/_capacitor_file_${file.absolutePath}"
+    }
+
+    private fun arrived(file: File) = JSONObject().put("ref", ref).put("copy", file.name).put("name", "a.pdf")
+
+    @Test
+    fun releaseTakesThatOneCopyAndNoOtherOfTheSameDocument() {
+        val copies = copies()
+        val (first, firstUrl) = copies.make(1)
+        val (second, _) = copies.make(2)
+
+        copies.release(copies.named(firstUrl)!!)
+
+        assertTrue(!first.exists() && second.exists())
+    }
+
+    @Test
+    fun aCopyReleasedBeforeItsReceiptGoesWithTheReceipt() {
+        val waiting = Waiting(File(folder.root, "waiting.json"))
+        val copies = copies(waiting)
+        val (copy, _) = copies.make(1)
+        waiting.add(listOf(arrived(copy)))
+        waiting.gave(listOf(arrived(copy)))
+
+        copies.release(copy)
+        assertTrue("the page may end before it says it has read it", copy.exists())
+        // the next page is offered it again, and it is that page's to release
+        val next = Waiting(File(folder.root, "waiting.json"))
+        assertEquals(1, next.take().first.size)
+        copies(next).received(copy)
+        assertTrue(copy.exists())
+    }
+
+    @Test
+    fun theReceiptIsForOneCopy() {
+        val waiting = Waiting(File(folder.root, "waiting.json"))
+        val copies = copies(waiting)
+        val (first, _) = copies.make(1)
+        val (second, _) = copies.make(2)
+        waiting.add(listOf(arrived(first), arrived(second)))
+        copies.release(second)
+
+        copies.received(first)
+        assertTrue(first.exists() && second.exists())
+        assertEquals(setOf(second.name), waiting.copies())
+        copies.received(second)
+        assertTrue(first.exists() && !second.exists())
+        assertTrue(waiting.copies().isEmpty())
+    }
+
+    @Test
+    fun onlyTheNameOfACopyInTheFolderIsTakenFromAnAddress() {
+        val copies = copies()
+        val (copy, url) = copies.make(1)
+        val picture = File(copies.folder, "${ref}_picture").apply { writeText("x") }
+        folder.newFile("secret")
+        File(copies.folder, "plain").writeText("x")
+
+        assertEquals(copy, copies.named(url))
+        assertEquals(picture, copies.named("https://localhost/_capacitor_file_/anywhere/${picture.name}"))
+        for (bad in listOf(
+            "", "$url/", "$url/..", "https://localhost/x/..", "https://localhost/x/%2E%2E",
+            "https://localhost/x/..%2Fsecret", "https://localhost/x/copies%2F${copy.name}",
+            "https://localhost/x/..%5Csecret", "https://localhost/x/secret", "https://localhost/x/plain",
+            "$url.part", "$url?x=1", "https://localhost/x/%", "https://localhost/x/${ref}_${ref}"
+        )) {
+            assertNull(bad, copies.named(bad))
+        }
+        assertTrue(File(folder.root, "secret").exists() && copy.exists())
+    }
+
+    @Test
+    fun noCopyIsBegunAtTheCostOfTheReserve() {
+        val copies = copies(free = 120)
+        val full = assertThrows(NamatException::class.java) {
+            copies.write("${ref}_picture", "0123456789012345678901".byteInputStream(), declared = 22)
+        }
+        assertEquals(Codes.NO_SPACE, full.code)
+        assertNull(File(folder.root, "copies").list()?.firstOrNull())
+        // what was just saved is shown whatever is left
+        copies.write("${ref}_picture", "0123456789012345678901".byteInputStream(), 22, guarded = false)
+        assertEquals(1, File(folder.root, "copies").list()!!.size)
+    }
+
+    @Test
+    fun aSourceThatSaysNoSizeIsStoppedWhenTheRoomRunsOut() {
+        var free = 10_000_000L
+        val copies = Copies(File(folder.root, "copies"), Waiting(File(folder.root, "waiting.json")), 100) { free }
+        val endless = object : java.io.InputStream() {
+            override fun read() = 0
+            override fun read(bytes: ByteArray) = bytes.size.also { free -= it }
+        }
+
+        val full = assertThrows(NamatException::class.java) { copies.write("${ref}_picture", endless, null) }
+        assertEquals(Codes.NO_SPACE, full.code)
+        assertTrue(File(folder.root, "copies").list()!!.isEmpty())
     }
 
     @Test
