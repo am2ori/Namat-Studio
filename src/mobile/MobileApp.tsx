@@ -22,18 +22,10 @@ import { ReaderScreen } from './ReaderScreen';
 import { SheetsHost } from './SheetsHost';
 import { ConfirmHost, PasswordDialog, PrintDialog, Toast } from './Dialogs';
 import { useStrings } from './strings';
+import { asDataUrl } from './pictures';
 
 const PagesScreen = lazy(() => import('./PagesScreen'));
 const Presentation = lazy(() => import('./Presentation'));
-
-const asDataUrl = ({ bytes, name }: { bytes: Uint8Array; name: string }): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const type = /\.png$/i.test(name) ? 'image/png' : /\.webp$/i.test(name) ? 'image/webp' : 'image/jpeg';
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(new Blob([bytes], { type }));
-  });
 
 const THEME_KEY = 'namat_mobile_theme';
 
@@ -123,9 +115,11 @@ export function MobileApp() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // Pictures come from the system's picker; where there is none, they are not offered.
+  const canPickImage = Boolean(getPlatform().mobile) || import.meta.env.DEV;
   const pickImage = async () => {
     const shell = getPlatform().mobile;
-    if (!shell) return imageInput.current?.click();
+    if (!shell) return imageInput.current?.click(); // the development server
     try {
       const picture = await shell.pickImage();
       if (picture) annotationOps.insertGraphicOnCurrentPage('image', await asDataUrl(picture), 0.32, 0.2);
@@ -165,25 +159,29 @@ export function MobileApp() {
         if (e.dataTransfer.files.length) void session.handleOpenFilesIntoTabs(e.dataTransfer.files);
       }}
     >
-      <input
-        ref={imageInput}
-        type="file"
-        accept="image/*"
-        onChange={annotationOps.handleUploadImageAnnotation}
-        className="hidden"
-      />
-      <input
-        ref={session.newTabFileInputRef}
-        type="file"
-        accept="application/pdf"
-        multiple
-        data-testid="open-input"
-        onChange={(e) => {
-          if (e.target.files?.length) void session.handleOpenFilesIntoTabs(e.target.files);
-          e.target.value = '';
-        }}
-        className="hidden"
-      />
+      {/* Only the development server has file fields; the apps use the system's own pickers. */}
+      {import.meta.env.DEV && (
+        <>
+          <input
+            ref={imageInput}
+            type="file"
+            accept="image/*"
+            onChange={annotationOps.handleUploadImageAnnotation}
+            className="hidden"
+          />
+          <input
+            ref={session.newTabFileInputRef}
+            type="file"
+            accept="application/pdf"
+            multiple
+            onChange={(e) => {
+              if (e.target.files?.length) void session.handleOpenFilesIntoTabs(e.target.files);
+              e.target.value = '';
+            }}
+            className="hidden"
+          />
+        </>
+      )}
 
       <div className="relative flex-1 min-w-0 h-full">
         {/* The document stays in place under the other screens, so that it comes back as it was left. */}
@@ -197,7 +195,7 @@ export function MobileApp() {
               onBack={toFiles}
               onSave={() => void save()}
               onShare={() => void saveOps.handleSharePdf()}
-              onPickImage={() => void pickImage()}
+              onPickImage={canPickImage ? () => void pickImage() : undefined}
             />
           </div>
         )}

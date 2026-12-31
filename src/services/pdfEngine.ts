@@ -10,7 +10,7 @@ export const loadPdfLib = () => import('pdf-lib');
 const loadEditablePdf = () => import('./editablePdf');
 const loadPageText = () => import('./pageText');
 
-const saveWithoutLeftovers = async (doc: PDFDocument, options?: SaveOptions) =>
+export const saveWithoutLeftovers = async (doc: PDFDocument, options?: SaveOptions) =>
   (await loadEditablePdf()).saveWithoutLeftovers(doc, options);
 import type { PDFObject } from 'pdf-lib';
 import {
@@ -1413,7 +1413,7 @@ export async function verifyPdfOutput(
  * for everybody and only restrict what may be done with them: their content is locked too, with an empty password.
  * Fails when the file needs a password that was not given.
  */
-async function openUnlocked(pdfBytes: Uint8Array, password = '') {
+export async function openUnlocked(pdfBytes: Uint8Array, password = '') {
   const { PDFDocument } = await loadPdfLib();
   return PDFDocument.load(pdfBytes, { password });
 }

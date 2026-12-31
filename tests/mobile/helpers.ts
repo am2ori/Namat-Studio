@@ -35,7 +35,18 @@ export async function start(page: Page, lang: Lang, fontScale = 1) {
       }
       const w = window as unknown as Record<string, unknown>;
       delete w.showSaveFilePicker;
-      delete w.showOpenFilePicker;
+      // The page has no file field: files come from a picker, here one that hands over what the test chose.
+      w.showOpenFilePicker = async () => {
+        const chosen = (w.__chosen ?? []) as { name: string; base64: string }[];
+        w.__picked = ((w.__picked as number) ?? 0) + 1;
+        w.__chosen = [];
+        return chosen.map(({ name, base64 }) => {
+          const file = new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], name, {
+            type: 'application/pdf',
+          });
+          return { name, getFile: async () => file };
+        });
+      };
       // The large system font, as the web views of phones apply it: the root size grows.
       if (scale !== 1)
         document.addEventListener('DOMContentLoaded', () => {
@@ -48,11 +59,32 @@ export async function start(page: Page, lang: Lang, fontScale = 1) {
   await page.getByRole('heading', { level: 1 }).first().waitFor();
 }
 
+/** What the next picker hands over. */
+export async function choose(page: Page, files: { name: string; bytes: Buffer }[]) {
+  await page.evaluate(
+    (chosen) => {
+      (window as unknown as { __chosen: unknown }).__chosen = chosen;
+    },
+    files.map((f) => ({ name: f.name, base64: f.bytes.toString('base64') }))
+  );
+}
+
+/** Opens files as a person does: the button on the start, or "open another file" among the open documents. */
+export async function openFiles(page: Page, lang: Lang, files: { name: string; bytes: Buffer }[]) {
+  await choose(page, files);
+  const start = page.getByRole('button', { name: lang === 'ar' ? 'فتح ملف' : 'Open a file', exact: true });
+  if (await start.isVisible()) await start.click();
+  else {
+    await page.getByRole('heading', { level: 1 }).getByRole('button').click();
+    await page
+      .getByRole('button', { name: lang === 'ar' ? 'فتح ملف آخر' : 'Open another file', exact: true })
+      .click();
+  }
+}
+
 export async function openSample(page: Page, lang: Lang, samples: Record<Lang, Buffer>, name?: string) {
   const file = name ?? SAMPLE_NAME[lang];
-  await page
-    .getByTestId('open-input')
-    .setInputFiles({ name: file, mimeType: 'application/pdf', buffer: samples[lang] });
+  await openFiles(page, lang, [{ name: file, bytes: samples[lang] }]);
   // This document, not one that was open before.
   await expect(page.getByRole('heading', { level: 1 })).toContainText(file.replace(/\.pdf$/i, ''));
   await page.getByTestId('page-chip').waitFor();

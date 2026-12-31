@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Trash2, Upload } from 'lucide-react';
 import { useSignature } from '../../hooks/useSignature';
 import { customStampDataUrl, presetStampDataUrl, STAMP_PRESETS } from '../../services/stamps';
-import { useUiStore } from '../../state/uiStore';
+import { getPlatform } from '../../platform';
+import { showToast, useUiStore } from '../../state/uiStore';
+import { asDataUrl } from '../pictures';
 import { closeAllSheets, closeSheet } from '../mobileStore';
 import { Choices, FIELD, IconButton, PRIMARY, Row, Sheet, Toggle } from '../ui';
 import { useStrings } from '../strings';
@@ -118,6 +120,17 @@ export function SignatureSheet({ annotationOps }: SheetContext) {
     };
   }, [s.mode, canvasRef]);
 
+  const shell = getPlatform().mobile;
+  const choose = async () => {
+    try {
+      const picture = await shell?.pickImage();
+      if (picture) s.keepAndInsert(await asDataUrl(picture));
+    } catch (err) {
+      console.error('Picture picker:', err);
+      showToast(w('تعذرت قراءة الصورة', 'Could not read the picture'), 'problem');
+    }
+  };
+
   const canUse = s.hasDrawn || restored;
   const placeDrawing = () => {
     if (s.hasDrawn) s.handleConfirmDraw();
@@ -153,7 +166,7 @@ export function SignatureSheet({ annotationOps }: SheetContext) {
         options={[
           { id: 'draw', label: w('رسم', 'Draw') },
           { id: 'type', label: w('كتابة الاسم', 'Type name') },
-          { id: 'upload', label: w('صورة', 'Picture') },
+          ...(shell || import.meta.env.DEV ? [{ id: 'upload' as const, label: w('صورة', 'Picture') }] : []),
         ]}
       />
       {s.mode !== 'upload' && (
@@ -221,18 +234,21 @@ export function SignatureSheet({ annotationOps }: SheetContext) {
         </form>
       )}
       {s.mode === 'upload' && (
-        <label
-          className={`${PRIMARY} relative cursor-pointer focus-within:outline focus-within:outline-[3px] focus-within:outline-rose-600`}
-        >
-          <Upload aria-hidden="true" className="w-5 h-5" />
-          {w('اختيار صورة التوقيع', 'Choose a picture of your signature')}
-          <input
-            type="file"
-            accept="image/*"
-            onChange={s.handleFileUpload}
-            className="absolute inset-0 opacity-0"
+        <>
+          <Row
+            icon={Upload}
+            label={w('اختيار صورة التوقيع', 'Choose a picture of your signature')}
+            onClick={() => void choose()}
           />
-        </label>
+          {import.meta.env.DEV && (
+            <input
+              type="file"
+              accept="image/*"
+              onChange={s.handleFileUpload}
+              aria-label={w('صورة التوقيع', 'Signature picture')}
+            />
+          )}
+        </>
       )}
     </Sheet>
   );
