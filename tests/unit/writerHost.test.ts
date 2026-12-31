@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  compressInWriter,
   READY_WITHIN_MS,
   runWriter,
   setWriterWorker,
@@ -113,5 +114,29 @@ describe('the writer in a worker', () => {
 
     expect(await outcome).toContain('cannot be read');
     expect(inPage).not.toHaveBeenCalled();
+  });
+});
+
+describe('making a file lighter in the worker', () => {
+  const rasterize = vi.fn(async () => new Uint8Array([3]));
+  const onProgress = vi.fn();
+
+  it('draws the pictures in the page, says how far it is, and hands back the result', async () => {
+    const worker = standIn();
+    const done = compressInWriter(large(), 'balanced', { rasterize, onProgress });
+    worker.say({ type: 'ready' });
+    worker.say({ type: 'raster', id: 4, args: [] as never });
+    worker.say({ type: 'progress', done: 1, total: 2 });
+    await vi.waitFor(() =>
+      expect(worker.postMessage).toHaveBeenLastCalledWith(
+        { type: 'drawn', id: 4, png: new Uint8Array([3]) },
+        expect.anything()
+      )
+    );
+    const result = { bytes: new Uint8Array([9]), before: 2, after: 1, imagesFound: 1, imagesShrunk: 1 };
+    worker.say({ type: 'done', result });
+
+    expect(await done).toEqual(result);
+    expect(onProgress).toHaveBeenCalledWith(1, 2);
   });
 });

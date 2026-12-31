@@ -42,6 +42,10 @@ export async function installNative(page) {
     faults: {},
     /** method -> a promise: the answer waits for it, as a slow cloud does. */
     holds: {},
+    /** method -> a promise: the work is done, and the answer waits for it. */
+    answers: {},
+    /** The names of the calls the page made. */
+    calls: [],
     /** What an unconfirmed save handed over: it is in the file once `arrive` is called. */
     late: null,
     arrive() {
@@ -208,6 +212,7 @@ export async function installNative(page) {
     });
   });
   await page.exposeFunction('__phone', async (method, options) => {
+    phone.calls.push(method);
     await phone.holds[method];
     const fault = phone.faults[method];
     if (fault === 'cancelled' || fault === 'not-writable') return { answer: { status: fault } };
@@ -215,7 +220,9 @@ export async function installNative(page) {
       phone.late = { ref: options.ref, bytes: bytesOf(options.stage) };
     if (fault) return { error: fault };
     try {
-      return { answer: methods[method](options ?? {}) };
+      const answer = methods[method](options ?? {});
+      await phone.answers[method];
+      return { answer };
     } catch (error) {
       if (!error.code) throw error;
       return { error: error.code };
