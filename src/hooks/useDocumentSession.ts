@@ -39,7 +39,7 @@ import { emptyHistory, type History } from '../state/history';
 import { parkHistory, parkUnless, versionOf } from '../services/pdfContent';
 import { showToast, uiActions, useUiStore } from '../state/uiStore';
 import { useThumbnails } from './useThumbnails';
-import { useRecentFiles } from './useRecentFiles';
+import { useRecentFiles, looseId } from './useRecentFiles';
 import { useViewport } from './useViewport';
 import { useSearch } from './useSearch';
 import { useLatest } from './useLatest';
@@ -747,7 +747,28 @@ export function useDocumentSession() {
           (rec) => rec.desktopFilePath === file.fullPath && rec.hasUnsavedEdits
         )
       : undefined;
-    const stored = kept && (await getRecentFileBytes(kept.id));
+    let stored: Uint8Array | undefined;
+    if (kept) {
+      try {
+        stored = await getRecentFileBytes(kept.id);
+      } catch (err) {
+        console.warn('Could not read the kept content:', err);
+        // The entry stays as it is. This opening gets a key of its own, so that nothing lands on top of it.
+        await openTab(file.bytes, file.name, {
+          ...options,
+          ...source,
+          recentId: looseId(),
+          diskFingerprint: fingerprint,
+        });
+        showToast(
+          lang === 'ar'
+            ? 'تعذرت قراءة تعديلاتك التي لم تُحفظ. بقيت في القائمة كما هي، والمعروض هو الملف كما هو الآن'
+            : 'Your unsaved changes could not be read. They stay in the list; this is the file as it is now',
+          'problem'
+        );
+        return;
+      }
+    }
     // An entry without a copy of its own has its edits for the file itself.
     const keptBytes = stored ?? (file.lasting ? file.bytes : undefined);
     if (kept && keptBytes) {
@@ -814,7 +835,19 @@ export function useDocumentSession() {
       movedAway = file === 'missing';
     }
 
-    const storedBytes = await getRecentFileBytes(rec.id);
+    let storedBytes: Uint8Array | undefined;
+    try {
+      storedBytes = await getRecentFileBytes(rec.id);
+    } catch (err) {
+      console.warn('Could not read the kept content:', err);
+      showToast(
+        lang === 'ar'
+          ? `تعذرت قراءة النسخة المحفوظة من «${rec.fileName}» الآن، وبقيت في القائمة كما هي`
+          : `The kept copy of "${rec.fileName}" cannot be read just now. It stays in the list`,
+        'problem'
+      );
+      return;
+    }
     // A phone keeps no copy of a file it can reach by its reference. That it cannot just now says little: cloud storage
     // may be offline. The entry stays.
     if (!storedBytes && __MOBILE__ && rec.desktopFilePath) {

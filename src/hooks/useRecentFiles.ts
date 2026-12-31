@@ -18,6 +18,9 @@ import { useUiStore } from '../state/uiStore';
 
 const COPY = 'copy_';
 
+/** A key that belongs to no file on disk. */
+export const looseId = () => `${COPY}${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+
 /** Null where the file at the tab's place holds these pages and can be opened again: then no copy of it is kept. */
 const contentToKeep = (tab: OpenPdfDocumentTab, version: number): number | null =>
   tab.desktopFilePath && tab.contentInFile === version ? null : version;
@@ -144,7 +147,7 @@ export function useRecentFiles(
    */
   const separateEntry = useCallback(
     (id: string): string => {
-      const own = `${COPY}${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const own = looseId();
       void writeInTurn(async () => {
         await moveRecentFileRecord(id, own, { desktopFilePath: undefined, diskFingerprint: undefined });
         const stored = persistedRecentBytesRef.current.get(id);

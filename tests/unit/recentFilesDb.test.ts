@@ -190,7 +190,16 @@ describe('what the storage holds', () => {
       };
     });
 
-  it('keeps the content as a blob, and still opens what an older version kept as an array', async () => {
+  const inChromium = () => vi.stubGlobal('navigator', { userAgentData: { brands: [{ brand: 'Chromium' }] } });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps an array where blobs are not proved to stay readable', async () => {
+    await saveRecentFileRecord(record('a'));
+    expect(await stored('a')).toBeInstanceOf(Uint8Array);
+  });
+
+  it('keeps the content as a blob in Chromium, and still opens what is kept as an array', async () => {
+    inChromium();
     await saveRecentFileRecord(record('a', { pdfBytes: new Uint8Array([1, 2, 3]) }));
     expect(await stored('a')).toBeInstanceOf(Blob);
     await new Promise<void>((resolve) => {
@@ -206,6 +215,27 @@ describe('what the storage holds', () => {
     });
     expect(Array.from((await getRecentFileBytes('a'))!)).toEqual([1, 2, 3]);
     expect(Array.from((await getRecentFileBytes('old'))!)).toEqual([4, 5]);
+  });
+
+  const put = (id: string, value: object) =>
+    new Promise<void>((resolve) => {
+      const open = indexedDB.open('uts_pdf_studio_db');
+      open.onsuccess = () => {
+        const tx = open.result.transaction('recent_blobs', 'readwrite');
+        tx.objectStore('recent_blobs').put({ id, ...value });
+        tx.oncomplete = () => {
+          open.result.close();
+          resolve();
+        };
+      };
+    });
+
+  it('says when a content is there but is not what was kept: that is not the same as none', async () => {
+    await saveRecentFileRecord(record('a'));
+    await put('a', { pdfBytes: new Uint8Array([1]), length: 4 });
+    await expect(getRecentFileBytes('a')).rejects.toThrow('cannot be read');
+    await put('a', { pdfBytes: new Blob([]), length: 4 });
+    await expect(getRecentFileBytes('a')).rejects.toThrow('cannot be read');
   });
 
   it('keeps no copy for an entry without content, also where there was one', async () => {
