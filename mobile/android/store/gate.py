@@ -166,6 +166,16 @@ def check_strings(resources):
     return faults
 
 
+# Named in the certificate of app/trial.keystore, the public key of the trial builds.
+TRIAL_KEY = b'Namat PDF trial builds'
+
+
+def check_signer(names, read):
+    """A release signed with the trial key could be replaced on a phone by anyone: the key is public."""
+    blocks = (n for n in names if re.match(r'META-INF/.*\.(RSA|EC|DSA)$', n))
+    return ['signed with the public key of the trial builds'] if any(TRIAL_KEY in read(n) for n in blocks) else []
+
+
 def visit(address):
     """How a plain visit of the page ends (the code, or why there was none) and the title of what came."""
     request = urllib.request.Request(address, headers={'User-Agent': 'store-gate'})
@@ -236,7 +246,8 @@ def gate(path):
         xmltree, resources = read_manifest_and_resources(bundle)
         permissions = [line for line in listed('permissions.txt').splitlines() if line and not line.startswith('#')]
         return (check_manifest(xmltree, listed('manifest.txt'), permissions, version)
-                + check_files(bundle.namelist(), bundle.read) + check_strings(resources))
+                + check_files(bundle.namelist(), bundle.read) + check_strings(resources)
+                + check_signer(bundle.namelist(), bundle.read))
 
 
 def main(arguments):

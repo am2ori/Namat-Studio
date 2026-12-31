@@ -40,6 +40,15 @@ android {
         }
     }
     signingConfigs {
+        // Trial builds only (assembleDebug). This key is public on purpose, so that a trial from any machine installs
+        // over the one before and keeps its list: it proves nothing about who built the file. A release is never signed
+        // with it (the store gate refuses one that is).
+        debug {
+            storeFile file('trial.keystore')
+            storePassword 'android'
+            keyAlias 'trial'
+            keyPassword 'android'
+        }
         if (canSign) {
             upload {
                 storeFile file(signing.NAMAT_KEYSTORE)
