@@ -1,9 +1,12 @@
 package studio.namat.e2e
 
+import android.app.LocaleConfig
 import android.os.Build
 import android.os.SystemClock
+import android.util.Log
 import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
 import java.util.regex.Pattern
@@ -47,6 +50,35 @@ class DocumentsTest {
 
     private fun waitForSave(name: String) =
         phone.until("$name holds what was saved") { phone.inDownloads(name).savedByNamat() }
+
+    @Test
+    fun speaksTheLanguageTheDeviceHasForItAtItsFirstStart() {
+        phone.start()
+
+        phone.assertSees(Words.openFile())
+        assertFalse("the other language is there too", phone.sees(Words.openFile(!Words.arabic), 1_000))
+    }
+
+    /**
+     * From Android 13 on the system lists, for each app, the languages the app says it has, and the person picks one
+     * there. The app takes it at its next start.
+     */
+    @Test
+    fun turnsToArabicWhenThatIsChosenForItInTheSystem() {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !Words.arabic)
+        val context = InstrumentationRegistry.getInstrumentation().context.createPackageContext(APP, 0)
+        val listed = LocaleConfig(context).supportedLocales!!
+        assertEquals("ar,en", (0 until listed.size()).map { listed[it].language }.sorted().joinToString(","))
+        phone.start()
+
+        phone.setAppLanguage("ar-SA")
+        // said in the log, not asserted: whether an app that is running follows at once
+        Log.i("namat-e2e", "running app turned to Arabic: ${phone.sees(Words.openFile(true), 5_000)}")
+        phone.shell("am force-stop $APP")
+        phone.shell("am start -W -n $APP/.MainActivity")
+
+        phone.assertSees(Words.openFile(true))
+    }
 
     @Test
     fun opensThroughThePickerAndSavesIntoTheSameFile() {
@@ -161,7 +193,7 @@ class DocumentsTest {
         phone.shell("am start -W -n $APP/.MainActivity")
         device.setOrientationNatural()
         phone.assertOpen("writable.pdf")
-        assertFalse("a second copy was opened", phone.sees("مستندات مفتوحة", 3_000))
+        assertFalse("a second copy was opened", phone.sees(Words.OPEN_DOCUMENTS, 3_000))
     }
 
     @Test

@@ -133,7 +133,7 @@ class Phone {
     /** The photo picker of Android 17 ticks the photo and waits for “Done”; older ones give it to the app at once. */
     fun confirmPickedPhoto() {
         until("the picker has given the photo to the app") {
-            device.findObject(By.text("Done"))?.click()
+            device.findObjects(By.text("Done")).firstOrNull { it.applicationPackage != APP }?.click()
             waitLabel(exactly(Words.DELETE), 1_000) != null
         }
     }
@@ -261,7 +261,14 @@ class Phone {
         shell("pm clear $SENDER")
         shell("am force-stop com.google.android.documentsui")
         shell("am force-stop com.android.documentsui")
+        // From Android 13 on the system keeps a language for each app; without one the app has the device's.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setAppLanguage(if (Words.arabic) "ar-SA" else null)
         device.pressHome()
+    }
+
+    /** The language chosen for the app in the system's settings, or the device's again. */
+    fun setAppLanguage(tag: String?) {
+        shell("cmd locale set-app-locales $APP" + if (tag == null) "" else " --locales $tag")
     }
 
     fun start() {
@@ -343,7 +350,7 @@ class Phone {
     fun pressContaining(text: String) = tapLabel(containing(text), "“$text”")
 
     /** The button of the reader's bar; its name grows by a word while there is something to save. */
-    fun save() = tapLabel(startingWith(Words.SAVE), "the save button")
+    fun save() = tapLabel(Pattern.compile(Pattern.quote(Words.SAVE) + "(?!d).*", Pattern.DOTALL), "the save button")
 
     fun assertThere(label: String, what: String) {
         if (waitLabel(startingWith(label)) == null) fail("$what is not on the screen:\n${describe()}")

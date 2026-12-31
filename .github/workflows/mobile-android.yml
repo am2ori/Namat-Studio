@@ -164,7 +164,7 @@ jobs:
         include:
           # Android 10 as it comes: its web view is too old, so this is the test of that message.
           - { name: 'Android 10, phone', api: '29', target: google_apis, device: pixel_4, ram: 3072 }
-          - { name: 'Android 15, phone', api: '35', target: google_apis, device: pixel_6, ram: 3072 }
+          - { name: 'Android 15, phone, Arabic', api: '35', target: google_apis, device: pixel_6, ram: 3072, language: ar }
           - { name: 'Android 15, tablet', api: '35', target: google_apis, device: pixel_tablet, ram: 3072 }
           # with 3 GB this system spends its time ending its own apps, and the tests measure that instead
           - { name: 'Android 17, phone, 16 KB pages', api: '37.0', target: google_apis_ps16k, device: pixel_8, ram: 4096 }
@@ -202,6 +202,8 @@ jobs:
           export NAMAT_KEY_ALIAS=ci NAMAT_KEY_PASSWORD=throwaway
           ./gradlew :app:assembleDebug :app:assembleRelease :testsender:assembleDebug :e2e:assembleDebug --console=plain
       - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          NAMAT_LANGUAGE: ${{ matrix.language }}
         with:
           api-level: ${{ matrix.api }}
           target: ${{ matrix.target }}

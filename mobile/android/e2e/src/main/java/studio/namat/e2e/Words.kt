@@ -1,24 +1,39 @@
 package studio.namat.e2e
 
-/** What the phone interface says (`src/mobile/strings.ts`); the app speaks Arabic until told otherwise. */
+import androidx.test.platform.app.InstrumentationRegistry
+import java.util.Locale
+
+/**
+ * What the app says on this device, in the two languages of `src/mobile/strings.ts`. A phone app begins in Arabic where
+ * its language is Arabic, else in English. One device of the matrix is told to give this app Arabic (`namatLanguage`).
+ */
 object Words {
-    const val OPEN_FILE = "فتح ملف"
-    const val SAVE = "حفظ"
-    const val SHARE = "مشاركة"
-    const val MORE = "المزيد"
-    const val TURN_PAGE = "تدوير هذه الصفحة"
-    const val UNSAVED = "تعديلات غير محفوظة"
-    const val SAVED_IN_PLACE = "حُفظ في الملف"
-    const val RECENT = "الملفات الأخيرة"
-    const val PAGE_CHIP = "الانتقال إلى صفحة"
-    const val FILL_AND_SIGN = "توقيع وتعبئة"
-    const val SIGNATURE = "توقيع"
-    const val TYPE_NAME = "كتابة الاسم"
-    const val PLACE_SIGNATURE = "وضع التوقيع على الصفحة"
-    const val SAVED_SIGNATURE = "وضع التوقيع المحفوظ 1"
-    const val PICTURE = "صورة"
-    const val DONE = "تم"
-    const val DELETE = "حذف"
-    const val CHECK_MARK = "صح"
-    const val OPEN_DOCUMENTS = "مستندات مفتوحة"
+    val arabic: Boolean by lazy {
+        (InstrumentationRegistry.getArguments().getString("namatLanguage") ?: Locale.getDefault().language) == "ar"
+    }
+
+    private fun say(ar: String, en: String, inArabic: Boolean = arabic) = if (inArabic) ar else en
+
+    /** On the start screen, also for the language the app is not expected to speak. */
+    fun openFile(inArabic: Boolean = arabic) = say("فتح ملف", "Open a file", inArabic)
+
+    val OPEN_FILE get() = openFile()
+    val SAVE get() = say("حفظ", "Save")
+    val SHARE get() = say("مشاركة", "Share")
+    val MORE get() = say("المزيد", "More")
+    val TURN_PAGE get() = say("تدوير هذه الصفحة", "Rotate this page")
+    val UNSAVED get() = say("تعديلات غير محفوظة", "Unsaved changes")
+    val SAVED_IN_PLACE get() = say("حُفظ في الملف", "Saved into the file")
+    val RECENT get() = say("الملفات الأخيرة", "Recent files")
+    val PAGE_CHIP get() = say("الانتقال إلى صفحة", "go to page")
+    val FILL_AND_SIGN get() = say("توقيع وتعبئة", "Fill & sign")
+    val SIGNATURE get() = say("توقيع", "Signature")
+    val TYPE_NAME get() = say("كتابة الاسم", "Type name")
+    val PLACE_SIGNATURE get() = say("وضع التوقيع على الصفحة", "Place signature on the page")
+    val SAVED_SIGNATURE get() = say("وضع التوقيع المحفوظ 1", "Place saved signature 1")
+    val PICTURE get() = say("صورة", "Image")
+    val DONE get() = say("تم", "Done")
+    val DELETE get() = say("حذف", "Delete")
+    val CHECK_MARK get() = say("صح", "Check mark")
+    val OPEN_DOCUMENTS get() = say("مستندات مفتوحة", "documents open")
 }
