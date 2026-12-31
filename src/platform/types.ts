@@ -176,8 +176,9 @@ export interface PlatformAdapter {
   /**
    * Shows the native "open" dialog. Resolves to the chosen files (empty when the user cancelled), or
    * `'unsupported'` when this environment has no such dialog and the caller should use <input type=file>.
+   * `several`: they are wanted together, as when files are merged in.
    */
-  openFiles(): Promise<OpenedFile[] | 'unsupported'>;
+  openFiles(options?: { several?: boolean }): Promise<OpenedFile[] | 'unsupported'>;
 
   /** Writes over the original file when it is known, otherwise asks where to save. */
   saveOverwrite(bytes: Uint8Array, source: FileSource, fileName: string): Promise<SaveResult>;

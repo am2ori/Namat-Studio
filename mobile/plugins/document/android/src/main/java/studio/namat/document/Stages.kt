@@ -56,7 +56,7 @@ class Stages(private val folder: File) {
 
     private companion object {
         /** Room that stays free for the system and the save itself. */
-        const val RESERVE = 8L * 1024 * 1024
+        const val RESERVE = 200L * 1024 * 1024
         val STAGE_ID = Regex("[0-9a-f-]{36}")
     }
 }

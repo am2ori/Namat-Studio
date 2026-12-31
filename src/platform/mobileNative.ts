@@ -26,16 +26,24 @@ interface AppBackPlugin {
 
 /** What the native bridge puts into the page. Present only inside the Android and iPhone/iPad apps. */
 interface CapacitorWindow {
-  Capacitor?: { Plugins?: { NamatDocument?: NativeDocumentPlugin; App?: AppBackPlugin } };
+  Capacitor?: {
+    getPlatform?: () => string;
+    Plugins?: { NamatDocument?: NativeDocumentPlugin; App?: AppBackPlugin };
+  };
 }
 
-const appPlugin = (): AppBackPlugin | undefined =>
-  typeof window === 'undefined' ? undefined : (window as unknown as CapacitorWindow).Capacitor?.Plugins?.App;
+const bridge = () =>
+  typeof window === 'undefined' ? undefined : (window as unknown as CapacitorWindow).Capacitor;
 
-export const nativeDocumentPlugin = (): NativeDocumentPlugin | undefined =>
-  typeof window === 'undefined'
-    ? undefined
-    : (window as unknown as CapacitorWindow).Capacitor?.Plugins?.NamatDocument;
+const appPlugin = (): AppBackPlugin | undefined => bridge()?.Plugins?.App;
+
+/**
+ * On an iPhone and iPad a picker that takes several files opens none by a tap: each is ticked, then "Open" pressed.
+ * Android's opens the one that is tapped, and takes several after a long press.
+ */
+const needsASecondPress = (): boolean => bridge()?.getPlatform?.() === 'ios';
+
+export const nativeDocumentPlugin = (): NativeDocumentPlugin | undefined => bridge()?.Plugins?.NamatDocument;
 
 /** Less than the 1 MB that one piece may be. */
 const PIECE = 768 * 1024;
@@ -63,9 +71,6 @@ type Arrival = { documents: NativeDocument[]; failed: string[] };
 
 export class MobileNativePlatform implements PlatformAdapter {
   readonly kind: PlatformAdapter['kind'] = 'mobile-native';
-
-  /** Documents whose copy is being read: `release` deletes all copies of a `ref`, so the last reader calls it. */
-  private readonly reading = new Map<string, number>();
 
   private readonly arrived: NativeDocument[] = [];
   private readonly unreadable: string[] = [];
@@ -98,13 +103,13 @@ export class MobileNativePlatform implements PlatformAdapter {
     pickImage: async () => {
       const answer = await this.native.pickImage();
       if (answer.status === 'cancelled') return null;
-      const { ref, name, url } = answer.picture;
+      const { name, url } = answer.picture;
       try {
         const response = await fetch(url);
         if (!response.ok) throw new Error(`Could not read “${name}” (${response.status})`);
         return { bytes: new Uint8Array(await response.arrayBuffer()), name };
       } finally {
-        await this.release(ref);
+        await this.release(url);
       }
     },
     keep: (key, value) => this.native.keep({ key, value }),
@@ -115,24 +120,17 @@ export class MobileNativePlatform implements PlatformAdapter {
     reopenFile: async (ref) => {
       const answer = await this.native.reopen({ ref });
       if (answer.status === 'missing') return 'missing';
-      this.hold(answer.document);
       return this.read(answer.document);
     },
     readAgain: async (ref) => {
       const answer = await this.native.reopen({ ref });
       if (answer.status === 'missing') throw new Error('The file cannot be reached any more');
-      this.hold(answer.document);
       return (await this.read(answer.document)).bytes;
     },
     forgetFiles: (refs) => this.native.forget({ refs }),
   };
 
-  /** A copy of `ref` will be read: it must not be released before that. */
-  private hold({ ref }: NativeDocument): void {
-    this.reading.set(ref, (this.reading.get(ref) ?? 0) + 1);
-  }
-
-  /** Reads the copy the app made of a document (held before with `hold`), then lets the app delete it. */
+  /** Reads the copy the app made of a document, then lets the app delete it. */
   private async read(document: NativeDocument): Promise<OpenedFile> {
     const { ref, name, size, url, isLasting } = document;
     try {
@@ -142,32 +140,21 @@ export class MobileNativePlatform implements PlatformAdapter {
       if (bytes.length !== size) throw new Error(`“${name}” arrived with ${bytes.length} of ${size} bytes`);
       return { bytes, name, fullPath: ref, lasting: isLasting };
     } finally {
-      const left = this.reading.get(ref)! - 1;
-      if (left > 0) this.reading.set(ref, left);
-      else {
-        this.reading.delete(ref);
-        await this.release(ref);
-      }
+      await this.release(url);
     }
   }
 
-  /** A save made a copy the page does not read. */
-  private async releaseUnused(ref: string): Promise<void> {
-    if (!this.reading.has(ref)) await this.release(ref);
-  }
-
   /** A copy that stays behind is deleted at the next start, so a failure here loses nothing. */
-  private async release(ref: string): Promise<void> {
+  private async release(url: string): Promise<void> {
     await this.native
-      .release({ ref })
+      .release({ url })
       .catch((err: unknown) => console.warn('Could not release a copy:', err));
   }
 
-  async openFiles(): Promise<OpenedFile[] | 'unsupported'> {
-    const { documents, failed } = await this.native.pick({ multiple: true });
+  async openFiles({ several = false } = {}): Promise<OpenedFile[] | 'unsupported'> {
+    const { documents, failed } = await this.native.pick({ multiple: several || !needsASecondPress() });
     failed.forEach((name) => this.receiver?.onError?.(name));
     const opened: OpenedFile[] = [];
-    documents.forEach((document) => this.hold(document));
     for (const document of documents) {
       try {
         opened.push(await this.read(document));
@@ -200,7 +187,7 @@ export class MobileNativePlatform implements PlatformAdapter {
     return this.withStage(bytes, async (stage): Promise<SaveResult> => {
       const answer = await this.native.overwrite({ stage, ref });
       if (answer.status === 'not-writable') return { status: 'not-writable' };
-      await this.releaseUnused(answer.document.ref);
+      await this.release(answer.document.url);
       return { status: 'saved', how: 'overwrite', lasting: answer.document.isLasting };
     });
   }
@@ -212,7 +199,7 @@ export class MobileNativePlatform implements PlatformAdapter {
       const answer = await this.native.saveAs({ stage, name, mimeType });
       if (answer.status === 'cancelled') return { status: 'cancelled' };
       const { document } = answer;
-      await this.releaseUnused(document.ref);
+      await this.release(document.url);
       return {
         status: 'saved',
         how: 'picker',
@@ -282,7 +269,6 @@ export class MobileNativePlatform implements PlatformAdapter {
   }
 
   private accept({ documents, failed }: Arrival): void {
-    documents.forEach((document) => this.hold(document));
     this.arrived.push(...documents);
     this.unreadable.push(...failed);
   }
@@ -303,6 +289,10 @@ export class MobileNativePlatform implements PlatformAdapter {
         console.warn('Could not read a file:', err);
         this.receiver?.onError?.(document.name);
       }
+      // Shown, or the person was told that it cannot be.
+      await this.native
+        .received({ url: document.url })
+        .catch((err: unknown) => console.warn('Could not confirm a document:', err));
     }
     this.delivering = false;
   }

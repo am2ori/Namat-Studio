@@ -270,7 +270,7 @@ export function ReaderScreen({
         {!hidden && (
           <header
             ref={topBar}
-            className="shrink-0 border-b border-stone-200 dark:border-white/10 bg-[#FAF9F6] dark:bg-[#14161D] pt-[env(safe-area-inset-top)] ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)]"
+            className="shrink-0 border-b border-stone-200 dark:border-white/10 bg-[#FAF9F6] dark:bg-[#14161D] pt-[var(--safe-top)] ps-[var(--safe-left)] pe-[var(--safe-right)]"
           >
             {showSearchBar ? (
               <SearchRow session={session} onClose={() => uiActions.setShowSearchBar(false)} />
@@ -479,7 +479,7 @@ export function ReaderScreen({
               role="toolbar"
               aria-label={t.selectionActions}
               onPointerDown={(e) => e.preventDefault()}
-              className="shrink-0 flex flex-wrap justify-center gap-[8px] p-[8px] pb-[max(8px,env(safe-area-inset-bottom))] border-t border-stone-200 dark:border-white/10"
+              className="shrink-0 flex flex-wrap justify-center gap-[8px] p-[8px] pb-[max(8px,var(--safe-bottom))] border-t border-stone-200 dark:border-white/10"
             >
               {selectionItems.map((item) => (
                 <TileButton
@@ -516,10 +516,10 @@ export function ReaderScreen({
           selectionItems.length === 0 && (
             <nav
               aria-label={t.toolStrip}
-              className={`shrink-0 flex gap-[8px] justify-center bg-[#FAF9F6] dark:bg-[#14161D] border-stone-200 dark:border-white/10 pe-[max(8px,env(safe-area-inset-right))] pb-[max(4px,env(safe-area-inset-bottom))] ${
+              className={`shrink-0 flex gap-[8px] justify-center bg-[#FAF9F6] dark:bg-[#14161D] border-stone-200 dark:border-white/10 pe-[max(8px,var(--safe-right))] pb-[max(4px,var(--safe-bottom))] ${
                 short
-                  ? 'flex-col items-stretch w-[96px] box-content border-s ps-[8px] pt-[max(4px,env(safe-area-inset-top))] overflow-y-auto [&>button]:flex-none [&>button]:basis-auto [&>button]:max-w-none'
-                  : 'flex-wrap border-t ps-[max(8px,env(safe-area-inset-left))] pt-[4px]'
+                  ? 'flex-col items-stretch w-[96px] box-content border-s ps-[8px] pt-[max(4px,var(--safe-top))] overflow-y-auto [&>button]:flex-none [&>button]:basis-auto [&>button]:max-w-none'
+                  : 'flex-wrap border-t ps-[max(8px,var(--safe-left))] pt-[4px]'
               }`}
             >
               <TileButton

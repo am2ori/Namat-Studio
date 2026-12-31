@@ -26,7 +26,7 @@ function Dialog({
   const outside = useOutsidePress(onCancel);
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-[12px] pb-[calc(max(12px,env(safe-area-inset-bottom))+var(--kb,0px))]"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-[12px] pb-[calc(max(12px,var(--safe-bottom))+var(--kb,0px))]"
       {...outside}
     >
       <div
@@ -179,7 +179,7 @@ export function Toast() {
   return (
     <div
       role={tone === 'problem' ? 'alert' : 'status'}
-      className="pointer-events-none fixed inset-x-[12px] top-[calc(env(safe-area-inset-top)+64px)] z-[60] flex justify-center"
+      className="pointer-events-none fixed inset-x-[12px] top-[calc(var(--safe-top)+64px)] z-[60] flex justify-center"
     >
       {message && (
         <p

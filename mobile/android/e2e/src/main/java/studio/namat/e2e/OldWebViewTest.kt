@@ -33,6 +33,7 @@ class OldWebViewTest {
         phone.assertSees("Android System WebView")
         assertTrue(phone.device.wait(Until.hasObject(By.text("OPEN THE STORE PAGE")), 5_000) ||
             phone.sees("Open the store page", 5_000))
+        phone.assertButtonsClearOfNavigation("on the page about the old web view")
     }
 
     /** Before Android 12 the system would end an app left by "back" from its start; this one is only put away. */

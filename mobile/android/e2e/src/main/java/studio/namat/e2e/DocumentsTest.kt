@@ -1,5 +1,6 @@
 package studio.namat.e2e
 
+import android.os.Build
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -59,7 +60,10 @@ class DocumentsTest {
         assertTrue("no second file next to it", phone.shell("ls /sdcard/Download").lines().count { it.contains(name.removeSuffix(".pdf")) } == 1)
     }
 
-    /** The picker's "Recent" hands out the media provider's documents, which it says cannot be written. */
+    /**
+     * The picker's "Recent" hands out the media provider's documents, which it says cannot be written. On Android 10 it
+     * hands out the download itself, which can: there the save goes into it.
+     */
     @Test
     fun asksForAPlaceForADocumentPickedFromRecent() {
         val name = name("recent")
@@ -69,6 +73,10 @@ class DocumentsTest {
         phone.openFromDownloads(name, place = "Recent")
 
         save()
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+            waitForSave(name)
+            return
+        }
         phone.savePicker(copy)
 
         waitForSave(copy)
@@ -100,6 +108,20 @@ class DocumentsTest {
         phone.until("the sender's file is saved") { phone.ofSender("writable.pdf").savedByNamat() }
     }
 
+    /** The second arrival brings a copy of its own, which the page lets go; the one it reads stays. */
+    @Test
+    fun readsOnAndSavesAfterTheSameDocumentArrivedAgain() {
+        phone.send("view", "writable.pdf")
+        phone.assertOpen("writable.pdf")
+
+        phone.send("view", "writable.pdf")
+        phone.assertOpen("writable.pdf")
+        phone.turnThePage()
+        save()
+
+        phone.until("the sender's file is saved") { phone.ofSender("writable.pdf").savedByNamat() }
+    }
+
     @Test
     fun takesASharedDocumentWhileRunningAndOnlyOnce() {
         phone.start()
@@ -121,8 +143,10 @@ class DocumentsTest {
     fun takesSeveralDocumentsSharedAtOnce() {
         phone.send("multiple", "writable.pdf,readonly.pdf")
 
-        phone.assertSees("writable.pdf")
+        // the last one is on the screen, and the list of open documents holds both
         phone.assertSees("readonly.pdf")
+        phone.pressContaining(Words.OPEN_DOCUMENTS)
+        phone.assertSees("writable.pdf")
     }
 
     private fun refusedSaveLeavesTheOriginal(name: String) {
@@ -157,7 +181,8 @@ class DocumentsTest {
         phone.shell("am force-stop $APP")
         // `pidof` forgets a process that is still stuck in its write; its folder in /proc goes only with it
         phone.until("the app's process has ended") { phone.shell("ls -d /proc/$app").isBlank() }
-        phone.start()
+        // what the app shows then is the system's matter (its start, or the task as it was): the document is what counts
+        phone.shell("am start -W -n $APP/.MainActivity")
 
         phone.until("the original is back") { phone.ofSender("slow.pdf").contentEquals(phone.longSample) }
     }
@@ -287,17 +312,35 @@ class DocumentsTest {
     }
 
     @Test
+    fun keepsEveryButtonClearOfTheSystemsButtons() {
+        val name = name("bars")
+        phone.download(name)
+        phone.start()
+        phone.assertButtonsClearOfNavigation("on the start screen")
+
+        phone.openFromDownloads(name)
+        phone.assertButtonsClearOfNavigation("in the reader, back from the picker")
+        phone.press(Words.FILL_AND_SIGN)
+        phone.assertButtonsClearOfNavigation("while editing")
+
+        device.setOrientationLeft()
+        phone.assertButtonsClearOfNavigation("on its side")
+        device.setOrientationNatural()
+        phone.assertButtonsClearOfNavigation("upright again")
+    }
+
+    @Test
     fun putsAHeicPhotoUprightOnThePageWithoutWhereItWasTaken() {
         val name = name("photo")
         phone.download(name)
-        phone.takePhoto("namat-photo-${System.nanoTime() % 1_000_000}.heic")
+        val photo = "namat-photo-${System.nanoTime() % 1_000_000}.heic"
+        phone.takePhoto(photo)
         phone.start()
         phone.openFromDownloads(name)
         phone.press(Words.FILL_AND_SIGN)
 
         phone.press(Words.PICTURE)
-        phone.tap(By.descStartsWith("Photo taken"), "the photo in the system's picker")
-        phone.confirmPickedPhoto()
+        phone.choosePhoto(photo)
 
         phone.assertThere(Words.DELETE, "the picture's own actions, with the picture on the page,")
         // judged on the drawn page: saving draws all marks of a page into one picture of the page's size
@@ -385,7 +428,7 @@ class DocumentsTest {
         phone.until("another process draws the page") {
             phone.drawingProcesses().let { it.isNotEmpty() && it != drawing }
         }
-        phone.waitForPage()
+        // the new page may have the document before its start screen was ever seen
         phone.assertSees("writable.pdf")
         assertTrue("the app itself was ended", phone.processOf(APP) == app)
     }

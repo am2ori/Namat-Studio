@@ -62,6 +62,15 @@ Proofs marked "old page" were made with the desktop interface, before the phone 
 - Sharing, checked by the bytes the receiver gets; reopening from recent files on the phone interface.
 - Real devices. A signed upload.
 
+## What the copies cost on the disk
+
+The page reads a document from a copy in the app's storage. Each copy is a whole file: one for an open document, one
+more after each save until the page releases the older one, and those that undo stands on. A save over a file of size O
+with new content of size N holds, at its worst moment, the stage (N), the journal's two contents (O and N) and the new
+copy (N): about 3N + O beside the copies that were there. Before a copy, a stage, a save, a share or a print is begun,
+the device must have room for it and 200 MB more, else `NO_SPACE` and nothing is written (`Copies.requireRoom`). A source
+that does not say its size is stopped when the room runs out. What was just saved or recovered is copied regardless.
+
 ## Open
 - Drafts: the native functions exist and are tested; the page does not use them. Plan sent to the lead.
 - "Recent files" drops the oldest of 16 entries even when it holds unsaved edits (shared code).

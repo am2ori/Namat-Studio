@@ -1,5 +1,3 @@
-// Apart from compressPdf, which is only loaded when a file is compressed: these are needed from the start.
-
 /** `2.4 MB` / `850 KB`, with the Arabic digits left as Latin ones so the unit never jumps in RTL text. */
 export function formatFileSize(bytes: number): string {
   if (bytes >= 1024 * 1024) {

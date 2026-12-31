@@ -19,7 +19,13 @@ export interface NativeDocument {
   name: string;
   /** In bytes. */
   size: number;
-  /** Where the page reads the content. Belongs to the app's own storage and stays until `release`. */
+  /** SHA-256 of the content behind `url` in hex, made while the app copied it: the page need not read it all for that. */
+  sha256: string;
+  /**
+   * Where the page reads the content, whole or in parts (`Range`; an answer may hold more than was asked for). A copy of
+   * its own in the app's storage: it never changes, there may be several of one document, and it stays until `release`
+   * or until the page starts anew.
+   */
   url: string;
   /** The app or cloud it comes from lets us write into this very document. */
   canOverwrite: boolean;
@@ -70,7 +76,7 @@ export interface NativeDocumentPlugin {
    * `release`. When the system ended the app under the picker, the person picks again: nothing was on the page yet.
    */
   pickImage(): Promise<
-    { status: 'chosen'; picture: { ref: string; name: string; url: string } } | { status: 'cancelled' }
+    { status: 'chosen'; picture: { name: string; url: string } } | { status: 'cancelled' }
   >;
 
   /**
@@ -94,12 +100,18 @@ export interface NativeDocumentPlugin {
   forget(options: { refs: string[] | null }): Promise<void>;
 
   /**
-   * The page has read the document: deletes the copy behind its `url`. For a document that arrived by itself this is also
-   * the receipt. Until then the native side keeps it and gives it to `takeWaiting` again when the page starts anew, because
-   * the system may end the page (and only the page) while it is reading. It does so once more at most: the document may be
-   * what ends the page. After that its name is in `failed`, so that the person is told.
+   * The page shows the document: the receipt for one that arrived by itself. Until then the native side gives it to
+   * `takeWaiting` again when the page starts anew, because the system may end the page (and only the page) while it is
+   * reading. It does so once more at most: the document may be what ends the page. After that its name is in `failed`,
+   * so that the person is told. Without effect on documents that did not arrive by themselves.
    */
-  release(options: { ref: string }): Promise<void>;
+  received(options: { url: string }): Promise<void>;
+
+  /**
+   * Nothing in the page reads this copy any more: it is deleted, or, when its receipt is still to come, with the
+   * receipt. Other copies of the same document stay.
+   */
+  release(options: { url: string }): Promise<void>;
 
   /** Begins to hand over a document of the page. */
   beginStage(options: { size: number }): Promise<{ stage: string }>;

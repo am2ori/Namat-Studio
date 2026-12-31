@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import {
   ChevronLeft,
@@ -235,7 +235,8 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
   }, [isOpen, pdfDoc, currentPage, slideScale]);
 
   // Keyboard navigation in Presentation Mode
-  useEffect(() => {
+  // Before the slide is painted, so that a key pressed as soon as it is seen counts.
+  useLayoutEffect(() => {
     if (!isOpen) return;
     const handleKey = (e: KeyboardEvent) => {
       const key = shortcutKey(e);

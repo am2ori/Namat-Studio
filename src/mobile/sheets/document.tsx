@@ -2,8 +2,8 @@
 import { useState } from 'react';
 import { Download, FileCheck, FileImage, Printer, Save } from 'lucide-react';
 import type { PageNumberSettings } from '../../types/pdf';
-import { formatFileSize, percentSaved } from '../../services/fileSize';
 import { type CompressionLevel, type CompressionSummary } from '../../services/compressPdf';
+import { formatFileSize, percentSaved } from '../../services/fileSize';
 import { useUiStore } from '../../state/uiStore';
 import { closeAllSheets } from '../mobileStore';
 import { Choices, FIELD, PRIMARY, Row, Sheet, Toggle } from '../ui';

@@ -9,7 +9,7 @@ export function PageStrip({ session }: { session: DocumentSession }) {
   return (
     <nav
       aria-label={t.thumbnails}
-      className="w-[128px] shrink-0 overflow-y-auto border-e border-stone-200 dark:border-white/10 bg-white dark:bg-[#14161D] p-[8px] ps-[max(8px,env(safe-area-inset-left))] flex flex-col gap-[8px] box-content"
+      className="w-[128px] shrink-0 overflow-y-auto border-e border-stone-200 dark:border-white/10 bg-white dark:bg-[#14161D] p-[8px] ps-[max(8px,var(--safe-left))] flex flex-col gap-[8px] box-content"
     >
       {Array.from({ length: session.totalPages }, (_, i) => {
         const page = i + 1;

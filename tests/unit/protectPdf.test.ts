@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PDFDocument, PDFName, PDFString } from 'pdf-lib';
-import { createBlankPdfDocumentBytes, protectPdfBytes } from '../../src/services/pdfEngine';
+import { createBlankPdfDocumentBytes, protectPdfBytes } from '../../src/services/pdfWriter';
 
 describe('protectPdfBytes', () => {
   it('writes an encrypted PDF that is still a PDF', async () => {

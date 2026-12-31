@@ -1,17 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppLanguage, DocEdits, OpenPdfDocumentTab } from '../types/pdf';
-import {
-  exportEditablePdfBytes,
-  exportFlattenedPdfBytes,
-  extractPagesBytes,
-  protectPdfBytes,
-  InvalidPdfOutputError,
-  remapAnnotationsOnPagesExtract,
-  verifyPdfOutput,
-} from '../services/pdfEngine';
+import { loadPdfWriter, remapAnnotationsOnPagesExtract } from '../services/pdfEngine';
+import { InvalidPdfOutputError } from '../services/pdfOutputError';
 import { parsePageRange } from '../services/pageRange';
+import type { CompressionLevel, CompressionSummary } from '../services/compressPdf';
 import { formatFileSize, percentSaved } from '../services/fileSize';
-import { type CompressionLevel, type CompressionSummary } from '../services/compressPdf';
 import { askQuestion } from '../platform/confirmHost';
 import { editSignature, editsOf, hasUnsavedChanges } from '../services/dirtyState';
 import { useLatest } from './useLatest';
@@ -23,12 +16,13 @@ import type { DocumentSession } from './useDocumentSession';
 
 type Saved = Extract<SaveResult, { status: 'saved' }>;
 
-const buildPdfBytes = (
+const buildPdfBytes = async (
   { pdfBytes, annotations, formFields, watermark, pageNumbers, metadata }: DocEdits,
   mode: 'editable' | 'flattened',
   password?: string
-): Promise<Uint8Array> =>
-  (mode === 'editable' ? exportEditablePdfBytes : exportFlattenedPdfBytes)(
+): Promise<Uint8Array> => {
+  const { exportEditablePdfBytes, exportFlattenedPdfBytes } = await loadPdfWriter();
+  return (mode === 'editable' ? exportEditablePdfBytes : exportFlattenedPdfBytes)(
     pdfBytes,
     annotations,
     formFields,
@@ -37,6 +31,7 @@ const buildPdfBytes = (
     metadata,
     password
   );
+};
 
 // Builds the final bytes and re-opens them before anything is written: if the result is not a
 // complete PDF with the same page count, we stop here and the original file is never touched.
@@ -45,6 +40,7 @@ async function buildVerifiedPdfBytes(
   mode: 'editable' | 'flattened'
 ): Promise<Uint8Array> {
   const bytes = await buildPdfBytes(tab, mode, tab.password);
+  const { verifyPdfOutput } = await loadPdfWriter();
   await verifyPdfOutput(bytes, tab.totalPages);
   return bytes;
 }
@@ -53,6 +49,7 @@ async function buildVerifiedPdfBytes(
 async function buildDocumentFile(tab: OpenPdfDocumentTab): Promise<Uint8Array> {
   const bytes = await buildVerifiedPdfBytes(tab, 'editable');
   if (!tab.password) return bytes;
+  const { protectPdfBytes, verifyPdfOutput } = await loadPdfWriter();
   const locked = await protectPdfBytes(bytes, tab.password);
   await verifyPdfOutput(locked, tab.totalPages, tab.password);
   return locked;
@@ -364,6 +361,7 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
       async (tab) => {
         const valid = pageNums.filter((n) => n >= 1 && n <= tab.totalPages);
         if (valid.length === 0) return;
+        const { extractPagesBytes, verifyPdfOutput } = await loadPdfWriter();
         const extracted = await buildPdfBytes(
           {
             ...tab,
@@ -411,6 +409,7 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
       { log: 'Protect export', ar: 'تعذّر إنشاء النسخة المحمية', en: 'Could not create the protected copy' },
       async (tab) => {
         const finalBytes = await buildVerifiedPdfBytes(tab, 'flattened');
+        const { protectPdfBytes } = await loadPdfWriter();
         const locked = await protectPdfBytes(finalBytes, secret);
         const result = await platform.saveAs(
           locked,
@@ -458,6 +457,7 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
         );
         return summary;
       }
+      const { verifyPdfOutput } = await loadPdfWriter();
       await verifyPdfOutput(result.bytes, tab.totalPages);
       const saved = await platform.saveAs(
         result.bytes,
