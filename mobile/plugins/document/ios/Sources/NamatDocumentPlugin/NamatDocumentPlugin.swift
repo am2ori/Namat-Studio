@@ -135,7 +135,10 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// Asked before every navigation, also the reload after the system ended the page's process. Decides nothing.
     override public func shouldOverrideLoad(_ navigationAction: WKNavigationAction) -> NSNumber? {
-        if navigationAction.targetFrame?.isMainFrame == true {
+        if navigationAction.targetFrame?.isMainFrame == true,
+           Navigation.startsNewPage(to: navigationAction.request.url, from: webView?.url,
+                                    isReload: navigationAction.navigationType == .reload, origin: origin) {
+            // On the file queue now, before the page that is about to load can call anything.
             DispatchQueue.main.async { self.documents.arrivals.pageStarted() }
             documents.queue.async { self.documents.store.pageStarted() }
         }

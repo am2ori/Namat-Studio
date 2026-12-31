@@ -150,6 +150,20 @@ final class DocumentStoreTests: FolderTestCase {
         XCTAssertEqual(try openCopies(), [])
     }
 
+    func testANewPageLetsGoOfEveryCopyButThoseAwaitingTheirReceipt() throws {
+        let original = try makeFile("a.pdf", "x")
+        let store = DocumentStore(files: files)
+        _ = try store.open(original, inPlace: true)
+        let saved = try store.open(original, inPlace: true)
+        _ = try store.overwrite(saved.ref, with: try makeFile("stage", "y"))
+        let arrived = try store.open(try makeFile("b.pdf", "z"), inPlace: true, arrived: true)
+        store.pageStarted()
+        XCTAssertEqual(try openCopies(), [arrived.folder])
+        // The new page's own copies are not touched by what went before.
+        let after = try store.open(original, inPlace: true)
+        XCTAssertEqual(try openCopies(), [arrived.folder, after.folder].sorted())
+    }
+
     func testAReceiptDoesNothingToOtherCopies() throws {
         let store = DocumentStore(files: files)
         let info = try store.open(try makeFile("a.pdf", "x"), inPlace: true)

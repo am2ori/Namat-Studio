@@ -144,6 +144,7 @@ const actions = {
   'pick parts': async () => {
     const { documents } = await native.pick({ multiple: false });
     const doc = documents[0];
+    localStorage.setItem('copy', doc.url);
     state.parts = { doc, pieces: [] };
     const piece = 64 * 1024;
     for (const [where, from] of [['start', 0], ['middle', Math.floor(doc.size / 2)], ['end', doc.size - piece]]) {
@@ -154,6 +155,10 @@ const actions = {
       log(`part at=${where} status=${response.status} bytes=${bytes.length} ms=${Math.round(performance.now() - started)}`);
     }
     log(`parts read size=${doc.size}`);
+  },
+  'old copy': async () => {
+    const response = await fetch(localStorage.getItem('copy')).catch(() => null);
+    log(`old copy ${response?.ok ? 'there' : 'gone'}`);
   },
   whole: async () => {
     const { doc, pieces } = state.parts;

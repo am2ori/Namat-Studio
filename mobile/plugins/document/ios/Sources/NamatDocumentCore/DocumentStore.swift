@@ -169,9 +169,16 @@ public final class DocumentStore {
         }
     }
 
-    /// A new page has let go of nothing yet.
+    /// The page started anew. What the old one held it will never release, and with parts it may have held whole
+    /// documents: they go. A copy that still awaits its receipt stays for the new page, which has let go of nothing.
     public func pageStarted() {
-        for folder in copies.keys { copies[folder]?.released = false }
+        for (folder, copy) in copies {
+            if copy.awaitsReceipt {
+                copies[folder]?.released = false
+            } else {
+                discard(folder: folder)
+            }
+        }
     }
 
     public func forget(_ refs: [String]?) throws {

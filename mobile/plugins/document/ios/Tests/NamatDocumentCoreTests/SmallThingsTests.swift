@@ -121,6 +121,19 @@ final class SmallThingsTests: FolderTestCase {
         }
     }
 
+    func testWhatStartsANewPage() {
+        let origin = URL(string: "capacitor://localhost")!
+        let page = URL(string: "capacitor://localhost/")!
+        func new(_ target: String, reload: Bool = false, from: URL? = page) -> Bool {
+            Navigation.startsNewPage(to: URL(string: target), from: from, isReload: reload, origin: origin)
+        }
+        XCTAssertTrue(new("capacitor://localhost/", from: nil), "the first load")
+        XCTAssertTrue(new("capacitor://localhost/", reload: true), "after the process was ended")
+        XCTAssertTrue(new("capacitor://localhost/"))
+        XCTAssertFalse(new("capacitor://localhost/#page-2"), "a jump inside the page")
+        XCTAssertFalse(new("https://example.org/"), "a link that leaves the app")
+    }
+
     func testTheRangeHeader() {
         XCTAssertEqual(ByteRange.of(nil, size: 10), .whole)
         XCTAssertEqual(ByteRange.of("bytes=0-3", size: 10), .part(ByteRange(first: 0, last: 3)))

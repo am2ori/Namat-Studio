@@ -130,6 +130,22 @@ final class DocumentTests: NamatTestCase {
         press("unhold")
     }
 
+    /// A page that was ended releases nothing: what it held goes when the next one starts.
+    func testANewPageFindsTheOldOnesCopiesGone() {
+        resetFiles()
+        startApp()
+        press("pick parts")
+        pickTheFile("fixture.pdf")
+        waitFor("parts read")
+        press("old copy")
+        waitFor("old copy there")
+        killThePageAndWaitForANewOne()
+        press("old copy")
+        waitFor("old copy gone")
+        pickFromDevice("fixture.pdf")
+        waitFor("picked ")
+    }
+
     /// Waiting when the page asked, or sent to it a moment later: both are right.
     private func waitForArrival(_ name: String, file: StaticString = #filePath, line number: UInt = #line) -> String {
         let element = app.staticTexts.matching(
