@@ -10,12 +10,12 @@ const entry = (more: Partial<MirroredEntry> = {}): MirroredEntry => ({
   unsaved: true,
   locked: false,
   tooLarge: false,
-  meta: '{"page":1}',
+  meta: { page: 1 },
   version: 1,
   read,
   ...more,
 });
-const changedPages = { version: 2, meta: 'new pages', read: async () => new Uint8Array(5) };
+const changedPages = { version: 2, meta: { page: 9 }, read: async () => new Uint8Array(5) };
 
 let fake: ReturnType<typeof fakeStore>;
 let noRoom: ReturnType<typeof vi.fn<(name: string) => void>>;
@@ -30,14 +30,35 @@ beforeEach(() => {
 });
 afterEach(() => void vi.useRealTimers());
 
+const metaOf = (id: string) => JSON.parse(fake.drafts.get(id)!.meta);
+
 describe('the draft of an entry', () => {
+  it('says which content it holds, in the draft and to the list, once it holds it', async () => {
+    const kept = vi.fn();
+    mirror = createDraftMirror(fake.store, { noRoom, kept });
+    fake.state.full = true;
+    await mirror.write(entry());
+    expect(kept).not.toHaveBeenCalled();
+
+    fake.state.full = false;
+    await mirror.write(entry());
+    await mirror.write(entry({ meta: { page: 2 } }));
+
+    const content_ = metaOf('a').draftContent;
+    expect(content_).toMatch(/^3-/);
+    expect(kept.mock.calls).toEqual([
+      ['a', 1, content_],
+      ['a', 1, content_],
+    ]);
+  });
+
   it('asks for the content once, then sends only what is beside it', async () => {
     await mirror.write(entry());
-    await mirror.write(entry({ meta: '{"page":2}' }));
+    await mirror.write(entry({ meta: { page: 2 } }));
 
     expect(fake.sent).toEqual([3, null]);
     expect(read).toHaveBeenCalledTimes(1);
-    expect(fake.drafts.get('a')!.meta).toBe('{"page":2}');
+    expect(metaOf('a').page).toBe(2);
   });
 
   it('sends changed pages only once they stayed as they are for a while, the old draft standing meanwhile', async () => {
@@ -48,10 +69,11 @@ describe('the draft of an entry', () => {
     await vi.advanceTimersByTimeAsync(CONTENT_SETTLES_MS - 1);
 
     expect(fake.sent).toEqual([3]);
-    expect(fake.drafts.get('a')!.meta).toBe('{"page":1}');
+    expect(metaOf('a').page).toBe(1);
 
     await vi.advanceTimersByTimeAsync(1);
-    expect(fake.sent).toEqual([3, 5]);
+    // the fingerprint of the content is computed off the test's clock
+    await vi.waitFor(() => expect(fake.sent).toEqual([3, 5]));
   });
 
   it('sends them at once when the app is put away', async () => {
@@ -100,7 +122,7 @@ describe('the draft of an entry', () => {
     mirror.keepEverything();
 
     await mirror.write(entry({ unsaved: false }));
-    await mirror.write(entry({ meta: 'new work', ...{ version: 7 } }));
+    await mirror.write(entry({ meta: { page: 7 }, version: 7 }));
     expect(fake.drafts.get('a')!.meta).toBe('before');
     expect(fake.sent).toEqual([]);
     // where there was none, the work is kept as ever
@@ -116,7 +138,7 @@ describe('the draft of an entry', () => {
     const drop = vi.spyOn(fake.store, 'drop');
 
     await mirror.write(entry({ unsaved: false }));
-    await mirror.write(entry({ unsaved: false, meta: 'another page' }));
+    await mirror.write(entry({ unsaved: false, meta: { page: 2 } }));
     expect(drop).not.toHaveBeenCalled();
 
     mirror.know(['a']);
@@ -135,9 +157,12 @@ describe('the draft of an entry', () => {
   });
 
   it('keeps the order of writes that are asked for at once', async () => {
-    await Promise.all([mirror.write(entry({ meta: '1' })), mirror.write(entry({ meta: '2' }))]);
+    await Promise.all([
+      mirror.write(entry({ meta: { page: 1 } })),
+      mirror.write(entry({ meta: { page: 2 } })),
+    ]);
 
-    expect(fake.drafts.get('a')!.meta).toBe('2');
+    expect(metaOf('a').page).toBe(2);
   });
 
   it('tells once for each document that there is no room, and again after it fitted in between', async () => {

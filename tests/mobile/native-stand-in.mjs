@@ -6,13 +6,13 @@
 import { createHash } from 'node:crypto';
 
 export async function installNative(page) {
-  const documents = new Map(); // ref -> { name, bytes, canOverwrite }
+  const documents = new Map(); // ref -> { name, bytes, canOverwrite, isLasting }
   const copies = new Map(); // what the page reads: id -> bytes
   const stages = new Map();
   let count = 0;
 
   const phone = {
-    /** What the next picker hands over: `{ name, bytes, canOverwrite? }`. Empty: the person goes back. */
+    /** What the next picker hands over: `{ name, bytes, canOverwrite?, isLasting? }`. Empty: the person goes back. */
     next: [],
     /** Names of chosen files that cannot be read, handed over by the next picker. */
     nextFailed: [],
@@ -58,17 +58,17 @@ export async function installNative(page) {
     },
   };
 
-  const keep = ({ name, bytes, canOverwrite = true }) => {
+  const keep = ({ name, bytes, canOverwrite = true, isLasting = true }) => {
     const ref = `ref:${++count}:${name}`;
-    documents.set(ref, { name, bytes, canOverwrite });
+    documents.set(ref, { name, bytes, canOverwrite, isLasting });
     return ref;
   };
   const handOver = (ref) => {
-    const { name, bytes, canOverwrite } = documents.get(ref);
+    const { name, bytes, canOverwrite, isLasting } = documents.get(ref);
     const id = String(++count);
     copies.set(id, bytes);
     const sha256 = createHash('sha256').update(bytes).digest('hex');
-    return { ref, name, size: bytes.length, sha256, url: `/__native/${id}`, canOverwrite, isLasting: true };
+    return { ref, name, size: bytes.length, sha256, url: `/__native/${id}`, canOverwrite, isLasting };
   };
   const bytesOf = (stage) => Buffer.concat(stages.get(stage));
 
@@ -95,7 +95,7 @@ export async function installNative(page) {
       return { documents: files.map((f) => handOver(keep(f))), failed: [] };
     },
     reopen: ({ ref }) =>
-      !documents.has(ref) || phone.missing.has(ref)
+      !documents.get(ref)?.isLasting || phone.missing.has(ref)
         ? { status: 'missing' }
         : { status: 'opened', document: handOver(ref) },
     forget: () => undefined,

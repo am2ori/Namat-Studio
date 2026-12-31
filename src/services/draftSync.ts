@@ -46,6 +46,17 @@ export function createDraftSync(
     events.unread();
   };
 
+  /**
+   * The app ended after an entry that had given its copy up was written as saved, and before it had the content back.
+   * False when it still does not: then the draft stays.
+   */
+  const giveBack = async (entry: RecentPdfFileMeta, meta: RecentPdfFileMeta): Promise<boolean> => {
+    if (!entry.draftContent || meta.draftContent !== entry.draftContent) return false;
+    const pdfBytes = await store.read(entry.id);
+    if (!pdfBytes) return false;
+    return saveRecentFileRecord({ ...entry, contentInDraft: false, draftContent: undefined, pdfBytes });
+  };
+
   const rebuild = async () => {
     const entries = new Map((await getAllRecentFiles()).map((entry) => [entry.id, entry]));
     const stale: string[] = [];
@@ -59,7 +70,8 @@ export function createDraftSync(
         // Without content: an older copy in the entry goes, so that the draft's is the one that is read.
         await saveRecentFileRecord({ ...meta, id: draft.id, hasUnsavedEdits: true });
       } else if (!entry.hasUnsavedEdits) {
-        stale.push(draft.id); // saved or given up, and the draft was left behind
+        // saved or given up, and the draft was left behind
+        if (!entry.contentInDraft || (await giveBack(entry, meta))) stale.push(draft.id);
       }
     }
     const written = new Set((await getAllRecentFiles()).map((entry) => entry.id));
@@ -94,11 +106,14 @@ export function createDraftSync(
      */
     async contentOf(entry: RecentPdfFileMeta): Promise<Uint8Array | undefined> {
       const fromDraft = async (): Promise<Uint8Array | undefined> => {
-        if (!entry.hasUnsavedEdits) return undefined;
+        if (!entry.hasUnsavedEdits && !entry.contentInDraft) return undefined;
         const draft = (await store.list()).find((d) => d.id === entry.id);
         const meta = draft && metaOf(draft.meta);
-        // an older draft holds older pages: the marks of the entry may not fit them
-        return meta && meta.writtenAt! >= (entry.writtenAt ?? 0) ? store.read(entry.id) : undefined;
+        if (!meta) return undefined;
+        // The very content the entry gave up its copy for, however old what is beside it. Else an older draft holds
+        // older pages: the marks of the entry may not fit them.
+        const same = Boolean(entry.draftContent) && meta.draftContent === entry.draftContent;
+        return same || meta.writtenAt! >= (entry.writtenAt ?? 0) ? store.read(entry.id) : undefined;
       };
       try {
         return (await getRecentFileBytes(entry.id)) ?? (await fromDraft());

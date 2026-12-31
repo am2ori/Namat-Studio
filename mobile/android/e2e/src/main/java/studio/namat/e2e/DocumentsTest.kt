@@ -360,6 +360,7 @@ class DocumentsTest {
 
     @Test
     fun putsAHeicPhotoUprightOnThePageWithoutWhereItWasTaken() {
+        // e2e/make-photo.py makes the photo and says what it is like
         val name = name("photo")
         phone.download(name)
         val photo = "namat-photo-${System.nanoTime() % 1_000_000}.heic"
@@ -374,7 +375,7 @@ class DocumentsTest {
         phone.assertThere(Words.DELETE, "the picture's own actions, with the picture on the page,")
         // judged on the drawn page: saving draws all marks of a page into one picture of the page's size
         // where it was put is where the person looks: nothing is moved, and a photo not wholly in view fails
-        phone.until("the photo is on the page, red above blue") { phone.photoIsUpright() == true }
+        phone.until("the photo is on the page, magenta above lime") { phone.photoIsUpright() == true }
         phone.press(Words.DONE)
         phone.assertSees(Words.UNSAVED)
         save()

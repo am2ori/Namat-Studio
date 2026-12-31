@@ -121,6 +121,48 @@ class MeasureTest {
         argument!!.split(",").forEach { measure(it) }
     }
 
+    /**
+     * What keeping a draft of a file costs: a check mark is put on it, which rewrites nothing, so what follows is the
+     * sending of the whole file to the app's own drafts.
+     */
+    @Test
+    fun measuresADraft() {
+        val name = InstrumentationRegistry.getArguments().getString("draft")
+        assumeTrue(name != null)
+        phone.freshApp()
+        phone.start()
+        val size = phone.shell("stat -c %s /sdcard/Download/$name").trim()
+        var outcome = "kept"
+        var line = ""
+        var idle = Peak()
+        var peak = Peak()
+        try {
+            phone.openPicker()
+            phone.choose(name!!)
+            val drawing = phone.drawingProcesses()
+            phone.until("$name is open", 600_000) { phone.sees(name, 0) }
+            SystemClock.sleep(8_000)
+            idle = measuring { SystemClock.sleep(3_000) }
+            phone.shell("logcat -c")
+            peak = measuring {
+                phone.press(Words.FILL_AND_SIGN)
+                phone.pressContaining(Words.CHECK_MARK)
+                phone.until("the draft of $name is kept", 600_000) {
+                    check(phone.drawingProcesses() == drawing) { "the process drawing the page was ended" }
+                    line = phone.shell("logcat -d -s NamatDocument").lines().lastOrNull { "draft kept:" in it } ?: ""
+                    line.isNotEmpty()
+                }
+            }
+        } catch (failure: Throwable) {
+            outcome = "FAILED (${failure.message?.lines()?.first()?.take(120)})"
+            phone.keepEvidence("draft-$name")
+        }
+        report(
+            "draft of $name | $size bytes | $outcome | ${line.substringAfter("draft kept: ", "-")}" +
+                " | open and idle: app ${idle.app} MB, page ${idle.page} MB | while kept: app ${peak.app} MB, page ${peak.page} MB"
+        )
+    }
+
     @Test
     fun looksWhetherTheKeyboardCoversAFieldAtTheBottom() {
         assumeTrue(argument == "field.pdf")

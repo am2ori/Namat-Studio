@@ -7,6 +7,7 @@ import {
   closeRecentFilesDb,
   getAllRecentFiles,
   getRecentFileBytes,
+  giveContentToDraft,
   removeRecentFileRecord,
   requestPersistentStorage,
   resetPersistentStorageRequest,
@@ -48,6 +49,32 @@ describe('recent files storage', () => {
     await saveRecentFileRecord(record('old', { lastOpenedAt: 100 }));
     await saveRecentFileRecord(record('new', { lastOpenedAt: 200 }));
     expect((await getAllRecentFiles()).map((r) => r.id)).toEqual(['new', 'old']);
+  });
+
+  it('gives the content of a file to its draft: the light record stays and says so', async () => {
+    await saveRecentFileRecord(record('a', { hasUnsavedEdits: true }));
+
+    await giveContentToDraft('a', '4-abc');
+    await giveContentToDraft('nobody', '4-abc');
+
+    expect(await getRecentFileBytes('a')).toBeUndefined();
+    const [entry, ...others] = await getAllRecentFiles();
+    expect(others).toEqual([]);
+    expect([entry.id, entry.contentInDraft, entry.draftContent, entry.hasUnsavedEdits]).toEqual([
+      'a',
+      true,
+      '4-abc',
+      true,
+    ]);
+  });
+
+  it('keeps the content of an entry without unsaved edits: no draft would hold on to it', async () => {
+    await saveRecentFileRecord(record('a', { hasUnsavedEdits: false }));
+
+    expect(await giveContentToDraft('a', '4-abc')).toBe(false);
+
+    expect(await getRecentFileBytes('a')).toHaveLength(4);
+    expect((await getAllRecentFiles())[0].contentInDraft).toBeUndefined();
   });
 
   it('updating the light record never touches the stored PDF bytes', async () => {
