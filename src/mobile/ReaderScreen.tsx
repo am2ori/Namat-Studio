@@ -50,7 +50,8 @@ export interface ReaderProps {
   onBack: () => void;
   onSave: () => void;
   onShare: () => void;
-  onPickImage: () => void;
+  /** Left out where the system gives no pictures. */
+  onPickImage?: () => void;
 }
 
 const SELECTION_ICONS: Record<string, LucideIcon> = {

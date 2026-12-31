@@ -10,7 +10,8 @@ import { parse } from 'acorn';
 const dist = process.argv[2] ?? 'dist-mobile';
 
 /** Code and licence texts of others: searched for file inputs, not for words. The store gate judges their words. */
-const OF_OTHERS = /(^|\/)(vendor-|Licences-)|pdfjs\/|\.worker/;
+const OF_OTHERS =
+  /(^|\/)(vendor-(pdfjs|pdflib|react|icons)|Licences|pdf\.worker(\.min)?)-[\w-]+\.m?js$|^pdfjs\//;
 
 const FILE_INPUT = [
   /type\s*=\s*["']?file\b/gi, // HTML

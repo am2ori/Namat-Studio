@@ -38,17 +38,14 @@ export async function checkScreen(page: Page, state: string) {
     };
 
     const controls = [
-      ...root.querySelectorAll(
-        'button, a[href], input, select, textarea, [role="switch"], label:has(input[type=file])'
-      ),
+      ...root.querySelectorAll('button, a[href], input, select, textarea, [role="switch"]'),
     ].filter(
       (el) =>
         shown(el) &&
         // The page is the document's own: its fields, links and marks are as large as the document made them.
         !el.closest('[data-page-number]') &&
         // Kept for keyboards and screen readers, and shown when they reach it.
-        !(el.classList.contains('sr-only') && el !== document.activeElement) &&
-        !(el instanceof HTMLInputElement && el.type === 'file')
+        !(el.classList.contains('sr-only') && el !== document.activeElement)
     );
 
     for (const el of controls) {

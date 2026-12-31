@@ -111,7 +111,7 @@ export interface EditBarsProps {
   activeTool: ToolType;
   onTool: (tool: ToolType) => void;
   onQuickInsert: (kind: 'check' | 'cross' | 'date') => void;
-  onPickImage: () => void;
+  onPickImage?: () => void;
   /** Beside the page instead of under it, for low windows. */
   side?: boolean;
 }
@@ -123,7 +123,7 @@ export function EditBars({ strip, activeTool, onTool, onQuickInsert, onPickImage
   const run = (what: NonNullable<Entry['run']>) => {
     if (what === 'signature') openSheet('signature');
     else if (what === 'stamp') openSheet('stamps');
-    else if (what === 'image') onPickImage();
+    else if (what === 'image') onPickImage?.();
     else onQuickInsert(what);
   };
   const settings = (
@@ -156,17 +156,19 @@ export function EditBars({ strip, activeTool, onTool, onQuickInsert, onPickImage
         aria-orientation={side ? 'vertical' : undefined}
         className={side ? 'grid grid-cols-2 gap-[8px] w-[152px]' : 'flex flex-wrap justify-center gap-[8px]'}
       >
-        {STRIPS[strip].map((entry) => (
-          <TileButton
-            key={entry.id}
-            icon={entry.icon}
-            label={(entry.short ?? entry.word)(t)}
-            full={entry.short && entry.word(t)}
-            aria-pressed={entry.tool ? activeTool === entry.tool : undefined}
-            onClick={() => (entry.tool ? onTool(entry.tool) : run(entry.run!))}
-            className="max-w-[96px]"
-          />
-        ))}
+        {STRIPS[strip]
+          .filter((entry) => entry.run !== 'image' || onPickImage)
+          .map((entry) => (
+            <TileButton
+              key={entry.id}
+              icon={entry.icon}
+              label={(entry.short ?? entry.word)(t)}
+              full={entry.short && entry.word(t)}
+              aria-pressed={entry.tool ? activeTool === entry.tool : undefined}
+              onClick={() => (entry.tool ? onTool(entry.tool) : run(entry.run!))}
+              className="max-w-[96px]"
+            />
+          ))}
       </div>
     </section>
   );
