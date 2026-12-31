@@ -23,6 +23,8 @@ object Words {
     val MORE get() = say("المزيد", "More")
     val TURN_PAGE get() = say("تدوير هذه الصفحة", "Rotate this page")
     val UNSAVED get() = say("تعديلات غير محفوظة", "Unsaved changes")
+    val NOTHING_TO_SAVE get() = say("لا تعديلات للحفظ", "Nothing to save")
+    val SAVE_CONFIRMED get() = say("تأكد الحفظ", "The save is confirmed")
     val SAVED_IN_PLACE get() = say("حُفظ في الملف", "Saved into the file")
     val RECENT get() = say("الملفات الأخيرة", "Recent files")
     val PAGE_CHIP get() = say("الانتقال إلى صفحة", "go to page")

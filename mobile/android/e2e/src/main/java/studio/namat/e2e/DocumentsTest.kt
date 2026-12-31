@@ -131,7 +131,7 @@ class DocumentsTest {
     /**
      * Debug builds only. The process drawing the page is ended while the document is being written; the slow provider
      * makes sure of the moment, taking nothing for twenty seconds. The document has to end whole and the app to come
-     * back. What the person then sees is written to the log and kept as pictures.
+     * back. Reopened, the document is known as saved, and said to be where the list still had it as unsaved.
      */
     @Test
     fun endsTheSaveAndComesBackWhenThePageIsEndedWhileTheDocumentIsWritten() {
@@ -155,9 +155,13 @@ class DocumentsTest {
         phone.waitForPage()
         Log.i("namat-e2e", "after the page was ended during a save, the files:\n${phone.describe()}")
         phone.keepEvidence("ended-during-save-files")
+        val listedAsUnsaved = phone.sees(Words.UNSAVED, 0)
         phone.pressEntry("cloud.pdf")
+        // said first: the message goes by itself
+        if (listedAsUnsaved) phone.assertSees(Words.SAVE_CONFIRMED)
         phone.assertOpen("cloud.pdf")
-        Log.i("namat-e2e", "and the document opened again:\n${phone.describe()}")
+        phone.assertSees(Words.NOTHING_TO_SAVE)
+        Log.i("namat-e2e", "and the document opened again (listed as unsaved: $listedAsUnsaved):\n${phone.describe()}")
         phone.keepEvidence("ended-during-save-opened")
     }
 

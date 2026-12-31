@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Point
 import android.graphics.Rect
 import android.graphics.pdf.PdfRenderer
+import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -198,41 +199,40 @@ class Phone {
             .use { it.readBytes() }
 
     /** Puts a PDF into the Downloads folder, as a browser would. */
-    fun download(name: String, content: ByteArray = sample) {
+    fun download(name: String, content: ByteArray = sample) =
+        publish(MediaStore.Downloads.EXTERNAL_CONTENT_URI, name, "application/pdf") { it.write(content) }
+
+    /**
+     * A file of a shared collection, and only then the answer: the media database knows it, with its size. What the
+     * system's picker lists under "Recent" comes from there.
+     */
+    private fun publish(store: Uri, name: String, type: String, write: (java.io.OutputStream) -> Unit) {
         val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, name)
-            put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, type)
+            // pending while it is written: at the end of that the system looks at the file, on Android 10 too
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)!!
-        context.contentResolver.openOutputStream(uri)!!.use { it.write(content) }
+        val uri = context.contentResolver.insert(store, values)!!
+        context.contentResolver.openOutputStream(uri)!!.use(write)
+        val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+        context.contentResolver.update(uri, done, null, null)
+        until("the media database knows $name, its kind and its size") {
+            val columns = arrayOf(MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.SIZE)
+            context.contentResolver.query(uri, columns, null, null, null)!!.use {
+                it.moveToFirst() && !it.isNull(0) && it.getLong(1) > 0
+            }
+        }
     }
 
     fun inDownloads(name: String): ByteArray = output("cat /sdcard/Download/$name")
 
     /** A HEIC photo, where `choosePhoto` will look for it. */
     fun takePhoto(name: String) {
-        val inDownloads = Build.VERSION.SDK_INT == Build.VERSION_CODES.Q
         val store =
-            if (inDownloads) MediaStore.Downloads.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-            put(MediaStore.MediaColumns.MIME_TYPE, "image/heic")
-            // pending while it is written: at the end of that the system looks at the file, on Android 10 too
-            put(MediaStore.MediaColumns.IS_PENDING, 1)
-        }
-        val uri = context.contentResolver.insert(store, values)!!
-        context.assets.open("photo.heic").use { source ->
-            context.contentResolver.openOutputStream(uri)!!.use { source.copyTo(it) }
-        }
-        val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
-        context.contentResolver.update(uri, done, null, null)
-        // the picker reads the media store once when it opens: the photo has to be there in full before that
-        until("the media store knows the photo, its kind and its size") {
-            val columns = arrayOf(MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.SIZE)
-            context.contentResolver.query(uri, columns, null, null, null)!!.use {
-                it.moveToFirst() && !it.isNull(0) && it.getLong(1) > 0
-            }
-        }
+            if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        publish(store, name, "image/heic") { into -> context.assets.open("photo.heic").use { it.copyTo(into) } }
     }
 
     /** A document of the test sender, as it is on disk. */
@@ -360,9 +360,45 @@ class Phone {
             if (found != null) return found
             // Behind such a window nothing of the app can be read: that says nothing about what is there.
             if (putAwayNotResponding()) continue
-            if (SystemClock.uptimeMillis() > end) return null
+            if (SystemClock.uptimeMillis() > end) {
+                if (timeout == LONG && !leftAndCameBack && saysNothingOfWhatItShows()) {
+                    leftAndCameBack = true
+                    return leaveComeBackAndLook(pattern)
+                }
+                return null
+            }
             SystemClock.sleep(200)
         }
+    }
+
+    private var leftAndCameBack = false
+
+    /**
+     * The screen shows the app and the accessibility tree has not one word of it: a person who has the screen read out
+     * would hear nothing. That is a finding of its own, written to the log with pictures.
+     */
+    private fun saysNothingOfWhatItShows(): Boolean {
+        val words = Pattern.compile(".+", Pattern.DOTALL)
+        if (!device.hasObject(By.pkg(APP))) return false
+        if (device.hasObject(By.pkg(APP).text(words)) || device.hasObject(By.pkg(APP).desc(words))) return false
+        val screen = instrumentation.uiAutomation.takeScreenshot() ?: return false
+        val colours = HashSet<Int>()
+        for (y in screen.height / 10 until screen.height * 9 / 10 step 7) {
+            for (x in 0 until screen.width step 7) colours.add(screen.getPixel(x, y))
+        }
+        screen.recycle()
+        return colours.size > 3
+    }
+
+    private fun leaveComeBackAndLook(pattern: Pattern): UiObject2? {
+        Log.w("namat-e2e", "FINDING: the app is drawn and the accessibility tree has nothing of it, web view ${webViewVersion()}")
+        keepEvidence("tree-empty")
+        device.pressHome()
+        shell("am start -W -n $APP/.MainActivity")
+        val found = waitLabel(pattern)
+        Log.w("namat-e2e", "FINDING: after leaving and coming back the tree has it again: ${found != null}")
+        keepEvidence("tree-after-coming-back")
+        return found
     }
 
     private fun tapLabel(pattern: Pattern, what: String) {
