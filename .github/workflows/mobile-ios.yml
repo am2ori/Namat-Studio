@@ -157,6 +157,9 @@ jobs:
           set -euo pipefail
           tar -C "$RUNNER_TEMP" -xf "$RUNNER_TEMP/apps.tar"
           if [ "${{ matrix.ios }}" = "17" ]; then
+            # Without its first launch and a first word to the simulator service, the download cannot reach it.
+            sudo xcodebuild -runFirstLaunch
+            xcrun simctl list runtimes
             xcodebuild -downloadPlatform iOS -buildVersion 17.5 2>&1 | tail -5
           fi
           # The keyboard on the screen, as on a phone.
