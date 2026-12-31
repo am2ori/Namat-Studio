@@ -10,11 +10,9 @@ import {
   List,
   ListTree,
   Lock,
-  Maximize2,
   Printer,
   Presentation,
   RotateCw,
-  Scan,
   Settings,
   Shrink,
   SquarePen,
@@ -22,8 +20,6 @@ import {
   Scissors,
   Download,
   X,
-  ZoomIn,
-  ZoomOut,
 } from 'lucide-react';
 import { OutlineList } from './OutlineList';
 import { splitSnippet } from '../../services/searchSummary';
@@ -32,7 +28,7 @@ import { showToast, uiActions, useUiStore } from '../../state/uiStore';
 import type { SheetContext } from './context';
 import { closeAllSheets, closeSheet, openSheet, useMobileStore } from '../mobileStore';
 import { useWideLayout } from '../useLayout';
-import { Choices, FIELD, IconButton, PRIMARY, Row, Sheet, Toggle } from '../ui';
+import { Choices, FIELD, FOCUS, IconButton, PRIMARY, Row, Sheet, Toggle } from '../ui';
 import { useStrings } from '../strings';
 
 export function MoreSheet({ session, pageOps, saveOps }: SheetContext) {
@@ -58,11 +54,38 @@ export function MoreSheet({ session, pageOps, saveOps }: SheetContext) {
           { id: 'two-page', label: t.twoPage },
         ]}
       />
-      <div className="flex flex-wrap justify-center gap-[8px]">
-        <IconButton icon={ZoomOut} label={t.zoomOut} onClick={() => session.zoomBy(-0.2)} />
-        <IconButton icon={ZoomIn} label={t.zoomIn} onClick={() => session.zoomBy(0.2)} />
-        <IconButton icon={Maximize2} label={t.fitWidth} onClick={then(session.fitWidth)} />
-        <IconButton icon={Scan} label={t.fitPage} onClick={then(session.fitPage)} />
+      <div className="flex flex-wrap gap-[8px]">
+        {(
+          [
+            [t.fitWidth, session.fitWidth],
+            [t.fitPage, session.fitPage],
+          ] as const
+        ).map(([label, fit]) => (
+          <button
+            key={label}
+            type="button"
+            onClick={then(fit)}
+            className={`flex-1 basis-[7rem] min-h-[48px] rounded-xl border border-stone-300 dark:border-white/20 px-[8px] font-bold ${FOCUS}`}
+          >
+            {label}
+          </button>
+        ))}
+        {/* Two fingers do this on a touch screen; a keyboard and a screen reader find the buttons here. */}
+        {(
+          [
+            [t.zoomIn, 0.2],
+            [t.zoomOut, -0.2],
+          ] as const
+        ).map(([label, step]) => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => session.zoomBy(step)}
+            className={`sr-only focus-visible:not-sr-only focus-visible:min-h-[48px] focus-visible:flex-1 font-bold ${FOCUS}`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
       <Toggle
         label={t.nightPaper}
@@ -188,7 +211,7 @@ export function DocumentsSheet({ session, closeOps }: SheetContext) {
               detail={session.unsavedTabIds.has(doc.id) ? t.unsaved : t.pages(doc.totalPages)}
               aria-current={doc.id === session.activeDocId ? 'true' : undefined}
               aria-pressed={doc.id === session.activeDocId}
-              className="flex-1 min-w-0"
+              className="flex-1 min-w-0 !w-auto !mx-0"
               onClick={() => {
                 closeAllSheets();
                 void session.handleSwitchDocumentTab(doc.id);
@@ -274,7 +297,7 @@ export function FormsSheet({ session, annotationOps }: SheetContext) {
           );
         }
         return (
-          <label key={field.id} className="flex flex-col gap-[4px] font-bold px-[4px]">
+          <label key={field.id} className="flex flex-col gap-[4px] font-bold">
             {caption}
             {field.fieldType === 'select' ? (
               <select

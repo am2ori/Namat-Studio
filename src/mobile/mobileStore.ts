@@ -69,6 +69,9 @@ interface MobileState {
   styles: Partial<Record<ToolType, ToolStyle>>;
   thumbsOpen: boolean;
   presenting: boolean;
+  /** A pen was used on a page: from then on fingers scroll, unless the person asks to draw with them again. */
+  penSeen: boolean;
+  fingerDraws: boolean;
 }
 
 export const useMobileStore = create<MobileState>()(() => ({
@@ -78,6 +81,8 @@ export const useMobileStore = create<MobileState>()(() => ({
   styles: START_STYLES,
   thumbsOpen: true,
   presenting: false,
+  penSeen: false,
+  fingerDraws: false,
 }));
 
 export const openSheet = (name: SheetName, id?: string): void =>

@@ -9,13 +9,13 @@ import { useStrings } from './strings';
 export interface FilesScreenProps {
   recentFiles: RecentPdfFileMeta[];
   /** Keys of the recent files whose document is open with changes that are not saved. */
-  unsavedNames: ReadonlySet<string>;
+  unsavedIds: ReadonlySet<string>;
   onOpen: () => void;
   onNew: () => void;
   onOpenRecent: (file: RecentPdfFileMeta) => void;
 }
 
-export function FilesScreen({ recentFiles, unsavedNames, onOpen, onNew, onOpenRecent }: FilesScreenProps) {
+export function FilesScreen({ recentFiles, unsavedIds, onOpen, onNew, onOpenRecent }: FilesScreenProps) {
   const t = useStrings();
   const lang = useUiStore((s) => s.lang);
   const when = (at: number) =>
@@ -23,24 +23,33 @@ export function FilesScreen({ recentFiles, unsavedNames, onOpen, onNew, onOpenRe
 
   return (
     <main className="h-full flex flex-col ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)]">
-      <header className="flex items-center gap-[8px] ps-[20px] pe-[8px] pt-[max(8px,env(safe-area-inset-top))] pb-[8px] shrink-0">
-        <h1 className="flex-1 min-w-0 text-2xl font-extrabold break-words">{t.appName}</h1>
+      <header className="flex items-center gap-[8px] ps-[16px] pe-[8px] pt-[max(8px,env(safe-area-inset-top))] pb-[8px] shrink-0">
+        <h1 className="flex-1 min-w-0 min-h-[48px] flex items-center text-2xl leading-none font-extrabold break-words">
+          {t.appName}
+        </h1>
         <IconButton icon={Settings} label={t.settings} onClick={() => openSheet('settings')} />
       </header>
 
-      <section aria-labelledby="recent-title" className="flex-1 min-h-0 overflow-y-auto px-[12px]">
+      <section
+        aria-labelledby="recent-title"
+        className="flex-1 min-h-0 overflow-y-auto px-[12px] flex flex-col"
+      >
         <h2
           id="recent-title"
-          className="px-[8px] pb-[8px] text-sm font-bold text-stone-600 dark:text-stone-400"
+          className={`px-[8px] pb-[8px] text-sm font-bold text-stone-600 dark:text-stone-400 ${recentFiles.length === 0 ? 'sr-only' : ''}`}
         >
           {t.recent}
         </h2>
         {recentFiles.length === 0 ? (
-          <p className="px-[8px] py-[24px] text-stone-600 dark:text-stone-400">{t.noRecent}</p>
+          <div className="m-auto max-w-sm px-[8px] py-[24px] flex flex-col items-center gap-[8px] text-center text-stone-600 dark:text-stone-400">
+            <FileText aria-hidden="true" className="w-[48px] h-[48px]" />
+            <p className="text-lg font-extrabold">{t.noRecent}</p>
+            <p>{t.noRecentHow}</p>
+          </div>
         ) : (
           <ul className="grid gap-[8px] pb-[16px] grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))]">
             {recentFiles.map((file) => {
-              const unsaved = file.hasUnsavedEdits || unsavedNames.has(file.id);
+              const unsaved = file.hasUnsavedEdits || unsavedIds.has(file.id);
               return (
                 <li
                   key={file.id}
@@ -97,10 +106,13 @@ export function FilesScreen({ recentFiles, unsavedNames, onOpen, onNew, onOpenRe
         <button
           type="button"
           onClick={onNew}
+          aria-label={t.newFull}
           className={`flex-[1_1_8rem] max-w-md min-h-[52px] rounded-xl border-2 border-stone-300 dark:border-white/20 font-extrabold px-[12px] py-[8px] flex items-center justify-center gap-[8px] ${FOCUS}`}
         >
           <FilePlus2 aria-hidden="true" className="w-6 h-6" />
-          {t.newDoc}
+          <span data-tile-label className="whitespace-nowrap">
+            {t.newShort}
+          </span>
         </button>
       </div>
     </main>

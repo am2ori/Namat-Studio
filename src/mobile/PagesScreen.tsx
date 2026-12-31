@@ -227,13 +227,15 @@ export function PagesScreen({
             <>
               <TileButton
                 icon={RotateCw}
-                label={t.rotateRight}
+                label={t.rotateRightShort}
+                full={t.rotateRight}
                 disabled={!chosen.length}
                 onClick={() => each((p) => void pageOps.handleRotatePage(p, 90))}
               />
               <TileButton
                 icon={RotateCcw}
-                label={t.rotateLeft}
+                label={t.rotateLeftShort}
+                full={t.rotateLeft}
                 disabled={!chosen.length}
                 onClick={() => each((p) => void pageOps.handleRotatePage(p, -90))}
               />
@@ -291,7 +293,8 @@ export function PagesScreen({
             <>
               <TileButton
                 icon={CheckSquare}
-                label={t.select_}
+                label={t.selectShort}
+                full={t.select_}
                 onClick={() => setSelecting(true)}
                 className="max-w-[120px]"
               />

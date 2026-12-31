@@ -268,8 +268,10 @@ const SinglePageSheet = memo(function SinglePageSheet({
   onPageContextMenu,
   registerPageRef,
   lang,
-  touch,
+  touch: touchOptions,
 }: SinglePageSheetProps) {
+  // Only the phone apps have it: in the desktop's build everything that depends on it falls away.
+  const touch = __MOBILE__ ? touchOptions : undefined;
   const tx = TEXT[lang];
   const sheetContainerRef = useRef<HTMLDivElement | null>(null);
   const pdfCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -577,9 +579,9 @@ const SinglePageSheet = memo(function SinglePageSheet({
   };
 
   const handleOverlayPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    const tap = tapRef.current;
-    tapRef.current = null;
+    const tap = __MOBILE__ ? tapRef.current : null;
     if (tap) {
+      tapRef.current = null;
       if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12) placeTextOrNote(getNormalizedCoords(e));
       return;
     }
@@ -886,7 +888,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
         onPointerDown={handleOverlayPointerDown}
         onPointerMove={handleOverlayPointerMove}
         onPointerUp={handleOverlayPointerUp}
-        onPointerCancel={handleOverlayPointerCancel}
+        onPointerCancel={__MOBILE__ ? handleOverlayPointerCancel : undefined}
         className={`absolute inset-0 ${canSelectText ? 'pointer-events-none' : ''} ${getTouchAndCursorClass()}`}
       >
         {/* ==================== NATIVE INTERACTIVE ACROFORM FIELDS LAYER ==================== */}
@@ -1416,13 +1418,21 @@ const SinglePageSheet = memo(function SinglePageSheet({
                       origPoints: ann.points,
                     });
                   }}
-                  data-resize-handle
-                  className={`absolute rounded-full bg-blue-600 border-2 border-white shadow-lg flex items-center justify-center cursor-nwse-resize z-40 touch-none ${
-                    touch ? '-bottom-6 -right-6 w-12 h-12' : '-bottom-3 -right-3 w-7 h-7'
-                  }`}
+                  className={
+                    touch
+                      ? // under fingers: 48 pixels to press, 20 to see
+                        'absolute -bottom-6 -right-6 w-12 h-12 flex items-center justify-center z-40 touch-none'
+                      : 'absolute -bottom-3 -right-3 w-7 h-7 rounded-full bg-blue-600 border-2 border-white shadow-lg flex items-center justify-center cursor-nwse-resize z-40 touch-none'
+                  }
                   title={tx.resizeHandleTitle}
                 >
-                  <span className="w-2 h-2 rounded-full bg-white" />
+                  <span
+                    className={
+                      touch
+                        ? 'w-[20px] h-[20px] rounded-full bg-blue-600 border-2 border-white shadow'
+                        : 'w-2 h-2 rounded-full bg-white'
+                    }
+                  />
                 </div>
               )}
             </div>

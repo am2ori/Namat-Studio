@@ -6,6 +6,7 @@ Code: `src/mobile/`. Start: `src/mobile/main.tsx`, built by `vite.mobile.config.
 npm run dev:mobile          # in a browser; files come from the browser's own fallback
 npm run mobile:pictures     # pictures of the main screens in controls-report/mobile/ (not in git)
 npm run test:mobile         # builds, then tests/mobile/ (about 2 minutes)
+npm run check:mobile-page   # after build:mobile: no file input and none of the words in dist-mobile/
 ```
 
 ## What was decided, and why
@@ -18,9 +19,16 @@ npm run test:mobile         # builds, then tests/mobile/ (about 2 minutes)
   notes are placed when the finger is lifted, so that scrolling places nothing. While reading, marks cannot be moved.
 - **Wide or narrow** is decided by the window alone (`useLayout.ts`): at least 700 by 500 gets the page pictures at the
   side and sheets as a column beside the page.
-- **Going back** (`back.ts`): one list of what is open. **The native part must call `window.namatBack()`** on the back
-  gesture; `false` means that nothing is left to close and the app may be left. Going back to the files never closes a
-  document.
+- **Going back** (`back.ts`): one list of what is open. It is given to `getPlatform().mobile` (`onBack`,
+  `setCanGoBack`); Escape does the same with a keyboard. Going back to the files never closes a document.
+- **Pictures** come from `mobile.pickImage` where there is one.
+- A phone on its side (lower than 480, wider than high) has the tools beside the page.
+- The page number fades in the continuous view while nothing scrolls; a keyboard and a screen reader still reach it.
+- Once a pen was seen, the tool's settings offer "Draw with the finger".
+- The only addresses are the product's privacy and support pages (`links.ts`). **Those pages do not exist yet.** Nobody
+  is named as author: `src/version.ts` leaves author and website out of this build.
+- PDF.js has a file input in a tool the app does not use; `vite.mobile.config.ts` makes it a hidden field and fails the
+  build if PDF.js changes there.
 - A sheet ignores a click whose press did not begin on it: the tap that opens it would otherwise press something in it.
 - Saving says where the file went from the `SaveResult` of the platform (`overwrite`, `picker` with its name,
   `download`). The Android and iPhone adapters should return the same.
@@ -34,11 +42,16 @@ push sideways, no words cut off, axe (WCAG 2.1 AA and best practices) without fi
 Not measured: what lies on the page itself (form fields, links, marks) is as large as the document made it; fields can
 also be filled from "Form fields". File names are shortened in the top bar and shown whole elsewhere.
 
-`functions.spec.ts` uses every function and checks the result (saved files are read back). `gestures.spec.ts` uses real
-touch events. `words.spec.ts` looks for names of other systems in our own part of the build.
+`look.spec.ts` holds single rules of the look. `functions.spec.ts` uses every function and checks the result (saved files are read back). `gestures.spec.ts` uses real
+touch events. `words.spec.ts` looks for names of other systems in our own part of the build;
+`scripts/check-mobile-page.mjs` is the wider check of the whole page.
 
 ## Open, and not tried
 
+- **`npm run check:mobile-page` still fails**: four file inputs of the interface remain (open, image, merge, signature
+  picture). They go when `mobileNative.ts` is in this branch; tests and pictures then need a stand-in for the native
+  part, and `back`, `pickImage` and documents sent from other apps can be tried in the browser.
+- Signatures are still kept in the web view's storage, not with `NativeDocumentPlugin.keep`.
 - **Nothing was run on a phone or tablet**, only in Chromium with touch. Above all: a real pen and palm, the on-screen
   keyboard (`--kb` in `useLayout.ts`), safe areas and notches, long press on iPhone, text selection with its handles,
   screen readers (TalkBack, VoiceOver), and the system's large font (the test enlarges the root size instead).
@@ -47,5 +60,4 @@ touch events. `words.spec.ts` looks for names of other systems in our own part o
 - The picture and word checks do not look into libraries or licence texts: PDF.js names "Windows" three times. That is
   for the store gate.
 - Turning or copying several chosen pages is one undo step for each page.
-- Support and "About" link to the developer's page; the store's support address is still open (plan, section 9).
-- The native part does not exist yet: opening, saving in place, sharing and printing are the browser's here.
+- The native part is not in this branch yet: opening, saving in place, sharing and printing are the browser's here.

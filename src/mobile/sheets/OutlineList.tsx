@@ -34,8 +34,8 @@ export function OutlineList({
             disabled={entry.pageNumber === null}
             aria-current={entry === current ? 'location' : undefined}
             onClick={() => entry.pageNumber !== null && onJump(entry.pageNumber)}
-            style={{ paddingInlineStart: 12 + depth * 16 }}
-            className={`w-full min-h-[48px] rounded-xl pe-[12px] py-[6px] flex items-center gap-[8px] text-start disabled:opacity-50 ${entry === current ? 'bg-rose-100 dark:bg-rose-950 font-extrabold' : 'font-bold'}`}
+            style={{ paddingInlineStart: depth * 16 }}
+            className={`w-full min-h-[48px] rounded-xl py-[6px] flex items-center gap-[8px] text-start disabled:opacity-50 ${entry === current ? 'bg-rose-100 dark:bg-rose-950 font-extrabold' : 'font-bold'}`}
           >
             <span dir="auto" className="flex-1 min-w-0 break-words">
               {entry.title}

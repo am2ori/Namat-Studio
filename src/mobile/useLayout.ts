@@ -10,6 +10,10 @@ function subscribe(onChange: () => void) {
 
 export const useWideLayout = (): boolean => useSyncExternalStore(subscribe, isWide);
 
+/** A phone on its side: too low for bars above and below, so the tools stand beside the page. */
+const isShort = () => window.innerHeight < 480 && window.innerWidth > window.innerHeight;
+export const useShortLayout = (): boolean => useSyncExternalStore(subscribe, isShort);
+
 /**
  * How much of the window the on-screen keyboard covers, as the CSS variable `--kb`, so that sheets and bars stay
  * above it where the window itself does not shrink (iPhone, iPad).

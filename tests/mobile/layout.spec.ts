@@ -16,7 +16,7 @@ type Words = [string, string];
 
 async function screens(page: Page, lang: Lang, check: (state: string) => Promise<void>) {
   const press = (w: Words) => button(page, w[0], w[1], lang).click();
-  const back = () => page.evaluate(() => window.namatBack!());
+  const back = () => page.keyboard.press('Escape');
   const close = async () => {
     while ((await page.getByRole('dialog').count()) > 0) await back();
   };
@@ -63,7 +63,8 @@ async function screens(page: Page, lang: Lang, check: (state: string) => Promise
   }
   await close();
 
-  await page.getByTestId('page-chip').click();
+  await page.getByTestId('page-chip').focus(); // faded while nothing scrolls, there for a keyboard
+  await page.keyboard.press('Enter');
   await check('go to page');
   await close();
   await page.getByRole('heading', { level: 1 }).getByRole('button').click();
@@ -94,7 +95,7 @@ async function screens(page: Page, lang: Lang, check: (state: string) => Promise
   await check('chosen mark');
   await press(['تم', 'Done']);
 
-  await press(['تعبئة وتوقيع', 'Fill & sign']);
+  await press(['توقيع وتعبئة', 'Fill & sign']);
   await check('fill tools');
   await press(['توقيع', 'Signature']);
   await check('signature');
@@ -133,6 +134,9 @@ async function screens(page: Page, lang: Lang, check: (state: string) => Promise
   await check('recent file');
   await close();
 }
+
+// Without motion nothing is caught half faded in the middle of a check.
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 for (const lang of LANGS) {
   for (const size of SIZES) {

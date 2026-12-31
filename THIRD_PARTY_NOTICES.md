@@ -13,10 +13,13 @@ assets that are copied into the app (`public/pdfjs/`), next to the copied files.
 | [Zustand](https://github.com/pmndrs/zustand)                                                 | 5.1.x   | MIT               | UI state store                               |
 | [Tauri v2](https://github.com/tauri-apps/tauri) (`src-tauri/`, desktop builds)               | 2.x     | Apache-2.0 OR MIT | Native Windows, macOS & Linux desktop shell  |
 
-## PDF.js is used with one change
+## PDF.js is used with changes
 
 The worker of PDF.js (`build/pdf.worker.min.mjs`) is changed in one place while the app is built: the letters of one Arabic
 glyph keep their order when text is read. The change is `scripts/pdfjs-worker.mjs`, and the built file says so at its top.
+
+In the Android and iPhone/iPad apps one line more is changed while the page is built (`vite.mobile.config.ts`): the file
+input of PDF.js's stamp editor, which the app does not use, is made a hidden field.
 
 ## Assets copied from PDF.js into the app
 

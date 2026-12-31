@@ -49,9 +49,12 @@ export async function start(page: Page, lang: Lang, fontScale = 1) {
 }
 
 export async function openSample(page: Page, lang: Lang, samples: Record<Lang, Buffer>, name?: string) {
+  const file = name ?? SAMPLE_NAME[lang];
   await page
     .getByTestId('open-input')
-    .setInputFiles({ name: name ?? SAMPLE_NAME[lang], mimeType: 'application/pdf', buffer: samples[lang] });
+    .setInputFiles({ name: file, mimeType: 'application/pdf', buffer: samples[lang] });
+  // This document, not one that was open before.
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(file.replace(/\.pdf$/i, ''));
   await page.getByTestId('page-chip').waitFor();
   await drawn(page);
 }
