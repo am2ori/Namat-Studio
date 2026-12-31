@@ -59,6 +59,8 @@ export async function installNative(page) {
     goneAfter: Infinity,
     /** How copies were read: whole, or in parts. */
     reads: { whole: 0, parts: 0, bytes: 0 },
+    /** Pieces of documents that the page handed over. */
+    appended: 0,
     /** Copies the page still holds. */
     held: () => copies.size,
     /** The process that drew the page was ended and the page loads anew: the app deletes the copies it had. */
@@ -128,7 +130,17 @@ export async function installNative(page) {
       stages.set(stage, []);
       return { stage };
     },
-    appendStage: ({ stage, base64 }) => void stages.get(stage).push(Buffer.from(base64, 'base64')),
+    appendStage: ({ stage, base64 }) => {
+      phone.appended += 1;
+      stages.get(stage).push(Buffer.from(base64, 'base64'));
+    },
+    stageCopy: ({ url }) => {
+      const body = copies.get(url.split('/').pop());
+      if (!body) throw Object.assign(new Error('NO_COPY'), { code: 'NO_COPY' });
+      const stage = `stage:${++count}`;
+      stages.set(stage, [body]);
+      return { stage };
+    },
     dropStage: ({ stage }) => void stages.delete(stage),
     overwrite: ({ stage, ref }) => {
       const document = documents.get(ref);

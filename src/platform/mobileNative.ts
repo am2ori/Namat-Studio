@@ -3,7 +3,7 @@
  * One implementation for both systems.
  */
 
-import { readPart, readWhole, type NativeContent } from '../services/nativeCopy';
+import { fingerprintOfCopy, readPart, readWhole, type NativeContent } from '../services/nativeCopy';
 import { requestConfirm } from './confirmHost';
 import type { NativeDocument, NativeDocumentPlugin } from './nativeDocument';
 import type {
@@ -116,9 +116,9 @@ export class MobileNativePlatform implements PlatformAdapter {
     keep: (key, value) => this.native.keep({ key, value }),
     kept: async (key) => (await this.native.kept({ key })).value,
     drafts: {
-      keep: (id, meta, bytes) =>
-        bytes
-          ? this.withStage(bytes, (stage) => this.native.keepDraft({ stage, id, meta }))
+      keep: (id, meta, content) =>
+        content
+          ? this.withStageOf(content, (stage) => this.native.keepDraft({ stage, id, meta }))
           : this.native.keepDraft({ id, meta }),
       drop: (ids) => this.native.dropDrafts({ ids }),
       list: async () => (await this.native.drafts()).drafts.map(({ id, meta }) => ({ id, meta })),
@@ -158,7 +158,7 @@ export class MobileNativePlatform implements PlatformAdapter {
     fingerprintOf: async (ref) => {
       const { size, sha256, url } = await this.reached(ref);
       await this.release(url);
-      return `${size}-${sha256.slice(0, 12)}`;
+      return fingerprintOfCopy({ size, sha256 });
     },
     forgetFiles: (refs) => this.native.forget({ refs }),
   };
@@ -201,6 +201,36 @@ export class MobileNativePlatform implements PlatformAdapter {
     return opened;
   }
 
+  /**
+   * A stage with this content. Of a copy the native side has, it makes one by itself; where it cannot (an app without
+   * that call yet, or the copy is gone) the content goes through the page.
+   */
+  private async withStageOf<T>(
+    content: Uint8Array | NativeContent,
+    job: (stage: string) => Promise<T>
+  ): Promise<T> {
+    if (content instanceof Uint8Array) return this.withStage(content, job);
+    let stage: string;
+    try {
+      ({ stage } = await this.native.stageCopy({ url: content.url }));
+    } catch (err) {
+      const code = (err as { code?: unknown } | null)?.code;
+      if (code !== 'UNIMPLEMENTED' && code !== 'NO_COPY') throw err;
+      return this.withStage(await readWhole(content), job);
+    }
+    try {
+      return await job(stage);
+    } finally {
+      await this.drop(stage);
+    }
+  }
+
+  private async drop(stage: string): Promise<void> {
+    await this.native
+      .dropStage({ stage })
+      .catch((err: unknown) => console.warn('Could not drop a stage:', err));
+  }
+
   /** Hands the bytes to the native side as a stage, and drops the stage whatever happens. */
   private async withStage<T>(bytes: Uint8Array, job: (stage: string) => Promise<T>): Promise<T> {
     const { stage } = await this.native.beginStage({ size: bytes.length });
@@ -210,9 +240,7 @@ export class MobileNativePlatform implements PlatformAdapter {
       }
       return await job(stage);
     } finally {
-      await this.native
-        .dropStage({ stage })
-        .catch((err: unknown) => console.warn('Could not drop a stage:', err));
+      await this.drop(stage);
     }
   }
 
