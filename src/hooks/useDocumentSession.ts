@@ -848,7 +848,8 @@ export function useDocumentSession() {
     }
     // A save that was not confirmed before the app closed, and that is in the file now, was ours.
     const arrived = __MOBILE__ && Boolean(fingerprint) && kept?.unconfirmedSave?.fingerprint === fingerprint;
-    if (arrived && kept?.unconfirmedSave?.untouched) kept = undefined;
+    const confirmed = arrived && Boolean(kept?.unconfirmedSave?.untouched);
+    if (confirmed) kept = undefined;
     // An entry without a copy of its own has its edits for the file itself.
     const keptBytes: PdfContent | undefined = stored ?? (file.lasting ? file.bytes : undefined);
     if (kept && keptBytes) {
@@ -890,6 +891,7 @@ export function useDocumentSession() {
       recentId: await ownEntry(options.recentId),
       diskFingerprint: fingerprint,
     });
+    if (__MOBILE__ && confirmed) showToast(lang === 'ar' ? 'تأكد الحفظ' : 'The save is confirmed');
   };
 
   // Reopen a file from Recent Files list
@@ -1153,9 +1155,12 @@ export function useDocumentSession() {
     ]
   );
 
-  /** A save was handed over and not confirmed: kept with the tab and, at once, with its entry. */
+  /**
+   * What is being written over the file, or was and is not confirmed: kept with the tab and, at once, with its entry, so
+   * that it is known as our own also after the page was ended. Undefined takes it back.
+   */
   const noteUnconfirmedSave = useCallback(
-    async (tabId: string, unconfirmedSave: NonNullable<OpenPdfDocumentTab['unconfirmedSave']>) => {
+    async (tabId: string, unconfirmedSave: OpenPdfDocumentTab['unconfirmedSave']) => {
       flushSync(() =>
         setOpenDocs((prev) => prev.map((d) => (d.id === tabId ? { ...d, unconfirmedSave } : d)))
       );

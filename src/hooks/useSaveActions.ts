@@ -213,6 +213,16 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
       if (answer === null) return null;
       if (answer === 'new') where = 'new';
     }
+    // Phones: the page may be ended while the app writes, and the app then finishes alone. What is handed over is noted
+    // with the entry first, so that the file is known as our own when it is opened again.
+    const noted = __MOBILE__ && where === 'original' && Boolean(tab.desktopFilePath);
+    let fingerprint: string | undefined;
+    const before = tab.unconfirmedSave;
+    const takeBack = () => (noted ? noteUnconfirmedSave(tab.id, before) : Promise.resolve());
+    if (noted) {
+      fingerprint = await fingerprintBytes(bytes);
+      await noteUnconfirmedSave(tab.id, { fingerprint, signature: editSignature(written) });
+    }
     let result: SaveResult;
     try {
       result =
@@ -220,14 +230,11 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
           ? await platform.saveOverwrite(bytes, sourceOf(tab), tab.fileName)
           : await platform.saveAs(bytes, tab.fileName, sourceOf(tab));
     } catch (err) {
-      if (__MOBILE__ && where === 'original' && (err as { code?: unknown } | null)?.code === 'UNCONFIRMED') {
-        await noteUnconfirmedSave(tab.id, {
-          fingerprint: await fingerprintBytes(bytes),
-          signature: editSignature(written),
-        });
-      }
+      // Not confirmed yet: it may still arrive. Any other refusal: nothing is on its way.
+      if ((err as { code?: unknown } | null)?.code !== 'UNCONFIRMED') await takeBack();
       throw err;
     }
+    if (result.status !== 'saved') await takeBack();
     if (result.status === 'not-writable') {
       showToast(
         __MOBILE__
@@ -249,7 +256,10 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
         fileName: result.how === 'picker' ? result.name : undefined,
         desktopFilePath: result.fullPath,
         fileHandle: result.handle,
-        diskFingerprint: (result.fullPath ?? tab.desktopFilePath) ? await fingerprintBytes(bytes) : undefined,
+        diskFingerprint:
+          (result.fullPath ?? tab.desktopFilePath)
+            ? (fingerprint ?? (await fingerprintBytes(bytes)))
+            : undefined,
         contentInFile: result.lasting ? versionOf(written.pdfBytes) : undefined,
       },
       tab.password ? bytes : undefined
@@ -445,11 +455,11 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
   ): Promise<CompressionSummary | null> =>
     run({ log: 'Compress export', ar: 'تعذّر ضغط الملف', en: 'Could not compress the file' }, async (tab) => {
       const finalBytes = await buildVerifiedPdfBytes(tab, 'flattened');
-      const [{ compressPdfBytes }, { browserRasterizer }] = await Promise.all([
-        import('../services/compressPdf'),
+      const [{ compressInWriter }, { browserRasterizer }] = await Promise.all([
+        loadWriterHost(),
         import('../platform/imageRaster'),
       ]);
-      const result = await compressPdfBytes(finalBytes, level, browserRasterizer, onProgress);
+      const result = await compressInWriter(finalBytes, level, { rasterize: browserRasterizer, onProgress });
       const summary: CompressionSummary = {
         before: result.before,
         after: result.after,
