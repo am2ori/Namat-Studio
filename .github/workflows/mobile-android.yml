@@ -287,12 +287,13 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: mobile/android/ci/measure.sh
+      # also when the job ran out of time: the log is written as the measuring goes
       - name: Measurements
-        if: success() || failure()
+        if: always()
         run: |
-          { echo "### ${{ matrix.ram }} MB"; echo '```'; cat mobile/android/ci-results/measure.txt || echo 'nothing measured'; cat mobile/android/ci-results/probe.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### ${{ matrix.ram }} MB"; echo '```'; cat mobile/android/ci-results/measure.txt || grep NAMAT-MEASURE mobile/android/ci-results/logcat.txt || echo 'nothing measured'; cat mobile/android/ci-results/probe.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
-        if: success() || failure()
+        if: always()
         with:
           name: android-measure-${{ matrix.ram }}
           path: mobile/android/ci-results/

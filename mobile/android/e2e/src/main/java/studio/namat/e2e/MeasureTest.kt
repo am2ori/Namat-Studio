@@ -144,17 +144,30 @@ class MeasureTest {
             phone.watchWarnings()
             val saving = SystemClock.uptimeMillis()
             var pageEnded = false
+            var said = 0L
+            var looked = 0L
             peakSave = measuring {
                 phone.ctrl(KeyEvent.KEYCODE_S)
                 // The app's own sign on the screen. Nothing reads the file meanwhile: that would load the disk it is
                 // being written to, and what a command hands over of a file still growing can be all of it.
-                phone.until("$name is saved", 900_000) {
+                phone.until("$name is saved", 420_000) {
                     check(phone.processOf(APP) == app) { "the app was ended" }
                     pageEnded = phone.drawingProcesses() != drawing
                     if (!pageEnded) {
                         check(!phone.saysItFailed()) { "the app says it could not save it" }
                     }
-                    pageEnded || phone.sees(Words.SAVED_IN_PLACE, 0)
+                    var seen = pageEnded || phone.sees(Words.SAVED_IN_PLACE, 0)
+                    // The sign can be missed or not come: once the plugin has logged the save, half a minute is given,
+                    // and the figures then say that the sign was not seen. Better than waiting out every round.
+                    if (!seen && SystemClock.uptimeMillis() - looked > 2_000) {
+                        looked = SystemClock.uptimeMillis()
+                        if (said == 0L && "saved: " in phone.pluginLog()) said = looked
+                        if (said != 0L && looked - said > 30_000) {
+                            outcome = "saved by the log, THE SIGN ON THE SCREEN WAS NOT SEEN"
+                            seen = true
+                        }
+                    }
+                    seen
                 }
             }
             if (pageEnded) error(afterThePageEnded(name, before))
