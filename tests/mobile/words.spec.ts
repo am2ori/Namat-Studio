@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test';
 const BANNED =
   /Windows|Android|iPhone|iPad|macOS|Linux|desktop suite|ويندوز|أندرويد|آيفون|سطح المكتب|سطح مكتب/gi;
 /** Code and licence texts of others, not words the app says: the store gate judges those on the finished packages. */
-const OF_OTHERS = /^(vendor-|Licences-)/;
+const OF_OTHERS = /^(vendor-(pdfjs|pdflib|react|icons)|Licences)-/;
 
 test('no words about other systems in our own part of the build', () => {
   const dir = path.resolve(import.meta.dirname, '../../dist-mobile');

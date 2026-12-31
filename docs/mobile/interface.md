@@ -21,7 +21,9 @@ npm run check:mobile-page   # after build:mobile: no file input and none of the 
   side and sheets as a column beside the page.
 - **Going back** (`back.ts`): one list of what is open. It is given to `getPlatform().mobile` (`onBack`,
   `setCanGoBack`); Escape does the same with a keyboard. Going back to the files never closes a document.
-- **Pictures** come from `mobile.pickImage` where there is one.
+- **Pictures** come from `mobile.pickImage`; PDF files, also those merged in, from `openFiles`. File fields exist only in
+  the development server (`import.meta.env.DEV`).
+- Several chosen pages are turned, copied or deleted in one undo step (`usePageBatch.ts`).
 - A phone on its side (lower than 480, wider than high) has the tools beside the page.
 - The page number fades in the continuous view while nothing scrolls; a keyboard and a screen reader still reach it.
 - Once a pen was seen, the tool's settings offer "Draw with the finger".
@@ -48,9 +50,10 @@ touch events. `words.spec.ts` looks for names of other systems in our own part o
 
 ## Open, and not tried
 
-- **`npm run check:mobile-page` still fails**: four file inputs of the interface remain (open, image, merge, signature
-  picture). They go when `mobileNative.ts` is in this branch; tests and pictures then need a stand-in for the native
-  part, and `back`, `pickImage` and documents sent from other apps can be tried in the browser.
+- **The page has no file field** (`npm run check:mobile-page` passes). Until `mobileNative.ts` is in the branch there is
+  no `mobile` shell: **in this state the apps cannot open a file where the web view has no picker of its own, and
+  pictures (image on a page, signature picture) are not offered at all, so they are not tested.** Then tests and pictures
+  get a stand-in for the native part instead of the stand-in for the browser's picker in `tests/mobile/helpers.ts`.
 - Signatures are still kept in the web view's storage, not with `NativeDocumentPlugin.keep`.
 - **Nothing was run on a phone or tablet**, only in Chromium with touch. Above all: a real pen and palm, the on-screen
   keyboard (`--kb` in `useLayout.ts`), safe areas and notches, long press on iPhone, text selection with its handles,
@@ -59,5 +62,4 @@ touch events. `words.spec.ts` looks for names of other systems in our own part o
 - Under fingers a pinch starts to count after two fingers moved apart by 24 px while a drawing tool is chosen.
 - The picture and word checks do not look into libraries or licence texts: PDF.js names "Windows" three times. That is
   for the store gate.
-- Turning or copying several chosen pages is one undo step for each page.
 - The native part is not in this branch yet: opening, saving in place, sharing and printing are the browser's here.

@@ -22,8 +22,11 @@ import type { DocumentSession } from '../hooks/useDocumentSession';
 import type { usePageOperations } from '../hooks/usePageOperations';
 import type { useAnnotationActions } from '../hooks/useAnnotationActions';
 import { canRedo, canUndo } from '../state/history';
+import { getPlatform } from '../platform';
+import { showToast } from '../state/uiStore';
 import { useLayer } from './back';
 import { FOCUS, IconButton, TileButton } from './ui';
+import { usePageBatch } from './usePageBatch';
 import { useStrings } from './strings';
 
 export interface PagesScreenProps {
@@ -44,6 +47,7 @@ export function PagesScreen({
   onDone,
 }: PagesScreenProps) {
   const t = useStrings();
+  const batch = usePageBatch(session, annotationOps.recordHistory);
   const { totalPages, currentPage } = session;
   const [selecting, setSelecting] = useState(false);
   const [chosen, setChosen] = useState<number[]>([]);
@@ -113,9 +117,18 @@ export function PagesScreen({
     setDrag(null);
   };
 
-  const each = (run: (page: number) => void, order: 'up' | 'down' = 'up') =>
-    (order === 'up' ? chosen : [...chosen].reverse()).forEach(run);
   const one = chosen.length === 1 ? chosen[0] : null;
+  const merge = async () => {
+    try {
+      const picked = await getPlatform().openFiles();
+      // Without a picker of its own (only the development server) the field beside the button is used.
+      if (picked === 'unsupported' || picked.length === 0) return;
+      await pageOps.handleMergeFiles(picked.map((f) => new File([f.bytes], f.name)));
+    } catch (err) {
+      console.error('Open dialog error:', err);
+      showToast(t.openFailed, 'problem');
+    }
+  };
   const move1 = (from: number, to: number) => {
     setChosen([to]);
     void pageOps.handleMovePage(from, to);
@@ -230,20 +243,20 @@ export function PagesScreen({
                 label={t.rotateRightShort}
                 full={t.rotateRight}
                 disabled={!chosen.length}
-                onClick={() => each((p) => void pageOps.handleRotatePage(p, 90))}
+                onClick={() => void batch.rotate(chosen, 90)}
               />
               <TileButton
                 icon={RotateCcw}
                 label={t.rotateLeftShort}
                 full={t.rotateLeft}
                 disabled={!chosen.length}
-                onClick={() => each((p) => void pageOps.handleRotatePage(p, -90))}
+                onClick={() => void batch.rotate(chosen, -90)}
               />
               <TileButton
                 icon={Copy}
                 label={t.duplicate}
                 disabled={!chosen.length}
-                onClick={() => each((p) => void pageOps.handleDuplicatePage(p), 'down')}
+                onClick={() => void batch.duplicate(chosen)}
               />
               <TileButton
                 icon={MoveRight}
@@ -275,7 +288,7 @@ export function PagesScreen({
                 icon={Trash2}
                 label={t.delete}
                 disabled={!chosen.length || chosen.length >= totalPages}
-                onClick={() => each((p) => void pageOps.handleDeletePage(p), 'down')}
+                onClick={() => void batch.remove(chosen)}
                 className="text-rose-700 dark:text-rose-300"
               />
               <TileButton
@@ -304,11 +317,13 @@ export function PagesScreen({
                 onClick={() => void pageOps.handleInsertBlankPage(totalPages)}
                 className="max-w-[120px]"
               />
-              <label
-                className={`relative flex-1 basis-[3.5rem] min-w-[56px] max-w-[120px] min-h-[56px] rounded-xl px-[2px] py-[4px] flex flex-col items-center justify-center gap-[2px] text-xs font-bold text-center cursor-pointer focus-within:outline focus-within:outline-[3px] focus-within:outline-rose-600`}
-              >
-                <FilePlus2 aria-hidden="true" className="w-6 h-6" />
-                <span>{t.merge}</span>
+              <TileButton
+                icon={FilePlus2}
+                label={t.merge}
+                onClick={() => void merge()}
+                className="max-w-[120px]"
+              />
+              {import.meta.env.DEV && (
                 <input
                   type="file"
                   accept="application/pdf"
@@ -318,9 +333,8 @@ export function PagesScreen({
                     if (e.target.files?.length) void pageOps.handleMergeFiles(e.target.files);
                     e.target.value = '';
                   }}
-                  className="absolute inset-0 opacity-0 cursor-pointer"
                 />
-              </label>
+              )}
               <TileButton
                 icon={RotateCw}
                 label={t.rotateAll}

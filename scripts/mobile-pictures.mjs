@@ -1,6 +1,6 @@
 // Pictures of the main screens of the phone and tablet interface: `npm run mobile:pictures` writes them to
 // controls-report/mobile/ (not in git). It builds the phone interface, serves it and uses it as a person would.
-/* global document -- used inside the page */
+/* global document, window -- used inside the page */
 import { mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium } from '@playwright/test';
@@ -65,9 +65,19 @@ async function start(lang, theme, size) {
 }
 
 const open = async (page, lang) => {
-  await page
-    .getByTestId('open-input')
-    .setInputFiles({ name: SAMPLE_NAME[lang], mimeType: 'application/pdf', buffer: samples[lang] });
+  // The page has no file field: the picker is stood in for.
+  await page.evaluate(
+    ([name, base64]) => {
+      window.showOpenFilePicker = async () => {
+        const file = new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], name, {
+          type: 'application/pdf',
+        });
+        return [{ name, getFile: async () => file }];
+      };
+    },
+    [SAMPLE_NAME[lang], samples[lang].toString('base64')]
+  );
+  await button(page, lang === 'ar' ? 'فتح ملف' : 'Open a file').click();
   await page.getByTestId('page-chip').waitFor();
   await drawn(page);
 };

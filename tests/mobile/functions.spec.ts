@@ -2,7 +2,20 @@
 import fs from 'node:fs';
 import type { Page } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
-import { button, drawn, expect, inArea, marks, openSample, start, test, touch, type Lang } from './helpers';
+import {
+  button,
+  choose,
+  drawn,
+  expect,
+  inArea,
+  marks,
+  openFiles,
+  openSample,
+  start,
+  test,
+  touch,
+  type Lang,
+} from './helpers';
 
 const lang: Lang = 'en';
 const press = (page: Page, name: string) => button(page, name, name, lang).click();
@@ -26,11 +39,8 @@ async function drawBox(page: Page, from = [0.3, 0.4], to = [0.7, 0.6]) {
 
 test('open by touch, a blank document, recent files', async ({ page, samples }) => {
   await start(page, lang);
-  const [chooser] = await Promise.all([
-    page.waitForEvent('filechooser'),
-    button(page, '', 'Open a file', lang).tap(),
-  ]);
-  await chooser.setFiles({ name: 'minutes.pdf', mimeType: 'application/pdf', buffer: samples.en });
+  await choose(page, [{ name: 'minutes.pdf', bytes: samples.en }]);
+  await button(page, '', 'Open a file', lang).tap();
   await drawn(page);
   await expect(page.getByTestId('page-chip')).toContainText('1 / 4');
 
@@ -192,9 +202,7 @@ test('comment tools, the chosen mark, undo, save and open again', async ({ page,
   await toast(page, /Downloads folder/);
   await expect(saveState(page)).toHaveText('Nothing to save');
   expect(await pageCount(saved.bytes)).toBe(4);
-  await page
-    .getByTestId('open-input')
-    .setInputFiles({ name: 'again.pdf', mimeType: 'application/pdf', buffer: saved.bytes });
+  await openFiles(page, lang, [{ name: 'again.pdf', bytes: saved.bytes }]);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('again');
   await drawn(page);
   await expect(marks(page)).toHaveCount(count);
@@ -229,26 +237,20 @@ test('fill and sign: signature, stamps, picture, marks, form fields', async ({ p
   await press(page, 'Signature');
   await press(page, 'Delete saved signature 1');
   await expect(page.getByRole('list', { name: 'Saved signatures' }).getByRole('listitem')).toHaveCount(1);
-  await press(page, 'Picture');
-  const picture = fs.readFileSync('public/icon-192.png');
-  await page
-    .getByRole('dialog')
-    .locator('input[type=file]')
-    .setInputFiles({ name: 'sign.png', mimeType: 'image/png', buffer: picture });
-  await expect(marks(page)).toHaveCount(4);
+  // Pictures come from the native part's picker, which is not here: neither way to a picture is offered.
+  await expect(button(page, '', 'Picture', lang)).toHaveCount(0);
+  await press(page, 'Close');
+  await expect(button(page, '', 'Image', lang)).toHaveCount(0);
 
   await press(page, 'Stamp');
   await page.getByRole('button', { name: /APPROVED/ }).click();
-  await expect(marks(page)).toHaveCount(5);
+  await expect(marks(page)).toHaveCount(4);
   await press(page, 'Stamp');
   await page.getByLabel('Title').fill('Seen');
   await press(page, 'Place stamp');
-  await expect(marks(page)).toHaveCount(6);
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press(page, 'Image')]);
-  await chooser.setFiles({ name: 'p.png', mimeType: 'image/png', buffer: picture });
-  await expect(marks(page)).toHaveCount(7);
+  await expect(marks(page)).toHaveCount(5);
   for (const name of ['Check mark', 'Cross mark', 'Date']) await press(page, name);
-  await expect(marks(page)).toHaveCount(10);
+  await expect(marks(page)).toHaveCount(8);
   await expect(page.getByTestId('reading-area')).toContainText('✓');
   await press(page, 'Done');
 
@@ -313,9 +315,8 @@ test('pages: select, turn, copy, move, delete, add, merge, extract, drag', async
   await press(page, 'End selecting');
   await press(page, 'Undo');
   await expect(cards).toHaveCount(5);
-  await page
-    .locator('input[type=file][aria-label="Merge a file"]')
-    .setInputFiles({ name: 'more.pdf', mimeType: 'application/pdf', buffer: samples.en });
+  await choose(page, [{ name: 'more.pdf', bytes: samples.en }]);
+  await press(page, 'Merge a file');
   await expect(cards).toHaveCount(9);
   await press(page, 'Rotate all');
   await expect(page.getByTestId('toast')).toContainText(/Rotated all/);
@@ -439,7 +440,8 @@ test('several documents: switch, close, and nothing unsaved is lost', async ({ p
 
 test('a file with a password', async ({ page }) => {
   await start(page, lang);
-  await page.getByTestId('open-input').setInputFiles('tests/fixtures/password-protected.pdf');
+  const locked = fs.readFileSync('tests/fixtures/password-protected.pdf');
+  await openFiles(page, lang, [{ name: 'password-protected.pdf', bytes: locked }]);
   const dialog = page.getByTestId('password-modal');
   await dialog.getByTestId('password-input').fill('wrong');
   await dialog.getByTestId('password-submit').click();
@@ -545,4 +547,49 @@ test('the sample document, a mouse on the page, and focus into and out of sheets
   const at = await inArea(page, 0.9, 0.5);
   await page.mouse.click(at.x, at.y, { button: 'right' });
   await expect(page.getByRole('dialog', { name: 'Options for this place' })).toBeVisible();
+});
+
+test('turning, copying and deleting several pages are one undo step each', async ({ page, samples }) => {
+  await start(page, lang);
+  await openSample(page, lang, samples);
+  await press(page, 'Fill & sign');
+  await press(page, 'Check mark'); // a mark on page 1, which has to stay with its page
+  await press(page, 'Done');
+  await press(page, 'Pages');
+  const cards = page.locator('[data-page-card]');
+  const lying = () =>
+    cards
+      .locator('img')
+      .evaluateAll((all) =>
+        all
+          .map((i) =>
+            (i as HTMLImageElement).naturalWidth > (i as HTMLImageElement).naturalHeight ? 'w' : 'h'
+          )
+          .join('')
+      );
+  await expect.poll(lying).toBe('hhhh');
+  await press(page, 'Select pages');
+  await button(page, '', 'Page 2', lang).click();
+  await button(page, '', 'Page 3', lang).click();
+
+  await press(page, 'Turn right');
+  await expect.poll(lying).toBe('hwwh');
+  await press(page, 'Undo');
+  await expect.poll(lying).toBe('hhhh');
+  await expect(button(page, '', 'Undo', lang)).toBeEnabled(); // only the mark is left to undo
+
+  await press(page, 'Duplicate');
+  await expect(cards).toHaveCount(6);
+  await press(page, 'Undo');
+  await expect(cards).toHaveCount(4);
+
+  await button(page, '', 'Page 2', lang).click();
+  await button(page, '', 'Page 3', lang).click();
+  await press(page, 'Delete');
+  await expect(cards).toHaveCount(2);
+  await press(page, 'Undo');
+  await expect(cards).toHaveCount(4);
+  // The next undo takes back the mark: no half-done step lay between.
+  await press(page, 'Undo');
+  await expect(button(page, '', 'Undo', lang)).toBeDisabled();
 });
