@@ -36,7 +36,9 @@ export async function checkScreen(page: Page, state: string) {
     };
 
     const controls = [
-      ...root.querySelectorAll('button, a[href], input, select, textarea, [role="switch"], label:has(input[type=file])'),
+      ...root.querySelectorAll(
+        'button, a[href], input, select, textarea, [role="switch"], label:has(input[type=file])'
+      ),
     ].filter(
       (el) =>
         shown(el) &&
@@ -73,7 +75,10 @@ export async function checkScreen(page: Page, state: string) {
     }
     // No word is cut off. The name of a document is shortened on purpose, and can be read where documents are listed.
     for (const el of root.querySelectorAll<HTMLElement>('*')) {
-      if (!shown(el) || el.closest('[data-page-number], .sr-only, pre, input, textarea, select, [data-may-shorten]'))
+      if (
+        !shown(el) ||
+        el.closest('[data-page-number], .sr-only, pre, input, textarea, select, [data-may-shorten]')
+      )
         continue;
       const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
       if (!own) continue;
@@ -85,7 +90,8 @@ export async function checkScreen(page: Page, state: string) {
         if (s.overflowX === 'visible') continue;
         if (/auto|scroll/.test(s.overflowX + s.overflowY)) break;
         const box = e.getBoundingClientRect();
-        if (text.left < box.left - 1 || text.right > box.right + 1) found.push(`words cut off: ${describe(el)}`);
+        if (text.left < box.left - 1 || text.right > box.right + 1)
+          found.push(`words cut off: ${describe(el)}`);
       }
       if (text.left < -1 || text.right > vw + 1) found.push(`words outside the window: ${describe(el)}`);
     }

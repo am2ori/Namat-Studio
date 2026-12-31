@@ -88,7 +88,9 @@ async function screens(page: Page, lang: Lang, check: (state: string) => Promise
   await page.mouse.down();
   await page.mouse.move(to.x, to.y, { steps: 4 });
   await page.mouse.up();
-  await page.getByRole('toolbar', { name: lang === 'ar' ? 'خيارات العنصر المحدد' : 'Options of the chosen item' }).waitFor();
+  await page
+    .getByRole('toolbar', { name: lang === 'ar' ? 'خيارات العنصر المحدد' : 'Options of the chosen item' })
+    .waitFor();
   await check('chosen mark');
   await press(['تم', 'Done']);
 
