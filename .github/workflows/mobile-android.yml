@@ -29,8 +29,8 @@ concurrency:
 
 jobs:
   build:
-    # "[android11]" in the commit message repeats only the trial on Android 11.
-    if: ${{ !contains(github.event.head_commit.message, '[android11]') }}
+    # "[newweb]" in the commit message runs only the trials with a newer web view on Android 10 and 11.
+    if: ${{ !contains(github.event.head_commit.message, '[newweb]') }}
     runs-on: ubuntu-latest
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
     timeout-minutes: 30
@@ -153,7 +153,7 @@ jobs:
           retention-days: 90
 
   emulator:
-    if: ${{ !contains(github.event.head_commit.message, '[android11]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[newweb]') }}
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
@@ -290,15 +290,21 @@ jobs:
           retention-days: 7
 
   newer-webview:
-    # Android 11's own web view is too old for the app. A trial with a current one; asked for like the measurements,
-    # or alone.
+    # The emulators of Android 10 and 11 come with a web view too old for the app, which phones of those versions do
+    # not keep. All the document tests with a current one; asked for like the measurements, or alone.
     if: >-
       github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[measure]') ||
-      contains(github.event.head_commit.message, '[android11]')
-    name: Android 11 with a newer web view
+      contains(github.event.head_commit.message, '[newweb]')
+    name: Android ${{ matrix.android }} with a newer web view
     runs-on: ubuntu-latest
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
-    timeout-minutes: 40
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { android: '10', api: '29' }
+          - { android: '11', api: '30' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -334,7 +340,7 @@ jobs:
         run: ./gradlew :app:assembleDebug :testsender:assembleDebug :e2e:assembleDebug --console=plain
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: '30'
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_4
@@ -350,6 +356,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success() || failure()
         with:
-          name: android-30-newer-webview
+          name: android-${{ matrix.api }}-newer-webview
           path: mobile/android/ci-results/
           retention-days: 7
