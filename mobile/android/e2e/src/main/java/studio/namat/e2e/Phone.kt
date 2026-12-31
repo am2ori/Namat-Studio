@@ -69,6 +69,18 @@ class Phone {
      * its own notes say. Null while the two colours are not both there.
      */
     fun photoIsUpright(): Boolean? {
+        val (red, blue) = photoColours() ?: return null
+        if (!red.found || !blue.found) return null
+        val width = maxOf(red.right, blue.right) - minOf(red.left, blue.left)
+        val height = maxOf(red.bottom, blue.bottom) - minOf(red.top, blue.top)
+        return red.bottom <= blue.top + 12 && height > width * 3 / 2
+    }
+
+    /** Any part of the test photo's upper half is on the screen. */
+    fun redIsSeen(): Boolean = photoColours()?.first?.found == true
+
+    /** Where the two colours of the test photo are on the screen. */
+    private fun photoColours(): Pair<Spot, Spot>? {
         val screen = instrumentation.uiAutomation.takeScreenshot() ?: return null
         val red = Spot()
         val blue = Spot()
@@ -82,10 +94,7 @@ class Phone {
             }
         }
         screen.recycle()
-        if (!red.found || !blue.found) return null
-        val width = maxOf(red.right, blue.right) - minOf(red.left, blue.left)
-        val height = maxOf(red.bottom, blue.bottom) - minOf(red.top, blue.top)
-        return red.bottom <= blue.top + 12 && height > width * 3 / 2
+        return red to blue
     }
 
     /**
@@ -192,13 +201,15 @@ class Phone {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name)
             put(MediaStore.Images.Media.MIME_TYPE, "image/heic")
+            // pending while it is written: at the end of that the system looks at the file, on Android 10 too
+            put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)!!
         context.assets.open("photo.heic").use { source ->
             context.contentResolver.openOutputStream(uri)!!.use { source.copyTo(it) }
         }
-        // as a camera does: without it Android 10 does not list the photo among the recent ones
-        shell("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/$name")
+        val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+        context.contentResolver.update(uri, done, null, null)
     }
 
     /** A document of the test sender, as it is on disk. */
