@@ -10,12 +10,8 @@ import {
   verifyPdfOutput,
 } from '../services/pdfEngine';
 import { parsePageRange } from '../services/pageRange';
-import {
-  formatFileSize,
-  percentSaved,
-  type CompressionLevel,
-  type CompressionSummary,
-} from '../services/compressPdf';
+import { formatFileSize, percentSaved } from '../services/fileSize';
+import { type CompressionLevel, type CompressionSummary } from '../services/compressPdf';
 import { askQuestion } from '../platform/confirmHost';
 import { editSignature, editsOf, hasUnsavedChanges } from '../services/dirtyState';
 import { useLatest } from './useLatest';

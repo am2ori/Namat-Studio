@@ -15,6 +15,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Signatures made from large photos could silently fail to be kept for next time. They are now kept at a smaller size,
   and if there is no room a message says so.
 - Opening a large file takes much less memory: the copy kept for "Recent files" no longer passes through the page.
+- A picture whose box had another shape than the picture was stretched in the saved PDF, although the screen showed it in
+  its own shape. It is now saved as it is shown.
+- A new picture, signature, stamp, tick or date lands in the part of the page that is on the screen, and the box of a new
+  picture has the picture's shape.
 
 ## [2.2.6] - 2026-12-31
 

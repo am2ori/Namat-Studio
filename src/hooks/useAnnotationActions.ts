@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 import type { AppLanguage, DocSnapshot, KeptSnapshot, PdfAnnotation } from '../types/pdf';
 import { readContent, versionOf, type PdfContent } from '../services/pdfContent';
 import { moveAnnotationPatch } from '../services/annotationGeometry';
+import { boxOfShape, pageInView, placeInView } from '../services/markPlacement';
 import { recordChange, redoHistory, undoHistory } from '../state/history';
 import { showToast, uiActions } from '../state/uiStore';
 import type { DocumentSession } from './useDocumentSession';
@@ -30,6 +31,7 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
     setSelectedAnnotationId,
     enqueueForActiveDoc,
     replaceActiveDocument,
+    mainViewportRef,
   } = session;
   const { setActiveTab, setActiveTool } = uiActions;
 
@@ -172,6 +174,18 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
   const handleUndo = () => step(undoHistory);
   const handleRedo = () => step(redoHistory);
 
+  /** The page and the place on it where a new mark of this size is in view. */
+  const whereToPut = (width: number, height: number) => {
+    const view = mainViewportRef.current;
+    const shown = view && pageInView(view);
+    return shown
+      ? {
+          pageNumber: shown.pageNumber,
+          ...placeInView(shown.page, view.getBoundingClientRect(), width, height),
+        }
+      : { pageNumber: currentPage, x: 0.5 - width / 2, y: 0.5 - height / 2 };
+  };
+
   // Quick 1-Click Form Fillers (Checkmark ✓, Cross ✗, Today's Date)
   const handleQuickInsertSymbolOrDate = (kind: 'check' | 'cross' | 'date') => {
     const todayStr = new Date().toLocaleDateString(lang === 'ar' ? 'ar-SA' : 'en-US', {
@@ -186,10 +200,8 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
 
     const newAnn: PdfAnnotation = {
       id: `ann_${Date.now()}`,
-      pageNumber: currentPage,
+      ...whereToPut(w, h),
       type: 'text',
-      x: 0.5 - w / 2,
-      y: 0.5 - h / 2,
       width: w,
       height: h,
       color: colorVal,
@@ -210,21 +222,33 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
     );
   };
 
-  // Insert Signature / Stamp / Uploaded Image directly onto center of current page
-  const insertGraphicOnCurrentPage = (
+  // A signature, a stamp or an uploaded picture, onto the part of the page that is on the screen.
+  const insertGraphicOnCurrentPage = async (
     type: 'signature' | 'stamp' | 'image',
     dataUrl: string,
     defaultW = 0.3,
     defaultH = 0.11
   ) => {
+    const picture = new Image();
+    picture.src = dataUrl;
+    // A picture that cannot be measured keeps the default box.
+    await picture.decode().catch((err: unknown) => console.warn('Could not measure a picture:', err));
+    // The bars of editing take room from the page: they are there before the page is measured.
+    flushSync(() => {
+      setActiveTool('select');
+      setActiveTab('edit');
+    });
+    const view = mainViewportRef.current;
+    const shown = view && pageInView(view);
+    const size =
+      shown && picture.naturalWidth
+        ? boxOfShape({ width: picture.naturalWidth, height: picture.naturalHeight }, shown.page, defaultW)
+        : { width: defaultW, height: defaultH };
     const newAnn: PdfAnnotation = {
       id: `ann_${Date.now()}`,
-      pageNumber: currentPage,
+      ...whereToPut(size.width, size.height),
       type,
-      x: 0.5 - defaultW / 2,
-      y: type === 'signature' || type === 'stamp' ? 0.72 : 0.4,
-      width: defaultW,
-      height: defaultH,
+      ...size,
       color: '#000000',
       opacity: 1,
       strokeWidth: 1,
@@ -234,8 +258,6 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
     };
     handleAddAnnotation(newAnn);
     setSelectedAnnotationId(newAnn.id);
-    setActiveTool('select');
-    setActiveTab('edit');
     showToast(
       lang === 'ar'
         ? type === 'signature'

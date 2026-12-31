@@ -1,12 +1,8 @@
 import React, { useState } from 'react';
 import { Lock, Scissors, Shrink } from 'lucide-react';
 import type { AppLanguage } from '../types/pdf';
-import {
-  formatFileSize,
-  percentSaved,
-  type CompressionLevel,
-  type CompressionSummary,
-} from '../services/compressPdf';
+import { formatFileSize, percentSaved } from '../services/fileSize';
+import { type CompressionLevel, type CompressionSummary } from '../services/compressPdf';
 
 interface DocumentToolsCardProps {
   lang: AppLanguage;
