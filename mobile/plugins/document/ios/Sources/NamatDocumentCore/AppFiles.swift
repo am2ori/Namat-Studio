@@ -12,6 +12,8 @@ public struct AppFiles {
     public var stages: URL { root.appendingPathComponent("stages", isDirectory: true) }
     public var drafts: URL { root.appendingPathComponent("drafts", isDirectory: true) }
     public var outgoing: URL { root.appendingPathComponent("outgoing", isDirectory: true) }
+    /// Stays from one run to the next.
+    public var kept: URL { root.appendingPathComponent("kept", isDirectory: true) }
     public var registry: URL { root.appendingPathComponent("refs.json") }
 
     /// Called once when the app starts: copies, stages and shared files of the run before are of no use any more.

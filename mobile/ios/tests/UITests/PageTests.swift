@@ -57,6 +57,18 @@ final class PageTests: NamatTestCase {
         XCTAssertNotEqual(value("width", in: picture), "0", picture)
     }
 
+    func testKeptTextsOutliveTheApp() {
+        startApp()
+        press("unkeep")
+        waitFor("kept removed=null")
+        press("keep")
+        waitFor("kept after=signed1")
+        app.terminate()
+        startApp()
+        press("keep")
+        waitFor("kept before=signed1")
+    }
+
     /// The system ends the web view's process when memory is short. The page must come back.
     func testThePageComesBackWhenItsProcessIsKilled() throws {
         startApp()

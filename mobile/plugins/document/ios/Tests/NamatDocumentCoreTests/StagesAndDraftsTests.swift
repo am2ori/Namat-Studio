@@ -59,3 +59,26 @@ final class DraftsTests: FolderTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: half.path))
     }
 }
+
+final class KeptTests: FolderTestCase {
+    func testATextIsKeptReplacedAndRemovedAndStaysAfterARestart() throws {
+        let kept = Kept(folder: files.kept)
+        XCTAssertNil(try kept.kept("signatures"))
+        try kept.keep("signatures", "one")
+        try kept.keep("signatures", "توقيع")
+        try kept.keep("../other", "x")
+        try files.prepare() // as at the next start
+        XCTAssertEqual(try Kept(folder: files.kept).kept("signatures"), "توقيع")
+        XCTAssertEqual(try kept.kept("../other"), "x")
+        try kept.keep("signatures", nil)
+        try kept.keep("never there", nil)
+        XCTAssertNil(try kept.kept("signatures"))
+    }
+
+    func testMoreThanOneMegabyteIsRefusedAndTheOldTextStays() throws {
+        let kept = Kept(folder: files.kept)
+        try kept.keep("k", "old")
+        assertCode(.failed) { try kept.keep("k", String(repeating: "a", count: Kept.largestValue + 1)) }
+        XCTAssertEqual(try kept.kept("k"), "old")
+    }
+}

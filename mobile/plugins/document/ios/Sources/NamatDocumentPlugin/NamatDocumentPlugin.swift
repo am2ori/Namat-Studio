@@ -11,7 +11,7 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "NamatDocument"
     public let pluginMethods: [CAPPluginMethod] = [
         "pick", "pickImage", "takeWaiting", "reopen", "forget", "release", "beginStage", "appendStage", "dropStage",
-        "overwrite", "saveAs", "share", "print", "keepDraft", "drafts", "dropDrafts", "openExternal"
+        "overwrite", "saveAs", "share", "print", "keepDraft", "drafts", "dropDrafts", "keep", "kept", "openExternal"
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private var documents: NamatDocuments { NamatDocuments.shared }
@@ -297,6 +297,25 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
             guard let ids = ids else { throw DocumentError(.failed, "ids is missing") }
             try self.documents.drafts.drop(ids: ids)
             return [:]
+        }
+    }
+
+    // MARK: - Kept texts
+
+    @objc func keep(_ call: CAPPluginCall) {
+        let value = call.getString("value")
+        let removes = call.options["value"] is NSNull
+        onFileQueue(call) {
+            guard value != nil || removes else { throw DocumentError(.failed, "value is missing") }
+            try self.documents.kept.keep(try call.required("key"), value)
+            return [:]
+        }
+    }
+
+    @objc func kept(_ call: CAPPluginCall) {
+        onFileQueue(call) {
+            let value = try self.documents.kept.kept(try call.required("key"))
+            return ["value": value ?? NSNull()]
         }
     }
 

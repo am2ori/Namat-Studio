@@ -119,6 +119,16 @@ const actions = {
     }
     log(`drafts ${drafts.length}`);
   },
+  keep: async () => {
+    const before = await native.kept({ key: 'signatures' });
+    log(`kept before=${before.value}`);
+    await native.keep({ key: 'signatures', value: `signed${++state.saves}` });
+    log(`kept after=${(await native.kept({ key: 'signatures' })).value}`);
+  },
+  unkeep: async () => {
+    await native.keep({ key: 'signatures', value: null });
+    log(`kept removed=${(await native.kept({ key: 'signatures' })).value}`);
+  },
   forget: async () => {
     await native.forget({ refs: null });
     log('forgotten');

@@ -11,6 +11,7 @@ public final class NamatDocuments {
     let store: DocumentStore
     let stages: Stages
     let drafts: Drafts
+    let kept: Kept
     /// Main thread.
     var arrivals = Arrivals<DocumentInfo>()
     weak var plugin: NamatDocumentPlugin?
@@ -28,6 +29,7 @@ public final class NamatDocuments {
         store = DocumentStore(files: files)
         stages = Stages(folder: files.stages)
         drafts = Drafts(root: files.drafts)
+        kept = Kept(folder: files.kept)
         protectFromBackup()
     }
 
