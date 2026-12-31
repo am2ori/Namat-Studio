@@ -172,6 +172,43 @@ final class RealPageTests: NamatTestCase {
         XCTAssertTrue((text + annotations).contains { $0.isNumber }, "The date is not in the saved file: \(text)")
     }
 
+    /// The page is ended while its save is at work. The save goes on, and the document, opened again, is known to be
+    /// saved: nothing is left to save and the app says so.
+    func testASaveThatOutlivesItsPageIsConfirmedWhenTheDocumentIsOpenedAgain() {
+        resetFiles()
+        let before = fileState("fixture.pdf")
+        app.launchArguments = ["-NamatHoldSave"]
+        app.launch()
+        button(["Open a file", "فتح ملف"]).tap()
+        pickTheFile("fixture.pdf")
+        button(["Pages", "الصفحات"]).tap()
+        button(["Rotate all", "تدوير الكل"]).tap()
+        button(["Done", "تم"]).tap()
+        let stalled = XCTDarwinNotificationExpectation(notificationName: "studio.namat.pdf.test.save-stalled")
+        button(["Save", "حفظ"]).tap()
+        wait(for: [stalled], timeout: 60)
+        XCTAssertGreaterThan(WebProcesses.killAll(), 0, "No web content process was found")
+        // The new page's first screen is up while the save is still held.
+        let heading = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS 'open documents' OR label CONTAINS 'المستندات المفتوحة'")).firstMatch
+        XCTAssertTrue(heading.waitForNonExistence(timeout: 30), "The old page is still there")
+        XCTAssertTrue(button(["fixture", "Open a file", "فتح ملف"], timeout: 60).exists)
+        keep("new-page")
+        XCTAssertEqual(fileState("fixture.pdf"), before)
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                             CFNotificationName("studio.namat.pdf.test.save-go-on" as CFString), nil, nil, true)
+        let saved = expectation(for: NSPredicate { _, _ in self.fileState("fixture.pdf") != before }, evaluatedWith: nil)
+        wait(for: [saved], timeout: 60)
+        if !heading.waitForExistence(timeout: 5) { button(["fixture"]).tap() }
+        let confirmed = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS 'The save is confirmed' OR label CONTAINS 'تأكد الحفظ'")).firstMatch
+        XCTAssertTrue(confirmed.waitForExistence(timeout: 60), "The app does not say that the save is confirmed")
+        XCTAssertTrue(heading.waitForExistence(timeout: 30))
+        print("NAMAT-RESULT the heading button reads: \(heading.label)")
+        XCTAssertTrue(heading.label.contains("Nothing to save") || heading.label.contains("لا تعديلات للحفظ"), heading.label)
+        XCTAssertEqual(PDFDocument(url: onMyDevice().appendingPathComponent("fixture.pdf"))?.page(at: 0)?.rotation, 90)
+    }
+
     /// The same for a large file with one mark: its content is not changed, so the app copies it itself.
     func testTheDraftOfALargeFileIsThereSoonAfterHome() {
         resetFiles(large: 150)
