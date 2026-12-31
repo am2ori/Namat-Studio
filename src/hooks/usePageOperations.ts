@@ -4,7 +4,7 @@ import {
   destroyPdfDocument,
   extractAllFormFields,
   loadPdfJsDocument,
-  loadPdfWriter,
+  loadWriterHost,
   remapAnnotationsOnPageDuplicate,
   remapAnnotationsOnPageInsert,
   remapAnnotationsOnPageMove,
@@ -44,7 +44,7 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
   const change = (
     work: (
       doc: { pdfBytes: Uint8Array; totalPages: number; password?: string },
-      writer: Awaited<ReturnType<typeof loadPdfWriter>>
+      writer: ReturnType<Awaited<ReturnType<typeof loadWriterHost>>['writerFor']>
     ) => Promise<PageChange | null>,
     failure: { ar: string; en: string } = {
       ar: 'تعذر تنفيذ العملية على الصفحات',
@@ -53,7 +53,13 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
   ): Promise<void> =>
     enqueueForActiveDoc(async (doc) => {
       try {
-        const next = await work({ ...doc, pdfBytes: await readContent(doc.pdfBytes) }, await loadPdfWriter());
+        // An array read for this job alone moves to the worker; the document's own is copied.
+        const bytes = await readContent(doc.pdfBytes);
+        const { writerFor } = await loadWriterHost();
+        const next = await work(
+          { ...doc, pdfBytes: bytes },
+          writerFor(bytes === doc.pdfBytes ? [] : [bytes])
+        );
         if (!next) return;
         let before: DocSnapshot | null = null;
         const shown = await replaceActiveDocument(next.bytes, (edits) => {

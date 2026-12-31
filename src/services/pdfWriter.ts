@@ -395,9 +395,20 @@ async function renderAnnotationsOverlayToPng(
   return dataUrlToUint8Array(dataUrl);
 }
 
+/** The edits of one page as a picture, drawn with the page's canvas and fonts. */
+export type DrawOverlay = typeof renderAnnotationsOverlayToPng;
+
+export const drawOverlayOnPage: DrawOverlay = async (...args) => {
+  // Canvas text must use the real Arabic fonts, not a fallback, or the file would differ from the screen.
+  await ensureArabicFontsLoaded();
+  return renderAnnotationsOverlayToPng(...args);
+};
+
 export interface ExportPdfOptions {
   mode?: 'editable' | 'flattened';
   password?: string;
+  /** Where the writer runs without a page of its own (`writerWorker.ts`). */
+  drawOverlay?: DrawOverlay;
 }
 
 /**
@@ -419,8 +430,7 @@ export async function exportPdfBytes(
 ): Promise<Uint8Array> {
   const mode = options.mode ?? 'flattened';
   const { PDFName, PDFDict, PDFArray, PDFBool, PDFStream, PDFRawStream, degrees } = await loadPdfLib();
-  // Canvas text must use the real Arabic fonts, not a fallback, or the file would differ from the screen.
-  await ensureArabicFontsLoaded();
+  const drawOverlay = options.drawOverlay ?? drawOverlayOnPage;
   const pdfDoc = await openUnlocked(originalBytes, options.password);
 
   if (metadata.title) pdfDoc.setTitle(metadata.title);
@@ -487,7 +497,7 @@ export async function exportPdfBytes(
     const pageAnns = annotations.filter((a) => a.pageNumber === pageNumber);
     const pageFields = formFields.filter((f) => f.pageNumber === pageNumber);
 
-    const overlayPngBytes = await renderAnnotationsOverlayToPng(
+    const overlayPngBytes = await drawOverlay(
       visualWidth,
       visualHeight,
       pageAnns,
@@ -850,4 +860,26 @@ export async function protectPdfBytes(pdfBytes: Uint8Array, password: string): P
 
   doc.encrypt({ userPassword: password, ownerPassword: password });
   return await doc.save();
+}
+
+/** Several pages at once, in one step: turned, doubled or taken out. */
+export type PageEdit =
+  { kind: 'rotate'; pages: number[]; delta: 90 | -90 } | { kind: 'duplicate' | 'remove'; pages: number[] };
+
+export async function editPages(pdfBytes: Uint8Array, password: string | undefined, edit: PageEdit) {
+  const { degrees } = await loadPdfLib();
+  const doc = await openUnlocked(pdfBytes, password);
+  // From the last page to the first, so that the numbers of the pages still to be done stay right.
+  for (const n of [...edit.pages].sort((a, b) => b - a)) {
+    if (edit.kind === 'rotate') {
+      const page = doc.getPage(n - 1);
+      page.setRotation(degrees((page.getRotation().angle + edit.delta + 360) % 360));
+    } else if (edit.kind === 'remove') {
+      doc.removePage(n - 1);
+    } else {
+      const [copy] = await doc.copyPages(doc, [n - 1]);
+      doc.insertPage(n, copy);
+    }
+  }
+  return saveWithoutLeftovers(doc);
 }
