@@ -31,6 +31,22 @@ public final class Stages {
         return id
     }
 
+    /// A stage with the content of a file, made by the app alone. On APFS the copy shares the blocks of the file, so it
+    /// costs neither time nor space, and it stays when the file goes.
+    public func begin(copyOf source: URL) throws -> String {
+        let id = UUID().uuidString
+        let file = folder.appendingPathComponent(id)
+        do {
+            try FileManager.default.copyItem(at: source, to: file)
+            let size = try AppFiles.size(of: file)
+            stages[id] = Stage(file: file, expected: size, written: size)
+        } catch {
+            try? FileManager.default.removeItem(at: file)
+            throw DocumentError.from(error)
+        }
+        return id
+    }
+
     public func append(_ id: String, base64: String) throws {
         guard var stage = stages[id] else { throw DocumentError(.unknownStage, "There is no stage \(id)") }
         guard let piece = Data(base64Encoded: base64) else {

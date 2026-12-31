@@ -141,6 +141,14 @@ public final class DocumentStore {
         }
     }
 
+    /// The file of a copy the store made and still has, or nil.
+    public func copy(at address: String, origin: URL) -> URL? {
+        guard let folder = DocumentURL.openFolder(of: address, origin: origin), copies[folder] != nil,
+              let url = URL(string: address), let file = DocumentURL.file(path: url.path, root: files.root),
+              FileManager.default.fileExists(atPath: file.path) else { return nil }
+        return file
+    }
+
     // MARK: - Letting go
 
     /// The page is done with one copy. One whose receipt is still to come is only marked: a page that ends between the

@@ -33,6 +33,41 @@ final class StagesTests: FolderTestCase {
     }
 }
 
+final class StageCopyTests: FolderTestCase {
+    private let origin = URL(string: "capacitor://localhost")!
+
+    private func address(_ info: DocumentInfo) -> String {
+        DocumentURL.make(origin: origin, area: .open, folder: info.folder, name: info.file)
+    }
+
+    func testAStageFromACopyHasItsContentAndOutlivesIt() throws {
+        let store = DocumentStore(files: files)
+        let info = try store.open(try makeFile("تقرير.pdf", "content"), inPlace: true)
+        let stages = Stages(folder: files.stages)
+        let id = try stages.begin(copyOf: try XCTUnwrap(store.copy(at: address(info), origin: origin)))
+        store.release(folder: info.folder)
+        XCTAssertEqual(try text(try stages.complete(id)), "content")
+        assertCode(.failed) { try stages.append(id, base64: Data("more".utf8).base64EncodedString()) }
+        let drafts = Drafts(root: files.drafts)
+        try drafts.keep(id: "a", meta: "{}", content: try stages.complete(id))
+        XCTAssertEqual(try drafts.list().map(\.size), [7])
+        stages.drop(id)
+    }
+
+    func testOnlyACopyThatTheStoreStillHasIsStaged() throws {
+        let store = DocumentStore(files: files)
+        let info = try store.open(try makeFile("a.pdf", "x"), inPlace: true)
+        let good = address(info)
+        XCTAssertNotNil(store.copy(at: good, origin: origin))
+        for odd in ["", "capacitor://localhost/_namat_doc/open/other/a.pdf", good + "x",
+                    "capacitor://localhost/_namat_doc/drafts/" + info.folder + "/data"] {
+            XCTAssertNil(store.copy(at: odd, origin: origin), odd)
+        }
+        store.release(folder: info.folder)
+        XCTAssertNil(store.copy(at: good, origin: origin))
+    }
+}
+
 final class DraftsTests: FolderTestCase {
     func testADraftIsKeptReplacedListedAndDropped() throws {
         let drafts = Drafts(root: files.drafts)

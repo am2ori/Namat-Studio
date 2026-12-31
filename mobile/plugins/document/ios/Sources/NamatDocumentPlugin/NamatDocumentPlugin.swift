@@ -11,7 +11,7 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "NamatDocumentPlugin"
     public let jsName = "NamatDocument"
     public let pluginMethods: [CAPPluginMethod] = [
-        "pick", "pickImage", "takeWaiting", "reopen", "forget", "release", "received", "beginStage", "appendStage", "dropStage",
+        "pick", "pickImage", "takeWaiting", "reopen", "forget", "release", "received", "beginStage", "stageCopy", "appendStage", "dropStage",
         "overwrite", "saveAs", "share", "print", "keepDraft", "drafts", "dropDrafts", "keep", "kept", "openExternal"
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
@@ -218,6 +218,15 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
         onFileQueue(call) {
             guard let size = call.getInt("size") else { throw DocumentError(.failed, "size is missing") }
             return ["stage": try self.documents.stages.begin(size: size)]
+        }
+    }
+
+    @objc func stageCopy(_ call: CAPPluginCall) {
+        onFileQueue(call) {
+            guard let file = self.documents.store.copy(at: try call.required("url"), origin: self.origin) else {
+                throw DocumentError(.noCopy, "The app has no such copy")
+            }
+            return ["stage": try self.documents.stages.begin(copyOf: file)]
         }
     }
 
