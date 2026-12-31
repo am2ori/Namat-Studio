@@ -585,8 +585,10 @@ export function useDocumentSession() {
           ? Object.keys((await doc.getAttachments()) ?? {}).includes(NAMAT_EDITS_FILENAME)
           : hasNamatEditsMarker(bytes as Uint8Array);
       const editable = marked ? await import('../services/editablePdf') : null;
+      // Kept for "Recent files": a locked file's copy is released when the tab stands on what was taken out of it.
+      const whole = marked ? await readContent(bytes) : null;
       const extractedEditable =
-        editable && (await editable.extractEditablePdfState(await readContent(bytes), password));
+        editable && whole && (await editable.extractEditablePdfState(whole, password));
       const workingBytes = extractedEditable ? extractedEditable.basePdfBytes : bytes;
       const envelope = extractedEditable?.envelope ?? null;
       if (extractedEditable) {
@@ -677,7 +679,11 @@ export function useDocumentSession() {
       // The entry in "Recent files" is written in the background: the document is already on the screen.
       void (async () => {
         // The entry keeps its own copy unless the file itself can be opened again.
-        const kept = newTab.contentInFile ? undefined : await readContent(password ? bytes : workingBytes);
+        const kept = newTab.contentInFile
+          ? undefined
+          : password
+            ? (whole ?? (await readContent(bytes)))
+            : await readContent(workingBytes);
         const record: RecentPdfFileRecord = {
           id: recId,
           fileName: name,

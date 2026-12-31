@@ -129,6 +129,10 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
   /** What the file of a tab holds now; null when that cannot be told. */
   const fingerprintOnDisk = async ({ desktopFilePath }: OpenPdfDocumentTab) => {
     if (!platform.files || !desktopFilePath) return null;
+    // A phone's native side knows it without the file being read.
+    if (platform.files.fingerprintOf) {
+      return platform.files.fingerprintOf(desktopFilePath).catch(() => null);
+    }
     const onDisk = await platform.files.readAgain(desktopFilePath).catch(() => null);
     return onDisk === null ? null : fingerprintBytes(onDisk);
   };

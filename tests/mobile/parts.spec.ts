@@ -12,6 +12,8 @@ import {
   pushGraphicsState,
   StandardFonts,
 } from 'pdf-lib';
+import { attachEditableMetadataToPdf } from '../../src/services/editablePdf';
+import { protectPdfBytes } from '../../src/services/pdfWriter';
 import { button, drawn, expect, openFiles, phoneOf, start, test } from './helpers';
 import type { Page } from '@playwright/test';
 
@@ -155,4 +157,87 @@ test('a large scan is not read through when it is opened: its text waits until i
   await press(page, 'Search');
   await page.getByRole('searchbox').fill('heron');
   await expect(page.getByText('1 of 1')).toBeVisible({ timeout: 60_000 });
+});
+
+test('a locked file that also holds edits of ours is listed and opens again', async ({ page }) => {
+  await start(page, 'en');
+  const doc = await PDFDocument.load(await scan());
+  await attachEditableMetadataToPdf(
+    doc,
+    [],
+    [],
+    { enabled: false, text: '', color: '#000000', opacity: 0.2, fontSize: 40, diagonal: true },
+    { enabled: false, position: 'bottom-center', format: 'numeric' },
+    { title: 't', author: '', subject: '', keywords: '' }
+  );
+  const locked = Buffer.from(await protectPdfBytes(await doc.save(), 'open-me'));
+  // The copy is released as soon as it became no document; reading it after that finds nothing.
+  phoneOf(page).slowWhole = 300;
+  // Not a file that can be opened again from where it is: the list keeps its own copy, still locked.
+  await openFiles(page, 'en', [{ name: 'locked.pdf', bytes: locked, isLasting: false }]);
+  await page.getByRole('dialog').locator('input[type=password]').fill('open-me');
+  await page.keyboard.press('Enter');
+  await drawn(page);
+  await press(page, 'Back to files');
+  await expect(page.locator('main li')).toHaveCount(1);
+  await page.reload();
+  await page.locator('main li > button').first().click();
+  await page.getByRole('dialog').locator('input[type=password]').fill('open-me');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('page-chip')).toContainText('1 / 12');
+});
+
+test('a page that comes back after its copies are gone opens the file again', async ({ page }) => {
+  await start(page, 'en');
+  const phone = phoneOf(page);
+  await openScan(page, await scan());
+  await press(page, 'Back to files');
+  await expect(page.locator('main li img')).toBeVisible();
+  await phone.newPage();
+  await page.locator('main li > button').first().click();
+  await drawn(page);
+  await press(page, 'Pages');
+  await expect(page.locator('main img').nth(3)).toBeVisible();
+  await expect(toast(page)).toHaveCount(0);
+});
+
+test('a second save asks the native side what the file holds, and reads it only to build the new one', async ({
+  page,
+}) => {
+  await start(page, 'en');
+  const phone = phoneOf(page);
+  await openScan(page, await scan());
+  const change = async () => {
+    await press(page, 'Fill & sign');
+    await press(page, 'Check mark');
+    await press(page, 'Done');
+  };
+  for (const saves of [1, 2]) {
+    await change();
+    const before = phone.reads.whole;
+    await page.getByRole('button', { name: /^Save/ }).click();
+    await expect.poll(() => phone.saved.length).toBe(saves);
+    await expect(state(page)).toHaveText('Nothing to save');
+    expect(phone.reads.whole - before).toBe(1);
+  }
+});
+
+test('pictures of pages and a part of the pages are exported from a document read in parts', async ({
+  page,
+}) => {
+  await start(page, 'en');
+  const phone = phoneOf(page);
+  await openScan(page, await scan());
+  await press(page, 'Tools');
+  await press(page, 'Export');
+  await press(page, 'Page as picture');
+  await expect.poll(() => phone.saved.length).toBe(1);
+  expect(phone.saved[0].name).toMatch(/\.png$/);
+  await press(page, 'Pages');
+  await press(page, 'Select pages');
+  await page.getByRole('button', { name: 'Page 2', exact: true }).click();
+  await page.getByRole('button', { name: 'Page 3', exact: true }).click();
+  await press(page, 'Extract');
+  await expect.poll(() => phone.saved.length).toBe(2);
+  expect(await pageCount(phone.saved[1].bytes)).toBe(2);
 });
