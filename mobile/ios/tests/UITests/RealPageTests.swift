@@ -1,3 +1,4 @@
+import PDFKit
 import XCTest
 
 /// The shortest path on the app's own interface, in whichever of its two languages the device has.
@@ -74,5 +75,97 @@ final class RealPageTests: NamatTestCase {
         wait(for: [larger], timeout: 30)
         keep("pinched")
         print("NAMAT-RESULT pinch: text \(before) wide before, \(text.frame.width) after")
+    }
+
+    /// The app's own container on the host, found as the storage of "On My …" is.
+    private func appData() -> URL {
+        let data = ProcessInfo.processInfo.environment["SIMULATOR_SHARED_RESOURCES_DIRECTORY"] ?? ""
+        let containers = URL(fileURLWithPath: data).appendingPathComponent("Containers/Data/Application")
+        let all = (try? FileManager.default.contentsOfDirectory(at: containers, includingPropertiesForKeys: nil)) ?? []
+        let found = all.first { container in
+            let about = container.appendingPathComponent(".com.apple.mobile_container_manager.metadata.plist")
+            return NSDictionary(contentsOf: about)?["MCMMetadataIdentifier"] as? String == "studio.namat.pdf"
+        }
+        XCTAssertNotNil(found, "No container of the app")
+        return found ?? containers
+    }
+
+    /// A draft that has both: the turned page in its content and the date beside it.
+    private func draftHoldsTheWork() -> Bool {
+        let drafts = appData().appendingPathComponent("Library/Application Support/Namat/drafts")
+        let folders = (try? FileManager.default.contentsOfDirectory(at: drafts, includingPropertiesForKeys: nil)) ?? []
+        return folders.contains { folder in
+            let info = (try? String(contentsOf: folder.appendingPathComponent("info.json"), encoding: .utf8)) ?? ""
+            let page = PDFDocument(url: folder.appendingPathComponent("data"))?.page(at: 0)
+            // The meta is JSON inside JSON, so its quotes are escaped. A date is written 16 points high.
+            return page?.rotation == 90 && info.contains("fontSize\\\":16")
+        }
+    }
+
+    /// Unsaved work outlives the web view's storage being emptied, and is what "save" then writes.
+    func testUnsavedWorkSurvivesAnEmptiedWebStorage() {
+        resetFiles()
+        app.launch()
+        button(["Open a file", "فتح ملف"]).tap()
+        pickTheFile("fixture.pdf")
+        button(["Pages", "الصفحات"]).tap()
+        button(["Rotate all", "تدوير الكل"]).tap()
+        button(["Done", "تم"]).tap()
+        button(["Sign", "توقيع"]).tap()
+        button(["Date", "التاريخ"]).tap()
+        button(["Done", "تم"]).tap()
+        // Putting the app away makes the page send what waits.
+        XCUIDevice.shared.press(.home)
+        let kept = expectation(for: NSPredicate { _, _ in self.draftHoldsTheWork() }, evaluatedWith: nil)
+        wait(for: [kept], timeout: 60)
+        app.terminate()
+
+        let storage = appData().appendingPathComponent("Library/WebKit/WebsiteData")
+        XCTAssertNoThrow(try FileManager.default.removeItem(at: storage), "The web view's storage cannot be emptied")
+
+        app.launch()
+        button(["fixture"]).tap()
+        let unsaved = app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS 'Unsaved changes' OR label CONTAINS 'تعديلات غير محفوظة'")).firstMatch
+        XCTAssertTrue(unsaved.waitForExistence(timeout: 60), "The app does not say there is unsaved work")
+        keep("came-back")
+        button(["Save", "حفظ"]).tap()
+        let saved = app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS 'Saved into the file' OR label CONTAINS 'حُفظ في الملف'")).firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 60), "The app does not say that it saved into the file")
+        let page = PDFDocument(url: onMyDevice().appendingPathComponent("fixture.pdf"))?.page(at: 0)
+        XCTAssertEqual(page?.rotation, 90, "The turned page is not in the saved file")
+        let text = page?.string ?? ""
+        let annotations = page?.annotations.compactMap(\.contents).joined() ?? ""
+        XCTAssertTrue((text + annotations).contains { $0.isNumber }, "The date is not in the saved file: \(text)")
+    }
+
+    /// The reader held sideways in Arabic, with its bars and without: pictures to look at, and no button at the very
+    /// edge where the camera's island is.
+    func testReaderSidewaysInArabic() {
+        resetFiles()
+        app.launchArguments = ["-AppleLanguages", "(ar)", "-AppleLocale", "ar_SA"]
+        app.launch()
+        button(["فتح ملف", "Open a file"]).tap()
+        pickTheFile("fixture.pdf")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let save = button(["حفظ", "Save"])
+        let turned = expectation(for: NSPredicate { _, _ in self.app.windows.firstMatch.frame.width > self.app.windows.firstMatch.frame.height },
+                                 evaluatedWith: nil)
+        wait(for: [turned], timeout: 30)
+        XCTAssertTrue(save.waitForExistence(timeout: 30))
+        keep("sideways-bars")
+        let width = app.windows.firstMatch.frame.width
+        let island: CGFloat = UIDevice.current.userInterfaceIdiom == .phone ? 44 : 0
+        for found in app.buttons.allElementsBoundByIndex where found.isHittable {
+            XCTAssertGreaterThanOrEqual(found.frame.minX, island, "\(found.label) is under the island's side")
+            XCTAssertLessThanOrEqual(found.frame.maxX, width - island, "\(found.label) is under the island's side")
+        }
+        // A tap on the page hides the bars.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let hidden = expectation(for: NSPredicate { _, _ in !save.exists || !save.isHittable }, evaluatedWith: nil)
+        wait(for: [hidden], timeout: 30)
+        keep("sideways-no-bars")
+        app.launchArguments = []
     }
 }
