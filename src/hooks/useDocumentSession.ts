@@ -25,7 +25,6 @@ import { hasNamatEditsMarker } from '../services/editsMarker';
 import {
   getAllRecentFiles,
   getRecentFileBytes,
-  moveRecentFileRecord,
   removeRecentFileRecord,
   requestPersistentStorage,
   updateRecentFileMeta,
@@ -330,6 +329,8 @@ export function useDocumentSession() {
     refreshRecentFiles,
     writeInTurn,
     addEntry,
+    contentOf,
+    moveEntry,
     rememberTab,
     separateEntry,
     followToNewFile,
@@ -649,7 +650,7 @@ export function useDocumentSession() {
               }),
           diskFingerprint: options.diskFingerprint,
         };
-        await addEntry(record);
+        await addEntry(record, workingBytes);
         // Never keep a picture (or edits, see above) of a document that asks for a password.
         const thumbnailDataUrl = password ? '' : await renderPageThumbnail(openedDoc, 1, 180).catch(() => '');
         const idNow = recentIdByTabRef.current.get(newTab.id) ?? recId;
@@ -739,7 +740,7 @@ export function useDocumentSession() {
     // Entries of older versions can have the key of the file that this one was once saved from.
     const ownEntry = async (id: string | undefined): Promise<string | undefined> => {
       const path = file.fullPath;
-      if (path && id && id !== path) await writeInTurn(() => moveRecentFileRecord(id, path, {}));
+      if (path && id && id !== path) await moveEntry(id, path);
       return path ?? id;
     };
 
@@ -752,8 +753,14 @@ export function useDocumentSession() {
       : undefined;
     let stored: Uint8Array | undefined;
     if (kept) {
+      const entry = kept;
+      // Where the file is what the edits were made on, a copy is not needed; else the draft may hold one.
+      const isTheFile = file.lasting && entry.diskFingerprint === fingerprint && !entry.contentInDraft;
       try {
-        stored = await getRecentFileBytes(kept.id);
+        stored = isTheFile
+          ? await getRecentFileBytes(entry.id).catch(() => contentOf(entry))
+          : await contentOf(entry);
+        if (!stored && entry.contentInDraft) throw new Error('The draft with the changed pages is gone');
       } catch (err) {
         console.warn('Could not read the kept content:', err);
         // The entry stays as it is. This opening gets a key of its own, so that nothing lands on top of it.
@@ -843,7 +850,7 @@ export function useDocumentSession() {
 
     let storedBytes: Uint8Array | undefined;
     try {
-      storedBytes = await getRecentFileBytes(rec.id);
+      storedBytes = await contentOf(rec);
     } catch (err) {
       console.warn('Could not read the kept content:', err);
       showToast(
