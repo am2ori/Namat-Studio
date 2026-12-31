@@ -1,5 +1,6 @@
 import { expect, test as base, type CDPSession, type Page } from '@playwright/test';
 import { makeSample, SAMPLE_NAME } from '../../scripts/mobile-sample.mjs';
+import { installNative } from './native-stand-in.mjs';
 
 export type Lang = 'ar' | 'en';
 export const LANGS: Lang[] = ['ar', 'en'];
@@ -25,28 +26,23 @@ export const test = base.extend<{ errors: string[] }, { samples: Record<Lang, Bu
 });
 export { expect };
 
-/** Opens the app. Without pickers the browser fallback saves by download, which a test can read. */
-export async function start(page: Page, lang: Lang, fontScale = 1) {
+type File = { name: string; bytes: Buffer; canOverwrite?: boolean };
+type Phone = Awaited<ReturnType<typeof installNative>>;
+const phones = new WeakMap<Page, Phone>();
+/** The stand-in "phone" behind a started page. */
+export const phoneOf = (page: Page): Phone => phones.get(page)!;
+
+/** Opens the app as it runs on a phone: with the native part, which is stood in for. */
+export async function start(page: Page, lang: Lang, fontScale = 1, begin: { waiting?: File[] } = {}) {
+  const phone = await installNative(page);
+  phone.waiting = begin.waiting ?? [];
+  phones.set(page, phone);
   await page.addInitScript(
     ([l, scale]) => {
       if (!sessionStorage.getItem('started')) {
         localStorage.setItem('namat_lang', l as string);
         sessionStorage.setItem('started', '1');
       }
-      const w = window as unknown as Record<string, unknown>;
-      delete w.showSaveFilePicker;
-      // The page has no file field: files come from a picker, here one that hands over what the test chose.
-      w.showOpenFilePicker = async () => {
-        const chosen = (w.__chosen ?? []) as { name: string; base64: string }[];
-        w.__picked = ((w.__picked as number) ?? 0) + 1;
-        w.__chosen = [];
-        return chosen.map(({ name, base64 }) => {
-          const file = new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], name, {
-            type: 'application/pdf',
-          });
-          return { name, getFile: async () => file };
-        });
-      };
       // The large system font, as the web views of phones apply it: the root size grows.
       if (scale !== 1)
         document.addEventListener('DOMContentLoaded', () => {
@@ -59,21 +55,11 @@ export async function start(page: Page, lang: Lang, fontScale = 1) {
   await page.getByRole('heading', { level: 1 }).first().waitFor();
 }
 
-/** What the next picker hands over. */
-export async function choose(page: Page, files: { name: string; bytes: Buffer }[]) {
-  await page.evaluate(
-    (chosen) => {
-      (window as unknown as { __chosen: unknown }).__chosen = chosen;
-    },
-    files.map((f) => ({ name: f.name, base64: f.bytes.toString('base64') }))
-  );
-}
-
 /** Opens files as a person does: the button on the start, or "open another file" among the open documents. */
-export async function openFiles(page: Page, lang: Lang, files: { name: string; bytes: Buffer }[]) {
-  await choose(page, files);
-  const start = page.getByRole('button', { name: lang === 'ar' ? 'فتح ملف' : 'Open a file', exact: true });
-  if (await start.isVisible()) await start.click();
+export async function openFiles(page: Page, lang: Lang, files: File[]) {
+  phoneOf(page).next = files;
+  const onStart = page.getByRole('button', { name: lang === 'ar' ? 'فتح ملف' : 'Open a file', exact: true });
+  if (await onStart.isVisible()) await onStart.click();
   else {
     await page.getByRole('heading', { level: 1 }).getByRole('button').click();
     await page

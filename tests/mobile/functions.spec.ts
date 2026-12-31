@@ -4,13 +4,13 @@ import type { Page } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
 import {
   button,
-  choose,
   drawn,
   expect,
   inArea,
   marks,
   openFiles,
   openSample,
+  phoneOf,
   start,
   test,
   touch,
@@ -20,9 +20,14 @@ import {
 const lang: Lang = 'en';
 const press = (page: Page, name: string) => button(page, name, name, lang).click();
 
+/** What the app handed to the phone: the file it saved or shared. */
 async function downloaded(page: Page, act: () => Promise<unknown>): Promise<{ bytes: Buffer; name: string }> {
-  const [download] = await Promise.all([page.waitForEvent('download'), act()]);
-  return { bytes: fs.readFileSync(await download.path()), name: download.suggestedFilename() };
+  const phone = phoneOf(page);
+  const before = phone.saved.length + phone.shared.length;
+  const [saved, shared] = [phone.saved.length, phone.shared.length];
+  await act();
+  await expect.poll(() => phone.saved.length + phone.shared.length).toBeGreaterThan(before);
+  return phone.saved.length > saved ? phone.saved.at(-1)! : phone.shared[shared];
 }
 const pageCount = async (bytes: Buffer) => (await PDFDocument.load(bytes)).getPageCount();
 const toast = (page: Page, text: RegExp) => expect(page.getByTestId('toast')).toContainText(text);
@@ -39,7 +44,7 @@ async function drawBox(page: Page, from = [0.3, 0.4], to = [0.7, 0.6]) {
 
 test('open by touch, a blank document, recent files', async ({ page, samples }) => {
   await start(page, lang);
-  await choose(page, [{ name: 'minutes.pdf', bytes: samples.en }]);
+  phoneOf(page).next = [{ name: 'minutes.pdf', bytes: samples.en }];
   await button(page, '', 'Open a file', lang).tap();
   await drawn(page);
   await expect(page.getByTestId('page-chip')).toContainText('1 / 4');
@@ -199,7 +204,7 @@ test('comment tools, the chosen mark, undo, save and open again', async ({ page,
   await press(page, 'Done');
   await expect(saveState(page)).toHaveText('Unsaved changes');
   const saved = await downloaded(page, () => page.getByRole('button', { name: /^Save/ }).click());
-  await toast(page, /Downloads folder/);
+  await toast(page, /Saved into the file you opened/);
   await expect(saveState(page)).toHaveText('Nothing to save');
   expect(await pageCount(saved.bytes)).toBe(4);
   await openFiles(page, lang, [{ name: 'again.pdf', bytes: saved.bytes }]);
@@ -315,7 +320,7 @@ test('pages: select, turn, copy, move, delete, add, merge, extract, drag', async
   await press(page, 'End selecting');
   await press(page, 'Undo');
   await expect(cards).toHaveCount(5);
-  await choose(page, [{ name: 'more.pdf', bytes: samples.en }]);
+  phoneOf(page).next = [{ name: 'more.pdf', bytes: samples.en }];
   await press(page, 'Merge a file');
   await expect(cards).toHaveCount(9);
   await press(page, 'Rotate all');
@@ -400,8 +405,8 @@ test('tools: watermark, numbers, details, smaller, password, extract, export, pr
   expect(image.bytes.subarray(1, 4).toString()).toBe('PNG');
 
   await press(page, 'Tools');
-  const [popup] = await Promise.all([page.waitForEvent('popup'), press(page, 'Print')]);
-  await popup.close();
+  await press(page, 'Print');
+  await expect.poll(() => phoneOf(page).printed.length).toBe(1);
 
   const shared = await downloaded(page, () => press(page, 'Share'));
   expect(await pageCount(shared.bytes)).toBe(4);

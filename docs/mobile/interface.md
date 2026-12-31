@@ -3,7 +3,7 @@
 Code: `src/mobile/`. Start: `src/mobile/main.tsx`, built by `vite.mobile.config.ts` into `dist-mobile/`.
 
 ```
-npm run dev:mobile          # in a browser; files come from the browser's own fallback
+npm run dev:mobile          # in a browser; there is no native part and the browser's fallback is used
 npm run mobile:pictures     # pictures of the main screens in controls-report/mobile/ (not in git)
 npm run test:mobile         # builds, then tests/mobile/ (about 2 minutes)
 npm run check:mobile-page   # after build:mobile: no file input and none of the words in dist-mobile/
@@ -50,11 +50,11 @@ touch events. `words.spec.ts` looks for names of other systems in our own part o
 
 ## Open, and not tried
 
-- **The page has no file field** (`npm run check:mobile-page` passes). Until `mobileNative.ts` is in the branch there is
-  no `mobile` shell: **in this state the apps cannot open a file where the web view has no picker of its own, and
-  pictures (image on a page, signature picture) are not offered at all, so they are not tested.** Then tests and pictures
-  get a stand-in for the native part instead of the stand-in for the browser's picker in `tests/mobile/helpers.ts`.
-- Signatures are still kept in the web view's storage, not with `NativeDocumentPlugin.keep`.
+- **`mobileNative.ts` has no `mobile` shell yet** (`onBack`, `setCanGoBack`, `openExternal`, `pickImage`). Until it has,
+  Android's back does nothing of ours and pictures (image on a page, signature picture) are not offered, so both are
+  untested. The interface is wired for it.
+- Signatures are still kept in the web view's storage: `keep` / `kept` of the native part are not reachable through the
+  platform adapter.
 - **Nothing was run on a phone or tablet**, only in Chromium with touch. Above all: a real pen and palm, the on-screen
   keyboard (`--kb` in `useLayout.ts`), safe areas and notches, long press on iPhone, text selection with its handles,
   screen readers (TalkBack, VoiceOver), and the system's large font (the test enlarges the root size instead).
@@ -62,4 +62,6 @@ touch events. `words.spec.ts` looks for names of other systems in our own part o
 - Under fingers a pinch starts to count after two fingers moved apart by 24 px while a drawing tool is chosen.
 - The picture and word checks do not look into libraries or licence texts: PDF.js names "Windows" three times. That is
   for the store gate.
-- The native part is not in this branch yet: opening, saving in place, sharing and printing are the browser's here.
+- The tests run the shipped page against a stand-in for the native part (`tests/mobile/native-stand-in.mjs`), through
+  `mobileNative.ts`. `native.spec.ts` holds what only a phone can do or get wrong. The real native part is not exercised
+  here.

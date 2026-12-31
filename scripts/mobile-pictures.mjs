@@ -1,11 +1,12 @@
 // Pictures of the main screens of the phone and tablet interface: `npm run mobile:pictures` writes them to
 // controls-report/mobile/ (not in git). It builds the phone interface, serves it and uses it as a person would.
-/* global document, window -- used inside the page */
+/* global document -- used inside the page */
 import { mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium } from '@playwright/test';
 import { preview } from 'vite';
 import { makeSample, SAMPLE_NAME } from './mobile-sample.mjs';
+import { installNative } from '../tests/mobile/native-stand-in.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const out = resolve(root, 'controls-report/mobile');
@@ -19,6 +20,7 @@ const browser = await chromium.launch(
 );
 const samples = { ar: await makeSample(browser, 'ar'), en: await makeSample(browser, 'en') };
 const problems = [];
+const phones = new WeakMap();
 
 const WORDS = {
   ar: {
@@ -59,24 +61,14 @@ async function start(lang, theme, size) {
   page.on('pageerror', (e) => problems.push(`${lang} ${theme}: ${e.message}`));
   page.on('console', (m) => m.type() === 'error' && problems.push(`${lang} ${theme}: ${m.text()}`));
   await page.addInitScript((l) => localStorage.setItem('namat_lang', l), lang);
+  phones.set(page, await installNative(page));
   await page.goto(url);
   await page.getByRole('heading', { level: 1 }).first().waitFor();
   return page;
 }
 
 const open = async (page, lang) => {
-  // The page has no file field: the picker is stood in for.
-  await page.evaluate(
-    ([name, base64]) => {
-      window.showOpenFilePicker = async () => {
-        const file = new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], name, {
-          type: 'application/pdf',
-        });
-        return [{ name, getFile: async () => file }];
-      };
-    },
-    [SAMPLE_NAME[lang], samples[lang].toString('base64')]
-  );
+  phones.get(page).next = [{ name: SAMPLE_NAME[lang], bytes: samples[lang] }];
   await button(page, lang === 'ar' ? 'فتح ملف' : 'Open a file').click();
   await page.getByTestId('page-chip').waitFor();
   await drawn(page);
