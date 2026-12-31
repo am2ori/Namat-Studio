@@ -111,7 +111,17 @@ class Phone {
                     device.wait(Until.gone(pickerWindow()), 3_000)
                 }
                 press(Words.PICTURE)
-                openPlace(name, "Recent")
+                // Android 10 can leave "Recent" without the new photo: a person then looks under "Images"
+                if (!openPlace(name, "Recent")) {
+                    openPlace(name, "Images")
+                    tap(pickerWindow().text("Pictures"), "the album of pictures")
+                    if (!device.wait(Until.hasObject(pickerWindow().text(name)), 5_000)) {
+                        device.findObject(pickerWindow().desc("List view"))?.click()
+                    }
+                    pickShown(name, "Images")
+                    confirmPickedPhoto()
+                    return
+                }
             }
             pickShown(name, "Recent")
         } else {
