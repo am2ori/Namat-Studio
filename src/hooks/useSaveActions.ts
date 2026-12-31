@@ -12,6 +12,7 @@ import { fingerprintBytes } from '../services/fileFingerprint';
 import { readContent, versionOf, type PdfContent } from '../services/pdfContent';
 import { getPlatform, type SaveResult } from '../platform';
 import { showToast, uiActions } from '../state/uiStore';
+import { cutSavedWarning, cutText } from '../services/markLayout';
 import type { DocumentSession } from './useDocumentSession';
 
 type Saved = Extract<SaveResult, { status: 'saved' }>;
@@ -95,8 +96,13 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
   ): Promise<T | null> => {
     busyRef.current = true;
     setIsExporting(true);
+    cutText.take();
     try {
-      return await action();
+      const result = await action();
+      // Said last, so that it stands where the word of success stood: not all of the text is in what was made.
+      const cut = cutText.take();
+      if (cut.length > 0) showToast(cutSavedWarning(cut, lang), 'problem');
+      return result;
     } catch (err) {
       console.error(`${onError.log} error:`, err);
       const code = (err as { code?: unknown } | null)?.code;
