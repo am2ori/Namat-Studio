@@ -52,6 +52,7 @@ class MainActivity : BridgeActivity() {
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return
         if (intent.getBooleanExtra("namat.test.crashPage", false)) bridge?.webView?.loadUrl("chrome://crash")
         intent.getStringExtra("namat.test.probe")?.let { runProbe(it) }
+        intent.getStringExtra("namat.test.script")?.let { bridge?.webView?.evaluateJavascript(it, null) }
         if (intent.getBooleanExtra("namat.test.crashOnResult", false)) crashOnResult = true
     }
 

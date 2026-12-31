@@ -234,6 +234,10 @@ class Phone {
     // Read as the sender itself: from Android 11 on the shell is shown nothing of another app's folders.
     fun ofSender(name: String): ByteArray = output("run-as $SENDER cat files/$name")
 
+    /** The copies of documents that the page reads. Debug builds only. */
+    fun copiesOfApp(): List<String> =
+        shell("run-as $APP ls files/namat/copies").lines().filter { it.isNotBlank() }
+
     /** The files of the app's drafts. Debug builds only: the shell acts as the app. */
     fun draftsOfApp(): String = shell("run-as $APP ls files/namat/drafts")
 

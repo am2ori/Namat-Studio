@@ -104,8 +104,8 @@ export interface NativeDocumentPlugin {
   /**
    * The page has the document: the receipt for one that arrived by itself or was picked. Until then the native side
    * gives it to `takeWaiting` again when the page starts anew, because the system may end the page (and only the page)
-   * while it is reading. It does so once more at most: the document may be what ends the page. Then its name is in `failed`,
-   * so that the person is told. Without effect on documents that nothing holds back for it.
+   * while it is reading. It does so once more at most: the document may be what ends the page. Then its name is in
+   * `failed`, so that the person is told. Without effect on documents that nothing holds back for it.
    */
   received(options: { url: string }): Promise<void>;
 

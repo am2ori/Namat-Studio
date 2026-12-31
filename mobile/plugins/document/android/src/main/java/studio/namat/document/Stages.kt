@@ -2,19 +2,29 @@ package studio.namat.document
 
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-/** Documents the page hands over in pieces. A stage is a file of the app's cache. */
-class Stages(private val folder: File) {
+/**
+ * Documents to be saved, shared or printed: handed over by the page in pieces, or taken from a copy the app has. A stage
+ * is a file of the app's cache.
+ */
+class Stages(
+    private val folder: File,
+    /** A second name for the same content. Android refuses it to apps on most devices: then the content is copied. */
+    private val link: (File, File) -> Unit = { from, to -> Files.createLink(to.toPath(), from.toPath()) },
+    private val free: () -> Long = { folder.made().usableSpace }
+) {
 
     private val sizes = ConcurrentHashMap<String, Long>()
     private val begun = ConcurrentHashMap<String, Long>()
+    private val whole = ConcurrentHashMap.newKeySet<String>()
 
     fun begin(size: Long): String {
         folder.made()
         if (size < 0) throw NamatException(Codes.FAILED, "A stage cannot have a negative size")
-        if (size > folder.usableSpace - RESERVE) throw NamatException(Codes.NO_SPACE, "The storage is full")
+        if (size > free() - RESERVE) throw NamatException(Codes.NO_SPACE, "The storage is full")
         val stage = UUID.randomUUID().toString()
         File(folder, stage).createNewFile()
         sizes[stage] = size
@@ -22,8 +32,30 @@ class Stages(private val folder: File) {
         return stage
     }
 
+    /**
+     * A stage with the content of `copy`, which stays whatever happens to the copy. Room is asked for only where the
+     * content has to be written a second time. Nothing may be appended to it: it may be the very file of the copy.
+     */
+    fun from(copy: File): String {
+        folder.made()
+        val stage = UUID.randomUUID().toString()
+        val file = File(folder, stage)
+        val size = copy.length()
+        try {
+            link(copy, file)
+        } catch (refused: Exception) {
+            if (size > free() - RESERVE) throw NamatException(Codes.NO_SPACE, "The storage is full")
+            file.writeWhole { out -> copy.inputStream().use { it.copyTo(out) } }
+        }
+        sizes[stage] = size
+        begun[stage] = System.currentTimeMillis()
+        whole.add(stage)
+        return stage
+    }
+
     fun append(stage: String, bytes: ByteArray) {
         val file = existing(stage)
+        if (stage in whole) throw NamatException(Codes.FAILED, "Nothing can be appended to a stage made from a copy")
         FileOutputStream(file, true).use { it.write(bytes) }
     }
 
@@ -51,6 +83,7 @@ class Stages(private val folder: File) {
         File(folder, stage).delete()
         sizes.remove(stage)
         begun.remove(stage)
+        whole.remove(stage)
     }
 
     /** Stages that no call can use any more. `keep` are those a dialog of the system still waits for. */

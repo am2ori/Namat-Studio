@@ -470,6 +470,13 @@ class NamatDocumentPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun stageCopy(call: PluginCall) = background(call) {
+        val copy = copies.named(required(call, "url"))
+            ?: throw NamatException(Codes.NO_COPY, "There is no such copy")
+        call.resolve(JSObject().put("stage", stages.from(copy)))
+    }
+
+    @PluginMethod
     fun appendStage(call: PluginCall) = background(call) {
         stages.append(required(call, "stage"), Base64.decode(required(call, "base64"), Base64.DEFAULT))
         call.resolve()

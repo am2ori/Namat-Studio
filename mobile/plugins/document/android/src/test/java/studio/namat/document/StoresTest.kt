@@ -46,6 +46,48 @@ class StoresTest {
         assertEquals(Codes.NO_SPACE, error.code)
     }
 
+    private fun aCopy(content: String) = File(folder.newFolder(), "ref_copy").apply { writeText(content) }
+
+    private fun refusingLinks() = Stages(folder.newFolder(), link = { _, _ -> throw java.io.IOException("refused") })
+
+    @Test
+    fun aStageFromACopyHoldsItsContentAfterTheCopyIsGone() {
+        for (stages in listOf(Stages(folder.newFolder()), refusingLinks())) {
+            val copy = aCopy("the content")
+
+            val stage = stages.from(copy)
+            copy.delete()
+
+            assertEquals("the content", stages.complete(stage).readText())
+        }
+    }
+
+    @Test
+    fun nothingIsAppendedToAStageFromACopy() {
+        val copy = aCopy("the content")
+        val stages = Stages(folder.newFolder())
+        val stage = stages.from(copy)
+
+        val error = assertThrows(NamatException::class.java) { stages.append(stage, byteArrayOf(1)) }
+
+        assertEquals(Codes.FAILED, error.code)
+        assertEquals("the content", copy.readText())
+    }
+
+    /** A link takes no room, so none is asked for; a second writing of the content does. */
+    @Test
+    fun roomIsAskedForOnlyWhereTheContentIsWrittenAgain() {
+        val copy = aCopy("the content")
+        val full = { 0L }
+
+        val linked = Stages(folder.newFolder(), free = full)
+        linked.complete(linked.from(copy))
+
+        val refused = Stages(folder.newFolder(), link = { _, _ -> throw java.io.IOException("refused") }, free = full)
+        val error = assertThrows(NamatException::class.java) { refused.from(copy) }
+        assertEquals(Codes.NO_SPACE, error.code)
+    }
+
     @Test
     fun aDraftIsReplacedAsAWholeAndDropped() {
         val drafts = Drafts(folder.newFolder(), free = { Long.MAX_VALUE })

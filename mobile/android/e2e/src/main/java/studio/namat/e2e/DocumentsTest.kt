@@ -282,6 +282,28 @@ class DocumentsTest {
         assertNotEquals(before, phone.processOf(APP))
     }
 
+    /**
+     * Debug builds only. A change of the address inside the page is not a new page: the copy the open document is read
+     * from stays, though the page has confirmed it and released nothing.
+     */
+    @Test
+    fun keepsTheCopyOfAnOpenDocumentWhenTheAddressInsideThePageChanges() {
+        val name = name("inside")
+        phone.download(name)
+        phone.start()
+        phone.openFromDownloads(name)
+        val copies = phone.copiesOfApp()
+
+        phone.shell("am start -W -n $APP/.MainActivity --es namat.test.script history.pushState(0,0,'/inside');location.hash='a'")
+        // the app takes its time to answer this, so a new page's cleaning would be done; undo still stands on the copy
+        phone.turnThePage()
+        assertTrue("no copy of the open document was there", copies.isNotEmpty())
+        assertTrue("a copy that was there is gone", phone.copiesOfApp().containsAll(copies))
+        save()
+
+        waitForSave(name)
+    }
+
     /** Debug builds only: the app is told to lose the process that draws the page when the picker answers. */
     @Test
     fun opensTheChosenDocumentThoughThePageWasEndedAsThePickerAnswered() {
