@@ -303,7 +303,7 @@ test('changed pages that are not saved are kept until they are in the file', asy
   await press(page, 'More');
   await press(page, 'Rotate this page');
   await expect(toast(page)).toContainText('Rotated');
-  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect.poll(async () => (await copies(page)).length).toBe(1);
   await save(page);
   await expect.poll(() => copies(page)).toEqual([]);
@@ -333,7 +333,7 @@ test('unsaved work that cannot be read stays listed, and the file is shown as it
   await press(page, 'More');
   await press(page, 'Rotate this page');
   await expect(toast(page)).toContainText('Rotated');
-  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect.poll(() => unsavedEntry(page)).toBe(true);
   await expect.poll(async () => (await copies(page)).length).toBe(1);
   // What is stored is no longer what was kept.

@@ -126,7 +126,7 @@ export function MoreSheet({ session, pageOps, saveOps }: SheetContext) {
         icon={RotateCw}
         label={t.rotatePage}
         disabled={locked}
-        onClick={() => void pageOps.handleRotatePage(session.currentPage, 90)}
+        onClick={then(() => void pageOps.handleRotatePage(session.currentPage, 90))}
       />
       <Row icon={Info} label={t.details} onClick={() => openSheet('details')} />
       <Row icon={Settings} label={t.settings} onClick={() => openSheet('settings')} />
