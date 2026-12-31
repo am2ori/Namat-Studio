@@ -13,7 +13,7 @@ test('the name has the room, without its ending; the arrow only with several doc
   await start(page, 'en');
   await openSample(page, 'en', samples, 'Minutes of May.pdf');
   const title = page.getByRole('heading', { level: 1 });
-  await expect(title.locator('[data-may-shorten]')).toHaveText('Minutes of May');
+  await expect(title.getByTestId('document-name')).toHaveText('Minutes of May');
   expect(await title.locator('[data-may-shorten]').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(
     true
   );
@@ -163,3 +163,26 @@ test('on a phone on its side a sheet stands beside the page', async ({ page, sam
   expect(sheet.x >= area.x + area.width || sheet.x + sheet.width <= area.x).toBe(true);
   await expect(page.locator('[data-page-number="1"]')).toContainText('CONFIDENTIAL');
 });
+
+for (const lang of ['en', 'ar'] as const) {
+  test(`the names of the bar are said with their commas, no space before them (${lang})`, async ({
+    page,
+    samples,
+  }) => {
+    await start(page, lang);
+    await openSample(page, lang, samples, 'fixture.pdf');
+    const comma = lang === 'ar' ? '،' : ',';
+    const heading = page.getByRole('heading', { level: 1 }).getByRole('button');
+    await expect(heading).toHaveAccessibleName(
+      lang === 'ar'
+        ? `fixture${comma} لا تعديلات للحفظ${comma} المستندات المفتوحة`
+        : `fixture${comma} Nothing to save${comma} open documents`
+    );
+    await button(page, 'توقيع وتعبئة', 'Fill & sign', lang).click();
+    await button(page, 'علامة صح', 'Check mark', lang).click();
+    await button(page, 'تم', 'Done', lang).click();
+    await expect(page.getByRole('button', { name: lang === 'ar' ? /^حفظ/ : /^Save/ })).toHaveAccessibleName(
+      lang === 'ar' ? 'حفظ، تعديلات غير محفوظة' : 'Save, Unsaved changes'
+    );
+  });
+}

@@ -320,16 +320,17 @@ export function ReaderScreen({
                         data-may-shorten
                         className="block w-fit max-w-full font-extrabold truncate"
                       >
-                        {session.fileName.replace(/\.pdf$/i, '')}
+                        <span data-testid="document-name">{session.fileName.replace(/\.pdf$/i, '')}</span>
+                        {/* The commas are for screen readers: in the line's own text, so no space comes before them. */}
+                        <span className="text-[0px]">{t.comma.trim()}</span>
                       </span>
                       <span
-                        data-testid="save-state"
                         className={`block text-xs font-bold ${unsaved ? 'text-rose-700 dark:text-rose-300' : 'text-stone-600 dark:text-stone-400'}`}
                       >
-                        {busy ?? (unsaved ? t.unsaved : t.saved)}
-                      </span>
-                      <span className="sr-only">
-                        {documents > 1 ? t.documents(documents) : t.documentMenu}
+                        <span data-testid="save-state">{busy ?? (unsaved ? t.unsaved : t.saved)}</span>
+                        <span className="text-[0px]">
+                          {documents > 1 ? t.documents(documents) : t.documentMenu}
+                        </span>
                       </span>
                     </span>
                     {documents > 1 && (
@@ -564,6 +565,7 @@ export function ReaderScreen({
               <TileButton
                 icon={Save}
                 label={t.save}
+                full={t.save}
                 data-unsaved={unsaved}
                 badge={unsaved}
                 badgeLabel={t.unsaved}
