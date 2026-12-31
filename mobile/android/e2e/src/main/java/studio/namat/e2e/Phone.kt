@@ -1,0 +1,208 @@
+package studio.namat.e2e
+
+import android.content.ContentValues
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.provider.MediaStore
+import android.view.KeyEvent
+import android.webkit.WebView
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.StaleObjectException
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
+import java.util.regex.Pattern
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+
+const val APP = "studio.namat.pdf"
+const val SENDER = "studio.namat.testsender"
+const val LONG = 40_000L
+const val EVIDENCE = "/sdcard/namat-e2e"
+
+/** The device as a person and as `adb` see it. */
+class Phone {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    val device: UiDevice = UiDevice.getInstance(instrumentation)
+
+    val sample: ByteArray by lazy { context.assets.open("multi-page.pdf").use { it.readBytes() } }
+
+    /** A picture and the tree of what a failed test saw, where the workflow collects them. */
+    fun keepEvidence(name: String) {
+        shell("mkdir -p $EVIDENCE")
+        shell("screencap -p $EVIDENCE/$name.png")
+        val tree = java.io.File(context.getExternalFilesDir(null), "window.xml")
+        device.dumpWindowHierarchy(tree)
+        shell("cp ${tree.absolutePath} $EVIDENCE/$name.xml")
+    }
+
+    /** The content of the test sender's `slow.pdf`. */
+    val longSample: ByteArray by lazy { context.assets.open("long.pdf").use { it.readBytes() } }
+
+    fun webViewVersion(): Int =
+        WebView.getCurrentWebViewPackage()!!.versionName!!.substringBefore('.').toInt()
+
+    fun shell(command: String): String = device.executeShellCommand(command)
+
+    /** The output of a command byte for byte. */
+    private fun output(command: String): ByteArray =
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
+            .use { it.readBytes() }
+
+    /** Puts a PDF into the Downloads folder, as a browser would. */
+    fun download(name: String, content: ByteArray = sample) {
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, name)
+            put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+        }
+        val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)!!
+        context.contentResolver.openOutputStream(uri)!!.use { it.write(content) }
+    }
+
+    fun inDownloads(name: String): ByteArray = output("cat /sdcard/Download/$name")
+
+    /** A document of the test sender, as it is on disk. */
+    fun ofSender(name: String): ByteArray = output("cat /sdcard/Android/data/$SENDER/files/$name")
+
+    fun freshApp() {
+        shell("am force-stop $APP")
+        shell("pm clear $APP")
+        shell("am force-stop $SENDER")
+        shell("pm clear $SENDER")
+        shell("am force-stop com.google.android.documentsui")
+        shell("am force-stop com.android.documentsui")
+        device.pressHome()
+    }
+
+    fun start() {
+        shell("am start -W -n $APP/.MainActivity")
+        assertTrue("the app did not come to the screen", device.wait(Until.hasObject(By.pkg(APP)), LONG))
+        waitForPage()
+    }
+
+    /** The page is drawn: the web view has content a screen reader can read. */
+    fun waitForPage() {
+        assertTrue(
+            "the page stayed empty",
+            device.wait(Until.hasObject(By.pkg(APP).textContains("PDF")), LONG)
+        )
+    }
+
+    fun send(how: String, names: String, lasting: Boolean = false) {
+        shell("am start -W -n $SENDER/.SendActivity --es how $how --es names $names --ez lasting $lasting")
+    }
+
+    /** In the app itself: the same name also stands in the system's picker. */
+    fun sees(text: String, timeout: Long = LONG): Boolean =
+        device.wait(Until.hasObject(By.pkg(APP).textContains(text)), timeout)
+
+    fun assertSees(text: String) {
+        if (!sees(text)) fail("“$text” is not on the screen:\n${describe()}")
+    }
+
+    private fun describe(): String =
+        device.findObjects(By.textContains("")).mapNotNull { it.text }.joinToString("\n").take(3000)
+
+    fun find(selector: androidx.test.uiautomator.BySelector, what: String, timeout: Long = LONG): UiObject2 =
+        device.wait(Until.findObject(selector), timeout) ?: run {
+            fail("$what is not on the screen:\n${describe()}")
+            error("unreachable")
+        }
+
+    fun ctrl(key: Int, shift: Boolean = false) {
+        device.waitForIdle()
+        device.pressKeyCode(key, KeyEvent.META_CTRL_ON or if (shift) KeyEvent.META_SHIFT_ON else 0)
+    }
+
+    fun openPicker() {
+        ctrl(KeyEvent.KEYCODE_O)
+        assertTrue("the system's picker did not open", device.wait(Until.hasObject(pickerWindow()), LONG))
+    }
+
+    private fun pickerWindow() = By.pkg(Pattern.compile("com\\.(google\\.)?android\\.documentsui"))
+
+    /**
+     * Chooses a file in the system's picker, in one of the places of its menu: "Downloads", or "Recent", whose files
+     * come from another provider.
+     */
+    fun choose(name: String, place: String = "Downloads") {
+        // A wide screen shows the menu all the time.
+        if (device.wait(Until.hasObject(By.desc("Show roots")), 5_000)) tap(By.desc("Show roots"), "the picker's menu")
+        // The same word also heads the list behind the menu: only the menu's own entry is meant.
+        val menu = By.res(Pattern.compile(".*:id/roots_list"))
+        until("$place is chosen in the picker's menu") {
+            try {
+                device.findObject(menu)?.findObject(By.text(place))?.click() != null &&
+                    device.wait(Until.hasObject(By.res(Pattern.compile(".*:id/header_title")).textContains(place)), 5_000)
+            } catch (redrawn: StaleObjectException) {
+                false
+            }
+        }
+        // The heading changes before the list does: a tap then would choose from the place just left.
+        device.waitForIdle()
+        // A tap while the list still moves does nothing: tap again until the picker is gone.
+        until("the picker closes with $name") {
+            tap(pickerWindow().text(name), "$name in $place")
+            device.wait(Until.gone(pickerWindow()), 5_000)
+        }
+    }
+
+    /** Taps, finding the thing again when the screen was drawn anew in between. */
+    fun tap(selector: androidx.test.uiautomator.BySelector, what: String) {
+        repeat(5) {
+            try {
+                find(selector, what).click()
+                return
+            } catch (redrawn: StaleObjectException) {
+                device.waitForIdle()
+            }
+        }
+        find(selector, what).click()
+    }
+
+    /** Accepts the system's "save here" dialog, under another name when one is given. */
+    fun savePicker(name: String? = null) {
+        assertTrue("the system's save dialog did not open", device.wait(Until.hasObject(pickerWindow()), LONG))
+        if (name != null) find(pickerWindow().clazz("android.widget.EditText"), "the name box").text = name
+        tap(pickerWindow().text(Pattern.compile("(?i)save")), "the Save button")
+    }
+
+    fun openFromDownloads(name: String, place: String = "Downloads") {
+        openPicker()
+        choose(name, place)
+        assertSees(name)
+    }
+
+    /** Waits until `condition` holds, asking again and again. */
+    fun until(what: String, timeout: Long = LONG, condition: () -> Boolean) {
+        val end = SystemClock.uptimeMillis() + timeout
+        while (!condition()) {
+            if (SystemClock.uptimeMillis() > end) fail("Not in time: $what\n${describe()}")
+            SystemClock.sleep(200)
+        }
+    }
+
+    fun processOf(name: String): String = shell("pidof $name").trim()
+
+    /** The processes that draw web pages. */
+    fun drawingProcesses(): List<String> =
+        shell("ps -A -o PID,NAME").lines()
+            .filter { it.contains("webview") && it.contains("sandboxed_process") }
+            .map { it.trim().substringBefore(' ') }
+}
+
+/** A whole PDF: begins as one and ends as one. */
+fun ByteArray.isWholePdf(): Boolean =
+    size > 100 && decodeToString(0, 5) == "%PDF-" && decodeToString(size - 32, size).contains("%%EOF")
+
+/** A PDF this app saved edits in. */
+fun ByteArray.savedByNamat(): Boolean = isWholePdf() && String(this, Charsets.ISO_8859_1).contains("Namat")
+
+/** Keeps the evidence of each failed test. */
+class Evidence(private val phone: () -> Phone) : org.junit.rules.TestWatcher() {
+    override fun failed(e: Throwable, description: org.junit.runner.Description) {
+        runCatching { phone().keepEvidence("${description.className.substringAfterLast('.')}-${description.methodName}") }
+    }
+}

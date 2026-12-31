@@ -97,8 +97,12 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
       return await action();
     } catch (err) {
       console.error(`${onError.log} error:`, err);
-      const message =
-        err instanceof InvalidPdfOutputError
+      const isFull = (err as { code?: unknown } | null)?.code === 'NO_SPACE';
+      const message = isFull
+        ? lang === 'ar'
+          ? 'مساحة التخزين ممتلئة، لم يُحفظ شيء والملف الأصلي كما هو'
+          : 'The storage is full. Nothing was saved and your original file is untouched'
+        : err instanceof InvalidPdfOutputError
           ? lang === 'ar'
             ? 'تعذّر إنشاء ملف PDF سليم، لم يتم حفظ أي شيء والملف الأصلي كما هو'
             : 'Could not build a valid PDF. Nothing was saved and your original file is untouched'
@@ -115,8 +119,8 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
 
   /** Another program wrote the file since it was opened or saved here. */
   const isChangedOutside = async ({ desktopFilePath, diskFingerprint }: OpenPdfDocumentTab) => {
-    if (!platform.desktop || !desktopFilePath || !diskFingerprint) return false;
-    const onDisk = await platform.desktop.readAgain(desktopFilePath).catch(() => null);
+    if (!platform.files || !desktopFilePath || !diskFingerprint) return false;
+    const onDisk = await platform.files.readAgain(desktopFilePath).catch(() => null);
     return onDisk !== null && (await fingerprintBytes(onDisk)) !== diskFingerprint;
   };
 
@@ -151,9 +155,13 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
         : await platform.saveAs(bytes, tab.fileName, sourceOf(tab));
     if (result.status === 'not-writable') {
       showToast(
-        lang === 'ar'
-          ? 'تعذر الحفظ فوق الملف الأصلي (ربما مفتوح في برنامج آخر أو للقراءة فقط). اختر مكاناً آخر'
-          : 'The original file cannot be written (open in another program, or read-only). Choose another place',
+        __MOBILE__
+          ? lang === 'ar'
+            ? 'التطبيق الذي جاء منه الملف لا يسمح بتغييره. اختر مكاناً لحفظ نسختك'
+            : 'The app this file came from does not allow changing it. Choose where to save your copy'
+          : lang === 'ar'
+            ? 'تعذر الحفظ فوق الملف الأصلي (ربما مفتوح في برنامج آخر أو للقراءة فقط). اختر مكاناً آخر'
+            : 'The original file cannot be written (open in another program, or read-only). Choose another place',
         'problem'
       );
       result = await platform.saveAs(bytes, tab.fileName, sourceOf(tab));
@@ -417,6 +425,8 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
       const safeName = `${baseName(tab)}.pdf`;
       const res = await platform.shareFile(finalBytes, safeName, tab.metadata.title || safeName);
       if (res === 'cancelled') return;
+      // On a phone, choosing an app in the share sheet says nothing about the file being kept: the edits stay unsaved.
+      if (__MOBILE__ && res === 'shared') return;
       if (res === 'unsupported') {
         const result = await platform.download(finalBytes, safeName, sourceOf(tab));
         if (result.status !== 'saved') return;

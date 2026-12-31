@@ -1,0 +1,142 @@
+package studio.namat.e2e
+
+import android.os.SystemClock
+import android.util.Log
+import android.view.KeyEvent
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import kotlin.concurrent.thread
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Measurements, not pass-or-fail: opens and saves the files named in `-e measure a.pdf,b.pdf` (already in Downloads)
+ * and writes what happened and the memory the app used to logcat and to the evidence folder.
+ */
+@RunWith(AndroidJUnit4::class)
+class MeasureTest {
+    private val phone = Phone()
+    private val argument = InstrumentationRegistry.getArguments().getString("measure")
+
+    /** Anonymous memory plus swap in MB, the number Google Play judges by. */
+    private fun memoryOf(pid: String): Long {
+        val status = phone.shell("cat /proc/$pid/status")
+        fun field(name: String) =
+            Regex("$name:\\s+(\\d+) kB").find(status)?.groupValues?.get(1)?.toLong() ?: 0L
+        return (field("RssAnon") + field("VmSwap")) / 1024
+    }
+
+    private class Peak(var app: Long = 0, var page: Long = 0)
+
+    /** Runs `job` while the memory of the app and of the process drawing its page is read again and again. */
+    private fun measuring(job: () -> Unit): Peak {
+        val peak = Peak()
+        var on = true
+        val sampler = thread {
+            while (on) {
+                val app = phone.processOf(APP).substringBefore(' ')
+                if (app.isNotEmpty()) peak.app = maxOf(peak.app, memoryOf(app))
+                peak.page = maxOf(peak.page, phone.drawingProcesses().sumOf { memoryOf(it) })
+                SystemClock.sleep(250)
+            }
+        }
+        try {
+            job()
+        } finally {
+            on = false
+            sampler.join()
+        }
+        return peak
+    }
+
+    private fun report(line: String) {
+        Log.i("NAMAT-MEASURE", line)
+        phone.shell("mkdir -p $EVIDENCE")
+        // `shell` runs no shell, so no redirection: the line goes through a file of the test app
+        val file = java.io.File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null), "m.txt")
+        file.appendText(line + "\n")
+        phone.shell("cp ${file.absolutePath} $EVIDENCE/measure.txt")
+    }
+
+    private fun md5(name: String) = phone.shell("md5sum /sdcard/Download/$name").substringBefore(' ')
+
+    private fun ending(name: String) = phone.shell("tail -c 32 /sdcard/Download/$name")
+
+    private fun measure(name: String) {
+        phone.freshApp()
+        phone.start()
+        val size = phone.shell("stat -c %s /sdcard/Download/$name").trim()
+        val before = md5(name)
+        val app = phone.processOf(APP)
+        var drawing = emptyList<String>()
+        var outcome = "opened and saved"
+        var openedAfter = -1L
+        var savedAfter = -1L
+        var peakOpen = Peak()
+        var peakSave = Peak()
+        try {
+            val start = SystemClock.uptimeMillis()
+            peakOpen = measuring {
+                phone.openPicker()
+                phone.choose(name)
+                phone.until("$name is open", 600_000) {
+                    phone.device.hasObject(By.pkg(APP).textContains(name)) || phone.device.hasObject(By.textContains("تعذر"))
+                }
+                check(!phone.device.hasObject(By.textContains("تعذر"))) { "the app says it could not open it" }
+                // the first pages are drawn and the memory has stopped climbing
+                SystemClock.sleep(8_000)
+            }
+            openedAfter = SystemClock.uptimeMillis() - start
+            drawing = phone.drawingProcesses()
+            val saving = SystemClock.uptimeMillis()
+            peakSave = measuring {
+                phone.ctrl(KeyEvent.KEYCODE_S)
+                phone.until("$name is saved", 900_000) {
+                    check(!phone.device.hasObject(By.textContains("تعذر"))) { "the app says it could not save it" }
+                    check(phone.processOf(APP) == app) { "the app was ended" }
+                    check(phone.drawingProcesses() == drawing) { "the process drawing the page was ended" }
+                    ending(name).contains("%%EOF") && md5(name) != before
+                }
+            }
+            savedAfter = SystemClock.uptimeMillis() - saving
+        } catch (failure: Throwable) {
+            val untouched = md5(name) == before
+            outcome = "FAILED (${failure.message?.lines()?.first()?.take(120)}); original untouched: $untouched"
+            phone.keepEvidence("measure-$name")
+        }
+        report(
+            "$name | $size bytes | $outcome | open ${openedAfter}ms, app ${peakOpen.app} MB, page ${peakOpen.page} MB" +
+                " | save ${savedAfter}ms, app ${peakSave.app} MB, page ${peakSave.page} MB"
+        )
+    }
+
+    @Test
+    fun measuresTheFiles() {
+        assumeTrue(argument != null)
+        report("memory of this device: " + phone.shell("cat /proc/meminfo").lines().first())
+        argument!!.split(",").forEach { measure(it) }
+    }
+
+    @Test
+    fun looksWhetherTheKeyboardCoversAFieldAtTheBottom() {
+        assumeTrue(argument != null)
+        phone.freshApp()
+        phone.shell("settings put secure show_ime_with_hard_keyboard 1")
+        phone.start()
+        phone.openFromDownloads("field.pdf")
+        SystemClock.sleep(3_000)
+        phone.keepEvidence("keyboard-before")
+        val field = phone.find(By.clazz("android.widget.EditText"), "the field on the page")
+        report("field before: ${field.visibleBounds}")
+        field.click()
+        phone.until("the keyboard shows") { phone.shell("dumpsys input_method").contains("mInputShown=true") }
+        SystemClock.sleep(2_000)
+        phone.keepEvidence("keyboard-after")
+        val after = phone.device.findObject(By.focused(true))
+        val keyboard = Regex("InputMethod.*?mFrame=\\[\\d+,(\\d+)]", RegexOption.DOT_MATCHES_ALL)
+            .find(phone.shell("dumpsys window InputMethod"))?.groupValues?.get(1)
+        report("field with keyboard: ${after?.visibleBounds}, keyboard window from y=$keyboard, screen height ${phone.device.displayHeight}")
+    }
+}
