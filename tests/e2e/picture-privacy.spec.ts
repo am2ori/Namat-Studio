@@ -3,7 +3,7 @@
  * saved PDF holds the picture, and everyone who gets the PDF can take it out.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { PDFDocument } from 'pdf-lib';
+import { decodePDFRawStream, PDFDict, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 import { attachEditableMetadataToPdf, extractEditablePdfState } from '../../src/services/editablePdf';
 import { SECRET, withGps } from '../gpsPicture';
 import { installFakeSavePicker, makeSamplePdf, openPdf, readSaves } from './helpers';
@@ -62,6 +62,40 @@ test('a photo added to a page is saved without its place, the right way up', asy
   const [picture, ...more] = await savedPictures(page);
   expect(more).toEqual([]);
   expect(await sizeOf(page, picture)).toEqual([20, 40]);
+});
+
+/** Where on a page of the saved file something was drawn over it, in parts of the page's width and height. */
+async function drawnOver(saved: Buffer, pageIndex = 0) {
+  const doc = await PDFDocument.load(saved);
+  const pictures = doc.getPage(pageIndex).node.Resources()!.lookup(PDFName.of('XObject'), PDFDict);
+  const overlay = pictures
+    .values()
+    .map((ref) => doc.context.lookup(ref))
+    .find((it): it is PDFRawStream => it instanceof PDFRawStream && it.dict.has(PDFName.of('SMask')))!;
+  const mask = overlay.dict.lookup(PDFName.of('SMask')) as PDFRawStream;
+  const [width, height] = ['Width', 'Height'].map((key) => Number(mask.dict.get(PDFName.of(key))));
+  const opaque = decodePDFRawStream(mask).decode();
+  let [left, top, right, bottom] = [width, height, 0, 0];
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      if (opaque[y * width + x] > 128) {
+        [left, right] = [Math.min(left, x), Math.max(right, x + 1)];
+        [top, bottom] = [Math.min(top, y), Math.max(bottom, y + 1)];
+      }
+  return { width: right - left, height: bottom - top };
+}
+
+test('a picture has its own shape in the saved file, as on the screen', async ({ page }) => {
+  await openPdf(page, await makeSamplePdf(2), 'a.pdf', 2);
+  const jpeg = await photo(page); // stands upright: 20 x 40
+  await page
+    .locator('input[type=file][accept="image/*"]')
+    .first()
+    .setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+  await expect(page.locator('main img[alt="image"]')).toHaveCount(1);
+  await savedPictures(page);
+  const drawn = await drawnOver((await readSaves(page)).at(-1)!);
+  expect(drawn.width / drawn.height).toBeCloseTo(20 / 40, 1);
 });
 
 test('a signature made from a photo is saved and kept without its place', async ({ page }) => {

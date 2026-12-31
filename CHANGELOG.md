@@ -12,6 +12,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A picture, signature or stamp put on a page keeps its shape in the saved, printed and shared file. It was right on the
+  screen, but the file had it stretched to fill its frame: an upright photo came out much too wide. Files saved before
+  are put right when they are opened and saved again, unless the edits were made permanent.
 - Signatures made from large photos could silently fail to be kept for next time. They are now kept at a smaller size,
   and if there is no room a message says so.
 - Opening a large file takes much less memory on Windows and in Chrome or Edge: the copy kept for "Recent files" stays
