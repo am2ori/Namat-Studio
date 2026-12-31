@@ -9,6 +9,7 @@ import androidx.test.uiautomator.Until
 import java.util.regex.Pattern
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -120,6 +121,30 @@ class DocumentsTest {
         save()
 
         phone.until("the sender's file is saved") { phone.ofSender("writable.pdf").savedByNamat() }
+    }
+
+    /** Only the web view's storage goes, as when the system empties it: the turned page comes back from the draft. */
+    @Test
+    fun bringsATurnedPageBackAfterTheWebViewStorageWasEmptied() {
+        phone.send("view", "writable.pdf", lasting = true)
+        phone.assertOpen("writable.pdf")
+        phone.turnThePage()
+        phone.until("the draft is written") { phone.draftsOfApp().isNotBlank() }
+
+        phone.shell("am force-stop $APP")
+        phone.emptyWebStorage()
+        assertFalse("the draft went with it", phone.draftsOfApp().isBlank())
+        phone.start()
+        phone.pressContaining("writable")
+        phone.assertOpen("writable.pdf")
+        phone.assertSees(Words.UNSAVED)
+        save()
+
+        phone.until("the sender's file is saved") { phone.ofSender("writable.pdf").savedByNamat() }
+        val pages = phone.pageSizes(phone.ofSender("writable.pdf"))
+        val first = phone.pageSizes(phone.sample)
+        assertEquals("the first page is not turned", first[0].second to first[0].first, pages[0])
+        assertEquals("another page changed", first.drop(1), pages.drop(1))
     }
 
     @Test
