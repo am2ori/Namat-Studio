@@ -40,10 +40,9 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.lang.ref.WeakReference
 import java.util.UUID
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONObject
 
@@ -55,52 +54,37 @@ import org.json.JSONObject
 @CapacitorPlugin(name = "NamatDocument")
 class NamatDocumentPlugin : Plugin() {
 
-    private val work = Executors.newSingleThreadExecutor()
-    private val saver = Executors.newSingleThreadExecutor()
     private val coming = Coming()
-    private val waiter = Executors.newCachedThreadPool()
 
     private lateinit var own: File
-    private lateinit var copies: Copies
     private lateinit var shares: File
-    private lateinit var stages: Stages
-    private lateinit var drafts: Drafts
-    private lateinit var registry: Registry
-    private lateinit var waiting: Waiting
-    private lateinit var saves: SafeSave
     private lateinit var pendingFile: File
-    private lateinit var kept: Kept
+    private lateinit var held: Stores
+
+    // borrowed from the process's one holder of them (`Stores`)
+    private val work get() = held.work
+    private val saver get() = held.saver
+    private val waiter get() = held.waiter
+    private val copies get() = held.copies
+    private val stages get() = held.stages
+    private val drafts get() = held.drafts
+    private val registry get() = held.registry
+    private val waiting get() = held.waiting
+    private val saves get() = held.saves
+    private val kept get() = held.kept
+
+    /** Which page of `waiting` this plugin's web view shows. */
+    @Volatile
+    private var page = 0
 
     override fun load() {
         own = File(context.filesDir, "namat")
         shares = File(context.cacheDir, "namat/share")
-        stages = Stages(File(context.cacheDir, "namat/stages"), link = { from, to ->
-            // said in the log, for measurements: which way a stage from a copy was made on this device
-            try {
-                java.nio.file.Files.createLink(to.toPath(), from.toPath())
-                Log.i(TAG, "stage from a copy: a link")
-            } catch (refused: Exception) {
-                Log.i(TAG, "stage from a copy: written again, no link here (${refused.javaClass.simpleName})")
-                throw refused
-            }
-        })
-        drafts = Drafts(File(own, "drafts"))
-        registry = Registry(File(own, "documents.json"))
-        waiting = Waiting(File(own, "waiting.json"))
-        copies = Copies(File(own, "copies"), waiting)
-        saves = SafeSave(File(own, "journals"))
         pendingFile = File(own, "pending.json")
-        kept = Kept(File(own, "kept"))
-        // First in both queues: whatever the last run left unfinished is ended before anything new begins.
-        val started = CountDownLatch(1)
-        saver.execute {
-            try {
-                startUp()
-            } finally {
-                started.countDown()
-            }
-        }
-        work.execute { started.await() }
+        held = Stores.of(own, File(context.cacheDir, "namat"), ::linkCopy)
+        current = WeakReference(this)
+        held.startOnce(::startUp)
+        work.execute { newPageCopies() }
         takeStageBytes() // before the page is loaded, so that the first one has it
         // The process that draws the page may be ended while the app lives on, and a page may be loaded again in the
         // same web view. Queued before anything the new page can ask.
@@ -136,16 +120,16 @@ class NamatDocumentPlugin : Plugin() {
         } catch (error: Exception) {
             Log.e(TAG, "Could not finish an interrupted save", error)
         }
-        // Copies of the last run that nobody will read; those still waiting for the page stay.
-        newPageCopies()
         stages.clearLeftOvers(setOfNotNull(pending()?.optString("stage")), DAY)
         shares.listFiles()?.forEach {
             if (System.currentTimeMillis() - it.lastModified() > DAY) it.deleteRecursively()
         }
     }
 
-    // Not while a choice is being read: its copies are not written down yet, and the next page is to be offered them.
-    private fun newPageCopies() = synchronized(choosing) { copies.newPage() }
+    // On `work`, as every choice is read there: none is half read while the copies nobody waits for are removed.
+    private fun newPageCopies() {
+        page = copies.newPage()
+    }
 
     private fun recoverSaves() {
         for ((journal, described) in saves.pending()) {
@@ -235,14 +219,19 @@ class NamatDocumentPlugin : Plugin() {
 
     /**
      * Gives the documents to the page, or keeps them until it asks. Either way they are written down first: the page
-     * may be dying at this very moment, and then the next one asks for them.
+     * may be dying at this very moment, and then the next one asks for them. A job of an earlier page's plugin hands
+     * them to the one that lives.
      */
     private fun deliver(documents: List<JSONObject>, failed: List<String>) {
         if (documents.isEmpty() && failed.isEmpty()) return
+        (current.get() ?: this).hand(documents, failed)
+    }
+
+    private fun hand(documents: List<JSONObject>, failed: List<String>) {
         val listening = hasListeners(ARRIVED)
         waiting.add(documents, if (listening) emptyList() else failed)
         if (listening) {
-            waiting.gave(documents)
+            waiting.gave(documents, page)
             notifyListeners(ARRIVED, arrival(documents, failed))
         }
     }
@@ -367,12 +356,12 @@ class NamatDocumentPlugin : Plugin() {
         work.execute {
             pendingFile.delete()
             try {
-                synchronized(choosing) {
+                run {
                     val (documents, failed, full) = openAll(uris.filter(::isForeign)) { keepAccess(it, flags) }
                     // The system ended the app while the picker was open: nobody waits for the answer any more.
-                    if (!isLive(call)) {
+                    if (!isLive(call) || current.get() !== this) {
                         deliver(documents, failed)
-                        return@synchronized
+                        return@run
                     }
                     if (documents.isEmpty() && failed.isNotEmpty()) {
                         val code = if (full) Codes.NO_SPACE else Codes.UNREADABLE
@@ -381,7 +370,7 @@ class NamatDocumentPlugin : Plugin() {
                     // The page that asked may be ending at this very moment, and the answer with it: until the page
                     // says it has them, they are written down like documents that arrived.
                     waiting.add(documents)
-                    waiting.gave(documents)
+                    waiting.gave(documents, page)
                     call!!.resolve(arrival(documents, failed))
                 }
             } catch (error: Exception) {
@@ -823,8 +812,21 @@ class NamatDocumentPlugin : Plugin() {
         private const val COMING = "documentComing"
         private const val DAY = 24L * 60 * 60 * 1000
 
-        // One for every plugin of the process: a page that is ended gets a new one while the old one may still read.
-        private val choosing = Any()
+        /** The plugin whose page lives. Held weakly: it holds its screen. */
+        @Volatile
+        private var current = WeakReference<NamatDocumentPlugin>(null)
+
+        // Without a plugin in it: the holder keeps this for as long as the process lives.
+        private fun linkCopy(from: File, to: File) {
+            // said in the log, for measurements: which way a stage from a copy was made on this device
+            try {
+                java.nio.file.Files.createLink(to.toPath(), from.toPath())
+                Log.i(TAG, "stage from a copy: a link")
+            } catch (refused: Exception) {
+                Log.i(TAG, "stage from a copy: written again, no link here (${refused.javaClass.simpleName})")
+                throw refused
+            }
+        }
 
         /** Intents still being read. The activity must not call its intent handled while this is not zero. */
         val importing = AtomicInteger(0)

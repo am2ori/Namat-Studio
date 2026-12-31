@@ -11,8 +11,11 @@ import org.json.JSONObject
  */
 class Waiting(private val file: File) {
 
-    /** Copies the current page already has. A new page (a new plugin) starts with none. */
+    /** Copies the current page already has. A new page starts with none. */
     private val given = HashSet<String>()
+
+    /** Which page that is: a job that began for an earlier one must not mark what it was given as this one's. */
+    private var page = 0
 
     @Synchronized
     fun add(documents: List<JSONObject>, failed: List<String> = emptyList()) {
@@ -39,7 +42,8 @@ class Waiting(private val file: File) {
 
     /** The documents of `add` went to the page at once: that was the first time each was given. */
     @Synchronized
-    fun gave(documents: List<JSONObject>) {
+    fun gave(documents: List<JSONObject>, to: Int = page) {
+        if (to != page) return
         val copies = documents.map { it.getString("copy") }.toSet()
         given.addAll(copies)
         val (waiting, failed) = read()
@@ -67,9 +71,11 @@ class Waiting(private val file: File) {
     }
 
     /** The page that was given copies is gone: the next one is offered those without a receipt. */
+    /** The answer names the new page, for `gave`. */
     @Synchronized
-    fun newPage() {
+    fun newPage(): Int {
         given.clear()
+        return ++page
     }
 
     /** The names of the copies that are still needed. */

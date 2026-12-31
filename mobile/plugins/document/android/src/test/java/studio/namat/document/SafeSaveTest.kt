@@ -166,6 +166,41 @@ class SafeSaveTest {
         assertEquals(0, File(folder.root, "journals").listFiles()!!.size)
     }
 
+    /**
+     * A journal is listed as left behind, and a save of the same document begins before it is put right: the putting
+     * right waits for that save and then finds nothing to do.
+     */
+    @Test
+    fun recoveryOfAListedJournalWaitsForASaveThatBeganSince() {
+        val document = FakeDocument(old)
+        cutOff(document, 2500)
+        val (journal, _) = saves().pending().single()
+        val half = java.util.concurrent.CountDownLatch(1)
+        val goOn = java.util.concurrent.CountDownLatch(1)
+        val slow = object : Target by document {
+            override fun openWrite(): OutputStream {
+                half.countDown()
+                goOn.await()
+                return document.openWrite()
+            }
+        }
+        val content = content()
+        val saving = kotlin.concurrent.thread { saves().replace("a", "{}", slow, content) }
+        half.await()
+
+        var recovered: Recovery? = null
+        val recovering = kotlin.concurrent.thread { recovered = saves().recover(journal, document) }
+        recovering.join(300)
+        val waited = recovering.isAlive
+        goOn.countDown()
+        saving.join()
+        recovering.join()
+
+        assertTrue("it did not wait for the save", waited)
+        assertEquals(Recovery.Settled, recovered)
+        assertArrayEquals(new, document.content)
+    }
+
     private fun saves() = SafeSave(File(folder.root, "journals"), patienceMillis = 200, firstPauseMillis = 1)
 
     /** A save that was cut off after `after` bytes by the end of the process. */

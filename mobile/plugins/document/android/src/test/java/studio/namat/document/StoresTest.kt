@@ -410,4 +410,63 @@ class StoresTest {
         assertEquals("the content", copy.readText())
     }
 
+
+    /** The plugin of an ended page and the new one work through the same objects and the same threads. */
+    @Test
+    fun whatOnePluginWritesTheOtherDoesNotWriteOver() {
+        val own = folder.newFolder("own")
+        val old = Stores.of(own, folder.newFolder("cache"))
+        val new = Stores.of(own, folder.root)
+
+        new.registry.remember("content://b", "b.pdf", true)
+        old.registry.remember("content://a", "a.pdf", true)
+
+        val onDisk = Registry(File(own, "documents.json")).all().map { it.name }.sorted()
+        assertEquals(listOf("a.pdf", "b.pdf"), onDisk)
+        assertTrue(old.work === new.work && old.saver === new.saver && old.waiting === new.waiting)
+    }
+
+    /** One keeping of a draft at a time: two would each remove the content the other has just written. */
+    @Test
+    fun aDraftIsKeptByOneAtATime() {
+        val held = java.util.concurrent.CountDownLatch(1)
+        val goOn = java.util.concurrent.CountDownLatch(1)
+        var calls = 0
+        val drafts = Drafts(folder.newFolder(), free = {
+            if (calls++ == 0) {
+                held.countDown()
+                goOn.await()
+            }
+            Long.MAX_VALUE
+        })
+        val content = aCopy("the pages")
+        val first = kotlin.concurrent.thread { drafts.keep("a", "1", content) }
+        held.await()
+
+        val second = kotlin.concurrent.thread { drafts.keep("a", "2", content) }
+        second.join(300)
+        val waited = second.isAlive
+        goOn.countDown()
+        first.join()
+        second.join()
+
+        assertTrue("the second did not wait for the first", waited)
+        assertEquals("the pages", drafts.all().single().data.readText())
+        assertEquals("2", drafts.all().single().meta)
+    }
+
+    /** A job of an ended page finishes late: what it "gave" is still to be offered to the new page. */
+    @Test
+    fun whatWasGivenToAnEndedPageIsOfferedToTheNewOne() {
+        val waiting = Waiting(File(folder.root, "waiting.json"))
+        val earlier = waiting.newPage()
+        val document = JSONObject().put("copy", "r_1").put("name", "a.pdf")
+        waiting.add(listOf(document))
+        waiting.newPage()
+
+        waiting.gave(listOf(document), earlier)
+
+        assertEquals(listOf("r_1"), waiting.take().first.map { it.getString("copy") })
+    }
+
 }
