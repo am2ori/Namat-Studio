@@ -3,6 +3,11 @@ import Foundation
 /// Only in debug builds: lets a test end the app at the worst moment of a save. Release builds have nothing here.
 enum TestHooks {
     #if DEBUG
+    /// The sign the machine waits for after starting the app. It comes from the page's own first call.
+    static func pageIsReady() {
+        NSLog("Namat: the page is ready")
+    }
+
     /// Started with `-NamatPickerIn <folder>`: the document picker opens there.
     static var pickerFolder: URL? {
         let arguments = ProcessInfo.processInfo.arguments
@@ -23,5 +28,6 @@ enum TestHooks {
     #else
     static let beforeSwap: (() throws -> Void)? = nil
     static let pickerFolder: URL? = nil
+    static func pageIsReady() {}
     #endif
 }

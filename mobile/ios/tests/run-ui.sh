@@ -1,14 +1,14 @@
 #!/bin/bash
 # The user interface tests on one simulator: run-ui.sh <device type> <iOS version> <folder of the built apps> <out>
-# The app as it is must start; then the tests run with the test page in it. The log, pictures and the most memory the
-# app and the page held go to <out>.
-set -euo pipefail
+# The tests run with the test page in the app, then those of the app's own interface with the app as it is. A part that
+# fails does not stop the parts after it. Logs, pictures and the most memory the app and the page held go to <out>.
+set -uo pipefail
 cd "$(dirname "$0")/../../.."
 device="$1"; ios="$2"; apps="$3"; out="$4"
 mkdir -p "$out"
 # The keyboard on the screen, as on a phone.
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-udid=$(mobile/ios/scripts/simulator.sh "namat-$ios-$RANDOM" "$device" "$ios")
+udid=$(mobile/ios/scripts/simulator.sh "namat-$ios-$RANDOM" "$device" "$ios") || exit 1
 
 # Twice a second the memory of the app and of the web view's page process, in kilobytes.
 ( while true; do
@@ -19,26 +19,42 @@ udid=$(mobile/ios/scripts/simulator.sh "namat-$ios-$RANDOM" "$device" "$ios")
 sampler=$!
 finish() {
   kill "$sampler" 2>/dev/null || true
-  python3 mobile/ios/tests/memory.py "$out/ui.log" "$out/memory.log" | tee -a "$out/ui.log"
+  cat "$out"/ui*.log > "$out/all.log" 2>/dev/null
+  python3 mobile/ios/tests/memory.py "$out/all.log" "$out/memory.log" | tee -a "$out/ui.log"
   xcrun simctl spawn "$udid" log show --style compact --last 40m --predicate 'process == "App"' 2>/dev/null |
     grep -iE "namat|error|fault" | tail -200 > "$out/app-system.log" || true
   xcrun simctl shutdown "$udid" || true
 }
 trap finish EXIT
 
+failed=()
 started=$(date +%s)
-mobile/ios/scripts/launch-check.sh "$udid" "$apps/real/App.app" "$out"
+mobile/ios/scripts/launch-check.sh "$udid" "$apps/real/App.app" "$out" || failed+=("the app as it is did not show that it started")
 echo "NAMAT-RESULT first start of the simulator and of the app: $(($(date +%s) - started)) s"
 # iOS 17 lays its tip about sliding to type over the keyboard of a fresh device.
 xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
-xcrun simctl uninstall "$udid" studio.namat.pdf
-xcrun simctl install "$udid" "$apps/test/App.app"
-status=0
-TEST_RUNNER_NAMAT_OUT="$out" xcodebuild test -project mobile/ios/tests/NamatTests.xcodeproj -scheme NamatUITests \
-  -destination "id=$udid" -derivedDataPath "${RUNNER_TEMP:-/tmp}/dd-tests" \
-  2>&1 | tee "$out/ui.log" | grep -E "error:|Test Case .*(passed|failed|skipped)|Executed|NAMAT-|\*\* TEST" || status=$?
-if [ "$status" != 0 ]; then
-  echo "--- What failed, and why"
-  grep -E "Test Case .* failed|error: |Failing tests:|TEST (EXECUTE )?FAILED" "$out/ui.log" || tail -60 "$out/ui.log"
+
+# tests <app> <log> <which tests> ...
+tests() {
+  local app="$1" log="$out/$2"
+  shift 2
+  xcrun simctl uninstall "$udid" studio.namat.pdf
+  xcrun simctl install "$udid" "$app"
+  TEST_RUNNER_NAMAT_OUT="$out" xcodebuild test -project mobile/ios/tests/NamatTests.xcodeproj -scheme NamatUITests \
+    -destination "id=$udid" -derivedDataPath "${RUNNER_TEMP:-/tmp}/dd-tests" "$@" \
+    2>&1 | tee "$log" | grep -E "error:|Test Case .*(passed|failed|skipped)|Executed|NAMAT-|\*\* TEST"
+  local status=${PIPESTATUS[0]}
+  if [ "$status" != 0 ]; then
+    echo "--- What failed, and why"
+    grep -E "Test Case .* failed|error: |Failing tests:|TEST (EXECUTE )?FAILED" "$log" || tail -60 "$log"
+  fi
+  return "$status"
+}
+
+tests "$apps/test/App.app" ui.log -skip-testing:NamatUITests/RealPageTests || failed+=("tests with the test page")
+tests "$apps/real/App.app" ui-real.log -only-testing:NamatUITests/RealPageTests || failed+=("tests of the app's own interface")
+
+if [ "${#failed[@]}" != 0 ]; then
+  printf 'FAILED: %s\n' "${failed[@]}"
+  exit 1
 fi
-exit "$status"

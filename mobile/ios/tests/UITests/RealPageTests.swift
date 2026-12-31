@@ -1,0 +1,44 @@
+import XCTest
+
+/// The shortest path on the app's own interface, in whichever of its two languages the device has.
+final class RealPageTests: NamatTestCase {
+    private func button(_ names: [String], file: StaticString = #filePath, line number: UInt = #line) -> XCUIElement {
+        let pattern = names.map { _ in "label BEGINSWITH %@" }.joined(separator: " OR ")
+        let found = app.buttons.matching(NSPredicate(format: pattern, argumentArray: names)).firstMatch
+        if !found.waitForExistence(timeout: 30) {
+            keep("no-button")
+            XCTFail("No button '\(names[0])'", file: file, line: number)
+        }
+        return found
+    }
+
+    /// Turns all pages, saves, and waits until the app says where it went.
+    private func turnAndSave() {
+        button(["Pages", "الصفحات"]).tap()
+        button(["Rotate all", "تدوير الكل"]).tap()
+        button(["Done", "تم"]).tap()
+        button(["Save", "حفظ"]).tap()
+        let saved = app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS 'Saved into the file' OR label CONTAINS 'حُفظ في الملف'")).firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 60), "The app does not say that it saved into the file")
+    }
+
+    func testOpenThroughThePickerChangeSaveIntoTheSameFileAndOpenAgain() {
+        resetFiles()
+        let before = ownerState("fixture.pdf")
+        app.launch()
+        button(["Open a file", "فتح ملف"]).tap()
+        pickTheFile("fixture.pdf")
+        turnAndSave()
+        keep("saved")
+        let after = ownerState("fixture.pdf")
+        XCTAssertNotEqual(after, before)
+
+        // Ended and started again: the file is in "recent", opens from where it is and takes the next save.
+        app.terminate()
+        app.launch()
+        button(["fixture"]).tap()
+        turnAndSave()
+        XCTAssertNotEqual(ownerState("fixture.pdf"), after)
+    }
+}

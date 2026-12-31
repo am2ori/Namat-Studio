@@ -98,6 +98,7 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func takeWaiting(_ call: CAPPluginCall) {
+        TestHooks.pageIsReady()
         // Behind the reading of whatever has arrived, so that nothing is still on its way when the answer goes out.
         documents.queue.async {
             DispatchQueue.main.async {
