@@ -24,6 +24,7 @@ import type { useAnnotationActions } from '../hooks/useAnnotationActions';
 import { isNativeContent } from '../services/nativeCopy';
 import { readContent } from '../services/pdfContent';
 import { canRedo, canUndo } from '../state/history';
+import { opening } from '../services/opening';
 import { getPlatform } from '../platform';
 import { showToast } from '../state/uiStore';
 import { useLayer } from './back';
@@ -127,6 +128,8 @@ export function PagesScreen({
       const picked = await getPlatform().openFiles({ several: true });
       // Without a picker of its own (only the development server) the field beside the button is used.
       if (picked === 'unsupported' || picked.length === 0) return;
+      // Their pages are added to this document: none of them is being opened.
+      picked.forEach((f) => opening.done(f));
       const files = await Promise.all(
         picked.map(async (f) => new File([(await readContent(f.bytes)) as BlobPart], f.name))
       );

@@ -11,7 +11,10 @@ export function summarizeMatches(matches: readonly SearchMatch[]): { results: nu
  * Arabic counted noun: 1 and 2 have their own forms, 3-10 take the plural, and 11 and above take the singular
  * after the number (`11 نتيجة`). The rule looks at the last two digits, so 103 is "نتائج" and 111 is "نتيجة".
  */
-function arabicCount(n: number, forms: { one: string; two: string; few: string; many: string }): string {
+export function arabicCount(
+  n: number,
+  forms: { one: string; two: string; few: string; many: string }
+): string {
   if (n === 1) return forms.one;
   if (n === 2) return forms.two;
   const lastTwo = n % 100;

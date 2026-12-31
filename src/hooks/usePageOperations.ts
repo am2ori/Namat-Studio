@@ -1,3 +1,4 @@
+import { mergedFiles } from '../services/countedWords';
 import { flushSync } from 'react-dom';
 import type { AppLanguage, DocSnapshot, PdfFormField } from '../types/pdf';
 import {
@@ -187,8 +188,11 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
             annotations,
             formFields: incoming.length > 0 ? [...formFields, ...incoming] : formFields,
           }),
-          message:
-            lang === 'ar' ? `تم دمج ${chosen.length} ملف بنجاح!` : `Merged ${chosen.length} PDF files!`,
+          message: __MOBILE__
+            ? mergedFiles(chosen.length, lang)
+            : lang === 'ar'
+              ? `تم دمج ${chosen.length} ملف بنجاح!`
+              : `Merged ${chosen.length} PDF files!`,
         };
       },
       {

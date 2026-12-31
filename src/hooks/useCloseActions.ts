@@ -1,3 +1,4 @@
+import { unsavedInFiles } from '../services/countedWords';
 import { useRef } from 'react';
 import type { AppLanguage, OpenPdfDocumentTab } from '../types/pdf';
 import { askQuestion } from '../platform/confirmHost';
@@ -31,7 +32,9 @@ export function useCloseActions({ session, saveTabBeforeClosing, lang }: CloseAc
         lang === 'ar'
           ? isOne
             ? `في الملف ${names} تعديلات غير محفوظة. هل تريد حفظها قبل الإغلاق؟`
-            : `في ${unsaved.length} ملفات تعديلات غير محفوظة: ${names}. هل تريد حفظها قبل الإغلاق؟`
+            : __MOBILE__
+              ? unsavedInFiles(unsaved.length, names, 'ar')
+              : `في ${unsaved.length} ملفات تعديلات غير محفوظة: ${names}. هل تريد حفظها قبل الإغلاق؟`
           : isOne
             ? `${names} has unsaved changes. Do you want to save them before closing?`
             : `${unsaved.length} files have unsaved changes: ${names}. Do you want to save them before closing?`,
