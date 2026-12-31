@@ -17,13 +17,20 @@ type Words = [string, string];
 async function screens(page: Page, lang: Lang, check: (state: string) => Promise<void>) {
   const press = (w: Words) => button(page, w[0], w[1], lang).click();
   const back = () => page.keyboard.press('Escape');
+  // A sheet used for the first time is loaded first; the one under it is hidden until then.
+  const shown = () => page.locator('[data-sheet]:visible').last().waitFor();
+  const sheet = async (state: string) => {
+    await shown();
+    await check(state);
+  };
   const close = async () => {
+    await shown();
     while ((await page.getByRole('dialog').count()) > 0) await back();
   };
 
   await check('reader');
   await press(['المزيد', 'More']);
-  await check('more');
+  await sheet('more');
   for (const [state, row] of [
     ['outline', ['الفهرس', 'Outline']],
     ['fields', ['حقول النموذج', 'Form fields']],
@@ -32,7 +39,7 @@ async function screens(page: Page, lang: Lang, check: (state: string) => Promise
     ['settings', ['الإعدادات', 'Settings']],
   ] as [string, Words][]) {
     await press(row);
-    await check(state);
+    await sheet(state);
     await back();
   }
   await press(['الإعدادات', 'Settings']);
@@ -42,13 +49,13 @@ async function screens(page: Page, lang: Lang, check: (state: string) => Promise
     ['support', ['الدعم', 'Support']],
   ] as [string, Words][]) {
     await press(row);
-    await check(state);
+    await sheet(state);
     await back();
   }
   await close();
 
   await press(['أدوات', 'Tools']);
-  await check('tools');
+  await sheet('tools');
   for (const [state, row] of [
     ['watermark', ['علامة مائية', 'Watermark']],
     ['page numbers', ['ترقيم الصفحات', 'Page numbers']],
@@ -58,17 +65,17 @@ async function screens(page: Page, lang: Lang, check: (state: string) => Promise
     ['export', ['تصدير', 'Export']],
   ] as [string, Words][]) {
     await press(row);
-    await check(state);
+    await sheet(state);
     await back();
   }
   await close();
 
   await page.getByTestId('page-chip').focus(); // faded while nothing scrolls, there for a keyboard
   await page.keyboard.press('Enter');
-  await check('go to page');
+  await sheet('go to page');
   await close();
   await page.getByRole('heading', { level: 1 }).getByRole('button').click();
-  await check('documents');
+  await sheet('documents');
   await close();
 
   await press(['بحث', 'Search']);
@@ -76,8 +83,7 @@ async function screens(page: Page, lang: Lang, check: (state: string) => Promise
   await page.getByTestId('search-counter').waitFor();
   await check('search');
   await press(['كل النتائج', 'All results']);
-  await page.getByRole('dialog').waitFor();
-  await check('results');
+  await sheet('results');
   await close();
   await back();
 
@@ -99,10 +105,10 @@ async function screens(page: Page, lang: Lang, check: (state: string) => Promise
   await press(['توقيع وتعبئة', 'Fill & sign']);
   await check('fill tools');
   await press(['توقيع', 'Signature']);
-  await check('signature');
+  await sheet('signature');
   await close();
   await press(['ختم', 'Stamp']);
-  await check('stamps');
+  await sheet('stamps');
   await close();
   await press(['تم', 'Done']);
 
@@ -132,7 +138,7 @@ async function screens(page: Page, lang: Lang, check: (state: string) => Promise
   await page.locator('li img').first().waitFor();
   await check('files with a recent file');
   await page.getByRole('button', { name: lang === 'ar' ? /^خيارات الملف/ : /^Options for/ }).click();
-  await check('recent file');
+  await sheet('recent file');
   await close();
 }
 
