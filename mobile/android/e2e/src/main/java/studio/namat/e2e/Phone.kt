@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Point
 import android.graphics.Rect
 import android.graphics.pdf.PdfRenderer
+import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -153,12 +154,16 @@ class Phone {
         return Rect(0, 0, size.x, size.y)
     }
 
-    /** Every button of the app can be pressed: none reaches under the system's buttons. */
+    /**
+     * Every button of the app can be pressed: none reaches under the system's buttons. One CSS pixel is let through: the
+     * page is laid out a whole number of them wide, which can be a fraction of one more than the screen has.
+     */
     fun assertButtonsClearOfNavigation(where: String) {
         device.waitForIdle()
         var under = emptyList<String>()
         val end = SystemClock.uptimeMillis() + LONG
         do {
+            val cssPixel = kotlin.math.ceil(context.resources.displayMetrics.density).toInt()
             val clear = clearOfNavigation()
             // a measure that finds no bar at all would let everything pass
             val screen = device.takeScreenSize()
@@ -168,7 +173,8 @@ class Phone {
                 if (buttons.isEmpty()) {
                     listOf("no button at all")
                 } else {
-                    buttons.map { it.visibleBounds }.filter { !clear.contains(it) }.map { "$it outside $clear" }
+                    val allowed = Rect(clear).apply { inset(-cssPixel, -cssPixel) }
+                    buttons.map { it.visibleBounds }.filter { !allowed.contains(it) }.map { "$it outside $clear" }
                 }
             } catch (redrawn: StaleObjectException) {
                 listOf("drawn anew")
@@ -222,11 +228,14 @@ class Phone {
         val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
         context.contentResolver.update(uri, done, null, null)
         // the picker reads the media store once when it opens: the photo has to be there in full before that
-        until("the media store knows the photo, its kind and its size") {
-            val columns = arrayOf(MediaStore.Images.Media.MIME_TYPE, MediaStore.Images.Media.SIZE)
-            context.contentResolver.query(uri, columns, null, null, null)!!.use {
-                it.moveToFirst() && !it.isNull(0) && it.getLong(1) > 0
+        until("the media store lists the photo among the pictures") {
+            val listed = shell("content query --uri content://media/external/images/media --projection _display_name")
+                .contains("_display_name=$name")
+            if (!listed) {
+                MediaScannerConnection.scanFile(context, arrayOf("/storage/emulated/0/Pictures/$name"), null, null)
+                SystemClock.sleep(1_000)
             }
+            listed
         }
     }
 
@@ -352,6 +361,9 @@ class Phone {
 
     /** Something of the app whose name holds `text`, such as a file in the list. */
     fun pressContaining(text: String) = tapLabel(containing(text), "“$text”")
+
+    /** A file in the list of recent files: by its name alone, which the button for its options holds too. */
+    fun pressEntry(name: String) = tapLabel(exactly(name), "“$name” in the list")
 
     /** The button of the reader's bar; its name grows by a word while there is something to save. */
     fun save() = tapLabel(saveButton, "the save button")

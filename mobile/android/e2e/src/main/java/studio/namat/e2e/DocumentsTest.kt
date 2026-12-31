@@ -167,7 +167,7 @@ class DocumentsTest {
         phone.emptyWebStorage()
         assertFalse("the draft went with it", phone.draftsOfApp().isBlank())
         phone.start()
-        phone.pressContaining("writable")
+        phone.pressEntry("writable.pdf")
         phone.assertOpen("writable.pdf")
         phone.assertSees(Words.UNSAVED)
         save()
@@ -382,7 +382,7 @@ class DocumentsTest {
         assertTrue("the app did not leave", device.wait(Until.gone(By.pkg(APP).depth(0)), LONG))
 
         phone.shell("am start -W -n $APP/.MainActivity")
-        phone.pressContaining(name.removeSuffix(".pdf"))
+        phone.pressEntry(name)
         phone.assertSees(Words.UNSAVED)
         assertArrayEquals("nothing was written without asking", phone.sample, phone.inDownloads(name))
     }
@@ -472,7 +472,7 @@ class DocumentsTest {
         SystemClock.sleep(3_000)
         phone.shell("am force-stop $APP")
         phone.start()
-        phone.pressContaining(name.removeSuffix(".pdf"))
+        phone.pressEntry(name)
         phone.assertOpen(name)
         save()
 
