@@ -16,13 +16,16 @@ enum Fixtures {
     }
 
     static func large(megabytes: Int) -> Data {
-        var data = pdf("Large fixture")
-        // A comment before "startxref" keeps it a whole PDF: the positions of its parts stay, and its end stays where
-        // a reader looks for it. Every 4 KB carry their own number, so that a piece in the wrong place is seen.
-        let end = data.range(of: Data("startxref".utf8), options: .backwards)!.lowerBound
-        let tail = data.subdata(in: end..<data.endIndex)
-        data.removeSubrange(end..<data.endIndex)
-        data.append(Data("%".utf8))
+        let small = pdf("Large fixture")
+        // The bulk is the content of an object that nothing refers to, just before the table of positions: the parts
+        // keep their places, and a reader never opens it. (A long comment there had to be read through by PDF.js.)
+        // Every 4 KB carry their own number, so that a piece in the wrong place is seen.
+        guard let table = small.range(of: Data("\nxref".utf8), options: .backwards)?.lowerBound,
+              let start = small.range(of: Data("startxref".utf8), options: .backwards)?.lowerBound else {
+            fatalError("The system writes PDF files without a table of positions")
+        }
+        var data = small.subdata(in: small.startIndex..<table)
+        data.append(Data("\n999 0 obj\n<< /Length \(megabytes << 20) >>\nstream\n".utf8))
         var block = [UInt8](repeating: UInt8(ascii: "x"), count: 1 << 20)
         for megabyte in 0..<megabytes {
             for page in 0..<256 {
@@ -34,8 +37,10 @@ enum Fixtures {
             }
             data.append(contentsOf: block)
         }
-        data.append(Data("\n".utf8))
-        data.append(tail)
+        data.append(Data("\nendstream\nendobj".utf8))
+        let position = data.count + 1
+        data.append(small.subdata(in: table..<start))
+        data.append(Data("startxref\n\(position)\n%%EOF\n".utf8))
         return data
     }
 

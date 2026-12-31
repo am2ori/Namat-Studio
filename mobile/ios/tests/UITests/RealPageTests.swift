@@ -142,7 +142,12 @@ final class RealPageTests: NamatTestCase {
         XCTAssertLessThan(seconds, 5, "A draft this late is lost when the app is swiped away")
         app.terminate()
 
-        let storage = appData().appendingPathComponent("Library/WebKit/WebsiteData")
+        // Where the web view keeps its databases differs between systems: all of its folder goes.
+        let storage = appData().appendingPathComponent("Library/WebKit")
+        let databases = (FileManager.default.enumerator(atPath: storage.path)?.allObjects as? [String] ?? [])
+            .filter { $0.lowercased().contains("indexeddb") }
+        XCTAssertFalse(databases.isEmpty, "There is no database of the page under \(storage.path): nothing to empty")
+        print("NAMAT-RESULT the page's database was at Library/WebKit/\(databases.min { $0.count < $1.count } ?? "")")
         XCTAssertNoThrow(try FileManager.default.removeItem(at: storage), "The web view's storage cannot be emptied")
 
         app.launch()
