@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LONGEST_SIDE, needsCleaning } from '../../src/services/cleanPicture';
+import { LONGEST_SIDE, needsCleaning, plainDataUrl } from '../../src/services/cleanPicture';
 import { withGps } from '../gpsPicture';
 
 const segment = (marker: number, body: number[]) => [0xff, marker, 0, body.length + 2, ...body];
@@ -53,5 +53,46 @@ describe('needsCleaning', () => {
     expect(needsCleaning('data:image/webp;base64,UklGRg==')).toBe(true);
     expect(needsCleaning('data:image/svg+xml;base64,PHN2Zz4=')).toBe(true);
     expect(needsCleaning(url(Buffer.from('not a picture')))).toBe(true);
+  });
+});
+
+const bytesOf = (dataUrl: string) => Buffer.from(dataUrl.split(',')[1], 'base64');
+const ascii = (text: string) => [...Buffer.from(text, 'latin1')];
+
+describe('what a canvas of WebKit writes, and what a phone adds', () => {
+  const plain = jpeg(100, 50);
+
+  it('takes an EXIF block out of a JPEG and leaves the picture as it was', () => {
+    const webkit = jpeg(100, 50, segment(0xe1, ascii('Exif\0\0colour space and size')));
+    expect(needsCleaning(url(webkit))).toBe(true);
+    expect(bytesOf(plainDataUrl(url(webkit)))).toEqual(plain);
+    expect(needsCleaning(plainDataUrl(url(webkit)))).toBe(false);
+  });
+
+  it('takes an eXIf chunk out of a PNG', () => {
+    const webkit = url(png('IHDR', 'eXIf', 'IDAT', 'IEND'), 'png');
+    expect(bytesOf(plainDataUrl(webkit))).toEqual(png('IHDR', 'IDAT', 'IEND'));
+  });
+
+  it('allows APP2 for a colour profile only', () => {
+    expect(needsCleaning(url(jpeg(100, 50, segment(0xe2, ascii('ICC_PROFILE\0\x01\x01')))))).toBe(false);
+    const further = url(jpeg(100, 50, segment(0xe2, ascii('MPF\0 a second picture'))));
+    expect(needsCleaning(further)).toBe(true);
+    expect(bytesOf(plainDataUrl(further))).toEqual(plain);
+  });
+
+  it('lets nothing follow the end of the picture', () => {
+    for (const [type, bytes] of [
+      ['jpeg', plain],
+      ['png', png('IHDR', 'IDAT', 'IEND')],
+    ] as const) {
+      const more = url(Buffer.concat([bytes, withGps(plain)]), type);
+      expect(needsCleaning(more), type).toBe(true);
+      expect(bytesOf(plainDataUrl(more)), type).toEqual(bytes);
+    }
+  });
+
+  it('leaves what it cannot take apart', () => {
+    expect(plainDataUrl('data:image/svg+xml;base64,PHN2Zz4=')).toBe('data:image/svg+xml;base64,PHN2Zz4=');
   });
 });

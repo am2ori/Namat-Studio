@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { X, Stamp, Check } from 'lucide-react';
+import { plainDataUrl } from '../services/cleanPicture';
 import { generateStampDataUrl } from '../services/pdfEngine';
 import { AppLanguage } from '../types/pdf';
 import { useFocusTrap } from '../hooks/useFocusTrap';
@@ -114,7 +115,7 @@ export const StampModal: React.FC<StampModalProps> = ({ isOpen, onClose, onSelec
       borderColor: preset.borderColor,
       includeDate,
     });
-    onSelectStamp(dataUrl);
+    onSelectStamp(plainDataUrl(dataUrl));
     onClose();
   };
 
@@ -128,7 +129,7 @@ export const StampModal: React.FC<StampModalProps> = ({ isOpen, onClose, onSelec
       borderColor: '#2563eb',
       includeDate,
     });
-    onSelectStamp(dataUrl);
+    onSelectStamp(plainDataUrl(dataUrl));
     onClose();
   };
 

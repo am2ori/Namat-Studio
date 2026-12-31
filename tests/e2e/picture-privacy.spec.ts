@@ -103,8 +103,8 @@ test('a signature kept before is cleaned when the signatures are shown', async (
   expect(bytesOf(JSON.parse(kept)[0]).includes(SECRET)).toBe(false);
 });
 
-test('a PDF that was saved with such a photo loses it at the next save', async ({ page }) => {
-  await page.goto('/');
+/** A document as the app saved it before, with one picture mark. */
+async function savedBefore(imageDataUrl: string): Promise<Buffer> {
   const doc = await PDFDocument.load(await makeSamplePdf(2));
   await attachEditableMetadataToPdf(
     doc,
@@ -121,7 +121,7 @@ test('a PDF that was saved with such a photo loses it at the next save', async (
         opacity: 1,
         strokeWidth: 1,
         fontSize: 16,
-        imageDataUrl: dataUrlOf(await photo(page)),
+        imageDataUrl,
         createdAt: 1,
       },
     ],
@@ -130,10 +130,93 @@ test('a PDF that was saved with such a photo loses it at the next save', async (
     { enabled: false, position: 'bottom-center', format: 'numeric' },
     { title: 't', author: '', subject: '', keywords: '' }
   );
-  const old = Buffer.from(await doc.save());
+  return Buffer.from(await doc.save());
+}
+
+test('a PDF that was saved with such a photo loses it at the next save', async ({ page }) => {
+  await page.goto('/');
+  const old = await savedBefore(dataUrlOf(await photo(page)));
   await openPdf(page, old, 'old.pdf', 2);
   await expect(page.locator('main img[alt="image"]')).toHaveCount(1);
   expect(await savedPictures(page)).toHaveLength(1);
+});
+
+const SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 10"><rect width="20" height="10" fill="#c33"/></svg>';
+const svgUrl = `data:image/svg+xml;base64,${Buffer.from(SVG).toString('base64')}`;
+const kept = (page: Page) =>
+  page.evaluate(() => JSON.parse(localStorage.getItem('namat_saved_signatures') ?? '[]') as string[]);
+const signatures = async (page: Page) => {
+  await page.getByTitle('تعديل وتوقيع').click();
+  await page.getByRole('button', { name: 'توقيعي' }).first().click();
+};
+const offered = (page: Page) => page.getByRole('dialog').locator('img[alt="Saved signature"]');
+
+test('a drawing (SVG) can be put on a page, large enough to stay sharp', async ({ page }) => {
+  await openPdf(page, await makeSamplePdf(2), 'a.pdf', 2);
+  await page
+    .locator('input[type=file][accept="image/*"]')
+    .first()
+    .setInputFiles({ name: 'mark.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(SVG) });
+  await expect(page.locator('main img[alt="image"]')).toHaveCount(1);
+  const [picture] = await savedPictures(page);
+  expect(picture.startsWith('data:image/png')).toBe(true); // it has see-through parts
+  expect(await sizeOf(page, picture)).toEqual([2400, 800]);
+});
+
+test('a signature kept as SVG stays and is offered', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate((url) => localStorage.setItem('namat_saved_signatures', JSON.stringify([url])), svgUrl);
+  await openPdf(page, await makeSamplePdf(2), 'a.pdf', 2);
+  await signatures(page);
+  await expect(offered(page)).toHaveCount(1);
+  expect(await kept(page)).toHaveLength(1);
+});
+
+test('an SVG mark in a document saved before stays on the page', async ({ page }) => {
+  await page.goto('/');
+  await openPdf(page, await savedBefore(svgUrl), 'old.pdf', 2);
+  await expect(page.locator('main img[alt="image"]')).toHaveCount(1);
+});
+
+test('a signature that cannot be cleaned stays kept and is not offered', async ({ page }) => {
+  await page.goto('/');
+  const broken = 'data:image/jpeg;base64,bm90IGEgcGljdHVyZQ==';
+  await page.evaluate((url) => localStorage.setItem('namat_saved_signatures', JSON.stringify([url])), broken);
+  await openPdf(page, await makeSamplePdf(2), 'a.pdf', 2);
+  const refused = page.waitForEvent('console', (m) => m.text().includes('Could not clean a signature'));
+  await signatures(page);
+  await refused;
+  await expect(offered(page)).toHaveCount(0);
+  expect(await kept(page)).toEqual([broken]);
+});
+
+test('where the canvas writes blocks of its own (as on iPhone), a drawn signature is still offered', async ({
+  page,
+}) => {
+  // As WebKit does: an EXIF chunk into every PNG a canvas hands out, after the header chunk.
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.toDataURL;
+    HTMLCanvasElement.prototype.toDataURL = function (type?: string, quality?: number) {
+      const url = original.call(this, type, quality);
+      if (!url.startsWith('data:image/png')) return url;
+      const bytes = atob(url.split(',')[1]);
+      const chunk = '\0\0\0\x04eXIfExif\0\0\0\0';
+      return `data:image/png;base64,${btoa(bytes.slice(0, 33) + chunk + bytes.slice(33))}`;
+    };
+  });
+  await openPdf(page, await makeSamplePdf(2), 'a.pdf', 2);
+  await signatures(page);
+  const pad = (await page.getByRole('dialog').locator('canvas').boundingBox())!;
+  await page.mouse.move(pad.x + 30, pad.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(pad.x + 150, pad.y + 70, { steps: 5 });
+  await page.mouse.up();
+  await page.getByRole('button', { name: 'اعتماد وإدراج التوقيع في الصفحة' }).click();
+  await page.getByRole('button', { name: 'توقيعي' }).first().click();
+  await expect(offered(page)).toHaveCount(1);
+  const [signature] = await kept(page);
+  expect(bytesOf(signature).includes('eXIf')).toBe(false);
 });
 
 test('a picture that cannot be read gives a message, not an empty frame', async ({ page }) => {
