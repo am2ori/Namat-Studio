@@ -15,7 +15,7 @@ const ar = {
   unsaved: 'تعديلات غير محفوظة',
   saved: 'لا تعديلات للحفظ',
   saving: 'جارٍ الحفظ…',
-  opening: 'جاري الفتح…',
+  opening: 'جارٍ الفتح…',
   preparing: 'جارٍ التجهيز…',
   fileActions: (name: string) => `خيارات الملف ${name}`,
   openAgain: 'فتح',

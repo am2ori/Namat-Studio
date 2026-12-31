@@ -1,6 +1,6 @@
 /** Between choosing a document and seeing it, a phone says which one is being opened. */
 import fs from 'node:fs';
-import { expect, LANGS, openFiles, openSample, phoneOf, start, test, type Lang } from './helpers';
+import { button, expect, LANGS, openFiles, openSample, phoneOf, start, test, type Lang } from './helpers';
 import type { Page } from '@playwright/test';
 
 const card = (page: Page) => page.getByTestId('opening-card');
@@ -31,11 +31,12 @@ async function choosing(page: Page, name: string) {
   };
 }
 
-const sayings: Record<Lang, string> = { en: 'Opening…', ar: 'جاري الفتح…' };
+const sayings: Record<Lang, string> = { en: 'Opening…', ar: 'جارٍ الفتح…' };
 
 test('nothing is said before 300 ms have passed', async ({ page }) => {
-  await start(page, 'en');
   await page.clock.install();
+  await start(page, 'en');
+  await page.clock.pauseAt(Date.now() + 60_000); // from here the test moves the clock
   await choosing(page, 'far.pdf');
   await page.clock.runFor(250);
   await expect(card(page)).toHaveCount(0);
@@ -77,6 +78,65 @@ for (const lang of LANGS) {
     });
   }
 }
+
+test('the question at every start, whether a document waits, is not announced', async ({ page }) => {
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 60_000);
+  const waiting = held();
+  await start(page, 'en', 1, { holds: { takeWaiting: waiting.promise } });
+  const phone = phoneOf(page);
+  await expect.poll(() => phone.calls).toContain('takeWaiting');
+  await page.clock.runFor(600);
+  await expect(card(page)).toHaveCount(0);
+  delete phone.holds.takeWaiting;
+  waiting.release(); // nothing waited
+  await page.clock.runFor(2000);
+  await expect(card(page)).toHaveCount(0);
+  await expect(said(page)).toHaveText('');
+});
+
+test('a question that takes long is said, and so is the document it answers with', async ({
+  page,
+  samples,
+}) => {
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 60_000);
+  const waiting = held();
+  const reads = held();
+  await start(page, 'en', 1, { holds: { takeWaiting: waiting.promise } });
+  const phone = phoneOf(page);
+  await expect.poll(() => phone.calls).toContain('takeWaiting');
+  await page.clock.runFor(2000);
+  await expect(card(page)).toContainText('Opening…');
+  phone.waiting = [{ name: 'late.pdf', bytes: samples.en }];
+  phone.holdReads = reads.promise;
+  delete phone.holds.takeWaiting;
+  waiting.release();
+  await expect(card(page)).toContainText('late.pdf');
+  phone.holdReads = null;
+  reads.release();
+  await page.clock.resume();
+  await expect(title(page)).toHaveText('late');
+});
+
+test('a save that is running is said before another document that comes in', async ({ page, samples }) => {
+  await start(page, 'en');
+  const phone = phoneOf(page);
+  await openSample(page, 'en', samples, 'first.pdf');
+  await button(page, 'Fill & sign', 'Fill & sign', 'en').click();
+  await button(page, 'Check mark', 'Check mark', 'en').click();
+  await button(page, 'Done', 'Done', 'en').click();
+  const save = held();
+  phone.holds.overwrite = save.promise;
+  await page.getByRole('button', { name: /^Save/ }).click();
+  await expect(state(page)).toHaveText('Saving…');
+  await phone.coming('second.pdf');
+  await expect(said(page)).toHaveText('Opening… second.pdf');
+  await expect(state(page)).toHaveText('Saving…');
+  delete phone.holds.overwrite;
+  save.release();
+  await expect(state(page)).toHaveText('Opening…');
+});
 
 test('the sign stands still when less motion is asked for', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });

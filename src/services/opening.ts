@@ -5,6 +5,11 @@
 
 /** Shorter than this, and nothing is said: a small file must not make the screen flash. */
 const SAY_AFTER = 300;
+/**
+ * The same while there is no name: the app asks at every start whether a document waits, and on a slow phone that
+ * question alone takes longer than a moment, with nothing to open.
+ */
+const SAY_UNNAMED_AFTER = 1000;
 
 /** Said by the native side while it takes documents in, oldest first. */
 let coming: { name: string; number: number }[] = [];
@@ -15,6 +20,7 @@ const heldFor = new WeakMap<object, () => void>();
 
 let shown: string | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
+let timerFor = 0;
 const listeners = new Set<() => void>();
 
 /** The one at work now: the page opens in order, and the native side is at the last it announced. */
@@ -40,10 +46,14 @@ function changed(): void {
     show(null);
   } else if (shown !== null) show(name);
   else {
-    timer ??= setTimeout(() => {
+    const wait = name ? SAY_AFTER : SAY_UNNAMED_AFTER;
+    if (timer !== undefined && wait === timerFor) return;
+    clearTimeout(timer);
+    timerFor = wait;
+    timer = setTimeout(() => {
       timer = undefined;
       show(current());
-    }, SAY_AFTER);
+    }, wait);
   }
 }
 

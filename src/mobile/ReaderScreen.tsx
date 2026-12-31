@@ -330,7 +330,7 @@ export function ReaderScreen({
                         className={`block text-xs font-bold ${unsaved ? 'text-rose-700 dark:text-rose-300' : 'text-stone-600 dark:text-stone-400'}`}
                       >
                         <span data-testid="save-state">
-                          {opening !== null ? t.opening : (busy ?? (unsaved ? t.unsaved : t.saved))}
+                          {busy ?? (opening !== null ? t.opening : unsaved ? t.unsaved : t.saved)}
                         </span>
                         <span className="text-[0px]">
                           {documents > 1 ? t.documents(documents) : t.documentMenu}

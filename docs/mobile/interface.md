@@ -53,7 +53,8 @@ npm run check:mobile-page   # after build:mobile: no file input and none of the 
 - A sheet ignores a click whose press did not begin on it: the tap that opens it would otherwise press something in it.
 - While a document is on its way (`services/opening.ts`) the start shows a card with its name and the reader says
   "Opening…" under the title: from `documentComing`, a pending `takeWaiting` or `reopen`, and the page's own opening.
-  Only after 300 ms, read out once, without a percentage.
+  Only after 300 ms (1000 while there is no name, as at every start), read out once, without a percentage. A save
+  that is running is said before it.
 - Saving says where the file went from the `SaveResult` of the platform (`overwrite`, `picker` with its name,
   `download`). The Android and iPhone adapters should return the same.
 - Appearance follows the system until chosen, and is kept in `localStorage` (`namat_mobile_theme`).
