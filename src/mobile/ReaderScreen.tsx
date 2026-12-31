@@ -329,7 +329,14 @@ export function ReaderScreen({
             dir="ltr"
             data-testid="reading-area"
             className="flex-1 min-h-0 overflow-auto relative bg-stone-200/75 dark:bg-[#0B0C0F] focus:outline-none"
-            style={{ touchAction: drawing ? 'none' : 'pan-x pan-y' }}
+            // Page by page, a page that fits the width is not pushed sideways by the browser: that flick turns it.
+            style={{
+              touchAction: drawing
+                ? 'none'
+                : pageViewMode !== 'continuous' && session.zoomMode !== 'custom'
+                  ? 'pan-y'
+                  : 'pan-x pan-y',
+            }}
           >
             {/* As wide as the widest page, so that a zoomed page can be reached to both of its edges. */}
             <div className="w-max min-w-full min-h-full flex flex-col">

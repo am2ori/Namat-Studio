@@ -6,7 +6,6 @@ import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode 
 import { X, type LucideIcon } from 'lucide-react';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { closeSheet, useMobileStore, type SheetName } from './mobileStore';
-import { useLayer } from './back';
 import { useStrings } from './strings';
 import { useWideLayout } from './useLayout';
 
@@ -165,18 +164,25 @@ export const FIELD =
 export const PRIMARY = `w-full min-h-[52px] rounded-xl bg-rose-700 text-white font-extrabold px-[16px] py-[8px] flex items-center justify-center gap-[8px] disabled:opacity-45 ${FOCUS}`;
 
 /**
- * A press beside a sheet or a dialog closes it, but only one that also began there: the tap that opened it from the
- * page ends beside it, and must not close it at once.
+ * The handlers of what lies over the screen behind a sheet or a dialog. A click counts only when its press also began
+ * there: the tap or the resting finger that opened the sheet from the page ends on top of it, and must neither close it
+ * nor press something in it. (A click from a keyboard or a screen reader has no press, and `detail` 0.) A press beside
+ * the sheet closes it.
  */
 export function useOutsidePress(close: () => void) {
-  const began = useRef(false);
+  const began = useRef<EventTarget | null>(null);
   return {
-    onPointerDown: (e: React.PointerEvent) => {
-      began.current = e.target === e.currentTarget;
+    onPointerDownCapture: (e: React.PointerEvent) => {
+      began.current = e.target;
+    },
+    onClickCapture: (e: React.MouseEvent) => {
+      if (e.detail !== 0 && !began.current) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
     },
     onClick: (e: React.MouseEvent) => {
-      if (began.current && e.target === e.currentTarget) close();
-      began.current = false;
+      if (began.current === e.currentTarget && e.target === e.currentTarget) close();
     },
   };
 }
@@ -190,7 +196,6 @@ export function Sheet({ name, title, children }: { name: SheetName; title: strin
   const t = useStrings();
   const ref = useRef<HTMLDivElement | null>(null);
   const close = () => closeSheet(name);
-  useLayer(true, `sheet:${name}`, close);
   // Only the sheet on top holds the focus. Escape is not the trap's business: it closes one thing at a time (back.ts).
   const isTop = useMobileStore((s) => s.sheets[s.sheets.length - 1]?.name === name);
   useFocusTrap(ref, isTop);
