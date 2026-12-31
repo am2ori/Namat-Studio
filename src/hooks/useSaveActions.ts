@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppLanguage, DocEdits, OpenPdfDocumentTab } from '../types/pdf';
 import {
   exportEditablePdfBytes,
@@ -17,7 +17,8 @@ import {
   type CompressionSummary,
 } from '../services/compressPdf';
 import { askQuestion } from '../platform/confirmHost';
-import { editsOf, hasUnsavedChanges } from '../services/dirtyState';
+import { editSignature, editsOf, hasUnsavedChanges } from '../services/dirtyState';
+import { useLatest } from './useLatest';
 import { fingerprintBytes } from '../services/fileFingerprint';
 import { versionOf } from '../services/pdfContent';
 import { getPlatform, type SaveResult } from '../platform';
@@ -68,8 +69,10 @@ const sourceOf = ({ desktopFilePath, fileHandle }: OpenPdfDocumentTab) => ({ des
 /** Saving, exporting, printing: everything that turns a document and its edits into a file. */
 export function useSaveActions({ session, lang }: { session: DocumentSession; lang: AppLanguage }) {
   const platform = getPlatform();
-  const { getActiveDoc, getDocs, markTabSaved } = session;
+  const { getActiveDoc, getDocs, markTabSaved, noteUnconfirmedSave } = session;
   const [isExporting, setIsExporting] = useState<boolean>(false);
+  /** A save of the document itself is going on, not a print, a share or a copy. */
+  const [isSaving, setIsSaving] = useState<boolean>(false);
   const busyRef = useRef(false);
   const lastRunRef = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -101,7 +104,7 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
       const code = (err as { code?: unknown } | null)?.code;
       // The app that keeps the document has taken it and not confirmed it yet: it may still arrive, so this is no
       // failure, and nothing is marked as saved.
-      if (code === 'UNCONFIRMED') {
+      if (__MOBILE__ && code === 'UNCONFIRMED') {
         showToast(
           lang === 'ar'
             ? 'لم يتأكد الحفظ بعد. تعديلاتك محفوظة هنا.'
@@ -126,15 +129,50 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
     } finally {
       busyRef.current = false;
       setIsExporting(false);
+      setIsSaving(false);
     }
   };
 
-  /** Another program wrote the file since it was opened or saved here. */
-  const isChangedOutside = async ({ desktopFilePath, diskFingerprint }: OpenPdfDocumentTab) => {
-    if (!platform.files || !desktopFilePath || !diskFingerprint) return false;
+  /** What the file of a tab holds now; null when that cannot be told. */
+  const fingerprintOnDisk = async ({ desktopFilePath }: OpenPdfDocumentTab) => {
+    if (!platform.files || !desktopFilePath) return null;
     const onDisk = await platform.files.readAgain(desktopFilePath).catch(() => null);
-    return onDisk !== null && (await fingerprintBytes(onDisk)) !== diskFingerprint;
+    return onDisk === null ? null : fingerprintBytes(onDisk);
   };
+
+  /** Another program wrote the file since it was opened or saved here. A late save of our own is not that. */
+  const isChangedOutside = (tab: OpenPdfDocumentTab, onDisk: string | null) =>
+    Boolean(tab.diskFingerprint) &&
+    onDisk !== null &&
+    onDisk !== tab.diskFingerprint &&
+    onDisk !== tab.unconfirmedSave?.fingerprint;
+
+  /** The unconfirmed save has arrived and nothing was changed since: the document is saved. */
+  const hasArrived = (tab: OpenPdfDocumentTab, onDisk: string | null) =>
+    tab.unconfirmedSave !== undefined &&
+    onDisk === tab.unconfirmedSave.fingerprint &&
+    editSignature(tab) === tab.unconfirmedSave.signature;
+
+  const confirmArrived = (tab: OpenPdfDocumentTab) =>
+    markTabSaved(tab.id, editsOf(tab), {
+      diskFingerprint: tab.unconfirmedSave!.fingerprint,
+      contentInFile: tab.contentInFile === undefined ? undefined : versionOf(tab.pdfBytes),
+    });
+
+  // Coming back to the app is when a slow cloud is likely to have finished.
+  const lookForArrived = useLatest(async () => {
+    const tab = getActiveDoc();
+    if (document.visibilityState !== 'visible' || busyRef.current || !tab?.unconfirmedSave) return;
+    if (!hasArrived(tab, await fingerprintOnDisk(tab))) return;
+    await confirmArrived(tab);
+    showToast(lang === 'ar' ? 'تأكد الحفظ' : 'The save is confirmed');
+  });
+  useEffect(() => {
+    if (!__MOBILE__) return;
+    const look = () => void lookForArrived.current();
+    document.addEventListener('visibilitychange', look);
+    return () => document.removeEventListener('visibilitychange', look);
+  }, [lookForArrived]);
 
   const askWhereToSave = (tab: OpenPdfDocumentTab) =>
     askQuestion({
@@ -155,16 +193,39 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
    */
   const writeEditable = async (tab: OpenPdfDocumentTab, where: 'original' | 'new'): Promise<Saved | null> => {
     const written = editsOf(tab); // what is saved, even when the user keeps editing while the dialog is open
+    setIsSaving(true);
+    if (
+      __MOBILE__ &&
+      where === 'original' &&
+      tab.unconfirmedSave &&
+      hasArrived(tab, await fingerprintOnDisk(tab))
+    ) {
+      await confirmArrived(tab);
+      return { status: 'saved', how: 'overwrite' };
+    }
     const bytes = await buildDocumentFile(tab);
-    if (where === 'original' && (await isChangedOutside(tab))) {
+    // Looked at last, right before writing.
+    const onDisk = where === 'original' && tab.diskFingerprint ? await fingerprintOnDisk(tab) : null;
+    if (isChangedOutside(tab, onDisk)) {
       const answer = await askWhereToSave(tab);
       if (answer === null) return null;
       if (answer === 'new') where = 'new';
     }
-    let result =
-      where === 'original'
-        ? await platform.saveOverwrite(bytes, sourceOf(tab), tab.fileName)
-        : await platform.saveAs(bytes, tab.fileName, sourceOf(tab));
+    let result: SaveResult;
+    try {
+      result =
+        where === 'original'
+          ? await platform.saveOverwrite(bytes, sourceOf(tab), tab.fileName)
+          : await platform.saveAs(bytes, tab.fileName, sourceOf(tab));
+    } catch (err) {
+      if (__MOBILE__ && where === 'original' && (err as { code?: unknown } | null)?.code === 'UNCONFIRMED') {
+        await noteUnconfirmedSave(tab.id, {
+          fingerprint: await fingerprintBytes(bytes),
+          signature: editSignature(written),
+        });
+      }
+      throw err;
+    }
     if (result.status === 'not-writable') {
       showToast(
         __MOBILE__
@@ -471,6 +532,7 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
 
   return {
     isExporting,
+    isSaving,
     isBusy,
     saveTabBeforeClosing,
     handleSaveOverwriteOriginal,

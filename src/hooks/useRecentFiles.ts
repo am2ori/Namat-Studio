@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { OpenPdfDocumentTab, RecentPdfFileMeta, RecentPdfFileRecord } from '../types/pdf';
 import { getPlatform } from '../platform';
 import { requestConfirm } from '../platform/confirmHost';
-import { hasUnsavedChanges } from '../services/dirtyState';
+import { editSignature, hasUnsavedChanges } from '../services/dirtyState';
 import { readContent, versionOf } from '../services/pdfContent';
 import { useLatest } from './useLatest';
 import {
@@ -76,6 +76,10 @@ export function useRecentFiles(
         totalPages: tab.totalPages,
         lastPage: tab.currentPage,
         diskFingerprint: tab.diskFingerprint,
+        unconfirmedSave: tab.unconfirmedSave && {
+          fingerprint: tab.unconfirmedSave.fingerprint,
+          untouched: !options.asSaved && editSignature(tab) === tab.unconfirmedSave.signature,
+        },
         ...options.patch,
       };
       if (tab.password) {

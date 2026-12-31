@@ -170,6 +170,11 @@ export interface OpenPdfDocumentTab {
    * again later. While the tab shows those, "Recent files" keeps no copy of them.
    */
   contentInFile?: number;
+  /**
+   * A save over the file that its app has not confirmed: the fingerprint of what was handed over, and the edit
+   * signature of the state it came from. A file that holds exactly that is our own save.
+   */
+  unconfirmedSave?: { fingerprint: string; signature: string };
 }
 
 export interface RecentPdfFileRecord {
@@ -192,6 +197,8 @@ export interface RecentPdfFileRecord {
   hasUnsavedEdits?: boolean;
   /** Fingerprint of the file on disk that the edits belong to. */
   diskFingerprint?: string;
+  /** See `OpenPdfDocumentTab.unconfirmedSave`; `untouched`: nothing was changed since it was handed over. */
+  unconfirmedSave?: { fingerprint: string; untouched: boolean };
 }
 
 /** A recent file without its (heavy) PDF bytes; what the start screen lists. */

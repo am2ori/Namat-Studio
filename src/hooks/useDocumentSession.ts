@@ -703,7 +703,10 @@ export function useDocumentSession() {
     for (const tab of openDocsRef.current) {
       if (!(await isSameFile(tab, source))) continue;
       const changedOutside = Boolean(
-        fingerprint && tab.diskFingerprint && tab.diskFingerprint !== fingerprint
+        fingerprint &&
+        tab.diskFingerprint &&
+        tab.diskFingerprint !== fingerprint &&
+        tab.unconfirmedSave?.fingerprint !== fingerprint
       );
       if (changedOutside && !hasUnsavedChanges(tab)) {
         // Another program wrote the file meanwhile, and nothing here would be lost: show the new content.
@@ -742,7 +745,7 @@ export function useDocumentSession() {
 
     // The app ended last time before the edits in this file were saved: they are still in "Recent files".
     await writeInTurn(async () => {}); // what is being written there comes first
-    const kept = file.fullPath
+    let kept = file.fullPath
       ? (await getAllRecentFiles()).find(
           (rec) => rec.desktopFilePath === file.fullPath && rec.hasUnsavedEdits
         )
@@ -769,10 +772,13 @@ export function useDocumentSession() {
         return;
       }
     }
+    // A save that was not confirmed before the app closed, and that is in the file now, was ours.
+    const arrived = __MOBILE__ && Boolean(fingerprint) && kept?.unconfirmedSave?.fingerprint === fingerprint;
+    if (arrived && kept?.unconfirmedSave?.untouched) kept = undefined;
     // An entry without a copy of its own has its edits for the file itself.
     const keptBytes = stored ?? (file.lasting ? file.bytes : undefined);
     if (kept && keptBytes) {
-      const sameFile = kept.diskFingerprint === fingerprint;
+      const sameFile = kept.diskFingerprint === fingerprint || arrived;
       await openTab(keptBytes, kept.fileName, {
         // Changed by another program since then: the edits must not be written over the newer file, so they become a
         // copy without a place.
@@ -1041,6 +1047,7 @@ export function useDocumentSession() {
                 ...d,
                 ...known,
                 contentInFile: place.contentInFile,
+                unconfirmedSave: undefined,
                 // Changed pages while it was saved: what was written is no longer the version on the screen.
                 savedState: parkUnless(saved, versionOf(d.pdfBytes)),
                 savedSignature: editSignature(saved),
@@ -1066,6 +1073,18 @@ export function useDocumentSession() {
       refreshRecentFiles,
       recentIdByTabRef,
     ]
+  );
+
+  /** A save was handed over and not confirmed: kept with the tab and, at once, with its entry. */
+  const noteUnconfirmedSave = useCallback(
+    async (tabId: string, unconfirmedSave: NonNullable<OpenPdfDocumentTab['unconfirmedSave']>) => {
+      flushSync(() =>
+        setOpenDocs((prev) => prev.map((d) => (d.id === tabId ? { ...d, unconfirmedSave } : d)))
+      );
+      const after = openDocsRef.current.find((d) => d.id === tabId);
+      if (after) await rememberTab(after);
+    },
+    [setOpenDocs, rememberTab]
   );
 
   const cannotRead = useCallback((name: string) => {
@@ -1170,6 +1189,7 @@ export function useDocumentSession() {
     forgetUnsavedEdits,
     cycleDocumentTab,
     markTabSaved,
+    noteUnconfirmedSave,
     // opening
     newTabFileInputRef,
     openNewDocumentTab,
