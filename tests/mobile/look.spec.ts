@@ -104,6 +104,41 @@ test('the corner of a mark is small to see and large to press; size buttons say 
   expect((await handle.locator('span').boundingBox())!.width).toBeLessThanOrEqual(21);
 });
 
+for (const lang of ['ar', 'en'] as const)
+  test(`the tools stand in two rows of the same length, one below the other (${lang})`, async ({
+    page,
+    samples,
+  }) => {
+    await start(page, lang);
+    await openSample(page, lang, samples);
+    for (const [ar, en, count] of [
+      ['تعليق', 'Comment', 10],
+      ['توقيع وتعبئة', 'Fill & sign', 8],
+    ] as const) {
+      await button(page, ar, en, lang).click();
+      const tools = page
+        .getByRole('toolbar', { name: lang === 'ar' ? 'أدوات التعديل' : 'Editing tools' })
+        .getByRole('button');
+      await expect(tools).toHaveCount(count);
+      for (const width of [360, 390, 430]) {
+        await page.setViewportSize({ width, height: 844 });
+        const boxes = await tools.evaluateAll((all) => all.map((e) => e.getBoundingClientRect().toJSON()));
+        const half = count / 2;
+        for (let i = 0; i < half; i++) {
+          expect(boxes[i].y).toBe(boxes[0].y);
+          expect(boxes[i + half].y).toBe(boxes[0].bottom + 8);
+          expect(Math.abs(boxes[i].x - boxes[i + half].x), `${en}, ${width}: tool ${i}`).toBeLessThan(6);
+        }
+      }
+      await page.setViewportSize({ width: 768, height: 1024 });
+      const rows = await tools.evaluateAll(
+        (all) => new Set(all.map((e) => e.getBoundingClientRect().y)).size
+      );
+      expect(rows).toBe(1);
+      await button(page, 'تم', 'Done', lang).click();
+    }
+  });
+
 test('on a phone on its side the tools stand beside the page', async ({ page, samples }) => {
   await page.setViewportSize({ width: 844, height: 390 });
   await start(page, 'ar');

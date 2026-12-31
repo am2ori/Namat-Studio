@@ -126,6 +126,8 @@ export function EditBars({ strip, activeTool, onTool, onQuickInsert, onPickImage
     else if (what === 'image') onPickImage?.();
     else onQuickInsert(what);
   };
+  const entries = STRIPS[strip].filter((entry) => entry.run !== 'image' || onPickImage);
+  const half = Math.ceil(entries.length / 2);
   const settings = (
     <>
       <ToolSettings tool={activeTool} />
@@ -150,25 +152,39 @@ export function EditBars({ strip, activeTool, onTool, onQuickInsert, onPickImage
       <div className={side ? 'w-[104px] flex flex-col items-center gap-[8px] empty:hidden' : 'contents'}>
         {settings}
       </div>
-      <div
-        role="toolbar"
-        aria-label={t.toolStrip}
-        aria-orientation={side ? 'vertical' : undefined}
-        className={side ? 'grid grid-cols-2 gap-[8px] w-[152px]' : 'flex flex-wrap justify-center gap-[8px]'}
-      >
-        {STRIPS[strip]
-          .filter((entry) => entry.run !== 'image' || onPickImage)
-          .map((entry) => (
-            <TileButton
-              key={entry.id}
-              icon={entry.icon}
-              label={(entry.short ?? entry.word)(t)}
-              full={entry.short && entry.word(t)}
-              aria-pressed={entry.tool ? activeTool === entry.tool : undefined}
-              onClick={() => (entry.tool ? onTool(entry.tool) : run(entry.run!))}
-              className="max-w-[96px]"
-            />
+      <div className={side ? undefined : '[container-type:inline-size]'}>
+        <div
+          role="toolbar"
+          aria-label={t.toolStrip}
+          aria-orientation={side ? 'vertical' : undefined}
+          className={
+            side ? 'grid grid-cols-2 gap-[8px] w-[152px]' : 'flex flex-wrap justify-center gap-[8px]'
+          }
+        >
+          {/* Where they do not fit into one row: two of the same length, not a full one and what is left of it. */}
+          {[entries.slice(0, half), entries.slice(half)].map((part) => (
+            <div
+              key={part[0].id}
+              className={
+                side
+                  ? 'contents'
+                  : 'basis-full flex flex-wrap justify-center gap-[8px] [@container_(min-width:640px)]:contents'
+              }
+            >
+              {part.map((entry) => (
+                <TileButton
+                  key={entry.id}
+                  icon={entry.icon}
+                  label={(entry.short ?? entry.word)(t)}
+                  full={entry.short && entry.word(t)}
+                  aria-pressed={entry.tool ? activeTool === entry.tool : undefined}
+                  onClick={() => (entry.tool ? onTool(entry.tool) : run(entry.run!))}
+                  className="max-w-[96px]"
+                />
+              ))}
+            </div>
           ))}
+        </div>
       </div>
     </section>
   );
