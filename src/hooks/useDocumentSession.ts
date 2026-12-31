@@ -4,6 +4,7 @@ import type * as pdfjsLib from 'pdfjs-dist';
 import type {
   DocEdits,
   DocSnapshot,
+  KeptSnapshot,
   OpenPdfDocumentTab,
   PageNumberSettings,
   PdfAnnotation,
@@ -35,6 +36,7 @@ import { editSignature, hasUnsavedChanges } from '../services/dirtyState';
 import { DOCUMENT_AUTHOR } from '../version';
 import { getPlatform, type OpenedFile, type WritableFileHandle } from '../platform';
 import { emptyHistory, type History } from '../state/history';
+import { parkHistory, parkUnless, versionOf } from '../services/pdfContent';
 import { showToast, uiActions, useUiStore } from '../state/uiStore';
 import { useThumbnails } from './useThumbnails';
 import { useRecentFiles } from './useRecentFiles';
@@ -195,7 +197,7 @@ export function useDocumentSession() {
   // Native Interactive Form Fields (AcroForm) + Custom Annotations + Undo/Redo History
   const [formFields, setFormFields] = useState<PdfFormField[]>([]);
   const [annotations, setAnnotations] = useState<PdfAnnotation[]>([]);
-  const [history, setHistory] = useState<History<DocSnapshot>>(() => emptyHistory());
+  const [history, setHistory] = useState<History<KeptSnapshot>>(() => emptyHistory());
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
 
   // Document-level enhancements for active document
@@ -264,6 +266,23 @@ export function useDocumentSession() {
     annotations,
     formFields,
   });
+
+  // Only the version on the screen stays in the page's memory: what undo and "as saved" hold of others is parked.
+  useEffect(() => {
+    if (!pdfBytes) return;
+    const onScreen = versionOf(pdfBytes);
+    setHistory((h) => parkHistory(h, onScreen));
+    setOpenDocs((prev) => {
+      let changed = false;
+      const next = prev.map((doc) => {
+        if (doc.id !== activeDocId) return doc;
+        const savedState = parkUnless(doc.savedState, onScreen);
+        changed = savedState !== doc.savedState;
+        return changed ? { ...doc, savedState } : doc;
+      });
+      return changed ? next : prev;
+    });
+  }, [pdfBytes, history, activeDocId, setOpenDocs]);
 
   // Keep active tab synced inside openDocs array whenever active state changes
   useEffect(() => {
@@ -589,7 +608,7 @@ export function useDocumentSession() {
         savedSignature: options.restoredIsUnsaved ? '' : editSignature(savedState),
         diskFingerprint: options.diskFingerprint,
         password,
-        contentInFile: options.lasting && options.fullPath ? workingBytes : undefined,
+        contentInFile: options.lasting && options.fullPath ? versionOf(workingBytes) : undefined,
       };
       recentIdByTabRef.current.set(newTab.id, recId);
       const openedDoc = doc;
@@ -989,7 +1008,8 @@ export function useDocumentSession() {
                 ...d,
                 ...known,
                 contentInFile: place.contentInFile,
-                savedState: saved,
+                // Changed pages while it was saved: what was written is no longer the version on the screen.
+                savedState: parkUnless(saved, versionOf(d.pdfBytes)),
                 savedSignature: editSignature(saved),
               }
             : d

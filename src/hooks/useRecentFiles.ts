@@ -3,6 +3,7 @@ import type { OpenPdfDocumentTab, RecentPdfFileMeta, RecentPdfFileRecord } from 
 import { getPlatform } from '../platform';
 import { requestConfirm } from '../platform/confirmHost';
 import { hasUnsavedChanges } from '../services/dirtyState';
+import { readContent, versionOf } from '../services/pdfContent';
 import { useLatest } from './useLatest';
 import {
   clearAllRecentFiles,
@@ -18,8 +19,8 @@ import { useUiStore } from '../state/uiStore';
 const COPY = 'copy_';
 
 /** Null where the file at the tab's place holds these pages and can be opened again: then no copy of it is kept. */
-const contentToKeep = (tab: OpenPdfDocumentTab, pdfBytes: Uint8Array): Uint8Array | null =>
-  tab.desktopFilePath && tab.contentInFile === pdfBytes ? null : pdfBytes;
+const contentToKeep = (tab: OpenPdfDocumentTab, version: number): number | null =>
+  tab.desktopFilePath && tab.contentInFile === version ? null : version;
 
 interface RememberOptions {
   /** Write the state the tab was last saved in: the user closed it and let the later changes go. */
@@ -41,7 +42,7 @@ export function useRecentFiles(
   const latestList = useLatest(recentFiles);
   // Which exact PDF bytes are already stored in IndexedDB per recent file (null: the entry keeps none), so moving
   // between pages only rewrites the small record instead of the whole PDF.
-  const persistedRecentBytesRef = useRef<Map<string, Uint8Array | null>>(new Map());
+  const persistedRecentBytesRef = useRef<Map<string, number | null>>(new Map());
   // tab id -> key of that file in "Recent files": its path on disk, or name + fingerprint of the opened bytes. No two
   // tabs with a file on disk share one: the unsaved work of one would be written over that of the other.
   const recentIdByTabRef = useRef<Map<string, string>>(new Map());
@@ -95,8 +96,8 @@ export function useRecentFiles(
         metadata: edits.metadata,
         hasUnsavedEdits: !options.asSaved && hasUnsavedChanges(tab),
       });
-      const content = contentToKeep(tab, edits.pdfBytes);
-      if (persistedRecentBytesRef.current.get(id) === content) {
+      const version = contentToKeep(tab, versionOf(edits.pdfBytes));
+      if (persistedRecentBytesRef.current.get(id) === version) {
         await updateRecentFileMeta(id, meta);
         return;
       }
@@ -108,9 +109,9 @@ export function useRecentFiles(
         lastOpenedAt: meta.lastOpenedAt ?? known?.lastOpenedAt ?? Date.now(),
         id,
         fileSize: edits.pdfBytes.byteLength,
-        pdfBytes: content ?? undefined,
+        pdfBytes: version === null ? undefined : await readContent(edits.pdfBytes),
       });
-      persistedRecentBytesRef.current.set(id, content);
+      persistedRecentBytesRef.current.set(id, version);
     },
     [latestList]
   );
@@ -120,7 +121,7 @@ export function useRecentFiles(
     (record: RecentPdfFileRecord): Promise<void> =>
       writeInTurn(async () => {
         await saveRecentFileRecord(record);
-        persistedRecentBytesRef.current.set(record.id, record.pdfBytes ?? null);
+        persistedRecentBytesRef.current.set(record.id, record.pdfBytes ? versionOf(record.pdfBytes) : null);
       }),
     [writeInTurn]
   );
