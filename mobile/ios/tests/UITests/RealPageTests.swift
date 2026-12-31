@@ -41,4 +41,20 @@ final class RealPageTests: NamatTestCase {
         turnAndSave()
         XCTAssertNotEqual(fileState("fixture.pdf"), after)
     }
+
+    /// Two fingers on a page of text make it larger, and go on doing so while the text is drawn anew.
+    func testPinchingAPageOfTextMakesItLarger() {
+        resetFiles()
+        app.launch()
+        button(["Open a file", "فتح ملف"]).tap()
+        pickTheFile("fixture.pdf")
+        let text = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Namat fixture'")).firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 60), "The text of the page is not there")
+        let before = text.frame.width
+        app.webViews.firstMatch.pinch(withScale: 3, velocity: 1)
+        let larger = expectation(for: NSPredicate { _, _ in text.frame.width > before * 1.5 }, evaluatedWith: nil)
+        wait(for: [larger], timeout: 30)
+        keep("pinched")
+        print("NAMAT-RESULT pinch: text \(before) wide before, \(text.frame.width) after")
+    }
 }
