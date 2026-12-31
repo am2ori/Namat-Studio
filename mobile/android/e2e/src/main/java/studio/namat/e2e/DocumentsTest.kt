@@ -373,21 +373,8 @@ class DocumentsTest {
 
         phone.assertThere(Words.DELETE, "the picture's own actions, with the picture on the page,")
         // judged on the drawn page: saving draws all marks of a page into one picture of the page's size
-        // what was put on the page, before anything moves it
-        phone.keepEvidence("photo-as-placed")
-        // a new mark may land half behind the bar below the page: then the page is moved, a little and a few times, and
-        // only while some of the photo is seen, so that it cannot be moved out of sight
-        var moved = 0
-        phone.until("the photo is on the page, red above blue") {
-            phone.photoIsUpright() == true || run {
-                if (moved < 8 && phone.redIsSeen()) {
-                    if (moved == 0) phone.keepEvidence("photo-before-moving")
-                    phone.scrollPageBesideMarks()
-                    moved++
-                }
-                false
-            }
-        }
+        // where it was put is where the person looks: nothing is moved, and a photo not wholly in view fails
+        phone.until("the photo is on the page, red above blue") { phone.photoIsUpright() == true }
         phone.press(Words.DONE)
         phone.assertSees(Words.UNSAVED)
         save()
