@@ -1,0 +1,150 @@
+# Android and iPhone/iPad: the whole road
+
+Status: **draft, nothing is built yet.** Work starts when the owner has answered section 8 and approved this file.
+Store rules were read on 2026-12-31 from the official pages linked here; every rule is read again before submitting
+(phase 8), because both stores change them.
+
+Nobody can promise that a human reviewer never refuses an app. What this plan does: every known reason for a refusal has
+one row in section 4, with the proof that closes it, and nothing is submitted while a row is open.
+
+## 1. Decisions
+
+| Question | Decision | Why |
+| --- | --- | --- |
+| How it is built | The existing app inside a native app made with **Capacitor 9**, plus **our own native document part** in Kotlin and Swift | Keeps every function and test we have (about 20,000 lines). A rewrite in Kotlin and Swift would build and test all of it twice again. Tauri has no mobile printing, and a web view that dies on Android takes the whole app with it ([wry 1901](https://github.com/tauri-apps/wry/issues/1901)) |
+| Desktop | Stays on Tauri, untouched | It works and is tested |
+| Files | Opened where they are and saved back into the same file when the sender allows it, otherwise as a copy, and the app says which | Ready-made pickers only hand over copies, so this is our own native part |
+| Lowest systems | iOS / iPadOS **17.4**, Android **10** with web view 119 or newer | PDF.js as we ship it needs `Promise.withResolvers` and `AbortSignal.any`. The app must say so on an older web view and never stay blank |
+| Built with | Xcode 27 and the iOS 27 SDK, Android target API 37 | Apple asks for that SDK from April 2027, Google for API 36 today |
+| Devices | Phones **and** tablets from the first version | Apple reviews on iPad too (2.4.1); Android 16 ignores fixed orientations on large screens |
+| Functions | All of the desktop app, except: installing the web app, the app's own updater, anything about other systems | Store rules, section 4 |
+| Data | Nothing leaves the device. No accounts, analytics, ads, donation links or remote code | "Data not collected" stays true, and most policies then do not apply |
+| Identifier | `studio.namat.pdf` on both | Same as the desktop app. It can never be changed after the first upload |
+
+Settled only by a trial (phase 1): which apps allow saving into the file they sent; opening in place from iCloud after a
+restart; the largest file a phone with little memory manages; reading parts of a file on Android; what is left after the
+system killed the web view; the Arabic keyboard at the bottom of a page; Apple Pencil with the palm resting; printing.
+
+## 2. Phases
+
+A phase ends with its **gate**: a proof somebody else can look at (a log, a picture, a green run), not a statement.
+
+| | Phase | Contents | Gate |
+| --- | --- | --- | --- |
+| 0 | Accounts and names | Section 8. Name searched in both stores and in trademark registers, then reserved. Support address, privacy page address | Names reserved, access keys stored as GitHub secrets |
+| 1 | Trials | A bare app on both systems that answers the open questions of section 1. Thrown away afterwards | One line and one log or picture for each question; section 1 corrected if something turned out differently |
+| 2 | Foundation | `mobile/` with both projects; a mobile build of the interface without the desktop and web-app parts; builds and tests on GitHub's machines; the **store gate** (section 5) | A signed test build of both, made by a machine; store gate green |
+| 3 | Documents | The native part: open, "open with", save, save as, share, receive, print; drafts and signatures in the app's own files, not in the web view's storage | Every way in and out of a file tried on both systems; app killed in the middle of an edit, nothing lost |
+| 4 | Phone interface | See section 3 | Every control reachable and used, phone and tablet, upright and sideways, Arabic and English |
+| 5 | Use like a person | The every-control test on emulator and simulator; large, damaged, protected, rotated and Arabic files; no network; little memory; update over an older version. Then real devices | All green, and the owner's own devices without a fault |
+| 6 | Store material | Privacy page, support page, texts, pictures taken from the real build, answers to every form, notes for the reviewer; all in Arabic and English | Each answer has a line that says why it is true |
+| 7 | Test with people | TestFlight; Google's closed test where the account needs it: at least 12 people for 14 days without a gap (we ask 20) | Their reports answered and fixed |
+| 8 | Submitting | A session that built nothing checks section 4 against the final builds and today's rules. The owner says yes. Both stores on the same day | Every row of section 4 closed; accepted |
+| 9 | Afterwards | Crash and memory numbers of both consoles, answers to reviews, duties with a date (section 6) | – |
+
+Phases 3 and 4 run side by side. Material of phase 6 starts during phase 4, its pictures only after phase 5.
+
+## 3. The phone interface
+
+Measured on 2026-12-31 with the present app at 412×839 and 375×667: files open, all functions answer, but the words of the
+top menu lie on top of each other, all 41 controls of the open document are smaller than 40 pixels, and seven or eight are
+only reached by pushing a row sideways. So this is a design of its own, on the same functions:
+
+- Everything that is pressed is at least 48×48 dp / 44×44 pt. Main actions within reach of the thumb.
+- Safe areas, notch, keyboard, both directions of reading, large system font, dark mode, rotation without losing an edit.
+- Android's back gesture closes what is open, step by step, and never throws work away.
+- Finger scrolls, pen draws; palm on the screen changes nothing. Hardware keyboard keeps its shortcuts.
+- TalkBack and VoiceOver can use every function.
+- It must not cost the desktop anything: loaded only on phones and tablets, own size budget (the desktop's first load is
+  at 228.7 of 230 KB).
+
+## 4. What gets an app refused, and what closes it
+
+"Gate" = checked by a machine at every commit (section 5).
+
+| Rule | In this app today | Closed by |
+| --- | --- | --- |
+| Apple [2.3.10](https://developer.apple.com/app-store/review/guidelines/): no names of other mobile systems | **Would be refused:** `AboutVersionModal.tsx` names Windows, macOS, Android and iOS; `InstallAppModal.tsx` explains installing on Android; the welcome text says "desktop suite" | Not in the mobile build. Gate searches the finished packages |
+| Apple 2.5.2, Google [Device and network abuse](https://support.google.com/googleplay/android-developer/answer/9888379): no updating itself, no code from outside | **Would be refused:** updater and service worker | Not in the mobile build. Gate |
+| Apple 4.2: more than a repackaged website; Google: enough use, no crash | Interface looks like a computer program on a phone | Phases 3 and 4; the notes for the reviewer show open with, save in place, share, print, offline |
+| Apple 5.1.1, Google [User data](https://support.google.com/googleplay/android-developer/answer/10144311): privacy policy in the store **and** in the app, also when nothing is collected | Missing; the text about the update server would be wrong on phones | Own page in both languages, linked in About. Gate opens the address |
+| Apple 1.5: a support page with a real way to write to us | Missing | Support page with an address |
+| Apple 2.1, Google pre-launch report and vitals: crashes, dead buttons, blank window | Unknown for large files | Phases 1 and 5; message on an old web view |
+| Google [memory limits](https://support.google.com/googleplay/android-developer/answer/19029379) from 2027-02-15 | The whole file is held several times | Phase 1 measures, phase 3 fixes, phase 5 repeats |
+| Google [all-files access](https://support.google.com/googleplay/android-developer/answer/10467955): not allowed for choosing files | – | Only the system's own pickers. Gate: list of permissions is empty except those agreed here |
+| Apple 2.5.15: Files and iCloud when choosing | – | System document picker |
+| Apple 2.4.1, Android 16: tablets, any orientation, resizable | – | Phase 4 |
+| Apple privacy manifest, Capacitor is on [the list](https://developer.apple.com/support/third-party-SDK-requirements/); scene life cycle; launch screen | – | Phase 2. Gate |
+| Google: target API, App Bundle, 64 bit, [16 KB pages](https://developer.android.com/guide/practices/page-sizes), edge to edge | – | Phase 2. Gate |
+| Google Data safety, Apple App Privacy: must match what the app does | Nothing is sent | Traffic of the finished app recorded in phase 5: none |
+| Encryption ([Apple](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption)): PDF passwords use AES of our own library | – | France needs a declaration. First version without France, unless the owner wants it. Questions answered truthfully |
+| False or unprovable claims | "Official stamps" | "Ready stamps", no emblems of authorities; signature is called a drawn signature, never "certified"; whiteout is called covering, never removing |
+| Names, pictures and fonts of others | Fonts are OFL, libraries MIT, ISC, Apache | List of licences inside the app; own sample documents with invented people; own icon |
+| Apple 3.1.1: payment outside the store | None | No donation or purchase link, also not on the page the About dialog leads to |
+| Metadata: no prices, ranking words, other brands, emoji | – | Texts checked against the limits of both stores by a script |
+| Author in the app, seller in the store and copyright line must fit together | To be compared with the accounts | Phase 0 |
+| Google: closed test too thin (new personal accounts) | – | 20 people, a list of things to try, reports answered |
+| Google: name or address differs between documents, payment profile and account | – | Phase 0, before paying |
+
+Does not apply, as long as section 1 stays true: account deletion, sign-in with Apple, user content, purchases, ads, AI
+content, families policy (audience 13 and older), foreground services, location, tracking question.
+
+## 5. The store gate
+
+A script that opens the finished `.aab` and `.ipa`, not the source, and fails the run when it finds: words about other
+systems; the updater, a service worker or an address the app loads code from; a permission that is not agreed here; a
+wrong target or lowest version; a library without 64 bit or 16 KB pages; a missing privacy manifest, launch screen or
+scene entry; text in only one language; a missing licence; a dead address of the privacy or support page. It is tested
+with packages that hold each fault on purpose.
+
+## 6. Dates that bind
+
+| Date | Duty |
+| --- | --- |
+| 2027-01-12 | Apple: new answers on age rating |
+| 2027-02-01 | Google: trader or not, for every account; 16 KB pages for every update |
+| 2027-02-15 | Google: memory limits |
+| 2027, day not announced | Android: developers verified worldwide, also for files installed outside the store |
+| 2027-04 | Apple: iOS 27 SDK; pictures for iPhone Duo |
+| Every year | Apple membership; Google raises the target API in August |
+
+Waiting that no work shortens: company number (D-U-N-S) up to 30 days, account checks some days, Google's closed test 14
+days plus up to 7 for the answer, first review of each store up to a week or more.
+
+## 7. How the work is divided
+
+One session leads, the others build. Builders run on Sonnet.
+
+- **Lead:** keeps this file, writes each task with its proof, reads every change, runs the suites again, merges, reports to
+  the owner. Builds nothing itself that nobody else would check.
+- **Builders**, at most three at the same time, one task and one branch `mobile/<task>` each:
+
+| Task | Phase | Touches |
+| --- | --- | --- |
+| Android trial, iOS trial | 1 | Thrown away |
+| Projects, machines, store gate | 2 | `mobile/`, `.github/`, `scripts/mobile/` |
+| Document part Android; the same for iOS | 3 | `mobile/plugins/document/` |
+| Its other half in the app, drafts | 3 | `src/platform/mobileNative.ts`, storage |
+| Phone interface: reading, editing, pages, dialogs | 4 | `src/mobile/` |
+| Tests like a person | 5 | `tests/mobile/` |
+| Pages, texts, pictures, answers | 6 | `site/`, `store/` |
+| Independent check before submitting | 8 | Nothing: reads and tries only |
+
+- A builder is done when its proof is there, the desktop's own suites are green, and it wrote down what it could not try.
+  The next builder gets that note.
+- Branches of builders go into `mobile`. `main` gets it only with the owner's yes. Nobody but the owner publishes,
+  submits, accepts an agreement or answers a legal question, and no session ever asks for a password in the chat.
+- Keys live only in GitHub secrets. No name, address or phone number of the owner in the repository: it is public.
+
+## 8. What the owner decides or provides
+
+1. Apple account: person or company? The seller name in the store follows from it and is public.
+2. Google Play account: is there one, person or company, opened when? A company needs a D-U-N-S number and is not asked for
+   the 12 testers; a person's account opened after 2023-11-13 is.
+3. Name in the stores, Arabic and English (30 letters at most).
+4. Price: free, without ads and donations?
+5. Countries. France and trader status in the EU have duties of their own.
+6. Public address for support, and the domain for the privacy and support pages.
+7. Devices for the real test: at least one iPhone and one Android phone, better one tablet.
+8. People for the test, if the Google account needs it.
+9. Later, step by step with instructions: App Store Connect key, Google service account, signing keys as GitHub secrets.
