@@ -169,6 +169,9 @@ class NamatTestCase: XCTestCase {
         browseToDevice(until: file)
         XCTAssertTrue(file.waitForExistence(timeout: 30), "The picker does not show \(name)")
         file.tap()
+        // A picker that takes several files (the app's own interface) waits to be told that the choice is made.
+        let confirm = app.buttons.matching(NSPredicate(format: "label == 'Open' OR label == 'فتح'")).firstMatch
+        if confirm.waitForExistence(timeout: 3) && confirm.isHittable { confirm.tap() }
     }
 
     /// "On My iPhone" (or iPad), unless the target is already on the screen.
