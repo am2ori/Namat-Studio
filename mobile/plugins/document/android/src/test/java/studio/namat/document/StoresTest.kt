@@ -354,4 +354,30 @@ class StoresTest {
         assertTrue(long.toByteArray().size <= 200)
         assertTrue(long.endsWith(".pdf"))
     }
+
+    @Test
+    fun aDocumentIsSaidToBeComingBeforeItIsRead() {
+        val order = mutableListOf<String>()
+
+        val answer = Coming().announced({ "a.pdf" }, { order.add("coming $it") }) {
+            order.add("read")
+            "answer"
+        }
+
+        assertEquals(listOf("coming a.pdf", "read"), order)
+        assertEquals("answer", answer)
+    }
+
+    @Test
+    fun aDocumentWhoseNameIsSlowOrFailsIsSaidToBeComingWithoutOne() {
+        val never = java.util.concurrent.CountDownLatch(1)
+        val said = mutableListOf<String>()
+        val coming = Coming(patienceMillis = 50)
+
+        coming.announced({ never.await(); "late.pdf" }, { said.add(it) }) {}
+        coming.announced({ throw SecurityException("refused") }, { said.add(it) }) {}
+
+        assertEquals(listOf("", ""), said)
+    }
+
 }

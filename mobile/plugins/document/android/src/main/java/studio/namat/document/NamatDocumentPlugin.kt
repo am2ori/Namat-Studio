@@ -54,6 +54,7 @@ class NamatDocumentPlugin : Plugin() {
 
     private val work = Executors.newSingleThreadExecutor()
     private val saver = Executors.newSingleThreadExecutor()
+    private val coming = Coming()
 
     private lateinit var own: File
     private lateinit var copies: Copies
@@ -238,13 +239,17 @@ class NamatDocumentPlugin : Plugin() {
     /** What could be opened, the names of what could not, and whether one of those failed for want of room. */
     private data class Opened(val documents: List<JSONObject>, val failed: List<String>, val full: Boolean)
 
+    private fun sayComing(name: String) = notifyListeners(COMING, JSObject().put("name", name))
+
     private fun openAll(uris: List<Uri>, lasting: (Uri) -> Boolean): Opened {
         val documents = mutableListOf<JSONObject>()
         val failed = mutableListOf<String>()
         var full = false
         for (uri in uris) {
             try {
-                documents.add(open(uri, lasting(uri)))
+                coming.announced({ Content.name(context, uri) }, ::sayComing) {
+                    documents.add(open(uri, lasting(uri)))
+                }
             } catch (error: Exception) {
                 Log.w(TAG, "Could not read a document", error)
                 full = full || faultOf(error, Codes.UNREADABLE).code == Codes.NO_SPACE
@@ -766,6 +771,7 @@ class NamatDocumentPlugin : Plugin() {
     companion object {
         private const val TAG = "NamatDocument"
         private const val ARRIVED = "documentsArrived"
+        private const val COMING = "documentComing"
         private const val DAY = 24L * 60 * 60 * 1000
 
         // One for every plugin of the process: a page that is ended gets a new one while the old one may still read.
