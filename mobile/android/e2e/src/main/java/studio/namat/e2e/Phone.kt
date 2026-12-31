@@ -27,6 +27,8 @@ import org.junit.Assert.fail
 const val APP = "studio.namat.pdf"
 private val OUR_NAMES = listOf(APP, "Namat PDF", "نمط PDF")
 const val SENDER = "studio.namat.testsender"
+/** What may be in front while a document is on its way through the share sheet. */
+private val SHARE_PATH = listOf("", APP, SENDER, "android", "com.android.intentresolver")
 const val LONG = 40_000L
 const val EVIDENCE = "/sdcard/namat-e2e"
 
@@ -411,8 +413,37 @@ class Phone {
         assertSees(Words.UNSAVED)
     }
 
+    /**
+     * Shares the open document with the test receiver. Some systems put the share sheet's rows in another order while it
+     * loads, and a tap then lands on another app: what came up is looked at, and after another app it is chosen once
+     * more, which the log says.
+     */
+    fun shareWithTestReceiver() {
+        for (attempt in 1..2) {
+            press(Words.SHARE)
+            chooseInShareSheet("Namat test receiver")
+            var other = ""
+            until("the test receiver or another app has come up") {
+                val front = device.currentPackageName.orEmpty()
+                if (front !in SHARE_PATH) other = front
+                received() || other.isNotEmpty()
+            }
+            if (received()) return
+            Log.w("namat-e2e", "the share sheet's tap opened “$other” (attempt $attempt)")
+            keepEvidence("share-$attempt")
+            until("the app is in front again") {
+                device.pressBack()
+                device.wait(Until.hasObject(By.pkg(APP)), 3_000)
+            }
+        }
+        fail("twice another app than the test receiver came up:\n${describe()}")
+    }
+
+    // The receiver shows nothing and ends at once: what it was given is the sign that it was the one.
+    private fun received() = shell("run-as $SENDER ls files").lines().any { it.trim() == "received.pdf" }
+
     /** In the share sheet, whose lower rows come into view by scrolling it. */
-    fun chooseInShareSheet(app: String) {
+    private fun chooseInShareSheet(app: String) {
         until("$app is in the share sheet") {
             device.wait(Until.hasObject(By.text(app)), 3_000) || run {
                 val (x, y) = device.displayWidth / 2 to device.displayHeight
@@ -420,15 +451,15 @@ class Phone {
                 false
             }
         }
-        // The sheet fills in suggested people a moment after it opens, which moves everything below them: a tap at the
-        // place seen before would choose somebody else.
+        // The sheet fills in suggested people a moment after it opens, which moves everything below them: the entry has
+        // to have stood at one place for a whole second.
         var seen: Rect? = null
+        var since = 0L
         until("the share sheet stands still") {
             val now = runCatching { device.findObject(By.text(app))?.visibleBounds }.getOrNull()
-            val still = now != null && now == seen
+            if (now == null || now != seen) since = SystemClock.uptimeMillis()
             seen = now
-            if (!still) SystemClock.sleep(1_000)
-            still
+            now != null && SystemClock.uptimeMillis() - since >= 1_000
         }
         tap(By.text(app), "$app in the share sheet")
     }

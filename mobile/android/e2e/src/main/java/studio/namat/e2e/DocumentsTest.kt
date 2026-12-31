@@ -486,8 +486,7 @@ class DocumentsTest {
         phone.start()
         phone.openFromDownloads(name)
 
-        phone.press(Words.SHARE)
-        phone.chooseInShareSheet("Namat test receiver")
+        phone.shareWithTestReceiver()
 
         phone.until("the receiver has the document") { phone.ofSender("received.pdf").savedByNamat() }
         phone.assertSees(name)
