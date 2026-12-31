@@ -86,6 +86,19 @@ class NamatTestCase: XCTestCase {
         app.buttons[button].firstMatch.tap()
     }
 
+    /// Ends the page's process as the system does when memory is short, and waits until the new page is ready.
+    func killThePageAndWaitForANewOne(file: StaticString = #filePath, line number: UInt = #line) {
+        let before = waitFor("loaded ")
+        let killed = WebProcesses.killAll()
+        print("NAMAT-RESULT killed \(killed) web content processes")
+        XCTAssertGreaterThan(killed, 0, "No web content process was found", file: file, line: number)
+        let back = expectation(for: NSPredicate { _, _ in
+            let now = self.line("loaded ")
+            return now.exists && now.label != before && self.line("ready").exists
+        }, evaluatedWith: nil)
+        wait(for: [back], timeout: 60)
+    }
+
     // MARK: - The system's picker
 
     /// From wherever the picker starts to the folder of the other app, then the file.

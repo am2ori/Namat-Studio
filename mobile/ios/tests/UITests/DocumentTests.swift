@@ -92,6 +92,28 @@ final class DocumentTests: NamatTestCase {
         resetFiles()
     }
 
+    /// The system ends the page's process before the page said it has an arrived document: the new page gets it again,
+    /// and once released it is gone.
+    func testAnArrivalComesAgainAfterThePageWasKilledBeforeReleasingIt() {
+        resetFiles()
+        startApp()
+        press("unhold")
+        press("hold")
+        waitFor("holding")
+        shareFromOwner("fixture.pdf")
+        let sent = waitFor("sent name=fixture.pdf", timeout: 60)
+        killThePageAndWaitForANewOne()
+        let again = waitFor("waiting name=fixture.pdf", timeout: 60)
+        XCTAssertEqual(value("hash", in: again), value("hash", in: sent))
+        press("unhold")
+        waitFor("not holding")
+        // The page after this one releases it, and the one after that does not get it any more.
+        killThePageAndWaitForANewOne()
+        waitFor("waiting name=fixture.pdf", timeout: 60)
+        killThePageAndWaitForANewOne()
+        XCTAssertFalse(line("waiting ").exists)
+    }
+
     private func shareFromOwner(_ name: String) {
         owner.activate()
         let button = owner.buttons["share \(name)"].firstMatch

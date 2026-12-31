@@ -3,6 +3,7 @@ import NamatDocumentCore
 import PhotosUI
 import UIKit
 import UniformTypeIdentifiers
+import WebKit
 
 /// The iPhone and iPad half of src/platform/nativeDocument.ts.
 @objc(NamatDocumentPlugin)
@@ -104,10 +105,16 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// Main thread. Returns what nobody listens for.
-    func deliver(_ batch: Arrivals<DocumentInfo>.Batch) -> Arrivals<DocumentInfo>.Batch? {
-        guard hasListeners("documentsArrived") else { return batch }
+    /// Main thread.
+    func deliver(_ batch: Arrivals<DocumentInfo>.Batch) {
         notifyListeners("documentsArrived", data: json(batch))
+    }
+
+    /// Asked before every navigation, also the reload after the system ended the page's process. Decides nothing.
+    override public func shouldOverrideLoad(_ navigationAction: WKNavigationAction) -> NSNumber? {
+        if navigationAction.targetFrame?.isMainFrame == true {
+            DispatchQueue.main.async { self.documents.arrivals.pageStarted() }
+        }
         return nil
     }
 
@@ -129,7 +136,9 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func release(_ call: CAPPluginCall) {
         onFileQueue(call) {
-            self.documents.store.release(try call.required("ref"))
+            let ref = try call.required("ref")
+            self.documents.store.release(ref)
+            DispatchQueue.main.async { self.documents.arrivals.received { $0.ref == ref } }
             return [:]
         }
     }

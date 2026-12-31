@@ -71,18 +71,9 @@ final class PageTests: NamatTestCase {
     }
 
     /// The system ends the web view's process when memory is short. The page must come back.
-    func testThePageComesBackWhenItsProcessIsKilled() throws {
+    func testThePageComesBackWhenItsProcessIsKilled() {
         startApp()
-        let first = waitFor("loaded ")
-        let killed = WebProcesses.killAll()
-        print("NAMAT-RESULT killed \(killed) web content processes")
-        XCTAssertGreaterThan(killed, 0, "No web content process was found")
-        let back = expectation(for: NSPredicate { _, _ in
-            let now = self.line("loaded ")
-            return now.exists && now.label != first
-        }, evaluatedWith: nil)
-        wait(for: [back], timeout: 60)
-        waitFor("ready")
+        killThePageAndWaitForANewOne()
         keep("back")
     }
 }

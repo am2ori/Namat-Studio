@@ -43,15 +43,22 @@ final class SmallThingsTests: FolderTestCase {
         XCTAssertEqual(DocumentError.from(wrapped).code, .noSpace)
     }
 
-    func testEveryArrivalIsGivenOutOnce() {
+    func testAnArrivalIsGivenOnceToAPageAndAgainToANewOneUntilReleased() {
         var arrivals = Arrivals<String>()
         XCTAssertNil(arrivals.add(.init(documents: ["a"]), listening: false))
-        XCTAssertNil(arrivals.add(.init(failed: ["b"]), listening: false))
-        XCTAssertEqual(arrivals.add(.init(documents: ["c"]), listening: true)?.documents, ["c"])
-        let taken = arrivals.take()
-        XCTAssertEqual(taken.documents, ["a"])
-        XCTAssertEqual(taken.failed, ["b"])
+        XCTAssertNil(arrivals.add(.init(failed: ["x"]), listening: false))
+        XCTAssertEqual(arrivals.add(.init(documents: ["b"]), listening: true)?.documents, ["b"])
+        let first = arrivals.take()
+        XCTAssertEqual(first.documents, ["a"], "b went out as an event")
+        XCTAssertEqual(first.failed, ["x"])
         XCTAssertTrue(arrivals.take().isEmpty)
+        arrivals.pageStarted()
+        XCTAssertEqual(arrivals.take().documents, ["a", "b"])
+        arrivals.received { $0 == "a" }
+        arrivals.pageStarted()
+        let again = arrivals.take()
+        XCTAssertEqual(again.documents, ["b"])
+        XCTAssertEqual(again.failed, [], "a failure is told once")
     }
 
     func testTheAppsFoldersAreLeftOutOfTheBackupAndStartEmpty() throws {
@@ -66,7 +73,8 @@ final class SmallThingsTests: FolderTestCase {
 }
 
 final class PicturesTests: FolderTestCase {
-    private func picture(_ type: UTType, _ name: String) throws -> URL {
+    /// 8 x 4 pixels, the left half half-transparent red.
+    private func picture(_ type: UTType, _ name: String, properties: [CFString: Any] = [:]) throws -> URL {
         let context = try XCTUnwrap(CGContext(data: nil, width: 8, height: 4, bitsPerComponent: 8, bytesPerRow: 0,
                                               space: CGColorSpaceCreateDeviceRGB(),
                                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
@@ -74,29 +82,48 @@ final class PicturesTests: FolderTestCase {
         context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
         let url = outside.appendingPathComponent(name)
         let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil))
-        CGImageDestinationAddImage(destination, try XCTUnwrap(context.makeImage()), nil)
+        CGImageDestinationAddImage(destination, try XCTUnwrap(context.makeImage()), properties as CFDictionary)
         XCTAssertTrue(CGImageDestinationFinalize(destination))
         return url
     }
 
-    private func type(of url: URL) throws -> String {
+    private func read(_ url: URL) throws -> (type: String, properties: [CFString: Any], image: CGImage) {
         let source = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil))
-        return try XCTUnwrap(CGImageSourceGetType(source)) as String
+        let type = try XCTUnwrap(CGImageSourceGetType(source)) as String
+        let properties = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+        return (type, properties, try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil)))
     }
 
-    func testPNGAndJPEGStayByteForByte() throws {
-        for (kind, name) in [(UTType.png, "a.png"), (UTType.jpeg, "b.jpg")] {
-            let source = try picture(kind, name)
-            let result = try Pictures.forPage(source, in: files.open.appendingPathComponent(name))
-            XCTAssertEqual(try Data(contentsOf: result), try Data(contentsOf: source))
-            XCTAssertEqual(result.lastPathComponent, name)
-        }
+    func testThePlaceAndTheCameraStayBehindAndTheTurningIsInThePixels() throws {
+        let taken: [CFString: Any] = [
+            kCGImagePropertyOrientation: 6,
+            kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 24.5, kCGImagePropertyGPSLatitudeRef: "N"],
+            kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFModel: "A camera"],
+            kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: "2020:01:01 10:00:00"]
+        ]
+        let source = try picture(.jpeg, "b.jpg", properties: taken)
+        XCTAssertNotNil(try read(source).properties[kCGImagePropertyGPSDictionary], "the sample has a place")
+        let result = try read(try Pictures.forPage(source, in: files.open.appendingPathComponent("j")))
+        XCTAssertEqual(result.type, UTType.jpeg.identifier)
+        XCTAssertNil(result.properties[kCGImagePropertyGPSDictionary])
+        XCTAssertNil((result.properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any])?[kCGImagePropertyTIFFModel])
+        XCTAssertNil((result.properties[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifDateTimeOriginal])
+        XCTAssertEqual(result.properties[kCGImagePropertyOrientation] as? Int ?? 1, 1)
+        XCTAssertEqual([result.image.width, result.image.height], [4, 8])
+    }
+
+    func testAPNGKeepsItsSizeAndTransparency() throws {
+        let result = try Pictures.forPage(try picture(.png, "a.png"), in: files.open.appendingPathComponent("p"))
+        XCTAssertEqual(result.lastPathComponent, "a.png")
+        let image = try read(result).image
+        XCTAssertEqual([image.width, image.height], [8, 4])
+        XCTAssertFalse([CGImageAlphaInfo.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo))
     }
 
     func testHEICAndOtherKindsBecomeJPEG() throws {
         for (kind, name) in [(UTType.heic, "c.heic"), (UTType.tiff, "d.tiff")] {
             let result = try Pictures.forPage(try picture(kind, name), in: files.open.appendingPathComponent(name))
-            XCTAssertEqual(try type(of: result), UTType.jpeg.identifier)
+            XCTAssertEqual(try read(result).type, UTType.jpeg.identifier)
             XCTAssertEqual(result.pathExtension, "jpg")
         }
     }

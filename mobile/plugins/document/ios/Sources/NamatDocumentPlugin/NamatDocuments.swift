@@ -63,9 +63,9 @@ public final class NamatDocuments {
                 }
             }
             DispatchQueue.main.async {
-                // Kept for `takeWaiting` when the page does not listen.
-                let unheard = self.plugin.map { $0.deliver(batch) } ?? batch
-                if let unheard = unheard { _ = self.arrivals.add(unheard, listening: false) }
+                // Kept until the page releases it, and for `takeWaiting` when the page does not listen.
+                let listening = self.plugin?.hasListeners("documentsArrived") ?? false
+                if let now = self.arrivals.add(batch, listening: listening) { self.plugin?.deliver(now) }
             }
         }
     }

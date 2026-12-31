@@ -14,6 +14,7 @@ on:
       - 'mobile/plugins/document/Package.swift'
       - 'mobile/package-lock.json'
       - 'vite.mobile.config.ts'
+      - 'scripts/check-mobile-page.mjs'
       - '.github/workflows/mobile-ios.yml'
 
 concurrency:
@@ -22,9 +23,9 @@ concurrency:
 
 jobs:
   build:
-    name: Build with Xcode 27, unit tests, archive
+    name: With Xcode 27, unit tests, build, archive, use on iPhone and iPad
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 110
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v4
@@ -106,45 +107,60 @@ jobs:
             echo "The app's program uses a camera or photo library class"; exit 1
           fi
           echo "No permission text and no camera or photo library class."
-          node mobile/ios/scripts/check-permissions.mjs
+          node scripts/check-mobile-page.mjs
 
-      - name: Result
-        if: always()
-        run: |
-          {
-            echo "### Build: ${{ job.status }}"
-            grep -hE "Executed .* tests" "$RUNNER_TEMP/unit.log" | tail -1 || echo "Unit tests did not run"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      # Also when a check above failed: the jobs that use the app have their own say.
+      # One machine of Xcode 27 does everything that needs it, one thing after the other: they are scarce.
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
           name: ios-apps
           path: ${{ runner.temp }}/apps.tar
           retention-days: 3
+
+      - name: Prepare the user interface tests
+        id: tests
+        if: ${{ !cancelled() }}
+        run: |
+          brew install --quiet xcodegen
+          cd mobile/ios/tests && xcodegen generate
+
+      - name: Use it on an iPhone (iOS 27)
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        run: mobile/ios/tests/run-ui.sh "iPhone 17 Pro Max" 27 "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out/iphone"
+
+      - name: Use it on an iPad (iOS 27)
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        run: mobile/ios/tests/run-ui.sh "iPad Pro 11-inch (M4)" 27 "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out/ipad"
+
+      - name: Result
+        if: always()
+        run: |
+          {
+            echo "### Xcode 27: ${{ job.status }}"
+            grep -hE "Executed .* tests" "$RUNNER_TEMP/unit.log" | tail -1 || echo "Unit tests did not run"
+            for device in iphone ipad; do
+              echo "#### $device"
+              grep -hE "Test Case .*(passed|failed)|NAMAT-RESULT" "$RUNNER_TEMP/out/$device/ui.log" || echo "The tests did not run"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ios-build-logs
-          path: ${{ runner.temp }}/*.log
+          name: ios-build-and-ios27
+          path: |
+            ${{ runner.temp }}/out
+            ${{ runner.temp }}/*.log
 
-  ui:
-    name: Use it (${{ matrix.device }}, iOS ${{ matrix.ios }})
+  ios17:
+    name: Use it on the oldest system (iPhone SE, iOS 17)
     needs: build
     # Also after a fault in a later step of the build, as long as there is an app.
     if: ${{ !cancelled() }}
-    runs-on: ${{ matrix.machine }}
-    timeout-minutes: 60
+    # Xcode 27 offers no iOS 17 simulator. Here the app that Xcode 27 built runs on one of Xcode 16.
+    runs-on: macos-15
+    timeout-minutes: 75
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { machine: xcode-27, device: 'iPhone 17 Pro Max', ios: 27 }
-          - { machine: xcode-27, device: 'iPad Pro 11-inch (M4)', ios: 27 }
-          # Xcode 27 offers no iOS 17 simulator. Here the app that Xcode 27 built runs on one of Xcode 16.
-          - { machine: macos-15, device: 'iPhone SE (3rd generation)', ios: 17 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -152,62 +168,30 @@ jobs:
           name: ios-apps
           path: ${{ runner.temp }}
 
-      - name: Simulator
+      - name: The iOS 17 simulator
         run: |
           set -euo pipefail
           tar -C "$RUNNER_TEMP" -xf "$RUNNER_TEMP/apps.tar"
-          if [ "${{ matrix.ios }}" = "17" ]; then
-            # Without its first launch and a first word to the simulator service, the download cannot reach it.
-            sudo xcodebuild -runFirstLaunch
-            xcrun simctl list runtimes
-            xcodebuild -downloadPlatform iOS -buildVersion 17.5 2>&1 | tail -5
-          fi
-          # The keyboard on the screen, as on a phone.
-          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-          udid=$(mobile/ios/scripts/simulator.sh namat-ui "${{ matrix.device }}" "${{ matrix.ios }}")
-          echo "UDID=$udid" >> "$GITHUB_ENV"
-
-      - name: The app as it is starts
-        run: mobile/ios/scripts/launch-check.sh "$UDID" "$RUNNER_TEMP/apps/real/App.app" "$RUNNER_TEMP/out"
-
-      - name: User interface tests, with the test page in the app
-        env:
-          TEST_RUNNER_NAMAT_OUT: ${{ runner.temp }}/out
-        run: |
-          set -eo pipefail
-          mkdir -p "$TEST_RUNNER_NAMAT_OUT"
+          # Without its first launch and a first word to the simulator service, the download cannot reach it.
+          sudo xcodebuild -runFirstLaunch
+          xcrun simctl list runtimes
+          xcodebuild -downloadPlatform iOS -buildVersion 17.5 2>&1 | tail -5
           brew install --quiet xcodegen
-          (cd mobile/ios/tests && xcodegen generate)
-          xcrun simctl uninstall "$UDID" studio.namat.pdf
-          xcrun simctl install "$UDID" "$RUNNER_TEMP/apps/test/App.app"
-          # The most memory the app and the web view's page process hold during the tests, in kilobytes, once a second.
-          ( while true; do ps -axo rss=,command= | awk '/App\.app\/App( |$)/ {print "app", $1} /com\.apple\.WebKit\.WebContent/ {print "page", $1}'; sleep 1; done ) > "$RUNNER_TEMP/memory.log" &
-          sampler=$!
-          trap 'kill $sampler; awk "{ if (\$2 > max[\$1]) max[\$1] = \$2 } END { for (k in max) print \"NAMAT-RESULT peak memory of the \" k \": \" int(max[k] / 1024) \" MB\" }" "$RUNNER_TEMP/memory.log" | tee -a "$RUNNER_TEMP/ui.log"' EXIT
-          xcodebuild test -project mobile/ios/tests/NamatTests.xcodeproj -scheme NamatUITests -destination "id=$UDID" \
-            -derivedDataPath "$RUNNER_TEMP/dd-tests" -resultBundlePath "$RUNNER_TEMP/ui.xcresult" \
-            2>&1 | tee "$RUNNER_TEMP/ui.log" | grep -E "error:|Test Case .*(passed|failed|skipped)|Executed|NAMAT-RESULT|\*\* TEST"
+          cd mobile/ios/tests && xcodegen generate
 
-      - name: Which tests failed and why
-        if: ${{ failure() }}
-        run: |
-          grep -hE "Test Case .* failed|error: |Failing tests:|^\s+\S+Tests\.test|TEST (EXECUTE )?FAILED" "$RUNNER_TEMP/ui.log" || tail -60 "$RUNNER_TEMP/ui.log" || echo "The tests did not start"
+      - name: Use it
+        run: mobile/ios/tests/run-ui.sh "iPhone SE (3rd generation)" 17 "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out"
 
       - name: Result
         if: always()
         run: |
-          mkdir -p "$RUNNER_TEMP/out"
           {
-            echo "### ${{ matrix.device }}, iOS ${{ matrix.ios }}: ${{ job.status }}"
-            grep -hE "Test Case .*(passed|failed)|Executed .* tests" "$RUNNER_TEMP/ui.log" || echo "The tests did not run"
+            echo "### iPhone SE, iOS 17: ${{ job.status }}"
+            grep -hE "Test Case .*(passed|failed)|NAMAT-RESULT" "$RUNNER_TEMP/out/ui.log" || echo "The tests did not run"
           } >> "$GITHUB_STEP_SUMMARY"
-          xcrun simctl spawn "$UDID" log show --style compact --last 40m --predicate 'process == "App"' 2>/dev/null \
-            | grep -iE "namat|error|fault" | tail -200 > "$RUNNER_TEMP/out/app-system.log" || true
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ios-ui-${{ matrix.ios }}-${{ strategy.job-index }}
-          path: |
-            ${{ runner.temp }}/out
-            ${{ runner.temp }}/*.log
+          name: ios-17
+          path: ${{ runner.temp }}/out

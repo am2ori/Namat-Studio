@@ -29,7 +29,8 @@ async function take(how, doc) {
   localStorage.setItem('ref', doc.ref);
   log(`${how} name=${doc.name} size=${doc.size} read=${state.bytes.length} hash=${hash(state.bytes)} ` +
     `canOverwrite=${doc.canOverwrite} isLasting=${doc.isLasting} ms=${Math.round(performance.now() - started)}`);
-  await native.release({ ref: doc.ref });
+  // With "hold" on, the page never says it has the document, as when it ends while reading.
+  if (!localStorage.getItem('hold')) await native.release({ ref: doc.ref });
 }
 
 function base64(bytes) {
@@ -118,6 +119,14 @@ const actions = {
       log(`draft id=${draft.id} meta=${draft.meta} size=${draft.size} hash=${hash(bytes)}`);
     }
     log(`drafts ${drafts.length}`);
+  },
+  hold: async () => {
+    localStorage.setItem('hold', 'yes');
+    log('holding');
+  },
+  unhold: async () => {
+    localStorage.removeItem('hold');
+    log('not holding');
   },
   keep: async () => {
     const before = await native.kept({ key: 'signatures' });

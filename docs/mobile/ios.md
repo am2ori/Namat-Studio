@@ -11,6 +11,8 @@ machine: `.github/workflows/mobile-ios.yml`.
 | Documents are served on the page's own origin, `capacitor://localhost/_namat_doc/…` | The content security policy stays as it is |
 | `NamatViewController` gives Capacitor's file handler a subclass of itself (`object_setClass`) | Capacitor's handler reads a whole file into memory on the main thread; documents are streamed in 1 MB pieces instead |
 | The app is 17.4, the Swift packages say 17 | Capacitor's generated `CapApp-SPM` can only name a whole iOS version |
+| A picture is written anew, only its pixels, turned upright | The page needs no place, camera or date (the picker says "Location Included") |
+| An arrived document stays until `release` and is given again to a new page | The system may end the page while it reads |
 | `Library/WebKit` is left out of the backup, as are the app's own folders | The page keeps signatures in the web view's storage until it moves them to `keep` |
 | `CFBundleVersion` = MAJOR·1000000 + MINOR·1000 + PATCH, plus `.N` from `NAMAT_BUILD` | Grows with every version of `package.json` (`scripts/version.mjs`, tested) |
 | No required-reason API | `scripts/check-privacy.mjs` checks the app's and Capacitor's sources; the archive's symbols are checked too |
@@ -38,7 +40,11 @@ whose files they open, save into and compare byte for byte.
 
 ## Machines
 
-- `xcode-27`: build, 31 unit tests, unsigned archive, tests on iOS 27 (iPhone 17 Pro Max, iPad Pro 11").
+- `xcode-27`, one job for everything that needs it: unit tests, build, unsigned archive, then the user interface tests on
+  an iPhone 17 Pro Max and an iPad Pro 11" (iOS 27). The machines are scarce: in run 52966748191 the second job never got
+  one ("not acquired by Runner of type hosted").
+- The first start of a fresh simulator takes about six minutes (boot included): that is the step before the tests, not
+  the app.
 - `macos-15`: iOS 17 on an iPhone SE, with the app that Xcode 27 built. Xcode 27 offers no iOS 17 simulator
   (`iOS 17.5 is not available for download`, run 52959473772). On `macos-15` the first try to download it ended with
   `Finding content...Unable to connect to simulator`, exit code 70 (run 52966748191): the simulator service is now
@@ -78,8 +84,5 @@ Apple Pencil (needs the interface's drawing screen):
 
 ## Open
 
-- A picture from the system's picker may carry the place where it was taken (the picker says "Location Included"). The
-  page decides what of the picture ends up in the PDF.
-- The phone page still has file inputs that accept pictures; `scripts/check-permissions.mjs` fails on them until the
-  interface uses `pickImage`. It is replaced by the shared `check-mobile-page.mjs` once that exists.
+- The user interface tests use a test page, not the app's own page.
 - "Open in" from the Files app, signing with a real team, a real device: not tried.
