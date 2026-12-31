@@ -17,8 +17,11 @@ enum Fixtures {
 
     static func large(megabytes: Int) -> Data {
         var data = pdf("Large fixture")
-        // A comment at the end keeps it a PDF. Every 4 KB of it carry their own number, so that a piece in the wrong
-        // place is seen.
+        // A comment before "startxref" keeps it a whole PDF: the positions of its parts stay, and its end stays where
+        // a reader looks for it. Every 4 KB carry their own number, so that a piece in the wrong place is seen.
+        let end = data.range(of: Data("startxref".utf8), options: .backwards)!.lowerBound
+        let tail = data.subdata(in: end..<data.endIndex)
+        data.removeSubrange(end..<data.endIndex)
         data.append(Data("%".utf8))
         var block = [UInt8](repeating: UInt8(ascii: "x"), count: 1 << 20)
         for megabyte in 0..<megabytes {
@@ -31,7 +34,8 @@ enum Fixtures {
             }
             data.append(contentsOf: block)
         }
-        data.append(Data("\n%%EOF\n".utf8))
+        data.append(Data("\n".utf8))
+        data.append(tail)
         return data
     }
 

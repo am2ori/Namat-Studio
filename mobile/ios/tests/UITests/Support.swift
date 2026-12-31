@@ -175,10 +175,12 @@ class NamatTestCase: XCTestCase {
             return file.exists && file.frame == last && file.isHittable
         }, evaluatedWith: nil)
         wait(for: [still], timeout: 30)
-        file.tap()
+        // On the picture of the file, not in the middle of the cell where its name is: taps there have had no effect
+        // on iOS 27, on a folder's name too.
+        file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
         // A lost tap leaves the picker open. It is tapped once more, and the log says that it was needed.
         if !several && !file.waitForNonExistence(timeout: 5) {
-            print("NAMAT-RESULT \(self.name): the first tap on \(name) was lost, tapped again")
+            print("NAMAT-RESULT \(self.name): the first tap on \(name) (its picture) was lost, tapped its middle")
             file.tap()
         }
         let confirm = app.buttons.matching(NSPredicate(format: "label == 'Open' OR label == 'فتح'")).firstMatch

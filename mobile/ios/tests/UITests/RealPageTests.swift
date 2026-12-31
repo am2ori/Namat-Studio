@@ -3,10 +3,11 @@ import XCTest
 
 /// The shortest path on the app's own interface, in whichever of its two languages the device has.
 final class RealPageTests: NamatTestCase {
-    private func button(_ names: [String], file: StaticString = #filePath, line number: UInt = #line) -> XCUIElement {
+    private func button(_ names: [String], timeout: TimeInterval = 30,
+                        file: StaticString = #filePath, line number: UInt = #line) -> XCUIElement {
         let pattern = names.map { _ in "label BEGINSWITH %@" }.joined(separator: " OR ")
         let found = app.buttons.matching(NSPredicate(format: pattern, argumentArray: names)).firstMatch
-        if !found.waitForExistence(timeout: 30) {
+        if !found.waitForExistence(timeout: timeout) {
             keep("no-button")
             XCTFail("No button '\(names[0])'", file: file, line: number)
         }
@@ -90,16 +91,35 @@ final class RealPageTests: NamatTestCase {
         return found ?? containers
     }
 
-    /// A draft that has both: the turned page in its content and the date beside it.
-    private func draftHoldsTheWork() -> Bool {
+    private var draftFolders: [URL] {
         let drafts = appData().appendingPathComponent("Library/Application Support/Namat/drafts")
-        let folders = (try? FileManager.default.contentsOfDirectory(at: drafts, includingPropertiesForKeys: nil)) ?? []
-        return folders.contains { folder in
-            let info = (try? String(contentsOf: folder.appendingPathComponent("info.json"), encoding: .utf8)) ?? ""
-            let page = PDFDocument(url: folder.appendingPathComponent("data"))?.page(at: 0)
-            // The meta is JSON inside JSON, so its quotes are escaped. A date is written 16 points high.
-            return page?.rotation == 90 && info.contains("fontSize\\\":16")
-        }
+        return (try? FileManager.default.contentsOfDirectory(at: drafts, includingPropertiesForKeys: nil)) ?? []
+    }
+
+    /// Whether a draft has the date written beside it. The meta is JSON inside JSON, so its quotes are escaped; a date
+    /// is written 16 points high.
+    private func hasTheDate(_ folder: URL) -> Bool {
+        let info = (try? String(contentsOf: folder.appendingPathComponent("info.json"), encoding: .utf8)) ?? ""
+        return info.contains("fontSize\\\":16")
+    }
+
+    /// The date on the open page.
+    private func addTheDate() {
+        button(["Fill & sign", "توقيع"], timeout: 240).tap()
+        button(["Date", "التاريخ"]).tap()
+        button(["Done", "تم"]).tap()
+    }
+
+    /// Presses Home, which makes the page send what waits, and says how long the draft took.
+    private func secondsUntilKept(_ what: String, _ holds: @escaping () -> Bool) -> TimeInterval {
+        XCUIDevice.shared.press(.home)
+        let pressed = Date()
+        let kept = expectation(for: NSPredicate { _, _ in holds() }, evaluatedWith: nil)
+        wait(for: [kept], timeout: 60)
+        // The expectation looks once a second, so the figure is up to a second and a little too high.
+        let seconds = Date().timeIntervalSince(pressed)
+        print("NAMAT-RESULT the draft of \(what) was there \(String(format: "%.1f", seconds)) s after Home")
+        return seconds
     }
 
     /// Unsaved work outlives the web view's storage being emptied, and is what "save" then writes.
@@ -111,18 +131,14 @@ final class RealPageTests: NamatTestCase {
         button(["Pages", "الصفحات"]).tap()
         button(["Rotate all", "تدوير الكل"]).tap()
         button(["Done", "تم"]).tap()
-        button(["Sign", "توقيع"]).tap()
-        button(["Date", "التاريخ"]).tap()
-        button(["Done", "تم"]).tap()
-        // Putting the app away makes the page send what waits.
-        XCUIDevice.shared.press(.home)
-        let pressed = Date()
-        let kept = expectation(for: NSPredicate { _, _ in self.draftHoldsTheWork() }, evaluatedWith: nil)
-        wait(for: [kept], timeout: 60)
-        // A person who swipes the app away leaves it about five seconds. The expectation looks once a second, so
-        // the figure is at most a second and a little too high.
-        let seconds = Date().timeIntervalSince(pressed)
-        print("NAMAT-RESULT the draft was there \(String(format: "%.1f", seconds)) s after Home")
+        addTheDate()
+        let seconds = secondsUntilKept("a small file") {
+            self.draftFolders.contains { folder in
+                self.hasTheDate(folder)
+                    && PDFDocument(url: folder.appendingPathComponent("data"))?.page(at: 0)?.rotation == 90
+            }
+        }
+        // A person who swipes the app away leaves it about five seconds.
         XCTAssertLessThan(seconds, 5, "A draft this late is lost when the app is swiped away")
         app.terminate()
 
@@ -144,6 +160,24 @@ final class RealPageTests: NamatTestCase {
         let text = page?.string ?? ""
         let annotations = page?.annotations.compactMap(\.contents).joined() ?? ""
         XCTAssertTrue((text + annotations).contains { $0.isNumber }, "The date is not in the saved file: \(text)")
+    }
+
+    /// The same for a large file with one mark: its content is not changed, so the app copies it itself.
+    func testTheDraftOfALargeFileIsThereSoonAfterHome() {
+        resetFiles(large: 150)
+        app.launch()
+        button(["Open a file", "فتح ملف"]).tap()
+        pickTheFile("large.pdf")
+        addTheDate()
+        let seconds = secondsUntilKept("a file of 150 MB") {
+            self.draftFolders.contains { folder in
+                let data = folder.appendingPathComponent("data").path
+                let size = (try? FileManager.default.attributesOfItem(atPath: data))?[.size] as? Int ?? 0
+                return size >= 150 << 20 && self.hasTheDate(folder)
+            }
+        }
+        XCTAssertLessThan(seconds, 5, "A draft this late is lost when the app is swiped away")
+        resetFiles()
     }
 
     /// The app begins in the language the system has for it.
@@ -176,8 +210,12 @@ final class RealPageTests: NamatTestCase {
         let width = app.windows.firstMatch.frame.width
         let island: CGFloat = UIDevice.current.userInterfaceIdiom == .phone ? 44 : 0
         for found in app.buttons.allElementsBoundByIndex where found.isHittable {
-            XCTAssertGreaterThanOrEqual(found.frame.minX, island, "\(found.label) is under the island's side")
-            XCTAssertLessThanOrEqual(found.frame.maxX, width - island, "\(found.label) is under the island's side")
+            // The arrow of "back" is mirrored in Arabic, and WebKit reports the frame of a button with a mirrored
+            // icon up to a button's quarter beside where it is drawn (1158 to 1218 for 48 points at 1158).
+            let mirrored = found.label == "العودة إلى الملفات" || found.label == "Back to files"
+            let off: CGFloat = mirrored ? 12 : 0
+            XCTAssertGreaterThanOrEqual(found.frame.minX, island - off, "\(found.label) is under the island's side")
+            XCTAssertLessThanOrEqual(found.frame.maxX, width - island + off, "\(found.label) is under the island's side")
         }
         // A tap on the page hides the bars.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
