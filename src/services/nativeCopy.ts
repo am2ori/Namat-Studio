@@ -12,6 +12,10 @@ export interface NativeContent {
   release(): Promise<void>;
 }
 
+/** The same form as `fingerprintBytes` gives, from the hash the native side made. */
+export const fingerprintOfCopy = (copy: { byteLength?: number; size?: number; sha256: string }) =>
+  `${copy.byteLength ?? copy.size}-${copy.sha256.slice(0, 12)}`;
+
 export const isNativeContent = (content: object): content is NativeContent => 'url' in content;
 
 /** Bytes `from` up to, not including, `to`. Rejects when the copy cannot give them. */

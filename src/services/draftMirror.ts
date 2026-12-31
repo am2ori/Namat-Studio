@@ -4,6 +4,7 @@
  */
 import type { DraftStore } from '../platform/types';
 import { fingerprintBytes } from './fileFingerprint';
+import { fingerprintOfCopy, type NativeContent } from './nativeCopy';
 
 /** A content that changed is sent once it stayed as it is for this long, or at once when the app is put away. */
 export const CONTENT_SETTLES_MS = 10_000;
@@ -23,6 +24,8 @@ export interface MirroredEntry {
   version: number;
   /** The content, asked for only when it has to travel. */
   read(): Promise<Uint8Array>;
+  /** Set where the content is a native copy that is unchanged: then nothing is read for it. */
+  copy?: NativeContent;
 }
 
 export interface DraftMirrorEvents {
@@ -65,15 +68,15 @@ export function createDraftMirror(store: DraftStore, events: DraftMirrorEvents) 
     await store.drop(ids);
   };
 
-  const send = async ({ id, fileName, meta, version, read }: MirroredEntry) => {
+  const send = async ({ id, fileName, meta, version, read, copy }: MirroredEntry) => {
     // After a start that could not read the drafts, one from before may be the only copy of older work: it is left
     // alone, and the entry carries what is new.
     if (!mayDrop && !held.has(id) && (await store.list()).some((draft) => draft.id === id)) return;
     const beside = (content: string) => JSON.stringify({ ...meta, draftContent: content });
     const whole = async () => {
-      const bytes = await read();
-      const content = await fingerprintBytes(bytes);
-      await store.keep(id, beside(content), bytes);
+      const sent = copy ?? (await read());
+      const content = copy ? fingerprintOfCopy(copy) : await fingerprintBytes(sent as Uint8Array);
+      await store.keep(id, beside(content), sent);
       return content;
     };
     try {
