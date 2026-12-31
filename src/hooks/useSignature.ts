@@ -27,7 +27,8 @@ export function useSignature({ isOpen, onClose, onSelectSignature }: SignatureDe
 
   useEffect(() => {
     if (isOpen && mode === 'draw') {
-      setTimeout(() => initCanvas(), 30);
+      // The canvas is new and blank. Clearing it a moment later could wipe a stroke that was already made.
+      setHasDrawn(false);
     }
   }, [isOpen, mode]);
 
@@ -167,5 +168,6 @@ export function useSignature({ isOpen, onClose, onSelectSignature }: SignatureDe
     handleFileUpload,
     deleteSavedSignature,
     insertSaved,
+    keepAndInsert: saveAndUse,
   };
 }

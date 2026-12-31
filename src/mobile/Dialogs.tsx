@@ -6,7 +6,7 @@ import type { DocumentSession } from '../hooks/useDocumentSession';
 import { registerQuestionHandler, type Question } from '../platform/confirmHost';
 import { useUiStore } from '../state/uiStore';
 import { useLayer } from './back';
-import { FIELD, FOCUS, PRIMARY } from './ui';
+import { FIELD, FOCUS, PRIMARY, useOutsidePress } from './ui';
 import { useStrings } from './strings';
 
 function Dialog({
@@ -23,10 +23,11 @@ function Dialog({
   const ref = useRef<HTMLDivElement | null>(null);
   useFocusTrap(ref, true, onCancel);
   useLayer(true, testId, onCancel);
+  const outside = useOutsidePress(onCancel);
   return (
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-[12px] pb-[calc(max(12px,env(safe-area-inset-bottom))+var(--kb,0px))]"
-      onClick={(e) => e.target === e.currentTarget && onCancel()}
+      {...outside}
     >
       <div
         ref={ref}

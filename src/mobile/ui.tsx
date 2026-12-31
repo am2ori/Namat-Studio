@@ -165,6 +165,23 @@ export const FIELD =
 export const PRIMARY = `w-full min-h-[52px] rounded-xl bg-rose-700 text-white font-extrabold px-[16px] py-[8px] flex items-center justify-center gap-[8px] disabled:opacity-45 ${FOCUS}`;
 
 /**
+ * A press beside a sheet or a dialog closes it, but only one that also began there: the tap that opened it from the
+ * page ends beside it, and must not close it at once.
+ */
+export function useOutsidePress(close: () => void) {
+  const began = useRef(false);
+  return {
+    onPointerDown: (e: React.PointerEvent) => {
+      began.current = e.target === e.currentTarget;
+    },
+    onClick: (e: React.MouseEvent) => {
+      if (began.current && e.target === e.currentTarget) close();
+      began.current = false;
+    },
+  };
+}
+
+/**
  * A sheet: from the bottom on phones, where it covers the page and keeps the focus; beside the page on wide windows,
  * where the page stays usable.
  */
@@ -185,6 +202,7 @@ export function Sheet({ name, title, children }: { name: SheetName; title: strin
     [opener]
   );
   const titleId = `sheet-${name}-title`;
+  const outside = useOutsidePress(close);
   return (
     <div
       {...(isTop ? {} : { inert: '' })}
@@ -195,9 +213,7 @@ export function Sheet({ name, title, children }: { name: SheetName; title: strin
           : 'absolute inset-0 z-40 flex flex-col justify-end bg-black/50'
       }
       style={{ paddingBottom: 'var(--kb, 0px)' }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) close();
-      }}
+      {...outside}
     >
       <div
         ref={ref}

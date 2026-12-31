@@ -306,7 +306,8 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
       window.clearTimeout(hideControlsTimerRef.current);
     }
     hideControlsTimerRef.current = window.setTimeout(() => {
-      if (!showFilmstrip) {
+      // Under fingers there is no pointer to move: the controls stay until the slides play by themselves.
+      if (!showFilmstrip && (!dock || isAutoPlaying)) {
         setShowControls(false);
       }
     }, 3000);
@@ -387,6 +388,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             setLaserTrail([]);
           }}
           onPointerDown={(e) => {
+            if (dock && !showControls) return; // this touch only brings the controls back
             if (interactionTool === 'pen') {
               e.currentTarget.setPointerCapture(e.pointerId);
               const rect = e.currentTarget.getBoundingClientRect();

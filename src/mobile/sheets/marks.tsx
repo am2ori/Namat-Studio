@@ -107,16 +107,13 @@ export function SignatureSheet({ annotationOps }: SheetContext) {
   const { canvasRef } = s;
   useEffect(() => {
     if (s.mode !== 'draw') return;
-    // After the hook has cleared the new canvas.
-    const timer = window.setTimeout(() => {
-      if (!drawingDraft) return;
+    if (drawingDraft) {
       const picture = new Image();
       picture.onload = () => canvasRef.current?.getContext('2d')?.drawImage(picture, 0, 0);
       picture.src = drawingDraft;
-    }, 60);
+    }
     const canvas = canvasRef.current;
     return () => {
-      window.clearTimeout(timer);
       if (canvas && drawn.current && !used.current) drawingDraft = canvas.toDataURL('image/png');
     };
   }, [s.mode, canvasRef]);
@@ -124,7 +121,7 @@ export function SignatureSheet({ annotationOps }: SheetContext) {
   const canUse = s.hasDrawn || restored;
   const placeDrawing = () => {
     if (s.hasDrawn) s.handleConfirmDraw();
-    else if (drawingDraft) s.insertSaved(drawingDraft);
+    else if (drawingDraft) s.keepAndInsert(drawingDraft);
   };
   return (
     <Sheet name="signature" title={w('توقيعك المرسوم', 'Your signature')}>
