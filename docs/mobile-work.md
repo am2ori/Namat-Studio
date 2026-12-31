@@ -20,6 +20,13 @@ decisions, the store rules (section 4) and what a phase must prove (section 2). 
 everything about other systems, installing the web app and updating itself stays out. In the browser
 (`npm run dev:mobile`, `npm run preview:mobile`) there is no native part, and `getPlatform()` falls back to the browser's.
 
+**Files and pictures come through the agreement only.** The finished page has no `<input type="file">` at all: on an iPhone
+one that takes pictures offers the camera, which ends an app without a camera permission text, and on Android its answer is
+lost when the system ended the app meanwhile. PDF files, also those that are merged in, come from `pick`, pictures from
+`pickImage`. Such an input may stand behind `import.meta.env.DEV`, which the build drops. Tests and pictures in the browser
+put a stand-in for the native part into the page before it loads (`window.Capacitor.Plugins.NamatDocument`), so they run the
+page that ships. `scripts/check-mobile-page.mjs` looks through `dist-mobile/` for this and for words that do not belong there.
+
 The apps need Node 24 (`/opt/node24/bin` in the cloud sessions): `cd mobile && npm ci && npx cap sync android` (or `ios`).
 
 ## Rules
