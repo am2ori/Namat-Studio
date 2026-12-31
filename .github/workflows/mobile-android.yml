@@ -3,6 +3,9 @@ name: Android app
 # Builds the Android app (debug and release), runs its unit tests and lint, and uses it on emulators through the
 # system's own screens (mobile/android/e2e). Publishes nothing. On any branch but main a failure does not fail the run
 # (a red run sends mail): read the job summaries and logs.
+#
+# Words in the newest commit's message ask for more than the usual jobs: "[emulators]" the newer web view on Android 10
+# and 11, "[newweb]" those two alone, "[measure]" large files and memory, "[drafts]" only the keeping of drafts.
 
 on:
   workflow_dispatch:
