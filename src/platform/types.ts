@@ -114,6 +114,18 @@ export interface DesktopShell {
   forgetFiles(fullPaths: string[] | null): Promise<void>;
 }
 
+/** Things only the Android and iPhone/iPad apps have. */
+export interface MobileShell {
+  /** The system's "back" (Android), called only while `setCanGoBack(true)`. */
+  onBack(callback: () => void): () => void;
+  /** Whether "back" closes something in the app. False: the system leaves the app, with its own animation. */
+  setCanGoBack(can: boolean): void;
+  /** Opens a web page or mail address outside the app. */
+  openExternal(url: string): Promise<void>;
+  /** One picture from the system's picture picker, which needs no permission. `null` when the user went back. */
+  pickImage(): Promise<{ bytes: Uint8Array; name: string } | null>;
+}
+
 /** One page of a document, drawn for the printer. */
 export interface PagePicture {
   file: Blob;
@@ -136,6 +148,9 @@ export interface PlatformAdapter {
 
   /** Present only where the app has its own window (the Tauri desktop shell). */
   readonly desktop?: DesktopShell;
+
+  /** Present only in the Android and iPhone/iPad apps. */
+  readonly mobile?: MobileShell;
 
   /**
    * Shows the native "open" dialog. Resolves to the chosen files (empty when the user cancelled), or

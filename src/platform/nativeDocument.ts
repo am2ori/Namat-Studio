@@ -52,6 +52,15 @@ export interface NativeDocumentPlugin {
   pick(options: { multiple: boolean }): Promise<{ documents: NativeDocument[] }>;
 
   /**
+   * One picture, from the picture picker of the system: no permission, and never `<input type="file">`, which offers the
+   * camera on an iPhone and loses its answer on Android when the system ended the app. JPEG, PNG or WebP; other kinds
+   * (HEIC) are handed over as JPEG. The copy behind `url` goes with `release`.
+   */
+  pickImage(): Promise<
+    { status: 'chosen'; picture: { ref: string; name: string; url: string } } | { status: 'cancelled' }
+  >;
+
+  /**
    * Documents that arrived before the page could listen: the app was started by "open with" or "share", or the system
    * ended the app while the picker was open. Each is given out once. `failed` has the names of those that cannot be read.
    */
