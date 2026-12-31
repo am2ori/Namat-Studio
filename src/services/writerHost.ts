@@ -38,7 +38,7 @@ async function inPage(name: Job, args: unknown[]): Promise<Result> {
   return (name === 'verifyPdfOutput' ? args[0] : answer) as Result;
 }
 
-/** Set by the phone apps (`mobile/writerWorker.ts`): the desktop and web app have no such worker. */
+/** Set by the phone apps (`mobile/startWriterWorker.ts`): the desktop and web app have no such worker. */
 let workerFactory: (() => Worker) | null = null;
 export const setWriterWorker = (factory: () => Worker) => void (workerFactory = factory);
 
@@ -52,48 +52,77 @@ function startWorker(): Worker | null {
 }
 
 /**
+ * Below this, all arrays of a job together, the page does it: memory is no concern there, and starting a worker is felt
+ * at every turn of a page.
+ */
+export const WORKER_FROM = 20 * 1024 * 1024;
+/** A worker that says nothing is not going to: some web views neither start a module worker nor report it. */
+export const READY_WITHIN_MS = 10_000;
+
+const sizeOf = (value: unknown): number =>
+  value instanceof Uint8Array
+    ? value.byteLength
+    : Array.isArray(value)
+      ? value.reduce((sum: number, item) => sum + sizeOf(item), 0)
+      : 0;
+
+/**
  * `give`: arrays the caller has no further use for. They move to the worker instead of being copied, and are empty
  * afterwards. A verify moves its array there and back, so the caller goes on with what is returned.
  */
 export function runWriter(name: Job, args: unknown[], give: Uint8Array[] = []): Promise<Result> {
-  const worker = startWorker();
+  const worker = sizeOf(args) < WORKER_FROM ? null : startWorker();
   if (!worker) return inPage(name, args);
   return new Promise<Result>((resolve, reject) => {
-    let started = false;
-    const end = () => worker.terminate();
-    worker.onerror = (event) => {
+    /** The job was handed over: arrays may have moved, and doing it a second time here could end the page. */
+    let running = false;
+    let over = false;
+    const end = () => {
+      over = true;
+      clearTimeout(timer);
+      worker.onmessage = worker.onerror = worker.onmessageerror = null;
+      worker.terminate();
+    };
+    /** The worker does not do it. The page does, as long as the job was not handed over. */
+    const giveUp = (why: unknown) => {
+      if (over) return;
       end();
-      if (started) reject(new Error(event.message || 'The PDF writer stopped'));
+      if (running) reject(why instanceof Error ? why : new Error(String(why)));
       else {
-        console.warn('No worker for the PDF writer:', event.message);
+        console.warn('No worker for the PDF writer:', why);
         inPage(name, args).then(resolve, reject);
       }
     };
+    const timer = setTimeout(() => giveUp('it did not start'), READY_WITHIN_MS);
+    worker.onerror = (event) => giveUp(event.message || 'The PDF writer stopped');
+    worker.onmessageerror = () => giveUp(new Error('The answer of the PDF writer cannot be read'));
     worker.onmessage = async ({ data }: MessageEvent<FromWriter>) => {
-      if (data.type === 'ready') {
-        started = true;
-        const moved = name === 'verifyPdfOutput' ? [args[0] as Uint8Array] : give;
-        worker.postMessage(
-          { type: 'run', name, args } satisfies ToWriter,
-          moved.map((bytes) => bytes.buffer as ArrayBuffer)
-        );
-      } else if (data.type === 'draw') {
-        try {
+      if (over) return;
+      try {
+        if (data.type === 'ready') {
+          clearTimeout(timer);
+          const moved = name === 'verifyPdfOutput' ? [args[0] as Uint8Array] : give;
+          worker.postMessage(
+            { type: 'run', name, args } satisfies ToWriter,
+            moved.map((bytes) => bytes.buffer as ArrayBuffer)
+          );
+          running = true;
+        } else if (data.type === 'draw') {
           const { drawOverlayOnPage } = await import('./pdfWriter');
           const png = await drawOverlayOnPage(...data.args);
+          if (over) return;
           worker.postMessage(
             { type: 'drawn', id: data.id, png } satisfies ToWriter,
             png ? [png.buffer as ArrayBuffer] : []
           );
-        } catch (error) {
+        } else {
           end();
-          reject(error);
+          if (data.type === 'done') resolve(data.result);
+          else if (data.name === 'InvalidPdfOutputError') reject(new InvalidPdfOutputError(data.message));
+          else reject(Object.assign(new Error(data.message), { name: data.name }));
         }
-      } else {
-        end();
-        if (data.type === 'done') resolve(data.result);
-        else if (data.name === 'InvalidPdfOutputError') reject(new InvalidPdfOutputError(data.message));
-        else reject(Object.assign(new Error(data.message), { name: data.name }));
+      } catch (error) {
+        giveUp(error);
       }
     };
   });

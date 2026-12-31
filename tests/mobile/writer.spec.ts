@@ -2,9 +2,12 @@
  * The phones run the PDF writer in a worker that is ended after each job. What it writes is what it writes in the page,
  * which is still the way where no worker can be started: each document is built both ways and the files are compared.
  */
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { decodePDFRawStream, PDFDocument, PDFRawStream, StandardFonts } from 'pdf-lib';
+import { decodePDFRawStream, PDFDocument, PDFName, PDFRawStream, StandardFonts } from 'pdf-lib';
+import { protectPdfBytes } from '../../src/services/pdfWriter';
+import { WORKER_FROM } from '../../src/services/writerHost';
 import { arabicPdf } from '../arabicPdf';
 import { button, drawn, expect, openFiles, phoneOf, start, test } from './helpers';
 import type { Page } from '@playwright/test';
@@ -24,6 +27,27 @@ async function form(): Promise<Buffer> {
   const field = doc.getForm().createTextField('tenant');
   field.setText('a name');
   field.addToPage(doc.getPage(0), { x: 50, y: 60, width: 200, height: 24 });
+  return Buffer.from(await doc.save());
+}
+
+/**
+ * The same document with a picture of noise on its first page, which makes it large enough for the worker (small ones
+ * are done in the page).
+ */
+async function heavy(bytes: Buffer): Promise<Buffer> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const side = Math.ceil(Math.sqrt(WORKER_FROM + 1024));
+  const picture = doc.context.register(
+    doc.context.stream(randomBytes(side * side), {
+      Type: 'XObject',
+      Subtype: 'Image',
+      Width: side,
+      Height: side,
+      ColorSpace: 'DeviceGray',
+      BitsPerComponent: 8,
+    })
+  );
+  doc.getPage(0).node.setXObject(PDFName.of('Noise'), picture);
   return Buffer.from(await doc.save());
 }
 
@@ -81,7 +105,7 @@ for (const [name, make] of DOCUMENTS) {
   test(`the worker writes ${name} as the page does`, async ({ page }) => {
     await canTakeWorkerAway(page);
     await start(page, 'en');
-    await openFiles(page, 'en', [{ name: 'document.pdf', bytes: await make() }]);
+    await openFiles(page, 'en', [{ name: 'document.pdf', bytes: await heavy(await make()) }]);
     await drawn(page);
     await press(page, 'Fill & sign');
     await press(page, 'Check mark');
@@ -96,10 +120,12 @@ for (const [name, make] of DOCUMENTS) {
   });
 }
 
-test('the worker saves a locked file that stays locked, and a file with edits of ours', async ({ page }) => {
+test('the worker saves a locked file that stays locked, and a file with a mark of ours', async ({ page }) => {
   await start(page, 'en');
   const phone = phoneOf(page);
-  await openFiles(page, 'en', [{ name: 'protected.pdf', bytes: fixture('password-protected.pdf') }]);
+  const locked = Buffer.from(await protectPdfBytes(await heavy(await plain(2)), 'namat123'));
+  await openFiles(page, 'en', [{ name: 'protected.pdf', bytes: locked }]);
+  const worker = page.waitForEvent('worker', (w) => w.url().includes('writerWorker'));
   await page.getByRole('dialog').locator('input[type=password]').fill('namat123');
   await page.keyboard.press('Enter');
   await drawn(page);
@@ -113,6 +139,7 @@ test('the worker saves a locked file that stays locked, and a file with edits of
     await page.getByRole('button', { name: /^Save/ }).click();
     await expect.poll(() => phone.saved.length).toBe(saves);
   }
+  await worker;
   const saved = phone.saved[1].bytes;
   await expect(PDFDocument.load(saved)).rejects.toThrow('encrypted');
   expect((await PDFDocument.load(saved, { password: 'namat123' })).getPageCount()).toBe(2);
