@@ -321,3 +321,39 @@ test('a recent file that cannot be reached stays in the list', async ({ page, sa
   await expect(toast(page)).toContainText('cannot be reached now');
   await expect(page.locator('main li')).toHaveCount(1);
 });
+
+test('unsaved work that cannot be read stays listed, and the file is shown as it is', async ({
+  page,
+  samples,
+}) => {
+  await start(page, 'en');
+  await openSample(page, 'en', samples, 'private.pdf');
+  await press(page, 'More');
+  await press(page, 'Rotate this page');
+  await expect(toast(page)).toContainText('Rotated');
+  await page.keyboard.press('Escape');
+  await expect.poll(() => unsavedEntry(page)).toBe(true);
+  await expect.poll(async () => (await copies(page)).length).toBe(1);
+  // What is stored is no longer what was kept.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const open = indexedDB.open('uts_pdf_studio_db');
+        open.onsuccess = () => {
+          const tx = open.result.transaction('recent_blobs', 'readwrite');
+          const all = tx.objectStore('recent_blobs').getAll();
+          all.onsuccess = () => tx.objectStore('recent_blobs').put({ ...all.result[0], length: 1 });
+          tx.oncomplete = () => {
+            open.result.close();
+            resolve();
+          };
+        };
+      })
+  );
+  await page.reload();
+  await page.locator('main li > button').first().click();
+  await expect(toast(page)).toContainText('could not be read');
+  await expect(state(page)).toHaveText('Nothing to save');
+  await expect.poll(async () => (await copies(page)).length).toBe(1);
+  await expect.poll(() => unsavedEntry(page)).toBe(true);
+});
