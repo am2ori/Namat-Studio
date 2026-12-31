@@ -41,11 +41,13 @@ export interface NativeDraft {
 /**
  * Codes of rejected promises:
  * `NO_SPACE` storage is full; `NO_ACCESS` the system refuses the file; `UNREADABLE` it cannot be read (offline cloud
- * file, broken transfer); `UNKNOWN_STAGE` there is no such stage; `NO_PRINTER` this device cannot print; `FAILED`
- * everything else, with the reason in the message.
+ * file, broken transfer); `UNKNOWN_STAGE` there is no such stage; `NO_PRINTER` this device cannot print;
+ * `UNCONFIRMED` (saving) the app that keeps the document took everything but has not confirmed it in 90 s: it may still
+ * arrive, so this is no failure and nothing is written again, and the document stays unsaved; `FAILED` everything else,
+ * with the reason in the message.
  */
 export type NativeDocumentErrorCode =
-  'NO_SPACE' | 'NO_ACCESS' | 'UNREADABLE' | 'UNKNOWN_STAGE' | 'NO_PRINTER' | 'FAILED';
+  'NO_SPACE' | 'NO_ACCESS' | 'UNREADABLE' | 'UNKNOWN_STAGE' | 'NO_PRINTER' | 'UNCONFIRMED' | 'FAILED';
 
 export interface NativeDocumentPlugin {
   /**
