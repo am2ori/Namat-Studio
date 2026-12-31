@@ -211,7 +211,7 @@ jobs:
       - name: Measurements
         if: success() || failure()
         run: |
-          { echo "### ${{ matrix.ram }} MB"; echo '```'; cat mobile/android/ci-results/measure.txt || echo 'nothing measured'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### ${{ matrix.ram }} MB"; echo '```'; cat mobile/android/ci-results/measure.txt || echo 'nothing measured'; cat mobile/android/ci-results/probe.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: success() || failure()
         with:
