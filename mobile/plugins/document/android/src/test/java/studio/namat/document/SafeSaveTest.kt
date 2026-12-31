@@ -21,7 +21,8 @@ private class FakeDocument(var content: ByteArray) : Target {
     var failures = Int.MAX_VALUE
     /** Ends the "process" in the middle of a write: nothing after it runs. */
     var die = false
-    private var writes = 0
+    var writes = 0
+        private set
 
     /** After the process died nothing can be read or written until `revive`. */
     private var dead = false
@@ -31,7 +32,24 @@ private class FakeDocument(var content: ByteArray) : Target {
     private var taken: ByteArray? = null
     override val storesLater get() = storesAfterReads >= 0
 
+    /** A provider at work: this many reads throw. */
+    var failingReads = 0
+    var failingClose = false
+    /** What the provider says the size is; null: it does not say. */
+    var saysSize = false
+    var reads = 0
+
     class Died : Error()
+
+    override fun size(): Long? {
+        if (!saysSize) return null
+        val pending = taken
+        if (pending != null && storesAfterReads-- == 0) {
+            content = pending
+            taken = null
+        }
+        return content.size.toLong()
+    }
 
     fun revive() {
         dead = false
@@ -41,6 +59,11 @@ private class FakeDocument(var content: ByteArray) : Target {
 
     override fun openRead(): InputStream {
         if (dead) throw Died()
+        reads++
+        if (writes > 0 && failingReads > 0) {
+            failingReads--
+            throw java.io.FileNotFoundException("busy")
+        }
         val pending = taken
         if (pending != null && storesAfterReads-- == 0) {
             content = pending
@@ -71,6 +94,10 @@ private class FakeDocument(var content: ByteArray) : Target {
 
             override fun close() {
                 if (storesLater) taken = written.toByteArray() else content = written.toByteArray()
+                if (failingClose) {
+                    failingClose = false
+                    throw IOException("the pipe broke on close")
+                }
             }
         }
     }
@@ -85,7 +112,7 @@ class SafeSaveTest {
 
     private fun content(bytes: ByteArray = new): File = folder.newFile().also { it.writeBytes(bytes) }
 
-    private fun saves() = SafeSave(File(folder.root, "journals"), patienceMillis = 200, pauseMillis = 1)
+    private fun saves() = SafeSave(File(folder.root, "journals"), patienceMillis = 200, firstPauseMillis = 1)
 
     /** A save that was cut off after `after` bytes by the end of the process. */
     private fun cutOff(document: FakeDocument, after: Int, wanted: ByteArray = new) {
@@ -215,6 +242,49 @@ class SafeSaveTest {
 
         assertArrayEquals(old, document.content)
         assertEquals(1, saves.pending().size)
+    }
+
+    @Test
+    fun aReadThatFailsWhileTheProviderStoresMeansNotYet() {
+        val document = FakeDocument(old).apply { storesAfterReads = 0; failingReads = 3 }
+
+        saves().replace("a", "{}", document, content())
+
+        assertArrayEquals(new, document.content)
+        assertEquals(1, document.writes)
+    }
+
+    @Test
+    fun writesNothingOverAProviderThatNeverBecomesReadable() {
+        val document = FakeDocument(old).apply { storesAfterReads = 0; failingReads = Int.MAX_VALUE }
+        val saves = saves()
+
+        assertThrows(SafeSave.KeptForLater::class.java) { saves.replace("a", "{}", document, content()) }
+
+        assertEquals(1, document.writes)
+        assertEquals(1, saves.pending().size)
+    }
+
+    @Test
+    fun anErrorOnClosingThePipeAfterAllBytesIsDecidedByReadingBack() {
+        val stored = FakeDocument(old).apply { storesAfterReads = 2; failingClose = true }
+        saves().replace("a", "{}", stored, content())
+        assertArrayEquals(new, stored.content)
+
+        val never = FakeDocument(old).apply { storesAfterReads = Int.MAX_VALUE; failingClose = true }
+        assertThrows(SafeSave.KeptForLater::class.java) { saves().replace("b", "{}", never, content()) }
+        assertEquals(1, never.writes)
+    }
+
+    @Test
+    fun readsTheContentOnlyWhenTheSizeFitsAndAsksLessAndLess() {
+        val document = FakeDocument(old).apply { storesAfterReads = 5; saysSize = true }
+
+        saves().replace("a", "{}", document, content())
+
+        assertArrayEquals(new, document.content)
+        // once before the save for the old content, once when the size fits
+        assertEquals(2, document.reads)
     }
 
     @Test

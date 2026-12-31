@@ -19,6 +19,13 @@ import java.io.SyncFailedException
 /** A `content://` document, read and written through the content resolver. */
 class UriTarget(private val context: Context, private val uri: Uri) : Target {
 
+    override fun size(): Long? = context.contentResolver
+        .query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+        ?.use {
+            val column = it.getColumnIndex(OpenableColumns.SIZE)
+            if (column >= 0 && it.moveToFirst() && !it.isNull(column)) it.getLong(column) else null
+        }
+
     override fun openRead(): InputStream =
         context.contentResolver.openInputStream(uri) ?: throw FileNotFoundException("The provider gave no stream")
 

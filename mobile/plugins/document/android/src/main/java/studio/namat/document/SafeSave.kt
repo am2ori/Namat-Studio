@@ -20,6 +20,9 @@ interface Target {
      * stored, so what is read back may still be the old or a partial content for a while.
      */
     val storesLater: Boolean get() = false
+
+    /** The size the provider says the document has, or null. Asking costs far less than reading it from a cloud. */
+    fun size(): Long? = null
 }
 
 /** What a save that was cut off left behind, and what was done about it. */
@@ -46,7 +49,7 @@ class SafeSave(
     private val journals: File,
     /** How long a provider behind a pipe is given to store what it took. */
     private val patienceMillis: Long = 90_000,
-    private val pauseMillis: Long = 500,
+    private val firstPauseMillis: Long = 500,
 ) {
 
     /** `not-writable` is the answer when the document refused before anything of it was changed. */
@@ -90,13 +93,18 @@ class SafeSave(
                 throw NotWritable(error)
             }
             try {
-                out.use { sink -> wanted.inputStream().use { it.copyHashed(sink) } }
-                val written = readBack(target, new)
-                if (written != new) {
-                    val mismatch = IOException("The document holds ${written.size} bytes, not the ${new.size} written")
-                    // Writing the old content now could run into the provider still storing the new one.
-                    if (target.storesLater) throw KeptForLater(journal, mismatch)
-                    throw mismatch
+                write(target, out, wanted)
+                if (target.storesLater) {
+                    // Writing the old content now could run into the provider still storing the new one, so nothing
+                    // that goes wrong from here on writes again.
+                    if (!storedInTime(target, new)) {
+                        throw KeptForLater(journal, IOException("The provider has not stored the ${new.size} bytes yet"))
+                    }
+                } else {
+                    val written = target.openRead().use { it.copyHashed(null) }
+                    if (written != new) {
+                        throw IOException("The document holds ${written.size} bytes, not the ${new.size} written")
+                    }
                 }
                 documentIsWhole = true
             } catch (error: KeptForLater) {
@@ -112,13 +120,38 @@ class SafeSave(
         }
     }
 
-    /** What the document holds, asked again and again while a provider may still be storing it. */
-    private fun readBack(target: Target, wanted: Fingerprint): Fingerprint {
+    private fun write(target: Target, out: OutputStream, content: File) {
+        var allHandedOver = false
+        try {
+            out.use { sink ->
+                content.inputStream().use { it.copyHashed(sink) }
+                sink.flush()
+                allHandedOver = true
+            }
+        } catch (error: Exception) {
+            // A provider behind a pipe that has every byte may still store them: reading back will tell.
+            if (!(allHandedOver && target.storesLater)) throw error
+        }
+    }
+
+    /**
+     * Asks again and again, ever less often, whether the document holds `wanted`. Whatever cannot be read while the
+     * provider is at work means "not yet".
+     */
+    private fun storedInTime(target: Target, wanted: Fingerprint): Boolean {
         val end = System.nanoTime() + patienceMillis * 1_000_000
+        var pause = firstPauseMillis
         while (true) {
-            val found = target.openRead().use { it.copyHashed(null) }
-            if (found == wanted || !target.storesLater || System.nanoTime() >= end) return found
-            Thread.sleep(pauseMillis)
+            val last = System.nanoTime() >= end
+            // The content is read only when the size fits, and once at the end for a provider that reports it late.
+            val size = runCatching { target.size() }.getOrNull()
+            if (last || size == null || size == wanted.size) {
+                val found = runCatching { target.openRead().use { it.copyHashed(null) } }.getOrNull()
+                if (found == wanted) return true
+            }
+            if (last) return false
+            Thread.sleep(minOf(pause, (end - System.nanoTime()) / 1_000_000 + 1).coerceAtLeast(1))
+            pause = minOf(pause * 2, LONGEST_PAUSE_MILLIS)
         }
     }
 
@@ -211,6 +244,7 @@ class SafeSave(
     }
 
     private companion object {
+        const val LONGEST_PAUSE_MILLIS = 8_000L
         const val BEFORE = "before"
         const val WANTED = "wanted"
         const val STATE = "state.json"
