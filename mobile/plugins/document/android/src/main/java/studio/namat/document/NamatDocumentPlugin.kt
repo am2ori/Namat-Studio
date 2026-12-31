@@ -91,7 +91,7 @@ class NamatDocumentPlugin : Plugin() {
         // same web view. Queued before anything the new page can ask.
         bridge.addWebViewListener(object : WebViewListener() {
             override fun onPageStarted(webView: WebView) {
-                work.execute { copies.newPage() }
+                work.execute { newPageCopies() }
             }
         })
     }
@@ -103,12 +103,15 @@ class NamatDocumentPlugin : Plugin() {
             Log.e(TAG, "Could not finish an interrupted save", error)
         }
         // Copies of the last run that nobody will read; those still waiting for the page stay.
-        copies.newPage()
+        newPageCopies()
         stages.clearLeftOvers(setOfNotNull(pending()?.optString("stage")), DAY)
         shares.listFiles()?.forEach {
             if (System.currentTimeMillis() - it.lastModified() > DAY) it.deleteRecursively()
         }
     }
+
+    // Not while a choice is being read: its copies are not written down yet, and the next page is to be offered them.
+    private fun newPageCopies() = synchronized(choosing) { copies.newPage() }
 
     private fun recoverSaves() {
         for ((journal, described) in saves.pending()) {
@@ -323,17 +326,23 @@ class NamatDocumentPlugin : Plugin() {
         work.execute {
             pendingFile.delete()
             try {
-                val (documents, failed, full) = openAll(uris.filter(::isForeign)) { keepAccess(it, flags) }
-                // The system ended the app while the picker was open: nobody waits for the answer any more.
-                if (!isLive(call)) {
-                    deliver(documents, failed)
-                    return@execute
+                synchronized(choosing) {
+                    val (documents, failed, full) = openAll(uris.filter(::isForeign)) { keepAccess(it, flags) }
+                    // The system ended the app while the picker was open: nobody waits for the answer any more.
+                    if (!isLive(call)) {
+                        deliver(documents, failed)
+                        return@synchronized
+                    }
+                    if (documents.isEmpty() && failed.isNotEmpty()) {
+                        val code = if (full) Codes.NO_SPACE else Codes.UNREADABLE
+                        throw NamatException(code, "Could not read ${failed.joinToString()}")
+                    }
+                    // The page that asked may be ending at this very moment, and the answer with it: until the page
+                    // says it has them, they are written down like documents that arrived.
+                    waiting.add(documents)
+                    waiting.gave(documents)
+                    call!!.resolve(arrival(documents, failed))
                 }
-                if (documents.isEmpty() && failed.isNotEmpty()) {
-                    val code = if (full) Codes.NO_SPACE else Codes.UNREADABLE
-                    throw NamatException(code, "Could not read ${failed.joinToString()}")
-                }
-                call!!.resolve(arrival(documents, failed))
             } catch (error: Exception) {
                 if (isLive(call)) reject(call!!, error, Codes.UNREADABLE)
             }
@@ -742,6 +751,9 @@ class NamatDocumentPlugin : Plugin() {
         private const val TAG = "NamatDocument"
         private const val ARRIVED = "documentsArrived"
         private const val DAY = 24L * 60 * 60 * 1000
+
+        // One for every plugin of the process: a page that is ended gets a new one while the old one may still read.
+        private val choosing = Any()
 
         /** Intents still being read. The activity must not call its intent handled while this is not zero. */
         val importing = AtomicInteger(0)
