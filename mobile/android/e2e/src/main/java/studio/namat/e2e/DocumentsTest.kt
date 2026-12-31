@@ -121,8 +121,10 @@ class DocumentsTest {
     fun takesSeveralDocumentsSharedAtOnce() {
         phone.send("multiple", "writable.pdf,readonly.pdf")
 
-        phone.assertSees("writable.pdf")
+        // the last one is on the screen, and the list of open documents holds both
         phone.assertSees("readonly.pdf")
+        phone.pressContaining(Words.OPEN_DOCUMENTS)
+        phone.assertSees("writable.pdf")
     }
 
     private fun refusedSaveLeavesTheOriginal(name: String) {
@@ -287,17 +289,35 @@ class DocumentsTest {
     }
 
     @Test
+    fun keepsEveryButtonClearOfTheSystemsButtons() {
+        val name = name("bars")
+        phone.download(name)
+        phone.start()
+        phone.assertButtonsClearOfNavigation("on the start screen")
+
+        phone.openFromDownloads(name)
+        phone.assertButtonsClearOfNavigation("in the reader, back from the picker")
+        phone.press(Words.FILL_AND_SIGN)
+        phone.assertButtonsClearOfNavigation("while editing")
+
+        device.setOrientationLeft()
+        phone.assertButtonsClearOfNavigation("on its side")
+        device.setOrientationNatural()
+        phone.assertButtonsClearOfNavigation("upright again")
+    }
+
+    @Test
     fun putsAHeicPhotoUprightOnThePageWithoutWhereItWasTaken() {
         val name = name("photo")
         phone.download(name)
-        phone.takePhoto("namat-photo-${System.nanoTime() % 1_000_000}.heic")
+        val photo = "namat-photo-${System.nanoTime() % 1_000_000}.heic"
+        phone.takePhoto(photo)
         phone.start()
         phone.openFromDownloads(name)
         phone.press(Words.FILL_AND_SIGN)
 
         phone.press(Words.PICTURE)
-        phone.tap(By.descStartsWith("Photo taken"), "the photo in the system's picker")
-        phone.confirmPickedPhoto()
+        phone.choosePhoto(photo)
 
         phone.assertThere(Words.DELETE, "the picture's own actions, with the picture on the page,")
         // judged on the drawn page: saving draws all marks of a page into one picture of the page's size
@@ -385,7 +405,7 @@ class DocumentsTest {
         phone.until("another process draws the page") {
             phone.drawingProcesses().let { it.isNotEmpty() && it != drawing }
         }
-        phone.waitForPage()
+        // the new page may have the document before its start screen was ever seen
         phone.assertSees("writable.pdf")
         assertTrue("the app itself was ended", phone.processOf(APP) == app)
     }

@@ -2,11 +2,16 @@ package studio.namat.e2e
 
 import android.content.ContentValues
 import android.graphics.Color
+import android.graphics.Point
+import android.graphics.Rect
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
 import android.view.KeyEvent
+import android.view.WindowInsets
+import android.view.WindowManager
 import android.webkit.WebView
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -83,6 +88,21 @@ class Phone {
         return red.bottom <= blue.top + 12 && height > width * 3 / 2
     }
 
+    /**
+     * In the picker the system has for pictures: its photo picker, or, where Android 10 and 11 have none, the file
+     * picker, where a person finds a new photo under "Recent".
+     */
+    fun choosePhoto(name: String) {
+        val photo = By.descStartsWith("Photo taken")
+        until("a picker for pictures is open") { device.hasObject(photo) || device.hasObject(pickerWindow()) }
+        if (device.hasObject(pickerWindow())) {
+            choose(name, "Recent")
+        } else {
+            tap(photo, "the photo in the system's picker")
+        }
+        confirmPickedPhoto()
+    }
+
     /** The photo picker of Android 17 ticks the photo and waits for “Done”; older ones give it to the app at once. */
     fun confirmPickedPhoto() {
         until("the picker has given the photo to the app") {
@@ -98,10 +118,57 @@ class Phone {
         device.waitForIdle()
     }
 
+    /** The screen without the strip of the system's buttons or gesture handle. */
+    private fun clearOfNavigation(): Rect {
+        val windows = context.getSystemService(WindowManager::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val screen = windows.maximumWindowMetrics
+            val bar = screen.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars())
+            val bounds = screen.bounds
+            return Rect(bar.left, 0, bounds.width() - bar.right, bounds.height() - bar.bottom)
+        }
+        // Android 10: the size an app is given ends where the buttons begin, at the bottom or, on its side, the right
+        @Suppress("DEPRECATION")
+        val size = Point().also { windows.defaultDisplay.getSize(it) }
+        return Rect(0, 0, size.x, size.y)
+    }
+
+    /** Every button of the app can be pressed: none reaches under the system's buttons. */
+    fun assertButtonsClearOfNavigation(where: String) {
+        device.waitForIdle()
+        var under = emptyList<String>()
+        val end = SystemClock.uptimeMillis() + LONG
+        do {
+            val clear = clearOfNavigation()
+            // a measure that finds no bar at all would let everything pass
+            val screen = device.takeScreenSize()
+            assertTrue("no navigation bar was found $where", clear.width() < screen.x || clear.height() < screen.y)
+            val buttons = device.findObjects(By.pkg(APP).clazz("android.widget.Button"))
+            under = try {
+                if (buttons.isEmpty()) {
+                    listOf("no button at all")
+                } else {
+                    buttons.map { it.visibleBounds }.filter { !clear.contains(it) }.map { "$it outside $clear" }
+                }
+            } catch (redrawn: StaleObjectException) {
+                listOf("drawn anew")
+            }
+            if (under.isEmpty()) return
+            SystemClock.sleep(200)
+        } while (SystemClock.uptimeMillis() < end)
+        fail("under the system's bar $where: ${under.joinToString()}")
+    }
+
     fun webViewVersion(): Int =
         WebView.getCurrentWebViewPackage()!!.versionName!!.substringBefore('.').toInt()
 
     fun shell(command: String): String = device.executeShellCommand(command)
+
+    /** The whole screen, the system's bars included. */
+    private fun UiDevice.takeScreenSize(): Point {
+        val screen = instrumentation.uiAutomation.takeScreenshot()
+        return Point(screen.width, screen.height).also { screen.recycle() }
+    }
 
     /** The output of a command byte for byte. */
     private fun output(command: String): ByteArray =
@@ -133,7 +200,8 @@ class Phone {
     }
 
     /** A document of the test sender, as it is on disk. */
-    fun ofSender(name: String): ByteArray = output("cat /sdcard/Android/data/$SENDER/files/$name")
+    // Read as the sender itself: from Android 11 on the shell is shown nothing of another app's folders.
+    fun ofSender(name: String): ByteArray = output("run-as $SENDER cat files/$name")
 
     fun freshApp() {
         shell("am force-stop $APP")
@@ -255,6 +323,16 @@ class Phone {
                 device.swipe(x, y * 9 / 10, x, y / 3, 20)
                 false
             }
+        }
+        // The sheet fills in suggested people a moment after it opens, which moves everything below them: a tap at the
+        // place seen before would choose somebody else.
+        var seen: Rect? = null
+        until("the share sheet stands still") {
+            val now = runCatching { device.findObject(By.text(app))?.visibleBounds }.getOrNull()
+            val still = now != null && now == seen
+            seen = now
+            if (!still) SystemClock.sleep(1_000)
+            still
         }
         tap(By.text(app), "$app in the share sheet")
     }

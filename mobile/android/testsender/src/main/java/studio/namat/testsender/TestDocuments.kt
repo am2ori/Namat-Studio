@@ -30,7 +30,7 @@ class TestDocuments : DocumentsProvider() {
     override fun onCreate() = true
 
     private fun file(id: String): File {
-        val folder = context!!.getExternalFilesDir(null)!!
+        val folder = context!!.filesDir
         val file = File(folder, id)
         if (!file.exists()) {
             // the slow one has to be more than a pipe holds

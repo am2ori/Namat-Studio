@@ -12,9 +12,9 @@ class ReceiveActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let { uri ->
-            val part = File(getExternalFilesDir(null), "received.part")
+            val part = File(filesDir, "received.part")
             contentResolver.openInputStream(uri)!!.use { source -> part.outputStream().use { source.copyTo(it) } }
-            part.renameTo(File(getExternalFilesDir(null), "received.pdf"))
+            part.renameTo(File(filesDir, "received.pdf"))
         }
         finish()
     }
