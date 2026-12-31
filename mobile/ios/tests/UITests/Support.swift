@@ -126,6 +126,8 @@ class NamatTestCase: XCTestCase {
         app.launchArguments = arguments
         app.launch()
         waitFor("ready", timeout: 90)
+        // A test that failed half way may have left the page holding back its receipts; the next one must not inherit that.
+        press("unhold")
     }
 
     func line(_ start: String) -> XCUIElement {

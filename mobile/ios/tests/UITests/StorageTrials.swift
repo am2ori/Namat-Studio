@@ -16,7 +16,7 @@ final class StorageTrials: NamatTestCase {
         XCTAssertTrue(written.hasPrefix("idb written"), written)
         app.terminate()
         startApp()
-        press("idb read")
+        press("idb read \(kind) \(megabytes)")
         let read = waitFor("idb read ", timeout: 600)
         print("NAMAT-RESULT \(read)")
         XCTAssertEqual(value("equal", in: read), "true", read)

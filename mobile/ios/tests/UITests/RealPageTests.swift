@@ -54,6 +54,8 @@ final class RealPageTests: NamatTestCase {
         button(["Pages", "الصفحات"]).tap()
         button(["Merge a file", "دمج ملف"]).tap()
         pickTheFile("second.pdf", several: true)
+        // The other file is in when its page is in the grid; the way back before that does nothing.
+        _ = button(["Page 2", "صفحة 2", "الصفحة 2"], timeout: 60)
         button(["Done", "تم"]).tap()
         button(["Save", "حفظ"]).tap()
         let saved = app.staticTexts.matching(
@@ -114,8 +116,21 @@ final class RealPageTests: NamatTestCase {
     private func secondsUntilKept(_ what: String, _ holds: @escaping () -> Bool) -> TimeInterval {
         XCUIDevice.shared.press(.home)
         let pressed = Date()
-        let kept = expectation(for: NSPredicate { _, _ in holds() }, evaluatedWith: nil)
-        wait(for: [kept], timeout: 60)
+        let kept = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in holds() }, object: nil)
+        if XCTWaiter().wait(for: [kept], timeout: 60) != .completed {
+            // What there is instead: the draft that did not come is the question.
+            for folder in draftFolders {
+                let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+                let sizes = files.map { name -> String in
+                    let size = (try? FileManager.default.attributesOfItem(atPath: folder.appendingPathComponent(name).path))?[.size]
+                    return "\(name)=\(size as? Int ?? -1)"
+                }
+                print("NAMAT-RESULT a draft folder holds \(sizes.joined(separator: " ")), with the date: \(hasTheDate(folder))")
+            }
+            print("NAMAT-RESULT draft folders: \(draftFolders.count); the app's state: \(app.state.rawValue)")
+            keep("no-draft")
+            XCTFail("No draft of \(what) 60 s after Home")
+        }
         // The expectation looks once a second, so the figure is up to a second and a little too high.
         let seconds = Date().timeIntervalSince(pressed)
         print("NAMAT-RESULT the draft of \(what) was there \(String(format: "%.1f", seconds)) s after Home")
@@ -263,7 +278,9 @@ final class RealPageTests: NamatTestCase {
         XCTAssertTrue(save.waitForExistence(timeout: 30))
         keep("sideways-bars")
         let width = app.windows.firstMatch.frame.width
-        let island: CGFloat = UIDevice.current.userInterfaceIdiom == .phone ? 44 : 0
+        // Only a long phone has a camera island or a notch; an iPhone SE is 16 by 9.
+        let height = app.windows.firstMatch.frame.height
+        let island: CGFloat = UIDevice.current.userInterfaceIdiom == .phone && width / height > 2 ? 44 : 0
         for found in app.buttons.allElementsBoundByIndex where found.isHittable {
             // The arrow of "back" is mirrored in Arabic, and WebKit reports the frame of a button with a mirrored
             // icon up to a button's quarter beside where it is drawn (1158 to 1218 for 48 points at 1158).

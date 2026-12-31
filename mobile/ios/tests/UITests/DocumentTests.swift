@@ -60,7 +60,8 @@ final class DocumentTests: NamatTestCase {
         let before = fileState("fixture.pdf")
         startApp(["-NamatHoldSave"])
         pickFromDevice("fixture.pdf")
-        waitFor("picked ")
+        let picked = waitFor("picked ")
+        XCTAssertEqual("size=\(value("size", in: picked)) hash=\(value("hash", in: picked))", before, "Another file was picked")
         let stalled = XCTDarwinNotificationExpectation(notificationName: "studio.namat.pdf.test.save-stalled")
         press("save into")
         let saving = waitFor("saving ")
@@ -146,11 +147,14 @@ final class DocumentTests: NamatTestCase {
         shareFromOwner("fixture.pdf")
         let sent = waitForArrival("fixture.pdf")
         killThePageAndWaitForANewOne()
-        let again = waitFor("waiting name=fixture.pdf", timeout: 60)
+        // Waiting when the page asks, or sent to its listener a moment before: the order of the two is not given.
+        let again = waitForArrival("fixture.pdf")
         XCTAssertEqual(value("hash", in: again), value("hash", in: sent))
         killThePageAndWaitForANewOne()
-        XCTAssertFalse(line("waiting name=").exists)
-        XCTAssertTrue(line("waiting failed=fixture.pdf").exists, "The person is not told about the document")
+        let told = app.staticTexts.matching(
+            NSPredicate(format: "label == 'waiting failed=fixture.pdf' OR label == 'sent failed=fixture.pdf'")).firstMatch
+        XCTAssertTrue(told.waitForExistence(timeout: 30), "The person is not told about the document")
+        XCTAssertFalse(line("waiting name=").exists || line("sent name=").exists)
         press("unhold")
     }
 

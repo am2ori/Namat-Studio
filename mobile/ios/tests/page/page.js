@@ -108,12 +108,11 @@ async function writeTrial(kind, megabytes) {
   }
   const started = performance.now();
   await inStore('readwrite', (store) => store.put(value, 'value'));
-  localStorage.setItem('trial', `${kind} ${megabytes}`);
   log(`idb written kind=${kind} megabytes=${megabytes} ms=${Math.round(performance.now() - started)}`);
 }
 
-async function readTrial() {
-  const [kind, megabytes] = localStorage.getItem('trial').split(' ');
+// What to read is in the button's name: what the page wrote to its local storage just before the app ended may be lost.
+async function readTrial(kind, megabytes) {
   const started = performance.now();
   const value = await inStore('readonly', (store) => store.get('value'));
   if (!value) return log(`idb read kind=${kind} megabytes=${megabytes} equal=false missing`);
@@ -133,7 +132,10 @@ const actions = {
   'idb blob 300': () => writeTrial('blob', 300),
   'idb bytes 50': () => writeTrial('bytes', 50),
   'idb bytes 300': () => writeTrial('bytes', 300),
-  'idb read': readTrial,
+  'idb read blob 50': () => readTrial('blob', 50),
+  'idb read blob 300': () => readTrial('blob', 300),
+  'idb read bytes 50': () => readTrial('bytes', 50),
+  'idb read bytes 300': () => readTrial('bytes', 300),
   pick: async () => {
     const { documents, failed } = await native.pick({ multiple: false });
     if (!documents.length && !failed.length) log('pick cancelled');
@@ -144,6 +146,8 @@ const actions = {
   'pick parts': async () => {
     const { documents } = await native.pick({ multiple: false });
     const doc = documents[0];
+    // Had, so that the next page is not sent it again. The copy stays until it is released.
+    await native.received({ url: doc.url });
     localStorage.setItem('copy', doc.url);
     state.parts = { doc, pieces: [] };
     const piece = 64 * 1024;

@@ -74,12 +74,16 @@ if [ -n "${NAMAT_ONLY:-}" ]; then
   [ "${#failed[@]}" = 0 ] || { printf 'FAILED: %s\n' "${failed[@]}"; exit 1; }
   exit 0
 fi
-skip=(-skip-testing:NamatUITests/RealPageTests)
-if [ "$ios" != 17 ]; then
-  echo "NAMAT-RESULT not run here: another app's folder, which the Files app of this iOS $ios simulator does not open"
-  skip+=(-skip-testing:NamatUITests/DocumentTests/testAnotherAppsFolderOpenSaveInPlaceAndReopen)
-fi
+# The test of another app's folder runs by itself: the picker remembers that folder, and a later test would be given
+# the other app's file of the same name.
+owner=NamatUITests/DocumentTests/testAnotherAppsFolderOpenSaveInPlaceAndReopen
+skip=(-skip-testing:NamatUITests/RealPageTests "-skip-testing:$owner")
 tests "$apps/test/App.app" ui.log "${skip[@]}" || failed+=("tests with the test page")
+if [ "$ios" = 17 ]; then
+  tests "$apps/test/App.app" ui-owner.log "-only-testing:$owner" || failed+=("the other app's folder")
+else
+  echo "NAMAT-RESULT not run here: another app's folder, which the Files app of this iOS $ios simulator does not open" | tee -a "$out/ui.log"
+fi
 # After the app has been ended and started again many times: is the mark on the web view's storage still there?
 xcrun simctl terminate "$udid" studio.namat.pdf 2>/dev/null
 mobile/ios/tests/storage-report.sh "$udid" | tee -a "$out/ui.log"
