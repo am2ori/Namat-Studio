@@ -36,6 +36,16 @@ test('a picture lands where the person is looking, in its own shape, on a zoomed
   const box = (await picture.boundingBox())!;
   expect(box.width / box.height).toBeCloseTo(3, 1);
 
+  // Dragged at its corner, mostly sideways: it grows in its own shape.
+  const corner = (await page.getByTitle('اسحب لتكبير أو تصغير الإطار').boundingBox())!;
+  await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(corner.x + 80, corner.y + 6, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => (await picture.boundingBox())!.width).toBeGreaterThan(box.width + 40);
+  const grown = (await picture.boundingBox())!;
+  expect(grown.width / grown.height).toBeCloseTo(3, 1);
+
   await page.keyboard.press('Control+s');
   await expect.poll(async () => (await readSaves(page)).length).toBeGreaterThan(0);
   const state = (await extractEditablePdfState(new Uint8Array((await readSaves(page))[0])))!;

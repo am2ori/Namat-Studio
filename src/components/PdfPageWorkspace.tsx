@@ -306,6 +306,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
     origW: number;
     origH: number;
     origPoints?: NormalizedPoint[];
+    origImage?: string;
   } | null>(null);
 
   // Update estimated size when scale changes even before canvas renders
@@ -420,6 +421,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
         width: interactionState.origW,
         height: interactionState.origH,
         points: interactionState.origPoints,
+        imageDataUrl: interactionState.origImage,
       };
 
       if (interactionState.mode === 'move') {
@@ -1416,6 +1418,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
                       origW: ann.width,
                       origH: ann.height,
                       origPoints: ann.points,
+                      origImage: ann.imageDataUrl,
                     });
                   }}
                   className={

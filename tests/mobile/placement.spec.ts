@@ -66,5 +66,15 @@ for (const [name, size] of [
     expect(picture.inside).toBe(true);
     expect(picture.fromMiddle).toBeLessThan(0.1);
     expect(picture.mark.width / picture.mark.height).toBeCloseTo(3, 1);
+
+    // Its corner keeps the shape.
+    const corner = (await area(page).getByTitle('Drag to resize box').boundingBox())!;
+    await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(corner.x + corner.width / 2 - 40, corner.y + corner.height / 2, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(async () => (await seen(page)).mark.width).toBeLessThan(picture.mark.width - 20);
+    const smaller = (await seen(page)).mark;
+    expect(smaller.width / smaller.height).toBeCloseTo(3, 1);
   });
 }

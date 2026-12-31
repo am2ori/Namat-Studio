@@ -23,7 +23,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
   edits. Before, it took the file from the disk without a word.
 - Zooming with two fingers no longer stops halfway when the fingers rest on text.
 - A new picture, signature, stamp, tick or date lands in the part of the page that is on the screen, and the box of a new
-  picture has the picture's shape.
+  picture has the picture's shape. It keeps that shape when it is made larger or smaller.
 
 ## [2.2.6] - 2026-12-31
 
