@@ -1,6 +1,6 @@
 /** Sheets about the app and its files: settings, about, licences, privacy, support, a recent file. */
 import { useState } from 'react';
-import { FolderOpen, Globe, Info, LifeBuoy, ScrollText, Shield, Trash2 } from 'lucide-react';
+import { FileText, FolderOpen, Globe, Info, LifeBuoy, ScrollText, Shield, Trash2 } from 'lucide-react';
 import { uiActions, useUiStore } from '../../state/uiStore';
 import { APP_AUTHOR, APP_VERSION, APP_WEBSITE, APP_WEBSITE_LABEL } from '../../version';
 import { closeAllSheets, openSheet } from '../mobileStore';
@@ -8,7 +8,7 @@ import { Choices, PRIMARY, Row, Sheet } from '../ui';
 import { useStrings } from '../strings';
 import type { SheetContext } from './context';
 
-export function SettingsSheet() {
+export function SettingsSheet({ session }: SheetContext) {
   const t = useStrings();
   const lang = useUiStore((s) => s.lang);
   const dark = useUiStore((s) => s.darkMode);
@@ -31,6 +31,14 @@ export function SettingsSheet() {
           { id: 'light', label: t.light },
           { id: 'dark', label: t.dark },
         ]}
+      />
+      <Row
+        icon={FileText}
+        label={t.sample}
+        onClick={() => {
+          closeAllSheets();
+          void session.handleLoadSampleDocument();
+        }}
       />
       <Row icon={Info} label={t.about} detail={t.version(APP_VERSION)} onClick={() => openSheet('about')} />
       <Row icon={ScrollText} label={t.licences} onClick={() => openSheet('licences')} />

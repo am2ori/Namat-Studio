@@ -258,6 +258,12 @@ export function PagesScreen({
                 className="ltr:[&_svg]:-scale-x-100"
               />
               <TileButton
+                icon={SquarePlus}
+                label={t.blankAfter}
+                disabled={!one}
+                onClick={() => void pageOps.handleInsertBlankPage(one!)}
+              />
+              <TileButton
                 icon={Scissors}
                 label={t.extractSelected}
                 disabled={!chosen.length}

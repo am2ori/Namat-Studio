@@ -26,9 +26,10 @@ let current: PlatformAdapter | null = null;
  */
 export function getPlatform(): PlatformAdapter {
   if (!current) {
-    if (isTauriRuntime()) {
+    // The desktop shells are not part of the phone apps: their code stays out of that build.
+    if (!__MOBILE__ && isTauriRuntime()) {
       current = new TauriPlatform();
-    } else if (isDesktopHost()) {
+    } else if (!__MOBILE__ && isDesktopHost()) {
       current = new DesktopHostPlatform();
     } else {
       current = new BrowserPlatform();

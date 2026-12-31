@@ -1017,8 +1017,8 @@ export function useDocumentSession() {
     if (openedCount > 1) {
       showToast(
         lang === 'ar'
-          ? `تم فتح ${openedCount} ملفات PDF في تبويبات!`
-          : `Opened ${openedCount} PDF files in tabs!`
+          ? `تم فتح ${openedCount} ملفات PDF${__MOBILE__ ? '' : ' في تبويبات'}!`
+          : `Opened ${openedCount} PDF files${__MOBILE__ ? '' : ' in tabs'}!`
       );
     } else if (openedCount === 0) {
       showToast(lang === 'ar' ? 'الرجاء اختيار ملف بصيغة PDF' : 'Please select a valid PDF file', 'problem');

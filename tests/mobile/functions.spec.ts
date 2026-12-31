@@ -303,6 +303,13 @@ test('pages: select, turn, copy, move, delete, add, merge, extract, drag', async
 
   await press(page, 'Blank page');
   await expect(cards).toHaveCount(5);
+  await press(page, 'Select pages');
+  await card(1).click();
+  await press(page, 'Blank after');
+  await expect(cards).toHaveCount(6);
+  await press(page, 'End selecting');
+  await press(page, 'Undo');
+  await expect(cards).toHaveCount(5);
   await page
     .locator('input[type=file][aria-label="Merge a file"]')
     .setInputFiles({ name: 'more.pdf', mimeType: 'application/pdf', buffer: samples.en });
@@ -502,4 +509,37 @@ test('copy text, settings, about, and the slideshow', async ({ page, samples, co
   await press(page, 'Fit page');
   await press(page, 'Close');
   await expect(show).toHaveCount(0);
+});
+
+test('the sample document, a mouse on the page, and focus into and out of sheets', async ({
+  page,
+  samples,
+}) => {
+  await start(page, lang);
+  await press(page, 'Settings');
+  await press(page, 'Open a sample document');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Sample-Interactive-Form');
+  await openSample(page, lang, samples);
+
+  // The keyboard's focus goes into a sheet, stays there, and comes back to what opened it.
+  const tools = button(page, '', 'Tools', lang);
+  await tools.focus();
+  await page.keyboard.press('Enter');
+  const sheet = page.getByRole('dialog');
+  const inside = () => sheet.evaluate((d) => d.contains(document.activeElement));
+  await expect.poll(inside).toBe(true);
+  for (let i = 0; i < 12; i++) await page.keyboard.press('Tab');
+  expect(await inside()).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(tools).toBeFocused();
+
+  // A hardware keyboard keeps the desktop's shortcuts.
+  await page.keyboard.press('Control+f');
+  await expect(page.getByRole('searchbox')).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  const at = await inArea(page, 0.9, 0.5);
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  await expect(page.getByRole('dialog', { name: 'Options for this place' })).toBeVisible();
 });
