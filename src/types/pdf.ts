@@ -186,6 +186,8 @@ export interface RecentPdfFileRecord {
   lastOpenedAt: number;
   /** When the entry was last written, in milliseconds. Phones compare it with the same value in the draft. */
   writtenAt?: number;
+  /** Phones, an entry written again from its draft: its pages were changed, so the file itself does not stand in. */
+  contentInDraft?: boolean;
   fileSize: number;
   thumbnailDataUrl?: string;
   /** Left out where the file itself can be opened again (see `OpenPdfDocumentTab.contentInFile`). */

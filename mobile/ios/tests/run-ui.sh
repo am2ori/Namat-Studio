@@ -1,0 +1,82 @@
+#!/bin/bash
+# The user interface tests on one simulator: run-ui.sh <device type> <iOS version> <folder of the built apps> <out>
+# The tests run with the test page in the app, then those of the app's own interface with the app as it is. A part that
+# fails does not stop the parts after it. Logs, pictures and the most memory the app and the page held go to <out>.
+set -uo pipefail
+cd "$(dirname "$0")/../../.."
+device="$1"; ios="$2"; apps="$3"; out="$4"
+mkdir -p "$out"
+# The keyboard on the screen, as on a phone.
+defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+udid=$(mobile/ios/scripts/simulator.sh "namat-$ios-$RANDOM" "$device" "$ios") || exit 1
+
+# Twice a second the memory of the app and of the web view's page process, in kilobytes.
+( while true; do
+    ps -axo rss=,command= |
+      awk -v at="$(date +%s)" '/App\.app\/App( |$)/ {print at, "app", $1} /com\.apple\.WebKit\.WebContent/ {print at, "page", $1}'
+    sleep 0.5
+  done ) > "$out/memory.log" &
+sampler=$!
+finish() {
+  kill "$sampler" 2>/dev/null || true
+  cat "$out"/ui*.log > "$out/all.log" 2>/dev/null
+  python3 mobile/ios/tests/memory.py "$out/all.log" "$out/memory.log" | tee -a "$out/ui.log"
+  xcrun simctl spawn "$udid" log show --style compact --last 40m --predicate 'process == "App"' 2>/dev/null |
+    grep -E "Namat:" | tail -300 > "$out/app-system.log" || true
+  xcrun simctl shutdown "$udid" || true
+}
+trap finish EXIT
+
+failed=()
+started=$(date +%s)
+mobile/ios/scripts/launch-check.sh "$udid" "$apps/real/App.app" "$out" || failed+=("the app as it is did not show that it started")
+echo "NAMAT-RESULT first start of the simulator and of the app: $(($(date +%s) - started)) s"
+# iOS 17 lays its tip about sliding to type over the keyboard of a fresh device.
+xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
+
+# tests <app> <log> <which tests> ...
+tests() {
+  local app="$1" log="$out/$2"
+  shift 2
+  xcrun simctl uninstall "$udid" studio.namat.pdf
+  xcrun simctl install "$udid" "$app"
+  TEST_RUNNER_NAMAT_OUT="$out" xcodebuild test -project mobile/ios/tests/NamatTests.xcodeproj -scheme NamatUITests \
+    -destination "id=$udid" -derivedDataPath "${RUNNER_TEMP:-/tmp}/dd-tests" "$@" \
+    2>&1 | tee "$log" | grep -E "error:|Test Case .*(passed|failed|skipped)|Executed|NAMAT-|\*\* TEST"
+  local status=${PIPESTATUS[0]}
+  if [ "$status" != 0 ]; then
+    echo "--- What failed, and why"
+    grep -E "Test Case .* failed|error: |Failing tests:|TEST (EXECUTE )?FAILED" "$log" || tail -60 "$log"
+  fi
+  return "$status"
+}
+
+if [ -n "${NAMAT_ONLY:-}" ]; then
+  # A short run that asks one question: NAMAT_ONLY has test names, as for -only-testing.
+  page=() own=()
+  for name in $NAMAT_ONLY; do
+    case "$name" in
+      NamatUITests/RealPageTests*) own+=("-only-testing:$name") ;;
+      *) page+=("-only-testing:$name") ;;
+    esac
+  done
+  [ "${#page[@]}" = 0 ] || tests "$apps/test/App.app" ui.log "${page[@]}" || failed+=("the tests asked for")
+  [ "${#own[@]}" = 0 ] || tests "$apps/real/App.app" ui-real.log "${own[@]}" || failed+=("the tests of the app's own interface")
+  [ "${#failed[@]}" = 0 ] || { printf 'FAILED: %s\n' "${failed[@]}"; exit 1; }
+  exit 0
+fi
+skip=(-skip-testing:NamatUITests/RealPageTests)
+if [ "$ios" != 17 ]; then
+  echo "NAMAT-RESULT not run here: another app's folder, which the Files app of this iOS $ios simulator does not open"
+  skip+=(-skip-testing:NamatUITests/DocumentTests/testAnotherAppsFolderOpenSaveInPlaceAndReopen)
+fi
+tests "$apps/test/App.app" ui.log "${skip[@]}" || failed+=("tests with the test page")
+# After the app has been ended and started again many times: is the mark on the web view's storage still there?
+xcrun simctl terminate "$udid" studio.namat.pdf 2>/dev/null
+mobile/ios/tests/storage-report.sh "$udid" | tee -a "$out/ui.log"
+tests "$apps/real/App.app" ui-real.log -only-testing:NamatUITests/RealPageTests || failed+=("tests of the app's own interface")
+
+if [ "${#failed[@]}" != 0 ]; then
+  printf 'FAILED: %s\n' "${failed[@]}"
+  exit 1
+fi

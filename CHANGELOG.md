@@ -12,6 +12,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A picture, signature or stamp put on a page keeps its shape in the saved, printed and shared file. It was right on the
+  screen, but the file had it stretched to fill its frame: an upright photo came out much too wide. Files saved before
+  are put right when they are opened and saved again, unless the edits were made permanent.
 - Signatures made from large photos could silently fail to be kept for next time. They are now kept at a smaller size,
   and if there is no room a message says so.
 - Opening a large file takes much less memory on Windows and in Chrome or Edge: the copy kept for "Recent files" stays
@@ -19,6 +22,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - When the kept copy of a recent file cannot be read, the app says so and leaves the entry in the list, with its unsaved
   edits. Before, it took the file from the disk without a word.
 - Zooming with two fingers no longer stops halfway when the fingers rest on text.
+- A quick stroke or box drawn while the computer is busy is kept whole. Its end could be missing, or all of it.
+- The storage note beside "Recent files" has enough contrast to be read easily.
+- A new picture, signature, stamp, tick or date lands in the part of the page that is on the screen, and the box of a new
+  picture has the picture's shape.
 
 ## [2.2.6] - 2026-12-31
 

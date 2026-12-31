@@ -753,13 +753,14 @@ export function useDocumentSession() {
       : undefined;
     let stored: Uint8Array | undefined;
     if (kept) {
-      // Where the file is what the edits were made on, a copy is not needed; else the draft may hold one.
-      const isTheFile = file.lasting && kept.diskFingerprint === fingerprint;
       const entry = kept;
+      // Where the file is what the edits were made on, a copy is not needed; else the draft may hold one.
+      const isTheFile = file.lasting && entry.diskFingerprint === fingerprint && !entry.contentInDraft;
       try {
         stored = isTheFile
           ? await getRecentFileBytes(entry.id).catch(() => contentOf(entry))
           : await contentOf(entry);
+        if (!stored && entry.contentInDraft) throw new Error('The draft with the changed pages is gone');
       } catch (err) {
         console.warn('Could not read the kept content:', err);
         // The entry stays as it is. This opening gets a key of its own, so that nothing lands on top of it.

@@ -348,7 +348,10 @@ async function renderAnnotationsOverlayToPng(
       await new Promise<void>((resolve) => {
         const img = new Image();
         img.onload = () => {
-          ctx.drawImage(img, x, y, w, h);
+          // Whole and in its own shape in the middle of its box, as on the screen (`object-contain`).
+          const fit = Math.min(w / img.width, h / img.height);
+          const [shownW, shownH] = [img.width * fit, img.height * fit];
+          ctx.drawImage(img, x + (w - shownW) / 2, y + (h - shownH) / 2, shownW, shownH);
           resolve();
         };
         img.onerror = () => resolve();

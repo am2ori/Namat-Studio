@@ -88,7 +88,7 @@ only reached by pushing a row sideways. So this is a design of its own, on the s
 | False or unprovable claims | "Official stamps" | "Ready stamps", no emblems of authorities; signature is called a drawn signature, never "certified"; whiteout is called covering, never removing |
 | Names, pictures and fonts of others | Fonts are OFL, libraries MIT, ISC, Apache | List of licences inside the app; own sample documents with invented people; own icon |
 | Apple 3.1.1: payment outside the store | None | No donation or purchase link, also not on the page the About dialog leads to |
-| Metadata: no prices, ranking words, other brands, emoji | – | Texts checked against the limits of both stores by a script |
+| Metadata: no prices, ranking words, other brands, emoji | – | Texts in `mobile/listing.md`, checked against the limits of both stores by a unit test |
 | Author in the app, seller in the store and copyright line must fit together | To be compared with the accounts | Phase 0 |
 | Google: closed test too thin (new personal accounts) | – | 20 people, a list of things to try, reports answered |
 | Google: name or address differs between documents, payment profile and account | – | Phase 0, before paying |
@@ -141,8 +141,9 @@ Searched on 2026-12-31. Forums mostly show people with problems, so nothing here
 
 What Arabic-speaking users write about PDF apps on Google Play (496 reviews of 2025 and 2026, counted roughly), most
 frequent first: advertising; praise for being easy; functions that suddenly cost money; Arabic letters reversed or
-separated; work lost while saving; account or network demanded; slow or failed opening and sharing. So: free,
-without ads and offline are said in the long description, never in the name, icon, pictures or short description
+separated; work lost while saving; account or network demanded; slow or failed opening and sharing. So: without
+ads and offline are said in the long description, never in the name, icon, pictures or short description, and the price
+nowhere, the stores show it
 ([Google](https://support.google.com/googleplay/android-developer/answer/9866151) does not want price words there); Arabic typed, saved and read again **in other apps** is a gate of phase 5; a
 save never damages the original and says where the file went; opening takes one step.
 

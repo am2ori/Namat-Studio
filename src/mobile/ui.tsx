@@ -220,7 +220,13 @@ export function Sheet({ name, title, children }: { name: SheetName; title: strin
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
   useEffect(
     () => () => {
-      requestAnimationFrame(() => opener?.isConnected && opener.focus());
+      requestAnimationFrame(() => {
+        if (!opener?.isConnected) return;
+        // Not when the focus has a new place by now, such as the search box that was opened right after.
+        const at = document.activeElement;
+        const under = at?.closest('[role="dialog"]');
+        if (!at || at === document.body || under?.contains(opener)) opener.focus();
+      });
     },
     [opener]
   );

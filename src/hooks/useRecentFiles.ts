@@ -99,11 +99,11 @@ export function useRecentFiles(
         totalPages: tab.totalPages,
         lastPage: tab.currentPage,
         diskFingerprint: tab.diskFingerprint,
-        ...(__MOBILE__ && { writtenAt: Date.now() }),
         unconfirmedSave: tab.unconfirmedSave && {
           fingerprint: tab.unconfirmedSave.fingerprint,
           untouched: !options.asSaved && editSignature(tab) === tab.unconfirmedSave.signature,
         },
+        ...(__MOBILE__ && { writtenAt: Date.now() }),
         ...options.patch,
       };
       if (tab.password) {
@@ -139,7 +139,7 @@ export function useRecentFiles(
       const version = contentToKeep(tab, versionOf(edits.pdfBytes));
       if (persistedRecentBytesRef.current.get(id) === version) {
         await updateRecentFileMeta(id, meta);
-        if (__MOBILE__) drafts.mirror(written, edits.pdfBytes);
+        if (__MOBILE__) drafts.mirror({ ...written, contentInDraft: version !== null }, edits.pdfBytes);
         return;
       }
       // new or changed PDF (e.g. a page was deleted)
@@ -148,7 +148,7 @@ export function useRecentFiles(
         pdfBytes: version === null ? undefined : await readContent(edits.pdfBytes),
       });
       persistedRecentBytesRef.current.set(id, version);
-      if (__MOBILE__) drafts.mirror(written, edits.pdfBytes);
+      if (__MOBILE__) drafts.mirror({ ...written, contentInDraft: version !== null }, edits.pdfBytes);
     },
     [latestList, drafts]
   );
@@ -165,8 +165,8 @@ export function useRecentFiles(
         persistedRecentBytesRef.current.set(record.id, record.pdfBytes ? versionOf(record.pdfBytes) : null);
         // Work that was brought back is newer in the list than its draft now: the draft follows at once.
         if (__MOBILE__ && entry.hasUnsavedEdits) {
-          const { pdfBytes: _kept, ...meta } = entry;
-          drafts.mirror(meta, content);
+          const { pdfBytes, ...meta } = entry;
+          drafts.mirror({ ...meta, contentInDraft: Boolean(pdfBytes) }, content);
         }
       }),
     [writeInTurn, drafts]
