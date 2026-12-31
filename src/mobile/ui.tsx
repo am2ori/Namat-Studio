@@ -248,8 +248,8 @@ export function Sheet({ name, title, children }: { name: SheetName; title: strin
         tabIndex={-1}
         className={`flex flex-col bg-[#FAF9F6] dark:bg-[#14161D] shadow-2xl min-h-0 ${
           wide
-            ? 'w-[360px] max-w-[50vw] h-full border-s border-stone-300 dark:border-white/15 pt-[var(--safe-area-inset-top,env(safe-area-inset-top))] pe-[var(--safe-area-inset-right,env(safe-area-inset-right))] rtl:pe-[var(--safe-area-inset-left,env(safe-area-inset-left))]'
-            : 'max-h-[85%] rounded-t-3xl ps-[var(--safe-area-inset-left,env(safe-area-inset-left))] pe-[var(--safe-area-inset-right,env(safe-area-inset-right))]'
+            ? 'w-[360px] max-w-[50vw] h-full border-s border-stone-300 dark:border-white/15 pt-[var(--safe-top)] pe-[var(--safe-right)] rtl:pe-[var(--safe-left)]'
+            : 'max-h-[85%] rounded-t-3xl ps-[var(--safe-left)] pe-[var(--safe-right)]'
         }`}
       >
         <div className="flex items-center gap-[8px] ps-[16px] pe-[8px] py-[8px] border-b border-stone-200 dark:border-white/10 shrink-0">
@@ -263,7 +263,7 @@ export function Sheet({ name, title, children }: { name: SheetName; title: strin
           tabIndex={0}
           role="group"
           aria-labelledby={titleId}
-          className="overflow-y-auto overscroll-contain min-h-0 p-[16px] pb-[max(16px,var(--safe-area-inset-bottom,env(safe-area-inset-bottom)))] flex flex-col gap-[8px] focus-visible:outline focus-visible:outline-[3px] focus-visible:-outline-offset-2 focus-visible:outline-rose-600"
+          className="overflow-y-auto overscroll-contain min-h-0 p-[16px] pb-[max(16px,var(--safe-bottom))] flex flex-col gap-[8px] focus-visible:outline focus-visible:outline-[3px] focus-visible:-outline-offset-2 focus-visible:outline-rose-600"
         >
           {children}
         </div>
