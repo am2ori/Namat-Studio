@@ -25,6 +25,9 @@ import androidx.activity.result.ActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
+import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.getcapacitor.Bridge
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
@@ -97,6 +100,7 @@ class NamatDocumentPlugin : Plugin() {
             }
         }
         work.execute { started.await() }
+        takeStageBytes() // before the page is loaded, so that the first one has it
         // The process that draws the page may be ended while the app lives on, and a page may be loaded again in the
         // same web view. Queued before anything the new page can ask.
         bridge.addWebViewListener(object : WebViewListener() {
@@ -104,6 +108,25 @@ class NamatDocumentPlugin : Plugin() {
                 work.execute { newPageCopies() }
             }
         })
+    }
+
+    /**
+     * A way for a stage's pieces without Base64, where the web view can carry bytes. For the app's own page only, in its
+     * main frame, and only into a stage that `beginStage` gave out. Each piece is answered when it is written.
+     */
+    private fun takeStageBytes() {
+        val carried = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER)
+        if (!carried) return
+        WebViewCompat.addWebMessageListener(bridge.webView, "namatStage", setOf(PAGE_ORIGIN)) {
+                view, message, _, isMainFrame, reply ->
+            if (!isMainFrame || message.type != WebMessageCompat.TYPE_ARRAY_BUFFER) return@addWebMessageListener
+            val bytes = message.arrayBuffer
+            work.execute {
+                val (stage, fault) = stages.appendMessage(bytes)
+                view.post { reply.postMessage("$stage $fault") }
+            }
+        }
     }
 
     private fun startUp() {
@@ -508,6 +531,7 @@ class NamatDocumentPlugin : Plugin() {
     fun overwrite(call: PluginCall) = background(call, saver) {
         val stage = required(call, "stage")
         val filled = stages.age(stage) // how long the page took to hand the document over
+        val way = stages.way(stage)
         val since = System.currentTimeMillis()
         val content = stages.complete(stage)
         val known = registry.byRef(required(call, "ref"))
@@ -529,7 +553,7 @@ class NamatDocumentPlugin : Plugin() {
         }
         val document = forPage(saved(known, content))
         // sizes and times only, as for a draft
-        Log.i(TAG, "saved: ${content.length()} bytes, stage filled in $filled ms, written in ${System.currentTimeMillis() - since} ms")
+        Log.i(TAG, "saved: ${content.length()} bytes, stage filled $way in $filled ms, written in ${System.currentTimeMillis() - since} ms")
         call.resolve(JSObject().put("status", "saved").put("document", document))
     }
 
@@ -777,6 +801,7 @@ class NamatDocumentPlugin : Plugin() {
     companion object {
         private const val TAG = "NamatDocument"
         private const val ARRIVED = "documentsArrived"
+        private const val PAGE_ORIGIN = "https://localhost"
         private const val COMING = "documentComing"
         private const val DAY = 24L * 60 * 60 * 1000
 

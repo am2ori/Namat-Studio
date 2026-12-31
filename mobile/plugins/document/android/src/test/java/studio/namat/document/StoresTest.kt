@@ -380,4 +380,34 @@ class StoresTest {
         assertEquals(listOf("", ""), said)
     }
 
+
+    @Test
+    fun aPieceAsBytesGoesIntoTheStageItNames() {
+        val stages = Stages(folder.newFolder())
+        val stage = stages.begin(3)
+
+        val answer = stages.appendMessage((stage + "abc").toByteArray())
+
+        assertEquals(stage to "", answer)
+        assertEquals("abc", stages.complete(stage).readText())
+        assertEquals("as bytes", stages.way(stage))
+    }
+
+    /** Not a name, not a stage of this run, and one made from a copy: nothing is written. */
+    @Test
+    fun aPieceAsBytesGoesIntoNothingElse() {
+        val own = folder.newFolder()
+        val stages = Stages(own)
+        val left = java.util.UUID.randomUUID().toString()
+        File(own, left).writeText("")
+        val copy = aCopy("the content")
+        val fromCopy = stages.from(copy)
+
+        assertEquals(Codes.UNKNOWN_STAGE, stages.appendMessage("short".toByteArray()).second)
+        assertEquals(Codes.UNKNOWN_STAGE, stages.appendMessage((left + "abc").toByteArray()).second)
+        assertEquals(Codes.FAILED, stages.appendMessage((fromCopy + "abc").toByteArray()).second)
+        assertEquals("", File(own, left).readText())
+        assertEquals("the content", copy.readText())
+    }
+
 }

@@ -363,6 +363,50 @@ describe('opening', () => {
 describe('saving', () => {
   const big = bytesOf(2_000_000, 7); // several pieces
 
+  /** The channel that takes bytes, as the Android app offers it; `code` is its answer to every piece. */
+  const offerChannel = (code = '') => {
+    const pieces: number[] = [];
+    const channel = {
+      onmessage: null as ((answer: { data: string }) => void) | null,
+      postMessage: (message: ArrayBuffer) => {
+        const head = String.fromCharCode(...new Uint8Array(message, 0, Math.min(64, message.byteLength)));
+        const name = [...fake.stages.keys()].find((key) => head.startsWith(key))!;
+        const piece = new Uint8Array(message.slice(name.length));
+        pieces.push(piece.length);
+        if (!code) fake.stages.get(name)!.pieces.push(piece);
+        queueMicrotask(() => channel.onmessage!({ data: `${name} ${code}` }));
+      },
+    };
+    vi.stubGlobal('window', { namatStage: channel });
+    return pieces;
+  };
+
+  it('hands the pieces over as bytes where the app offers that, and none as text', async () => {
+    fake.add('a', 'a.pdf', bytesOf(5));
+    const large = bytesOf(9_000_000, 3);
+    const pieces = offerChannel();
+
+    await platform.saveOverwrite(large, { desktopFilePath: 'a' }, 'a.pdf');
+    vi.unstubAllGlobals();
+
+    expect(pieces).toEqual([4_194_304, 4_194_304, 611_392]);
+    expect(fake.log).not.toContain('appendStage');
+    expect(Buffer.from(fake.files.get('a')!.content).equals(Buffer.from(large))).toBe(true);
+  });
+
+  it('a piece that is refused on that way fails the save with its code', async () => {
+    fake.add('a', 'a.pdf', bytesOf(5));
+    offerChannel('NO_SPACE');
+
+    await expect(platform.saveOverwrite(big, { desktopFilePath: 'a' }, 'a.pdf')).rejects.toMatchObject({
+      code: 'NO_SPACE',
+    });
+    vi.unstubAllGlobals();
+
+    expect(fake.log).not.toContain('overwrite');
+    expect(fake.stages.size).toBe(0);
+  });
+
   it('writes into the original, in pieces, and drops the stage', async () => {
     fake.add('a', 'a.pdf', bytesOf(5));
 

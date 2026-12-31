@@ -20,6 +20,7 @@ class Stages(
     private val sizes = ConcurrentHashMap<String, Long>()
     private val begun = ConcurrentHashMap<String, Long>()
     private val whole = ConcurrentHashMap.newKeySet<String>()
+    private val asBytes = ConcurrentHashMap.newKeySet<String>()
 
     fun begin(size: Long): String {
         folder.made()
@@ -54,10 +55,32 @@ class Stages(
         return stage
     }
 
-    fun append(stage: String, bytes: ByteArray) {
+    fun append(stage: String, bytes: ByteArray) = append(stage, bytes, 0)
+
+    /**
+     * A piece that came as bytes, the stage's name before it (`mobileNative.ts`). Only a stage that `begin` gave out in
+     * this run takes one; `complete` then checks that its length is the announced one.
+     */
+    fun appendMessage(message: ByteArray): Pair<String, String> {
+        val stage = String(message, 0, minOf(NAME_LENGTH, message.size), Charsets.US_ASCII)
+        val fault = try {
+            if (!sizes.containsKey(stage)) throw NamatException(Codes.UNKNOWN_STAGE, "There is no stage $stage")
+            append(stage, message, NAME_LENGTH)
+            asBytes.add(stage)
+            ""
+        } catch (error: Exception) {
+            faultOf(error, Codes.FAILED).code
+        }
+        return stage to fault
+    }
+
+    /** Which way the pieces came, for the log. */
+    fun way(stage: String): String = if (stage in asBytes) "as bytes" else "as text"
+
+    private fun append(stage: String, bytes: ByteArray, from: Int) {
         val file = existing(stage)
         if (stage in whole) throw NamatException(Codes.FAILED, "Nothing can be appended to a stage made from a copy")
-        FileOutputStream(file, true).use { it.write(bytes) }
+        FileOutputStream(file, true).use { it.write(bytes, from, bytes.size - from) }
     }
 
     /** How long ago the stage was begun, for the log. */
@@ -85,6 +108,7 @@ class Stages(
         sizes.remove(stage)
         begun.remove(stage)
         whole.remove(stage)
+        asBytes.remove(stage)
     }
 
     /** Stages that no call can use any more. `keep` are those a dialog of the system still waits for. */
@@ -97,6 +121,7 @@ class Stages(
     private companion object {
         /** Room that stays free for the system and the save itself. */
         const val RESERVE = 200L * 1024 * 1024
+        const val NAME_LENGTH = 36
         val STAGE_ID = Regex("[0-9a-f-]{36}")
     }
 }

@@ -73,6 +73,8 @@ class MeasureTest {
         phone.start()
         val size = phone.shell("stat -c %s /sdcard/Download/$name").trim()
         val before = md5(name)
+        // "way" = "text": the same file handed over as text, to set beside the rounds where it goes as bytes
+        if (InstrumentationRegistry.getArguments().getString("way") == "text") phone.handOverAsText()
         val app = phone.processOf(APP)
         var drawing = emptyList<String>()
         var outcome = "opened and saved"

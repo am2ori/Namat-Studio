@@ -33,6 +33,12 @@ for round in 1 2 3; do
     measure "scan-${size}mb.pdf" -e class 'studio.namat.e2e.MeasureTest#measuresADraft' -e draft "scan-${size}mb.pdf"
   done
 done
+# The hand-over of a save both ways on this one device: the rounds above send 150 MB as bytes, these as text.
+if [ -z "${DRAFTS_ONLY:-}" ]; then
+  for round in 1 2 3; do
+    measure scan-150mb.pdf -e class studio.namat.e2e.MeasureTest -e measure scan-150mb.pdf -e way text
+  done
+fi
 kill "$logcat"
 adb pull /sdcard/namat-e2e "$out/evidence" >/dev/null 2>&1 || true
 # how a large native copy can be read in pieces: Range requests against one blob

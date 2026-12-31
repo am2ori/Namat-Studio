@@ -93,6 +93,23 @@ class DocumentsTest {
         assertTrue("no second file next to it", phone.shell("ls /sdcard/Download").lines().count { it.contains(name.removeSuffix(".pdf")) } == 1)
     }
 
+    /** Debug builds only. Where the web view cannot carry bytes, a save's pieces go as text: that way is kept sound. */
+    @Test
+    fun savesWithThePiecesHandedOverAsText() {
+        val name = name("text")
+        phone.download(name)
+        phone.start()
+        phone.openFromDownloads(name)
+        phone.handOverAsText()
+
+        phone.shell("logcat -c")
+        save()
+
+        waitForSave(name)
+        phone.until("the save is in the log") { "stage filled" in phone.pluginLog() }
+        assertTrue("it did not go as text:\n${phone.pluginLog()}", "stage filled as text" in phone.pluginLog())
+    }
+
     /**
      * The picker's "Recent" hands out the media provider's documents, which it says cannot be written. On Android 10 it
      * hands out the download itself, which can: there the save goes into it.

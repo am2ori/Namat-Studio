@@ -239,6 +239,17 @@ class Phone {
     // Read as the sender itself: from Android 11 on the shell is shown nothing of another app's folders.
     fun ofSender(name: String): ByteArray = output("run-as $SENDER cat files/$name")
 
+    /**
+     * Debug builds only: the page is left without the channel that takes a save's pieces as bytes, as on a web view that
+     * cannot carry them.
+     */
+    fun handOverAsText() {
+        shell("am start -W -n $APP/.MainActivity --es namat.test.script window.namatStage=void(0)")
+    }
+
+    /** What the plugin logged. */
+    fun pluginLog(): String = shell("logcat -d -s NamatDocument")
+
     /** The copies of documents that the page reads. Debug builds only. */
     fun copiesOfApp(): List<String> =
         shell("run-as $APP ls files/namat/copies").lines().filter { it.isNotBlank() }

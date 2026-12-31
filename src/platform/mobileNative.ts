@@ -48,6 +48,36 @@ export const nativeDocumentPlugin = (): NativeDocumentPlugin | undefined => brid
 
 /** Less than the 1 MB that one piece may be. */
 const PIECE = 768 * 1024;
+
+/**
+ * Android, where its web view can carry bytes: a channel that takes a piece without Base64. A message is the stage's
+ * name (36 letters) and then the piece; the answer is the name, a space and, when it failed, the code.
+ */
+interface StageChannel {
+  postMessage(message: ArrayBuffer): void;
+  onmessage: ((answer: { data: string }) => void) | null;
+}
+const BINARY_PIECE = 4 * 1024 * 1024;
+const stageChannel = (): StageChannel | undefined =>
+  typeof window === 'undefined' ? undefined : (window as { namatStage?: StageChannel }).namatStage;
+/** Stage -> what waits for the answer to its piece. One piece of a stage is on the way at a time. */
+const awaited = new Map<string, (code: string) => void>();
+
+function sendPiece(channel: StageChannel, stage: string, piece: Uint8Array): Promise<void> {
+  const message = new Uint8Array(stage.length + piece.length);
+  for (let i = 0; i < stage.length; i++) message[i] = stage.charCodeAt(i);
+  message.set(piece, stage.length);
+  return new Promise((resolve, reject) => {
+    awaited.set(stage, (code) => (code ? reject(Object.assign(new Error(code), { code })) : resolve()));
+    channel.onmessage ??= ({ data }) => {
+      const [name, code = ''] = data.split(' ');
+      const answer = awaited.get(name);
+      awaited.delete(name);
+      answer?.(code);
+    };
+    channel.postMessage(message.buffer);
+  });
+}
 const LEAVES_THE_APP = /^(?:https?|mailto|tel):/i;
 
 const MIME_TYPES = {
@@ -233,13 +263,21 @@ export class MobileNativePlatform implements PlatformAdapter {
       .catch((err: unknown) => console.warn('Could not drop a stage:', err));
   }
 
+  private async fill(stage: string, bytes: Uint8Array): Promise<void> {
+    const channel = stageChannel();
+    const size = channel ? BINARY_PIECE : PIECE;
+    for (let at = 0; at < bytes.length; at += size) {
+      const piece = bytes.subarray(at, at + size);
+      if (channel) await sendPiece(channel, stage, piece);
+      else await this.native.appendStage({ stage, base64: toBase64(piece) });
+    }
+  }
+
   /** Hands the bytes to the native side as a stage, and drops the stage whatever happens. */
   private async withStage<T>(bytes: Uint8Array, job: (stage: string) => Promise<T>): Promise<T> {
     const { stage } = await this.native.beginStage({ size: bytes.length });
     try {
-      for (let at = 0; at < bytes.length; at += PIECE) {
-        await this.native.appendStage({ stage, base64: toBase64(bytes.subarray(at, at + PIECE)) });
-      }
+      await this.fill(stage, bytes);
       return await job(stage);
     } finally {
       await this.drop(stage);
