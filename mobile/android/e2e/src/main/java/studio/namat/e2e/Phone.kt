@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.graphics.Color
 import android.graphics.Point
 import android.graphics.Rect
+import android.graphics.pdf.PdfRenderer
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -216,6 +217,26 @@ class Phone {
     /** A document of the test sender, as it is on disk. */
     // Read as the sender itself: from Android 11 on the shell is shown nothing of another app's folders.
     fun ofSender(name: String): ByteArray = output("run-as $SENDER cat files/$name")
+
+    /** The files of the app's drafts. Debug builds only: the shell acts as the app. */
+    fun draftsOfApp(): String = shell("run-as $APP ls files/namat/drafts")
+
+    /** Where the web view keeps what the page stores: "Recent files" among it. Debug builds only. */
+    fun emptyWebStorage() {
+        shell("run-as $APP rm -rf app_webview")
+        assertTrue("the web view's storage is still there", shell("run-as $APP ls").lines().none { it == "app_webview" })
+    }
+
+    /** Width and height of each page as the system draws it, turned pages turned. */
+    fun pageSizes(document: ByteArray): List<Pair<Int, Int>> {
+        val file = java.io.File(context.cacheDir, "pages.pdf")
+        file.writeBytes(document)
+        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { handle ->
+            PdfRenderer(handle).use { pdf ->
+                return (0 until pdf.pageCount).map { at -> pdf.openPage(at).use { it.width to it.height } }
+            }
+        }
+    }
 
     fun freshApp() {
         shell("am force-stop $APP")
