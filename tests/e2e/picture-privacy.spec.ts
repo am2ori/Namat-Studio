@@ -228,3 +228,52 @@ test('a picture that cannot be read gives a message, not an empty frame', async 
   await expect(page.getByTestId('toast')).toHaveAttribute('data-tone', 'problem');
   await expect(page.locator('main img[alt="image"]')).toHaveCount(0);
 });
+
+test('a signature from a large photo is kept small, so that it fits where it is kept', async ({ page }) => {
+  await openPdf(page, await makeSamplePdf(2), 'a.pdf', 2);
+  // Noise does not compress: the worst a photo can be.
+  const noise = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 4032;
+    canvas.height = 3024;
+    const ctx = canvas.getContext('2d')!;
+    const image = ctx.createImageData(canvas.width, canvas.height);
+    let seed = 1;
+    for (let i = 0; i < image.data.length; i++) {
+      seed = (seed * 48271) % 2147483647;
+      image.data[i] = i % 4 === 3 ? 255 : seed % 256;
+    }
+    ctx.putImageData(image, 0, 0);
+    return canvas.toDataURL('image/jpeg', 0.95).split(',')[1];
+  });
+  await signatures(page);
+  await page.getByRole('button', { name: 'رفع صورة' }).click();
+  await page
+    .getByRole('dialog')
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'sign.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(noise, 'base64') });
+  await expect(page.locator('main img[alt="signature"]')).toHaveCount(1);
+  const [signature] = await kept(page);
+  expect(signature.length).toBeLessThanOrEqual(1_000_000);
+  expect(Math.max(...(await sizeOf(page, signature)))).toBeLessThanOrEqual(1200);
+});
+
+test('a signature under the old name stays there when there is no room to move it', async ({ page }) => {
+  await page.goto('/');
+  const dirty = dataUrlOf(await photo(page));
+  await page.evaluate(
+    (url) => localStorage.setItem('uts_pdf_saved_signatures', JSON.stringify([url])),
+    dirty
+  );
+  await page.addInitScript(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key === 'namat_saved_signatures') throw new DOMException('full', 'QuotaExceededError');
+      original.call(this, key, value);
+    };
+  });
+  await openPdf(page, await makeSamplePdf(2), 'a.pdf', 2);
+  await signatures(page);
+  await expect(page.getByTestId('toast')).toHaveAttribute('data-tone', 'problem');
+  expect(await page.evaluate(() => localStorage.getItem('uts_pdf_saved_signatures'))).toContain(dirty);
+});

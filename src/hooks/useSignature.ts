@@ -1,12 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { cleanPicture, needsCleaning, plainDataUrl } from '../services/cleanPicture';
+import { cleanPicture, needsCleaning, plainDataUrl, SIGNATURE_PICTURE } from '../services/cleanPicture';
+import { signatureList, type SignatureStore } from '../services/signatureList';
 import { showToast, useUiStore } from '../state/uiStore';
 
-/** Where saved signatures live, where that is not the web view's storage. */
-export interface SignatureStore {
-  load(): Promise<string[]>;
-  save(signatures: string[]): Promise<void>;
-}
+export type { SignatureStore };
 
 interface SignatureDeps {
   /** Left out: the web view's storage, as on the desktop and the web. Must be the same object on every render. */
@@ -32,10 +29,9 @@ export function useSignature({ isOpen, onClose, onSelectSignature, store }: Sign
     }
   });
 
-  // The list as it is, also after the sheet that showed it was closed: a change must not be lost with it.
+  const kept = store ? signatureList(store) : null;
+  // The list in the web view's storage as it is now: a change must not be lost when the sheet that showed it is closed.
   const list = useRef(savedSignatures);
-  const ready = useRef<Promise<unknown>>(Promise.resolve());
-  const writes = useRef<Promise<unknown>>(Promise.resolve());
 
   const couldNotKeep = (err: unknown) => {
     console.warn('Could not keep the signatures:', err);
@@ -45,22 +41,21 @@ export function useSignature({ isOpen, onClose, onSelectSignature, store }: Sign
     );
   };
 
-  const change = (make: (current: string[]) => string[]) => {
-    const apply = () => {
-      list.current = make(list.current);
-      setSavedSignatures(list.current);
-      const next = list.current;
-      if (store) writes.current = writes.current.then(() => store.save(next)).catch(couldNotKeep);
-      else {
-        try {
-          localStorage.setItem('namat_saved_signatures', JSON.stringify(next));
-        } catch {
-          // ignore storage quota errors
-        }
-      }
-    };
-    if (store) void ready.current.then(apply);
-    else apply();
+  /** Shows and keeps another list. In the web view's storage the answer says at once whether it was written. */
+  const change = (make: (current: string[]) => string[]): boolean => {
+    if (kept) {
+      void kept.change(make).then(setSavedSignatures).catch(couldNotKeep);
+      return false;
+    }
+    list.current = make(list.current);
+    setSavedSignatures(list.current);
+    try {
+      localStorage.setItem('namat_saved_signatures', JSON.stringify(list.current));
+      return true;
+    } catch (err) {
+      couldNotKeep(err);
+      return false;
+    }
   };
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -164,7 +159,7 @@ export function useSignature({ isOpen, onClose, onSelectSignature, store }: Sign
   /** A signature from a picture: drawn anew, without what the camera wrote into it, then kept and placed. */
   const placePicture = async (picture: Blob | string) => {
     try {
-      saveAndUse(await cleanPicture(picture));
+      saveAndUse(await cleanPicture(picture, SIGNATURE_PICTURE));
     } catch (err) {
       console.warn('Could not read the picture:', err);
       showToast(
@@ -180,31 +175,33 @@ export function useSignature({ isOpen, onClose, onSelectSignature, store }: Sign
     e.target.value = '';
   };
 
-  /** Signatures that were kept before pictures were cleaned. Until that is done they are not offered. */
-  const cleanOld = async (kept: string[]) => {
-    if (!kept.some(needsCleaning)) return;
+  /** Signatures that were kept before pictures were cleaned and made small. Those not cleaned yet are not offered. */
+  const cleanOld = async (signatures: string[]) => {
+    const old = signatures.filter((s) => needsCleaning(s) || s.length > SIGNATURE_PICTURE.maxLength);
+    if (old.length === 0) return;
     const cleaned = new Map<string, string>();
-    for (const signature of kept.filter(needsCleaning)) {
-      // One that fails stays kept, is not offered, and is tried again next time.
-      await cleanPicture(signature)
+    for (const signature of old) {
+      // One that fails stays kept and is tried again next time.
+      await cleanPicture(signature, SIGNATURE_PICTURE)
         .then((c) => cleaned.set(signature, c))
         .catch((err: unknown) => console.warn('Could not clean a signature:', err));
     }
-    change((current) => current.map((s) => cleaned.get(s) ?? s));
-    if (!store) localStorage.removeItem('uts_pdf_saved_signatures');
+    // The old key goes only once they are written under the new one.
+    if (change((current) => current.map((s) => cleaned.get(s) ?? s))) {
+      localStorage.removeItem('uts_pdf_saved_signatures');
+    }
   };
 
   useEffect(() => {
-    if (!store) {
+    if (!kept) {
       void cleanOld(list.current);
       return;
     }
-    ready.current = store
+    void kept
       .load()
-      .then((kept) => {
-        list.current = kept;
-        setSavedSignatures(kept);
-        void cleanOld(kept);
+      .then((signatures) => {
+        setSavedSignatures(signatures);
+        return cleanOld(signatures);
       })
       .catch(couldNotKeep);
     // Once, when the signatures are shown.
