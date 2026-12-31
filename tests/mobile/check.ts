@@ -3,6 +3,8 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
 export async function checkScreen(page: Page, state: string) {
+  // Something half faded is not a screen anybody reads.
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
   const faults = await page.evaluate(() => {
     const found: string[] = [];
     const vw = document.documentElement.clientWidth;
@@ -44,6 +46,8 @@ export async function checkScreen(page: Page, state: string) {
         shown(el) &&
         // The page is the document's own: its fields, links and marks are as large as the document made them.
         !el.closest('[data-page-number]') &&
+        // Kept for keyboards and screen readers, and shown when they reach it.
+        !(el.classList.contains('sr-only') && el !== document.activeElement) &&
         !(el instanceof HTMLInputElement && el.type === 'file')
     );
 
@@ -72,6 +76,19 @@ export async function checkScreen(page: Page, state: string) {
       const scrolls = s.overflowX === 'auto' || s.overflowX === 'scroll' || el === document.documentElement;
       if (scrolls && el.scrollWidth > el.clientWidth + 1 && !/^(INPUT|TEXTAREA|PRE)$/.test(el.tagName))
         found.push(`has to be pushed sideways: ${describe(el)}`);
+    }
+    // The words of a bar stand on one line each, inside their button.
+    if (document.documentElement.style.fontSize === '') {
+      for (const word of root.querySelectorAll<HTMLElement>('[data-tile-label]')) {
+        if (!shown(word)) continue;
+        const range = document.createRange();
+        range.selectNodeContents(word);
+        const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+        const text = range.getBoundingClientRect();
+        const box = word.closest('button')!.getBoundingClientRect();
+        if (lines.size > 1 || text.left < box.left - 0.5 || text.right > box.right + 0.5)
+          found.push(`not on one line in its button: ${describe(word)}`);
+      }
     }
     // No word is cut off. The name of a document is shortened on purpose, and can be read where documents are listed.
     for (const el of root.querySelectorAll<HTMLElement>('*')) {

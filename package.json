@@ -40,7 +40,8 @@
     "preview:lan": "vite preview --host",
     "check:bundle": "node scripts/check-bundle-size.mjs",
     "mobile:pictures": "npm run build:mobile && node scripts/mobile-pictures.mjs",
-    "test:mobile": "npm run build:mobile && playwright test -c tests/mobile/playwright.config.ts"
+    "test:mobile": "npm run build:mobile && playwright test -c tests/mobile/playwright.config.ts",
+    "check:mobile-page": "node scripts/check-mobile-page.mjs"
   },
   "dependencies": {
     "@fontsource-variable/cairo": "^5.3.1",
@@ -60,6 +61,7 @@
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
     "@vitest/coverage-v8": "^5.1.2",
+    "acorn": "^8.19.2",
     "autoprefixer": "^10.4.20",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^5.2.0",

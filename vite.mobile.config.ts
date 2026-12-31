@@ -21,11 +21,34 @@ function onlyWhatPhonesNeedPlugin(): Plugin {
   };
 }
 
+/**
+ * The phone page holds no file input at all (docs/mobile-work.md). PDF.js has one in its stamp editor, which the app
+ * never opens: in this build it is made a hidden field. A new PDF.js in which the line is gone fails the build, so
+ * that somebody looks again.
+ */
+function noFileInputInPdfjsPlugin(): Plugin {
+  const line = 'input.type = "file";';
+  let patched = false;
+  return {
+    name: 'namat-mobile-no-file-input',
+    apply: 'build',
+    transform(code, id) {
+      if (!id.endsWith('pdfjs-dist/build/pdf.mjs')) return;
+      if (code.split(line).length !== 2) this.error('PDF.js changed: look for its file input again');
+      patched = true;
+      return { code: code.replace(line, 'input.type = "hidden";'), map: null };
+    },
+    buildEnd() {
+      if (!patched) this.error('PDF.js was not found to take its file input out');
+    },
+  };
+}
+
 // The interface inside the Android and iPhone/iPad apps: `npm run build:mobile` writes dist-mobile/.
 export default defineConfig({
   root: resolve(__dirname, 'mobile/web'),
   publicDir: resolve(__dirname, 'public'),
-  plugins: [react(), contentSecurityPolicyPlugin(), onlyWhatPhonesNeedPlugin()],
+  plugins: [react(), contentSecurityPolicyPlugin(), onlyWhatPhonesNeedPlugin(), noFileInputInPdfjsPlugin()],
   define: { ...APP_DEFINES, __MOBILE__: 'true' },
   // postcss.config.js lies above this build's root and is not found from there: without it no style is generated.
   css: { postcss: __dirname },

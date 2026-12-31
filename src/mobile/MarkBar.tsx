@@ -1,6 +1,6 @@
 /** What can be done with the chosen mark, shown beside it. */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { Copy, Edit3, Minus, Palette, Plus, Trash2 } from 'lucide-react';
+import { AArrowDown, AArrowUp, Copy, Edit3, Maximize2, Minimize2, Palette, Trash2 } from 'lucide-react';
 import type { PdfAnnotation } from '../types/pdf';
 import { resizeAnnotationPatch } from '../services/annotationGeometry';
 import { openSheet } from './mobileStore';
@@ -96,8 +96,16 @@ export function MarkBar({ area, mark, onUpdate, onDuplicate, onDelete }: MarkBar
     >
       {words && <IconButton icon={Edit3} label={t.editText} onClick={() => openSheet('text', mark.id)} />}
       {coloured && <IconButton icon={Palette} label={t.changeColor} onClick={nextColor} />}
-      <IconButton icon={Plus} label={t.bigger} onClick={() => resize(1.15)} />
-      <IconButton icon={Minus} label={t.smaller} onClick={() => resize(0.87)} />
+      <IconButton
+        icon={words ? AArrowUp : Maximize2}
+        label={words ? t.biggerText : t.bigger}
+        onClick={() => resize(1.15)}
+      />
+      <IconButton
+        icon={words ? AArrowDown : Minimize2}
+        label={words ? t.smallerText : t.smaller}
+        onClick={() => resize(0.87)}
+      />
       <IconButton icon={Copy} label={t.duplicate} onClick={() => onDuplicate(mark.id)} />
       <IconButton
         icon={Trash2}

@@ -39,12 +39,22 @@ export function TileButton({
   label,
   badge,
   badgeLabel,
+  full,
   className = '',
   ...rest
-}: ButtonProps & { icon: LucideIcon; label: string; badge?: boolean; badgeLabel?: string }) {
+}: ButtonProps & {
+  icon: LucideIcon;
+  /** One word or two that fit on one line. */
+  label: string;
+  /** What a screen reader says, when the word under the icon is a short form of it. */
+  full?: string;
+  badge?: boolean;
+  badgeLabel?: string;
+}) {
   return (
     <button
       type="button"
+      aria-label={full && (badge && badgeLabel ? `${full}، ${badgeLabel}` : full)}
       className={`relative flex-1 basis-[3.5rem] min-w-[56px] min-h-[56px] rounded-xl px-[2px] py-[4px] flex flex-col items-center justify-center gap-[2px] text-xs font-bold leading-tight text-center active:bg-black/10 dark:active:bg-white/15 disabled:opacity-35 aria-pressed:bg-rose-100 aria-pressed:text-rose-800 dark:aria-pressed:bg-rose-950 dark:aria-pressed:text-rose-200 ${FOCUS} ${className}`}
       {...rest}
     >
@@ -57,11 +67,19 @@ export function TileButton({
           />
         )}
       </span>
-      <span>{label}</span>
+      <span data-tile-label className="whitespace-nowrap">
+        {label}
+      </span>
       {badge && badgeLabel && <span className="sr-only">{badgeLabel}</span>}
     </button>
   );
 }
+
+/**
+ * A row whose words begin and end on the same lines as the fields of a sheet, with room around them for the shade of a
+ * pressed or chosen row.
+ */
+const BLEED = 'w-[calc(100%+16px)] -mx-[8px] px-[8px] shrink-0';
 
 /** A wide row in a sheet. */
 export function Row({
@@ -75,7 +93,7 @@ export function Row({
   return (
     <button
       type="button"
-      className={`w-full min-h-[52px] rounded-xl px-[12px] py-[8px] flex items-center gap-[12px] text-start font-bold active:bg-black/10 dark:active:bg-white/15 disabled:opacity-35 aria-pressed:bg-rose-100 aria-pressed:text-rose-800 dark:aria-pressed:bg-rose-950 dark:aria-pressed:text-rose-200 ${danger ? 'text-rose-700 dark:text-rose-300' : ''} ${FOCUS} ${className}`}
+      className={`${BLEED} min-h-[52px] rounded-xl py-[8px] flex items-center gap-[12px] text-start font-bold active:bg-black/10 dark:active:bg-white/15 disabled:opacity-35 aria-pressed:bg-rose-100 aria-pressed:text-rose-800 dark:aria-pressed:bg-rose-950 dark:aria-pressed:text-rose-200 ${danger ? 'text-rose-700 dark:text-rose-300' : ''} ${FOCUS} ${className}`}
       {...rest}
     >
       {Icon && <Icon aria-hidden="true" className="w-6 h-6 shrink-0" />}
@@ -108,7 +126,7 @@ export function Toggle({
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`w-full min-h-[52px] rounded-xl px-[12px] py-[8px] flex items-center gap-[12px] text-start font-bold disabled:opacity-35 ${FOCUS}`}
+      className={`${BLEED} min-h-[52px] rounded-xl py-[8px] flex items-center gap-[12px] text-start font-bold disabled:opacity-35 ${FOCUS}`}
     >
       <span className="flex-1 min-w-0 break-words">{label}</span>
       <span
@@ -135,10 +153,7 @@ export function Choices<T extends string>({
 }) {
   return (
     <div role="group" aria-label={label}>
-      <div
-        aria-hidden="true"
-        className="px-[12px] pb-[4px] text-sm font-bold text-stone-600 dark:text-stone-400"
-      >
+      <div aria-hidden="true" className="pb-[4px] text-sm font-bold text-stone-600 dark:text-stone-400">
         {label}
       </div>
       <div className="flex flex-wrap gap-[8px]">
@@ -215,7 +230,8 @@ export function Sheet({ name, title, children }: { name: SheetName; title: strin
         wide
           ? // a column of its own beside the screen: nothing is covered, and the page makes room
             `relative z-40 h-full shrink-0 ${isTop ? 'flex' : 'hidden'}`
-          : 'absolute inset-0 z-40 flex flex-col justify-end bg-black/50'
+          : // one shade, under the sheet on top, however many are open
+            `absolute inset-0 z-40 flex flex-col justify-end ${isTop ? 'bg-black/50' : ''}`
       }
       style={{ paddingBottom: 'var(--kb, 0px)' }}
       {...outside}
@@ -233,7 +249,7 @@ export function Sheet({ name, title, children }: { name: SheetName; title: strin
             : 'max-h-[85%] rounded-t-3xl ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)]'
         }`}
       >
-        <div className="flex items-center gap-[8px] ps-[20px] pe-[8px] py-[8px] border-b border-stone-200 dark:border-white/10 shrink-0">
+        <div className="flex items-center gap-[8px] ps-[16px] pe-[8px] py-[8px] border-b border-stone-200 dark:border-white/10 shrink-0">
           <h2 id={titleId} className="flex-1 min-w-0 text-lg font-extrabold break-words">
             {title}
           </h2>
@@ -244,7 +260,7 @@ export function Sheet({ name, title, children }: { name: SheetName; title: strin
           tabIndex={0}
           role="group"
           aria-labelledby={titleId}
-          className="overflow-y-auto overscroll-contain min-h-0 p-[12px] pb-[max(16px,env(safe-area-inset-bottom))] flex flex-col gap-[8px] focus-visible:outline focus-visible:outline-[3px] focus-visible:-outline-offset-2 focus-visible:outline-rose-600"
+          className="overflow-y-auto overscroll-contain min-h-0 p-[16px] pb-[max(16px,env(safe-area-inset-bottom))] flex flex-col gap-[8px] focus-visible:outline focus-visible:outline-[3px] focus-visible:-outline-offset-2 focus-visible:outline-rose-600"
         >
           {children}
         </div>

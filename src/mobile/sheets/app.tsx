@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import { FileText, FolderOpen, Globe, Info, LifeBuoy, ScrollText, Shield, Trash2 } from 'lucide-react';
 import { uiActions, useUiStore } from '../../state/uiStore';
-import { APP_AUTHOR, APP_VERSION, APP_WEBSITE, APP_WEBSITE_LABEL } from '../../version';
+import { APP_VERSION } from '../../version';
+import { privacyUrl, supportUrl } from '../links';
 import { closeAllSheets, openSheet } from '../mobileStore';
 import { Choices, PRIMARY, Row, Sheet } from '../ui';
 import { useStrings } from '../strings';
@@ -48,29 +49,35 @@ export function SettingsSheet({ session }: SheetContext) {
   );
 }
 
+function Link({ href, label }: { href: string; label: string }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={PRIMARY}>
+      <Globe aria-hidden="true" className="w-5 h-5" />
+      {label}
+    </a>
+  );
+}
+
 export function PrivacySheet() {
   const t = useStrings();
+  const lang = useUiStore((s) => s.lang);
   return (
     <Sheet name="privacy" title={t.privacy}>
       {t.privacyText.map((p) => (
-        <p key={p} className="px-[8px]">
-          {p}
-        </p>
+        <p key={p}>{p}</p>
       ))}
+      <Link href={privacyUrl(lang)} label={t.privacyLink} />
     </Sheet>
   );
 }
 
 export function SupportSheet() {
   const t = useStrings();
+  const lang = useUiStore((s) => s.lang);
   return (
     <Sheet name="support" title={t.support}>
-      <p className="px-[8px]">{t.supportText}</p>
-      <a href={APP_WEBSITE} target="_blank" rel="noopener noreferrer" className={PRIMARY}>
-        <Globe aria-hidden="true" className="w-5 h-5" />
-        {t.supportLink} <bdi>{APP_WEBSITE_LABEL}</bdi>
-      </a>
-      <p className="px-[8px] text-sm">{t.copyright(new Date().getFullYear(), APP_AUTHOR)}</p>
+      <p>{t.supportText}</p>
+      <Link href={supportUrl(lang)} label={t.supportLink} />
     </Sheet>
   );
 }
@@ -79,9 +86,8 @@ export function AboutSheet() {
   const t = useStrings();
   return (
     <Sheet name="about" title={t.about}>
-      <p className="px-[8px] text-xl font-extrabold">{t.appName}</p>
-      <p className="px-[8px]">{t.version(APP_VERSION)}</p>
-      <p className="px-[8px]">{t.copyright(new Date().getFullYear(), APP_AUTHOR)}</p>
+      <p className="text-xl font-extrabold">{t.appName}</p>
+      <p>{t.version(APP_VERSION)}</p>
     </Sheet>
   );
 }

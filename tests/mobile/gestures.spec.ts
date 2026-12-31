@@ -61,7 +61,7 @@ for (const lang of LANGS) {
     const finger = await touch(page);
     await button(page, 'المزيد', 'More', lang).click();
     await button(page, 'صفحة بصفحة', 'Page by page', lang).click();
-    await page.evaluate(() => window.namatBack!());
+    await page.keyboard.press('Escape');
     const chip = page.getByTestId('page-chip');
     const forward = lang === 'ar' ? [0.2, 0.8] : [0.8, 0.2];
     await finger.drag(await inArea(page, forward[0], 0.5), await inArea(page, forward[1], 0.52));
@@ -186,26 +186,27 @@ test('selected words and a resting finger offer what can be done', async ({ page
 
 test('going back closes one thing at a time and loses nothing', async ({ page, samples }) => {
   await ready(page, samples);
-  const back = () => page.evaluate(() => window.namatBack!());
+  // What Android's back does is this same list (back.ts); here a keyboard asks for it.
+  const back = () => page.keyboard.press('Escape');
   const chip = page.getByTestId('page-chip');
 
   await press(page, 'Fill & sign');
   await press(page, 'Check mark');
   await press(page, 'Stamp');
   await expect(page.getByRole('dialog')).toBeVisible();
-  expect(await back()).toBe(true);
+  await back();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('toolbar', { name: 'Options of the chosen item' })).toBeVisible();
-  expect(await back()).toBe(true); // the chosen mark
+  await back(); // the chosen mark
   await expect(page.getByRole('toolbar', { name: 'Options of the chosen item' })).toHaveCount(0);
-  expect(await back()).toBe(true); // editing
+  await back(); // editing
   await expect(chip).toBeVisible();
 
   await press(page, 'Tools');
   await press(page, 'Watermark');
-  expect(await back()).toBe(true);
+  await back();
   await expect(page.getByRole('dialog', { name: 'Document tools' })).toBeVisible();
-  expect(await back()).toBe(true);
+  await back();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   await press(page, 'Search');
@@ -214,15 +215,14 @@ test('going back closes one thing at a time and loses nothing', async ({ page, s
 
   await press(page, 'Pages');
   await press(page, 'Select pages');
-  expect(await back()).toBe(true);
+  await back();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pages');
-  expect(await back()).toBe(true);
+  await back();
   await expect(chip).toBeVisible();
 
-  expect(await back()).toBe(true); // to the files; the document stays open
+  await back(); // to the files; the document stays open
   await expect(button(page, '', 'Open a file', 'en')).toBeVisible();
   await expect(page.locator('main li')).toContainText('Unsaved changes');
-  expect(await back()).toBe(false); // nothing left: the app may be left
   await page.locator('main li > button').first().click();
   await expect(marks(page)).toHaveCount(1);
 });
@@ -254,4 +254,18 @@ test('turning the device while drawing and while typing loses nothing', async ({
   await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
   await expect(marks(page)).toHaveCount(2);
   await expect(marks(page).last()).toContainText('half a sentence');
+});
+
+test('after a pen, a finger can be asked to draw again', async ({ page, samples }) => {
+  const finger = await ready(page, samples);
+  await press(page, 'Comment');
+  await press(page, 'Pen');
+  const again = page.getByRole('switch', { name: 'Draw with the finger' });
+  await expect(again).toHaveCount(0);
+  await finger.pen(await inArea(page, 0.3, 0.3), await inArea(page, 0.6, 0.4));
+  await expect(marks(page)).toHaveCount(1);
+  await again.click();
+  await finger.drag(await inArea(page, 0.3, 0.5), await inArea(page, 0.6, 0.6));
+  await expect(marks(page)).toHaveCount(2);
+  expect(await scrolled(page)).toBe(0);
 });

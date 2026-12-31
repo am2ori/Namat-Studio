@@ -202,7 +202,7 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
                 ? `تم حفظ الملف بنفس الاسم الأصلي (${tab.fileName}) ✓`
                 : `Saved file as (${tab.fileName}) ✓`
         );
-        return { ...result, name: savedName };
+        return __MOBILE__ ? { ...result, name: savedName } : undefined;
       }
     );
 

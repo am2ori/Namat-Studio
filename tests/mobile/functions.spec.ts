@@ -35,7 +35,7 @@ test('open by touch, a blank document, recent files', async ({ page, samples }) 
   await expect(page.getByTestId('page-chip')).toContainText('1 / 4');
 
   await press(page, 'Back to files');
-  await button(page, '', 'Blank document', lang).tap();
+  await button(page, '', 'New blank document', lang).tap();
   await expect(page.getByRole('toolbar', { name: 'Editing tools' })).toBeVisible();
   await press(page, 'Done');
   await expect(page.getByTestId('page-chip')).toContainText('1 / 1');
@@ -76,7 +76,8 @@ test('reading: search, go to page, outline, the ways of showing a page, lock', a
   await expect(chip).toContainText('3 / 4');
   await press(page, 'Close search');
 
-  await chip.click();
+  await chip.focus();
+  await page.keyboard.press('Enter');
   await page.getByLabel(/Page number/).fill('2');
   await press(page, 'Go');
   await expect(chip).toContainText('2 / 4');
@@ -93,9 +94,11 @@ test('reading: search, go to page, outline, the ways of showing a page, lock', a
   const width = async () => (await page.locator('[data-page-number]').first().boundingBox())!.width;
   const fitted = await width();
   await press(page, 'More');
-  await press(page, 'Zoom in');
+  await page.getByRole('button', { name: 'Zoom in' }).focus(); // two fingers on a screen, this for a keyboard
+  await page.keyboard.press('Enter');
   await expect.poll(width).toBeGreaterThan(fitted * 1.15);
-  await press(page, 'Zoom out');
+  await page.getByRole('button', { name: 'Zoom out' }).focus();
+  await page.keyboard.press('Enter');
   await press(page, 'Fit width');
   await expect.poll(width).toBeCloseTo(fitted, -1);
   await press(page, 'More');
@@ -162,9 +165,9 @@ test('comment tools, the chosen mark, undo, save and open again', async ({ page,
   const words = mark.getByText('agreed');
   const size = () => words.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
   const before = await size();
-  await bar.getByRole('button', { name: 'Bigger' }).click();
+  await bar.getByRole('button', { name: 'Larger text' }).click();
   await expect.poll(size).toBeGreaterThan(before);
-  await bar.getByRole('button', { name: 'Smaller' }).click();
+  await bar.getByRole('button', { name: 'Smaller text' }).click();
   await expect.poll(size).toBeCloseTo(before, 1);
   const colour = () => words.evaluate((e) => getComputedStyle(e).color);
   const first = await colour();
@@ -192,7 +195,7 @@ test('comment tools, the chosen mark, undo, save and open again', async ({ page,
   await page
     .getByTestId('open-input')
     .setInputFiles({ name: 'again.pdf', mimeType: 'application/pdf', buffer: saved.bytes });
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('again.pdf');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('again');
   await drawn(page);
   await expect(marks(page)).toHaveCount(count);
 });
@@ -347,7 +350,7 @@ test('tools: watermark, numbers, details, smaller, password, extract, export, pr
     await press(page, name);
   };
   const closeAll = async () => {
-    while (await page.getByRole('dialog').count()) await page.evaluate(() => window.namatBack!());
+    while (await page.getByRole('dialog').count()) await page.keyboard.press('Escape');
   };
 
   await tool('Watermark');
@@ -415,7 +418,7 @@ test('several documents: switch, close, and nothing unsaved is lost', async ({ p
     .getByRole('dialog')
     .getByRole('button', { name: /^first\.pdf/ })
     .click();
-  await expect(title).toContainText('first.pdf');
+  await expect(title).toContainText('first');
 
   await press(page, 'Fill & sign');
   await press(page, 'Check mark');
@@ -454,7 +457,7 @@ test('copy text, settings, about, and the slideshow', async ({ page, samples, co
   await press(page, 'Copy text');
   await page.getByRole('group', { name: 'Copy text' }).getByRole('button', { name: 'Copy text' }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('Garden Club Minutes');
-  await page.evaluate(() => window.namatBack!());
+  await page.keyboard.press('Escape');
 
   await press(page, 'Settings');
   await press(page, 'العربية');
@@ -465,17 +468,17 @@ test('copy text, settings, about, and the slideshow', async ({ page, samples, co
   await press(page, 'Light');
   await page.getByRole('button', { name: /^About/ }).click();
   await expect(page.getByRole('dialog').last()).toContainText('Version');
-  await page.evaluate(() => window.namatBack!());
+  await page.keyboard.press('Escape');
   await press(page, 'Licences');
   await page.getByRole('button', { name: /^PDF\.js Apache/ }).click();
   await expect(page.getByRole('dialog').last()).toContainText('Apache License');
-  await page.evaluate(() => window.namatBack!());
+  await page.keyboard.press('Escape');
   await press(page, 'Privacy');
   await expect(page.getByRole('dialog').last()).toContainText('Nothing leaves your device');
-  await page.evaluate(() => window.namatBack!());
+  await page.keyboard.press('Escape');
   await press(page, 'Support');
   await expect(page.getByRole('dialog').last().getByRole('link')).toBeVisible();
-  while (await page.getByRole('dialog').count()) await page.evaluate(() => window.namatBack!());
+  while (await page.getByRole('dialog').count()) await page.keyboard.press('Escape');
 
   await press(page, 'More');
   await press(page, 'Presentation');

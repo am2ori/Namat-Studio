@@ -9,6 +9,7 @@
  */
 import { useEffect, useRef, type RefObject } from 'react';
 import type { ToolType } from '../types/pdf';
+import { useMobileStore } from './mobileStore';
 
 export const DRAWING_TOOLS: ReadonlySet<ToolType> = new Set([
   'pen',
@@ -42,7 +43,6 @@ export function useGestures(deps: GestureDeps): void {
     const el = area.current;
     if (!el) return;
 
-    let penSeen = false;
     let penDown = false;
     let panning = false;
     const fingers = new Map<number, { x: number; y: number; target: EventTarget | null }>();
@@ -66,7 +66,7 @@ export function useGestures(deps: GestureDeps): void {
 
     const down = (e: PointerEvent) => {
       if (e.pointerType === 'pen') {
-        penSeen = true;
+        useMobileStore.setState({ penSeen: true });
         penDown = true;
         return;
       }
@@ -81,9 +81,11 @@ export function useGestures(deps: GestureDeps): void {
           e.stopPropagation();
           return;
         }
-        if (penSeen || fingers.size > 1) {
+        const { penSeen, fingerDraws } = useMobileStore.getState();
+        const scrollsOnly = penSeen && !fingerDraws;
+        if (scrollsOnly || fingers.size > 1) {
           e.stopPropagation();
-          if (!panning && !penSeen) {
+          if (!panning && !scrollsOnly) {
             for (const [id, finger] of fingers) if (id !== e.pointerId) cancelStroke(id, finger.target);
           }
           panning = true;

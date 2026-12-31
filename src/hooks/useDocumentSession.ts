@@ -15,7 +15,6 @@ import type {
 } from '../types/pdf';
 import {
   createBlankPdfDocumentBytes,
-  createSamplePdfBytes,
   destroyPdfDocument,
   extractAllFormFields,
   loadPdfJsDocument,
@@ -34,7 +33,7 @@ import {
 import { fingerprintBytes, makeRecentFileId } from '../services/fileFingerprint';
 import { loadViewPrefs, removeViewPrefs, saveViewPrefs, type FileViewPrefs } from '../services/viewPrefs';
 import { editSignature, hasUnsavedChanges } from '../services/dirtyState';
-import { APP_AUTHOR, APP_WEBSITE_LABEL } from '../version';
+import { DOCUMENT_AUTHOR } from '../version';
 import { getPlatform, type OpenedFile, type WritableFileHandle } from '../platform';
 import { emptyHistory, type History } from '../state/history';
 import { showToast, uiActions, useUiStore } from '../state/uiStore';
@@ -203,7 +202,7 @@ export function useDocumentSession() {
   const [pageNumbers, setPageNumbers] = useState<PageNumberSettings>(DEFAULT_PAGE_NUMBERS);
   const [metadata, setMetadata] = useState<PdfDocumentMetadata>({
     title: '',
-    author: `${APP_AUTHOR} (${APP_WEBSITE_LABEL})`,
+    author: DOCUMENT_AUTHOR,
     subject: '',
     keywords: 'PDF, Namat Studio, ستوديو نمط',
   });
@@ -547,7 +546,7 @@ export function useDocumentSession() {
           ? { ...envelope.metadata }
           : {
               title: name.replace(/\.pdf$/i, ''),
-              author: `${APP_AUTHOR} (${APP_WEBSITE_LABEL})`,
+              author: DOCUMENT_AUTHOR,
               subject: 'PDF Document',
               keywords: 'PDF, Namat Studio, ستوديو نمط',
             },
@@ -867,6 +866,8 @@ export function useDocumentSession() {
   );
 
   const getDocs = useCallback(() => openDocsRef.current, []);
+  /** The "Recent files" entry of an open document. */
+  const recentIdOfTab = __MOBILE__ ? (tabId: string) => recentIdByTabRef.current.get(tabId) : undefined;
   const getActiveDoc = useCallback(
     () => openDocsRef.current.find((d) => d.id === activeDocIdRef.current),
     []
@@ -1039,6 +1040,7 @@ export function useDocumentSession() {
   };
 
   const handleLoadSampleDocument = async () => {
+    const { createSamplePdfBytes } = await import('../services/samplePdf'); // only when asked for
     const bytes = await createSamplePdfBytes();
     await openNewDocumentTab(
       bytes,
@@ -1061,6 +1063,7 @@ export function useDocumentSession() {
     unsavedTabIds,
     getDocs,
     getActiveDoc,
+    recentIdOfTab,
     handleSwitchDocumentTab,
     closeTabs,
     forgetUnsavedEdits,
