@@ -25,7 +25,7 @@ env:
   # "[probe]" in the message of the pushed commit: only these tests, on iOS 27.
   NAMAT_ONLY: >-
     ${{ contains(github.event.head_commit.message, '[probe]') &&
-    'NamatUITests/DocumentTests/testOpenThroughThePickerSaveIntoTheSameFileAndReopenAfterARestart NamatUITests/DocumentTests/testSentFromAnotherAppTenColdStarts NamatUITests/RealPageTests' || '' }}
+    'NamatUITests/RealPageTests' || '' }}
 
 jobs:
   build:

@@ -21,8 +21,11 @@ finish() {
   kill "$sampler" 2>/dev/null || true
   cat "$out"/ui*.log > "$out/all.log" 2>/dev/null
   python3 mobile/ios/tests/memory.py "$out/all.log" "$out/memory.log" | tee -a "$out/ui.log"
-  xcrun simctl spawn "$udid" log show --style compact --last 40m --predicate 'process == "App"' 2>/dev/null |
-    grep -E "Namat:" | tail -300 > "$out/app-system.log" || true
+  xcrun simctl spawn "$udid" log show --style compact --info --last 60m --predicate 'eventMessage CONTAINS "Namat:"' 2>/dev/null |
+    tail -300 > "$out/app-system.log" || true
+  # A crash of the app must not pass for a fault of the test.
+  find "$HOME/Library/Logs/DiagnosticReports" -name 'App-*' -newer "$apps/real/App.app" 2>/dev/null |
+    while read -r report; do cp "$report" "$out/"; echo "NAMAT-RESULT the app crashed: $(basename "$report")"; done | tee -a "$out/ui.log"
   xcrun simctl shutdown "$udid" || true
 }
 trap finish EXIT

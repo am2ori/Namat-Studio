@@ -168,7 +168,19 @@ class NamatTestCase: XCTestCase {
         let file = cell((name as NSString).deletingPathExtension)
         browseToDevice(until: file)
         XCTAssertTrue(file.waitForExistence(timeout: 30), "The picker does not show \(name)")
+        // The list of the picker still moves for a moment after it appears, and a tap then is lost.
+        var last = CGRect.null
+        let still = expectation(for: NSPredicate { _, _ in
+            defer { last = file.frame }
+            return file.exists && file.frame == last && file.isHittable
+        }, evaluatedWith: nil)
+        wait(for: [still], timeout: 30)
         file.tap()
+        // A lost tap leaves the picker open. It is tapped once more, and the log says that it was needed.
+        if !several && !file.waitForNonExistence(timeout: 10) {
+            print("NAMAT-RESULT \(self.name): the first tap on \(name) was lost, tapped again")
+            file.tap()
+        }
         let confirm = app.buttons.matching(NSPredicate(format: "label == 'Open' OR label == 'فتح'")).firstMatch
         if several {
             XCTAssertTrue(confirm.waitForExistence(timeout: 10), "No 'Open' in the picker for several files")
