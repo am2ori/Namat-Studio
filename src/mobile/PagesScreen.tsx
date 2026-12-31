@@ -122,7 +122,7 @@ export function PagesScreen({
   const one = chosen.length === 1 ? chosen[0] : null;
   const merge = async () => {
     try {
-      const picked = await getPlatform().openFiles();
+      const picked = await getPlatform().openFiles({ several: true });
       // Without a picker of its own (only the development server) the field beside the button is used.
       if (picked === 'unsupported' || picked.length === 0) return;
       await pageOps.handleMergeFiles(picked.map((f) => new File([f.bytes], f.name)));
