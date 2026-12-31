@@ -1,0 +1,25 @@
+name: Have published versions at hand
+description: Keeps the files the tests install from run to run, so that testing does not add to the download counts
+inputs:
+  versions:
+    description: Separated by spaces or commas; `latest` is what people have before they get this build
+    default: latest
+runs:
+  using: composite
+  steps:
+    - id: which
+      shell: bash
+      env:
+        VERSIONS: ${{ inputs.versions }}
+      run: node scripts/published-release.mjs versions $VERSIONS >> "$GITHUB_OUTPUT"
+    # The release workflow fills this on a Linux machine, for every system.
+    - uses: actions/cache@v4
+      with:
+        path: published-files/${{ runner.os }}
+        key: published-${{ runner.os }}-v${{ steps.which.outputs.versions }}
+        enableCrossOsArchive: true
+    - shell: bash
+      env:
+        VERSIONS: ${{ steps.which.outputs.versions }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: node scripts/published-release.mjs get $VERSIONS

@@ -15,7 +15,7 @@ src/generated/
 *.exe
 
 # Copies of published versions for the update tests (scripts/published-release.mjs)
-published-files/
+/published-files/
 
 # Environment & local secrets
 .env
