@@ -5,16 +5,16 @@ decisions, the store rules (section 4) and what a phase must prove (section 2). 
 
 ## Where things are
 
-| Path | What | Who changes it |
-| --- | --- | --- |
-| `src/platform/nativeDocument.ts` | The agreement between page and native code about files. Read its first comment | The lead. Needs a change? Say so in your hand-over, with the reason; do not change it yourself |
-| `src/platform/mobileNative.ts` | `PlatformAdapter` on top of that agreement, chosen in `src/platform/index.ts` when `__MOBILE__` is true and the native part is there | Android part |
-| `src/mobile/` | Start and interface of the phone apps | Interface part |
-| `mobile/web/`, `vite.mobile.config.ts` | Page and build of the phone apps: `npm run build:mobile` writes `dist-mobile/` | Interface part |
-| `mobile/android/`, `mobile/plugins/document/android/`, `.github/workflows/mobile-android.yml` | Android app | Android part |
-| `mobile/ios/`, `mobile/plugins/document/ios/`, `mobile/plugins/document/Package.swift`, `.github/workflows/mobile-ios.yml` | iPhone and iPad app | iPhone part |
-| `src/components/`, `src/hooks/`, `src/services/`, `src/state/` | Shared with the desktop and the web app | Anybody, in small steps that leave the desktop as it is |
-| `mobile/package.json` and its lock file | Libraries of the native apps | Anybody, one library at a time, each with a reason in the commit |
+| Path                                                                                                                       | What                                                                                                                                 | Who changes it                                                                                 |
+| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `src/platform/nativeDocument.ts`                                                                                           | The agreement between page and native code about files. Read its first comment                                                       | The lead. Needs a change? Say so in your hand-over, with the reason; do not change it yourself |
+| `src/platform/mobileNative.ts`                                                                                             | `PlatformAdapter` on top of that agreement, chosen in `src/platform/index.ts` when `__MOBILE__` is true and the native part is there | Android part                                                                                   |
+| `src/mobile/`                                                                                                              | Start and interface of the phone apps                                                                                                | Interface part                                                                                 |
+| `mobile/web/`, `vite.mobile.config.ts`                                                                                     | Page and build of the phone apps: `npm run build:mobile` writes `dist-mobile/`                                                       | Interface part                                                                                 |
+| `mobile/android/`, `mobile/plugins/document/android/`, `.github/workflows/mobile-android.yml`                              | Android app                                                                                                                          | Android part                                                                                   |
+| `mobile/ios/`, `mobile/plugins/document/ios/`, `mobile/plugins/document/Package.swift`, `.github/workflows/mobile-ios.yml` | iPhone and iPad app                                                                                                                  | iPhone part                                                                                    |
+| `src/components/`, `src/hooks/`, `src/services/`, `src/state/`                                                             | Shared with the desktop and the web app                                                                                              | Anybody, in small steps that leave the desktop as it is                                        |
+| `mobile/package.json` and its lock file                                                                                    | Libraries of the native apps                                                                                                         | Anybody, one library at a time, each with a reason in the commit                               |
 
 `__MOBILE__` is a constant of the build. Code behind `if (!__MOBILE__)` is not in the phone apps at all; that is how
 everything about other systems, installing the web app and updating itself stays out. In the browser
