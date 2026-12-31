@@ -9,6 +9,7 @@ import java.util.concurrent.ConcurrentHashMap
 class Stages(private val folder: File) {
 
     private val sizes = ConcurrentHashMap<String, Long>()
+    private val begun = ConcurrentHashMap<String, Long>()
 
     fun begin(size: Long): String {
         folder.made()
@@ -17,6 +18,7 @@ class Stages(private val folder: File) {
         val stage = UUID.randomUUID().toString()
         File(folder, stage).createNewFile()
         sizes[stage] = size
+        begun[stage] = System.currentTimeMillis()
         return stage
     }
 
@@ -24,6 +26,9 @@ class Stages(private val folder: File) {
         val file = existing(stage)
         FileOutputStream(file, true).use { it.write(bytes) }
     }
+
+    /** How long ago the stage was begun, for the log. */
+    fun age(stage: String): Long? = begun[stage]?.let { System.currentTimeMillis() - it }
 
     /** The complete content of a stage. */
     fun complete(stage: String): File {
@@ -45,6 +50,7 @@ class Stages(private val folder: File) {
         if (!STAGE_ID.matches(stage)) return
         File(folder, stage).delete()
         sizes.remove(stage)
+        begun.remove(stage)
     }
 
     /** Stages that no call can use any more. `keep` are those a dialog of the system still waits for. */
