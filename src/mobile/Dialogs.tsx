@@ -110,7 +110,7 @@ export function PasswordDialog({ session }: { session: DocumentSession }) {
       title={ar ? 'هذا الملف محمي بكلمة مرور' : 'This PDF has a password'}
       onCancel={session.cancelPasswordPrompt}
     >
-      <p dir="auto" className="font-bold break-words">
+      <p dir="auto" className="w-fit max-w-full font-bold break-words">
         {prompt.fileName}
       </p>
       <form
