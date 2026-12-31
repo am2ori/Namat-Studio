@@ -11,6 +11,7 @@ final class DocumentTests: NamatTestCase {
         XCTAssertEqual(value("canOverwrite", in: picked), "true", picked)
         XCTAssertEqual(value("isLasting", in: picked), "true", picked)
         XCTAssertEqual(value("sha", in: picked), "ok", picked)
+        XCTAssertTrue(line("coming fixture.pdf").exists, "The page was not told that the file is on its way")
 
         press("save into")
         let saving = waitFor("saving ")

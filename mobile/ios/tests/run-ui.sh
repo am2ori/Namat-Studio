@@ -8,7 +8,9 @@ device="$1"; ios="$2"; apps="$3"; out="$4"
 mkdir -p "$out"
 # The keyboard on the screen, as on a phone.
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-udid=$(mobile/ios/scripts/simulator.sh "namat-$ios-$RANDOM" "$device" "$ios") || exit 1
+# NAMAT_UDID: a simulator that was made and started earlier.
+udid="${NAMAT_UDID:-}"
+[ -n "$udid" ] || udid=$(mobile/ios/scripts/simulator.sh "namat-$ios-$RANDOM" "$device" "$ios") || exit 1
 
 # Twice a second the memory of the app and of the web view's page process, in kilobytes.
 ( while true; do

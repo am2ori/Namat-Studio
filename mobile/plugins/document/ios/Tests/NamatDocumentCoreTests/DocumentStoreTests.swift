@@ -14,6 +14,20 @@ final class DocumentStoreTests: FolderTestCase {
         XCTAssertEqual(try text(original), "%PDF one")
     }
 
+    func testTheNameIsSaidBeforeTheFileIsReadAlsoWhenItCannotBe() throws {
+        var order: [String] = []
+        let store = DocumentStore(files: files)
+        let info = try store.open(try makeFile("a.pdf", "x"), inPlace: true) { name in
+            let copies = (try? FileManager.default.contentsOfDirectory(atPath: self.files.open.path)) ?? []
+            order.append("coming \(name), copies \(copies.count)")
+        }
+        order.append("answer \(info.name)")
+        XCTAssertEqual(order, ["coming a.pdf, copies 0", "answer a.pdf"])
+        order = []
+        XCTAssertThrowsError(try store.open(outside.appendingPathComponent("no.pdf"), inPlace: true) { order.append($0) })
+        XCTAssertEqual(order, ["no.pdf"])
+    }
+
     func testAFileThatIsNotThereIsUnreadable() {
         assertCode(.unreadable) {
             _ = try DocumentStore(files: files).open(outside.appendingPathComponent("no.pdf"), inPlace: true)

@@ -43,7 +43,8 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
                     var first: DocumentError?
                     for url in urls {
                         do {
-                            opened.append(try self.documents.store.open(url, inPlace: true, arrived: true))
+                            opened.append(try self.documents.store.open(url, inPlace: true, arrived: true,
+                                                                        coming: self.documents.announce))
                         } catch {
                             first = first ?? DocumentError.from(error)
                             failed.append(url.lastPathComponent)

@@ -15,32 +15,56 @@ enum Fixtures {
         write("second.pdf", pdf("Second fixture"), in: folder)
     }
 
+    /// Like a scan: 30 pages, each with a picture of its own of random bytes, so that all of the file is real content
+    /// that a reader opens page by page. The table of positions is made for it.
     static func large(megabytes: Int) -> Data {
-        let small = pdf("Large fixture")
-        // The bulk is the content of an object that nothing refers to, just before the table of positions: the parts
-        // keep their places, and a reader never opens it. (A long comment there had to be read through by PDF.js.)
-        // Every 4 KB carry their own number, so that a piece in the wrong place is seen.
-        guard let table = small.range(of: Data("\nxref".utf8), options: .backwards)?.lowerBound,
-              let start = small.range(of: Data("startxref".utf8), options: .backwards)?.lowerBound else {
-            fatalError("The system writes PDF files without a table of positions")
+        let pages = 30
+        let side = Int((Double(megabytes << 20) / Double(pages * 3)).squareRoot())
+        var data = Data()
+        data.reserveCapacity((megabytes + 1) << 20)
+        var positions: [Int] = []
+        func add(_ text: String) { data.append(Data(text.utf8)) }
+        func object(_ body: () -> Void) {
+            positions.append(data.count)
+            add("\(positions.count) 0 obj\n")
+            body()
+            add("\nendobj\n")
         }
-        var data = small.subdata(in: small.startIndex..<table)
-        data.append(Data("\n999 0 obj\n<< /Length \(megabytes << 20) >>\nstream\n".utf8))
-        var block = [UInt8](repeating: UInt8(ascii: "x"), count: 1 << 20)
-        for megabyte in 0..<megabytes {
-            for page in 0..<256 {
-                var number = UInt32(megabyte * 256 + page)
-                for at in 0..<8 {
-                    block[page * 4096 + at] = UInt8(ascii: "0") + UInt8(number % 10)
-                    number /= 10
-                }
+        func stream(_ about: String, _ content: Data) {
+            add("<< \(about) /Length \(content.count) >>\nstream\n")
+            data.append(content)
+            add("\nendstream")
+        }
+        add("%PDF-1.4\n")
+        object { add("<< /Type /Catalog /Pages 2 0 R >>") }
+        // Objects 3, 4 and 5 are the first page, what it draws and its picture; three more for each page after it.
+        object {
+            add("<< /Type /Pages /Count \(pages) /Kids [\((0..<pages).map { "\(3 + 3 * $0) 0 R" }.joined(separator: " "))] >>")
+        }
+        var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+        var pixels = [UInt64](repeating: 0, count: (side * side * 3 + 7) / 8)
+        for page in 0..<pages {
+            let first = 3 + 3 * page
+            object {
+                add("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Contents \(first + 1) 0 R "
+                    + "/Resources << /XObject << /Im0 \(first + 2) 0 R >> >> >>")
             }
-            data.append(contentsOf: block)
+            object { stream("", Data("q 300 0 0 400 0 0 cm /Im0 Do Q".utf8)) }
+            for index in pixels.indices {
+                state ^= state << 13
+                state ^= state >> 7
+                state ^= state << 17
+                pixels[index] = state
+            }
+            object {
+                stream("/Type /XObject /Subtype /Image /Width \(side) /Height \(side) /ColorSpace /DeviceRGB "
+                       + "/BitsPerComponent 8", pixels.withUnsafeBytes { Data($0.prefix(side * side * 3)) })
+            }
         }
-        data.append(Data("\nendstream\nendobj".utf8))
-        let position = data.count + 1
-        data.append(small.subdata(in: table..<start))
-        data.append(Data("startxref\n\(position)\n%%EOF\n".utf8))
+        let table = data.count
+        add("xref\n0 \(positions.count + 1)\n0000000000 65535 f \n")
+        for position in positions { add(String(format: "%010d 00000 n \n", position)) }
+        add("trailer\n<< /Size \(positions.count + 1) /Root 1 0 R >>\nstartxref\n\(table)\n%%EOF\n")
         return data
     }
 

@@ -299,6 +299,7 @@ for (const type of ['pointerdown', 'pointerup']) {
 }
 
 (async () => {
+  await native.addListener('documentComing', ({ name }) => log(`coming ${name}`));
   await native.addListener('documentsArrived', (batch) =>
     arrived('sent', batch).catch((error) => log(`sent rejected code=${error.code} ${error.message}`)));
   log(`loaded ${Math.random().toString(36).slice(2, 8)}`);

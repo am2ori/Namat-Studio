@@ -59,7 +59,8 @@ public final class NamatDocuments {
             var batch = Arrivals<DocumentInfo>.Batch()
             for item in items {
                 do {
-                    batch.documents.append(try self.store.open(item.url, inPlace: item.inPlace, arrived: true))
+                    batch.documents.append(try self.store.open(item.url, inPlace: item.inPlace, arrived: true,
+                                                              coming: self.announce))
                 } catch {
                     NSLog("Namat: a file that was sent to the app cannot be read: \(error)")
                     batch.failed.append(item.url.lastPathComponent)
@@ -71,6 +72,14 @@ public final class NamatDocuments {
                 TestHooks.log("read \(batch.documents.count) file(s), failed \(batch.failed.count), listening: \(listening)")
                 if let now = self.arrivals.add(batch, listening: listening) { self.plugin?.deliver(now) }
             }
+        }
+    }
+
+    /// "documentComing", for a page that listens. It goes through the main thread before the answer does.
+    func announce(_ name: String) {
+        DispatchQueue.main.async {
+            TestHooks.log("coming: a file")
+            self.plugin?.notifyListeners("documentComing", data: ["name": name])
         }
     }
 

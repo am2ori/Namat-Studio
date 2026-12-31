@@ -122,6 +122,10 @@ final class RealPageTests: NamatTestCase {
         return seconds
     }
 
+    private func mark(_ phase: String) {
+        print("NAMAT-MARK \(phase) \(Int(Date().timeIntervalSince1970))")
+    }
+
     /// Unsaved work outlives the web view's storage being emptied, and is what "save" then writes.
     func testUnsavedWorkSurvivesAnEmptiedWebStorage() {
         resetFiles()
@@ -173,6 +177,14 @@ final class RealPageTests: NamatTestCase {
         app.launch()
         button(["Open a file", "فتح ملف"]).tap()
         pickTheFile("large.pdf")
+        let picked = Date()
+        let chip = app.buttons.matching(NSPredicate(format: "label CONTAINS '1 / 30'")).firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 240), "The large file did not open")
+        print("NAMAT-RESULT 150 MB: the page showed \(String(format: "%.1f", Date().timeIntervalSince(picked))) s after the file was picked")
+        // Ten seconds with the file open, for the memory notes of the machine.
+        mark("large-open")
+        _ = app.buttons["never"].waitForExistence(timeout: 10)
+        mark("done")
         addTheDate()
         let seconds = secondsUntilKept("a file of 150 MB") {
             self.draftFolders.contains { folder in
