@@ -36,6 +36,8 @@ export async function installNative(page) {
     missing: new Set(),
     /** method -> error code, or 'cancelled' / 'not-writable'. Used until removed. */
     faults: {},
+    /** method -> a promise: the answer waits for it, as a slow cloud does. */
+    holds: {},
     /** A document sent to the app while it runs. */
     async send(files, failed = []) {
       const arrived = { documents: files.map((f) => handOver(keep(f))), failed };
@@ -127,7 +129,8 @@ export async function installNative(page) {
       contentType: 'application/octet-stream',
     })
   );
-  await page.exposeFunction('__phone', (method, options) => {
+  await page.exposeFunction('__phone', async (method, options) => {
+    await phone.holds[method];
     const fault = phone.faults[method];
     if (fault === 'cancelled' || fault === 'not-writable') return { answer: { status: fault } };
     if (fault) return { error: fault };

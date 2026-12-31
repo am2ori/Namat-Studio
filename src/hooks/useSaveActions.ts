@@ -97,18 +97,29 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
       return await action();
     } catch (err) {
       console.error(`${onError.log} error:`, err);
-      const isFull = (err as { code?: unknown } | null)?.code === 'NO_SPACE';
-      const message = isFull
-        ? lang === 'ar'
-          ? 'مساحة التخزين ممتلئة، لم يُحفظ شيء والملف الأصلي كما هو'
-          : 'The storage is full. Nothing was saved and your original file is untouched'
-        : err instanceof InvalidPdfOutputError
+      const code = (err as { code?: unknown } | null)?.code;
+      // The app that keeps the document has taken it and not confirmed it yet: it may still arrive, so this is no
+      // failure, and nothing is marked as saved.
+      if (code === 'UNCONFIRMED') {
+        showToast(
+          lang === 'ar'
+            ? 'لم يتأكد الحفظ بعد. تعديلاتك محفوظة هنا.'
+            : 'Not confirmed yet. Your changes are kept here.'
+        );
+        return null;
+      }
+      const message =
+        code === 'NO_SPACE'
           ? lang === 'ar'
-            ? 'تعذّر إنشاء ملف PDF سليم، لم يتم حفظ أي شيء والملف الأصلي كما هو'
-            : 'Could not build a valid PDF. Nothing was saved and your original file is untouched'
-          : lang === 'ar'
-            ? onError.ar
-            : onError.en;
+            ? 'مساحة التخزين ممتلئة، لم يُحفظ شيء والملف الأصلي كما هو'
+            : 'The storage is full. Nothing was saved and your original file is untouched'
+          : err instanceof InvalidPdfOutputError
+            ? lang === 'ar'
+              ? 'تعذّر إنشاء ملف PDF سليم، لم يتم حفظ أي شيء والملف الأصلي كما هو'
+              : 'Could not build a valid PDF. Nothing was saved and your original file is untouched'
+            : lang === 'ar'
+              ? onError.ar
+              : onError.en;
       showToast(message, 'problem');
       return null;
     } finally {
