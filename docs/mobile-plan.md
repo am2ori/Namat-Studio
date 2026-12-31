@@ -84,7 +84,7 @@ only reached by pushing a row sideways. So this is a design of its own, on the s
 | Apple privacy manifest, Capacitor is on [the list](https://developer.apple.com/support/third-party-SDK-requirements/); scene life cycle; launch screen | – | Phase 2. Gate |
 | Google: target API, App Bundle, 64 bit, [16 KB pages](https://developer.android.com/guide/practices/page-sizes), edge to edge | – | Phase 2. Gate |
 | Google Data safety, Apple App Privacy: must match what the app does | Nothing is sent | Traffic of the finished app recorded in phase 5: none |
-| Encryption ([Apple](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption)): PDF passwords use AES of our own library | – | France needs a declaration, so the first version leaves France out. Questions answered truthfully |
+| Encryption ([Apple](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption)): PDF passwords use AES of our own library | – | France needs a declaration, so the first version leaves France out. Questions answered truthfully. US rules: public source code with standard encryption needs no notice ([15 CFR 742.15(b)](https://www.ecfr.gov/current/title-15/section-742.15)), so the repository stays public; the finished app is checked again in phase 6 |
 | False or unprovable claims | "Official stamps" | "Ready stamps", no emblems of authorities; signature is called a drawn signature, never "certified"; whiteout is called covering, never removing |
 | Names, pictures and fonts of others | Fonts are OFL, libraries MIT, ISC, Apache | List of licences inside the app; own sample documents with invented people; own icon |
 | Apple 3.1.1: payment outside the store | None | No donation or purchase link, also not on the page the About dialog leads to |
@@ -175,10 +175,12 @@ One session leads, the others build. Builders run on Sonnet.
 
 Answers about the owner and the accounts are never written here: this repository is public.
 
-1. When the Google Play account was opened: decides whether the closed test of phase 7 is needed, or a company account.
-   And whether there ever was access to another Play account (section 7).
+1. Google Play: settled, a new **organisation** account, so the closed test of phase 7 is not demanded; a smaller one is
+   done all the same. Needs, in this order: a D-U-N-S number, a verified website of the organisation, its registration
+   document and the ID of somebody who represents it, the same name and address letter by letter in all of them. Address,
+   phone and e-mail become public. The seller differs from the one at Apple: the privacy page names both.
 2. Support address shown to the public. **Without it neither store accepts the app.**
-3. Domain for the privacy and support pages.
+3. Address of the product's page: the privacy and support pages become part of it, in both languages.
 4. An iPhone, better also an iPad, for the real test. Android is there.
-5. People for the test, only if point 1 asks for it.
+5. Five to ten people for the smaller test.
 6. Later, step by step with instructions: App Store Connect key, Google service account, signing keys as GitHub secrets.
