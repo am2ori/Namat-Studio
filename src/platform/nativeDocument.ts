@@ -48,8 +48,11 @@ export type NativeDocumentErrorCode =
   'NO_SPACE' | 'NO_ACCESS' | 'UNREADABLE' | 'UNKNOWN_STAGE' | 'NO_PRINTER' | 'FAILED';
 
 export interface NativeDocumentPlugin {
-  /** The system's own picker, PDF files only. Empty when the user went back. */
-  pick(options: { multiple: boolean }): Promise<{ documents: NativeDocument[] }>;
+  /**
+   * The system's own picker, PDF files only. Empty when the user went back. `failed` has the names of chosen files that
+   * cannot be read; when that is all of them, the promise is rejected with `UNREADABLE`.
+   */
+  pick(options: { multiple: boolean }): Promise<{ documents: NativeDocument[]; failed: string[] }>;
 
   /**
    * One picture, from the picture picker of the system: no permission, and never `<input type="file">`, which offers the
@@ -116,6 +119,13 @@ export interface NativeDocumentPlugin {
   keepDraft(options: { stage: string; id: string; meta: string }): Promise<void>;
   drafts(): Promise<{ drafts: NativeDraft[] }>;
   dropDrafts(options: { ids: string[] }): Promise<void>;
+
+  /**
+   * Small things that must outlive the web view's own storage, which the system may empty: signatures, settings. Text of
+   * at most 1 MB for each key, in the app's own files, left out of the device's backup. `null` removes it.
+   */
+  keep(options: { key: string; value: string | null }): Promise<void>;
+  kept(options: { key: string }): Promise<{ value: string | null }>;
 
   /** Opens a web page or mail address outside the app. */
   openExternal(options: { url: string }): Promise<void>;
