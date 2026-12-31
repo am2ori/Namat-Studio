@@ -8,6 +8,7 @@ import android.view.KeyEvent
 import android.webkit.WebView
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -125,16 +126,33 @@ class Phone {
      */
     fun choose(name: String, place: String = "Downloads") {
         // A wide screen shows the menu all the time.
-        device.wait(Until.findObject(By.desc("Show roots")), 5_000)?.click()
-        find(pickerWindow().text(place), "$place in the picker's menu").click()
-        find(pickerWindow().text(name), "$name in $place").click()
+        if (device.wait(Until.hasObject(By.desc("Show roots")), 5_000)) tap(By.desc("Show roots"), "the picker's menu")
+        tap(pickerWindow().text(place), "$place in the picker's menu")
+        // A tap while the list still moves does nothing: tap again until the picker is gone.
+        until("the picker closes with $name") {
+            tap(pickerWindow().text(name), "$name in $place")
+            device.wait(Until.gone(pickerWindow()), 5_000)
+        }
+    }
+
+    /** Taps, finding the thing again when the screen was drawn anew in between. */
+    fun tap(selector: androidx.test.uiautomator.BySelector, what: String) {
+        repeat(5) {
+            try {
+                find(selector, what).click()
+                return
+            } catch (redrawn: StaleObjectException) {
+                device.waitForIdle()
+            }
+        }
+        find(selector, what).click()
     }
 
     /** Accepts the system's "save here" dialog, under another name when one is given. */
     fun savePicker(name: String? = null) {
         assertTrue("the system's save dialog did not open", device.wait(Until.hasObject(pickerWindow()), LONG))
         if (name != null) find(pickerWindow().clazz("android.widget.EditText"), "the name box").text = name
-        find(pickerWindow().text(Pattern.compile("(?i)save")), "the Save button").click()
+        tap(pickerWindow().text(Pattern.compile("(?i)save")), "the Save button")
     }
 
     fun openFromDownloads(name: String, place: String = "Downloads") {

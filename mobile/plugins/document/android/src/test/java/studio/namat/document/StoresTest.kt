@@ -90,17 +90,37 @@ class StoresTest {
         assertEquals("gone", releasable(held.take(112) + "gone", known, limit = 128).first())
     }
 
+    private fun document(ref: String) = JSONObject().put("ref", ref).put("copy", "${ref}_1")
+
     @Test
-    fun whatWaitsIsGivenOutOnce() {
+    fun whatWaitsIsGivenOnceToAPageAndAgainToTheNextUntilItWasRead() {
         val file = File(folder.root, "waiting.json")
-        Waiting(file).add(listOf(JSONObject().put("ref", "a")), listOf("broken.pdf"))
-        Waiting(file).add(listOf(JSONObject().put("ref", "b")), emptyList())
+        Waiting(file).add(listOf(document("a")), listOf("broken.pdf"))
+        Waiting(file).add(listOf(document("b")))
 
-        val (documents, failed) = Waiting(file).take()
+        val page = Waiting(file)
+        val (documents, failed) = page.take()
+        assertEquals(listOf("a", "b"), documents.map { it.getString("ref") })
+        assertEquals(listOf("broken.pdf"), failed)
+        assertTrue(page.take().first.isEmpty())
 
-        assertEquals(2, documents.length())
-        assertEquals("broken.pdf", failed.getString(0))
-        assertEquals(0, Waiting(file).take().first.length())
+        page.taken("a")
+        assertEquals(setOf("b_1"), page.copies())
+        // the page died before it read "b": the next one gets it
+        assertEquals(listOf("b"), Waiting(file).take().first.map { it.getString("ref") })
+        // and one that ended two pages is not offered a third time
+        assertTrue(Waiting(file).take().first.isEmpty())
+        assertTrue(Waiting(file).copies().isEmpty())
+    }
+
+    @Test
+    fun whatWentToThePageAtOnceIsNotGivenToItAgain() {
+        val waiting = Waiting(File(folder.root, "waiting.json"))
+        waiting.add(listOf(document("a")))
+        waiting.gave(listOf(document("a")))
+
+        assertTrue(waiting.take().first.isEmpty())
+        assertEquals(setOf("a_1"), waiting.copies())
     }
 
     @Test

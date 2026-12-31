@@ -46,14 +46,6 @@ class NamatDocumentPlugin : Plugin() {
 
     private val work = Executors.newSingleThreadExecutor()
 
-    /** The process drawing the page ended: nobody hears events any more, until a new page asks. */
-    @Volatile
-    private var pageGone = false
-
-    fun pageGone() {
-        pageGone = true
-    }
-
     private lateinit var own: File
     private lateinit var copies: File
     private lateinit var shares: File
@@ -85,8 +77,7 @@ class NamatDocumentPlugin : Plugin() {
             android.util.Log.e(TAG, "Could not finish an interrupted save", error)
         }
         // Copies of the last run that nobody will read; those still waiting for the page stay.
-        val (documents, _) = waiting.peek()
-        val wanted = (0 until documents.length()).map { documents.getJSONObject(it).getString("copy") }.toSet()
+        val wanted = waiting.copies()
         copies.listFiles()?.forEach { if (it.name !in wanted) it.delete() }
         stages.clearLeftOvers(setOfNotNull(pending()?.optString("stage")), DAY)
         shares.listFiles()?.forEach {
@@ -170,13 +161,17 @@ class NamatDocumentPlugin : Plugin() {
         }
     }
 
-    /** Gives the documents to the page, or keeps them until it asks. */
+    /**
+     * Gives the documents to the page, or keeps them until it asks. Either way they are written down first: the page
+     * may be dying at this very moment, and then the next one asks for them.
+     */
     private fun deliver(documents: List<JSONObject>, failed: List<String>) {
         if (documents.isEmpty() && failed.isEmpty()) return
-        if (!pageGone && hasListeners(ARRIVED)) {
+        val listening = hasListeners(ARRIVED)
+        waiting.add(documents, if (listening) emptyList() else failed)
+        if (listening) {
+            waiting.gave(documents)
             notifyListeners(ARRIVED, arrival(documents, failed))
-        } else {
-            waiting.add(documents, failed)
         }
     }
 
@@ -322,14 +317,7 @@ class NamatDocumentPlugin : Plugin() {
     @PluginMethod
     fun takeWaiting(call: PluginCall) = background(call) {
         val (documents, failed) = waiting.take()
-        val list = JSArray()
-        for (i in 0 until documents.length()) {
-            val document = documents.getJSONObject(i)
-            if (File(copies, document.getString("copy")).isFile) list.put(forPage(document))
-        }
-        val names = JSArray()
-        for (i in 0 until failed.length()) names.put(failed.getString(i))
-        call.resolve(JSObject().put("documents", list).put("failed", names))
+        call.resolve(arrival(documents.filter { File(copies, it.getString("copy")).isFile }, failed))
     }
 
     @PluginMethod
@@ -373,7 +361,9 @@ class NamatDocumentPlugin : Plugin() {
 
     @PluginMethod
     fun release(call: PluginCall) = background(call) {
-        val prefix = required(call, "ref") + "_"
+        val ref = required(call, "ref")
+        waiting.taken(ref)
+        val prefix = ref + "_"
         copies.listFiles()?.filter { it.name.startsWith(prefix) }?.forEach { it.delete() }
         call.resolve()
     }

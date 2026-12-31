@@ -222,6 +222,18 @@ describe('opening', () => {
     expect(fake.copies.size).toBe(0);
   });
 
+  it('does not release the copy of a document that is still queued', async () => {
+    fake.add('a', 'a.pdf', bytesOf(5));
+    const got: OpenedFile[] = [];
+    platform.onExternalFileOpen((file) => void got.push(file));
+    await vi.waitFor(() => expect(fake.log).toContain('takeWaiting'));
+
+    fake.arrive([fake.describeDocument('a'), fake.describeDocument('a')]);
+
+    await vi.waitFor(() => expect(got).toHaveLength(2));
+    expect(fake.copies.size).toBe(0);
+  });
+
   it('gives each document that arrived once, waiting ones and later ones', async () => {
     fake.add('a', 'a.pdf', bytesOf(5, 1));
     fake.add('b', 'b.pdf', bytesOf(5, 2));

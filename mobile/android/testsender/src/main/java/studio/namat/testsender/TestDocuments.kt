@@ -23,7 +23,7 @@ import java.io.RandomAccessFile
  * - `readonly.pdf`: says it cannot be written.
  * - `refusing.pdf`: says it can, and refuses when somebody tries.
  * - `once.pdf`: can be read once; after that the permission is gone.
- * - `slow.pdf`: the first write stops after a few bytes for a long time.
+ * - `slow.pdf`: the first write stops after a few bytes for a while, then fails.
  *
  * Their content is kept in this app's external folder, where the test reads it.
  */
@@ -99,7 +99,7 @@ class TestDocuments : DocumentsProvider() {
                 content.seek(offset)
                 content.write(data, 0, minOf(size, 100))
                 content.fd.sync()
-                Thread.sleep(120_000)
+                Thread.sleep(15_000)
                 throw ErrnoException("write", OsConstants.EIO)
             }
 

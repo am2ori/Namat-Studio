@@ -157,7 +157,8 @@ class DocumentsTest {
         }
 
         phone.shell("am force-stop $APP")
-        assertTrue(phone.processOf(APP).isEmpty())
+        // the write it is stuck in has to come back before the system can finish ending it
+        phone.until("the app's process is gone") { phone.processOf(APP).isEmpty() }
         phone.start()
 
         phone.until("the original is back") { phone.ofSender("slow.pdf").contentEquals(phone.sample) }

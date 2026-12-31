@@ -64,20 +64,26 @@ export class MobileNativePlatform implements PlatformAdapter {
     reopenFile: async (ref) => {
       const answer = await this.native.reopen({ ref });
       if (answer.status === 'missing') return 'missing';
+      this.hold(answer.document);
       return this.read(answer.document);
     },
     readAgain: async (ref) => {
       const answer = await this.native.reopen({ ref });
       if (answer.status === 'missing') throw new Error('The file cannot be reached any more');
+      this.hold(answer.document);
       return (await this.read(answer.document)).bytes;
     },
     forgetFiles: (refs) => this.native.forget({ refs }),
   };
 
-  /** Reads the copy the app made of a document, then lets the app delete it. */
+  /** A copy of `ref` will be read: it must not be released before that. */
+  private hold({ ref }: NativeDocument): void {
+    this.reading.set(ref, (this.reading.get(ref) ?? 0) + 1);
+  }
+
+  /** Reads the copy the app made of a document (held before with `hold`), then lets the app delete it. */
   private async read(document: NativeDocument): Promise<OpenedFile> {
     const { ref, name, size, url } = document;
-    this.reading.set(ref, (this.reading.get(ref) ?? 0) + 1);
     try {
       const response = await fetch(url);
       if (!response.ok) throw new Error(`Could not read “${name}” (${response.status})`);
@@ -94,6 +100,11 @@ export class MobileNativePlatform implements PlatformAdapter {
     }
   }
 
+  /** A save made a copy the page does not read. */
+  private async releaseUnused(ref: string): Promise<void> {
+    if (!this.reading.has(ref)) await this.release(ref);
+  }
+
   /** A copy that stays behind is deleted at the next start, so a failure here loses nothing. */
   private async release(ref: string): Promise<void> {
     await this.native
@@ -104,6 +115,7 @@ export class MobileNativePlatform implements PlatformAdapter {
   async openFiles(): Promise<OpenedFile[] | 'unsupported'> {
     const { documents } = await this.native.pick({ multiple: true });
     const opened: OpenedFile[] = [];
+    documents.forEach((document) => this.hold(document));
     for (const document of documents) {
       try {
         opened.push(await this.read(document));
@@ -136,7 +148,7 @@ export class MobileNativePlatform implements PlatformAdapter {
     return this.withStage(bytes, async (stage): Promise<SaveResult> => {
       const answer = await this.native.overwrite({ stage, ref });
       if (answer.status === 'not-writable') return { status: 'not-writable' };
-      await this.release(answer.document.ref);
+      await this.releaseUnused(answer.document.ref);
       return { status: 'saved', how: 'overwrite' };
     });
   }
@@ -148,7 +160,7 @@ export class MobileNativePlatform implements PlatformAdapter {
       const answer = await this.native.saveAs({ stage, name, mimeType });
       if (answer.status === 'cancelled') return { status: 'cancelled' };
       const { document } = answer;
-      await this.release(document.ref);
+      await this.releaseUnused(document.ref);
       return {
         status: 'saved',
         how: 'picker',
@@ -217,6 +229,7 @@ export class MobileNativePlatform implements PlatformAdapter {
   }
 
   private accept({ documents, failed }: Arrival): void {
+    documents.forEach((document) => this.hold(document));
     this.arrived.push(...documents);
     this.unreadable.push(...failed);
   }
