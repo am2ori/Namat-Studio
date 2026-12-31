@@ -58,6 +58,7 @@ class NamatDocumentPlugin : Plugin() {
     private val work = Executors.newSingleThreadExecutor()
     private val saver = Executors.newSingleThreadExecutor()
     private val coming = Coming()
+    private val waiter = Executors.newCachedThreadPool()
 
     private lateinit var own: File
     private lateinit var copies: Copies
@@ -201,10 +202,13 @@ class NamatDocumentPlugin : Plugin() {
         val name = Content.name(context, uri)
         val canWrite = Content.canWrite(context, uri)
         val known = registry.remember(uri.toString(), name, lasting)
-        val stream = context.contentResolver.openInputStream(uri)
-            ?: throw NamatException(Codes.UNREADABLE, "The provider gave no content")
-        val declared = runCatching { UriTarget(context, uri).size() }.getOrNull()
-        return stream.use { copyIn(it, declared, known.ref, name, canWrite, known.lasting) }
+        // A document being written is read when the writing has ended: half of it is no copy of it.
+        return saves.undisturbed(known.ref) {
+            val stream = context.contentResolver.openInputStream(uri)
+                ?: throw NamatException(Codes.UNREADABLE, "The provider gave no content")
+            val declared = runCatching { UriTarget(context, uri).size() }.getOrNull()
+            stream.use { copyIn(it, declared, known.ref, name, canWrite, known.lasting) }
+        }
     }
 
     /** Asks the system to keep letting us in after the app is closed, giving back old permissions when it is full. */
@@ -442,7 +446,20 @@ class NamatDocumentPlugin : Plugin() {
     }
 
     @PluginMethod
-    fun reopen(call: PluginCall) = background(call) {
+    fun reopen(call: PluginCall) {
+        val ref = call.getString("ref")
+        // Waited for on a thread of its own: other documents are not to wait for the save of this one.
+        if (ref != null && saves.atWork(ref)) {
+            waiter.execute {
+                saves.undisturbed(ref) {}
+                reopenNow(call)
+            }
+        } else {
+            reopenNow(call)
+        }
+    }
+
+    private fun reopenNow(call: PluginCall) = background(call) {
         val known = registry.byRef(required(call, "ref"))
         val document = known?.let {
             try {

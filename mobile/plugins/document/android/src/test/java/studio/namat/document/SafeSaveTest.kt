@@ -113,32 +113,57 @@ class SafeSaveTest {
     private fun content(bytes: ByteArray = new): File = folder.newFile().also { it.writeBytes(bytes) }
 
     /**
-     * The page's process is ended during a save: the app's next plugin looks for interrupted saves while the save it
-     * finds is still being written. It must leave that one alone.
+     * The page's process is ended during a save: the app's next plugin puts interrupted saves right while the save it
+     * finds is still being written. A real file, so that two writers stand at their own places in it as they would.
      */
     @Test
     fun aSaveStillBeingWrittenIsNotTakenForAnInterruptedOne() {
-        val writing = java.util.concurrent.CountDownLatch(1)
+        val document = folder.newFile().apply { writeBytes(old) }
+        val half = java.util.concurrent.CountDownLatch(1)
         val goOn = java.util.concurrent.CountDownLatch(1)
-        val document = FakeDocument(old)
-        val slow = object : Target by document {
+        val file = object : Target {
+            override fun openRead(): InputStream = document.inputStream()
+            override fun openWrite(): OutputStream = java.io.FileOutputStream(document)
+        }
+        // the save's first write of the document stops in its middle
+        val slow = object : Target by file {
+            private var writes = 0
             override fun openWrite(): OutputStream {
-                writing.countDown()
-                goOn.await()
-                return document.openWrite()
+                val out = file.openWrite()
+                if (writes++ > 0) return out
+                return object : java.io.FilterOutputStream(out) {
+                    override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                        out.write(bytes, offset, length / 2)
+                        half.countDown()
+                        goOn.await()
+                        out.write(bytes, offset + length / 2, length - length / 2)
+                    }
+                }
             }
         }
-        val content = folder.newFile().apply { writeBytes(new) }
-        val saving = kotlin.concurrent.thread { saves().replace("ref", "{}", slow, content) }
-        writing.await()
+        val content = content()
+        var failed: Throwable? = null
+        val saving = kotlin.concurrent.thread {
+            failed = runCatching { saves().replace("ref", "{}", slow, content) }.exceptionOrNull()
+        }
+        half.await()
 
-        val found = saves().pending()
+        // what reopens the document meanwhile is served when the save has ended
+        var reopened: ByteArray? = null
+        val reopening = kotlin.concurrent.thread { reopened = saves().undisturbed("ref") { document.readBytes() } }
+        assertTrue(saves().atWork("ref"))
+
+        val next = saves()
+        val recovered = next.pending().map { (journal, _) -> next.recover(journal, file) }
         goOn.countDown()
         saving.join()
+        reopening.join()
 
-        assertTrue("taken for interrupted: $found", found.isEmpty())
-        assertArrayEquals(new, document.content)
-        assertTrue(saves().pending().isEmpty())
+        assertArrayEquals("read while it was written", new, reopened)
+        assertEquals("recovery touched a save at work", emptyList<Recovery>(), recovered)
+        assertEquals("the save failed", null, failed)
+        assertArrayEquals(new, document.readBytes())
+        assertEquals(0, File(folder.root, "journals").listFiles()!!.size)
     }
 
     private fun saves() = SafeSave(File(folder.root, "journals"), patienceMillis = 200, firstPauseMillis = 1)

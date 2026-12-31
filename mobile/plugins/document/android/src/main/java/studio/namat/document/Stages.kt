@@ -45,6 +45,8 @@ class Stages(
         val since = System.currentTimeMillis() // a second writing is part of what the stage took
         try {
             link(copy, file)
+            // a linked file has the copy's age, and an old stage is thrown away at a start, also under a save at work
+            file.setLastModified(System.currentTimeMillis())
         } catch (refused: Exception) {
             if (size > free() - RESERVE) throw NamatException(Codes.NO_SPACE, "The storage is full")
             file.writeWhole { out -> copy.inputStream().use { it.copyTo(out) } }
