@@ -116,8 +116,14 @@ final class RealPageTests: NamatTestCase {
         button(["Done", "تم"]).tap()
         // Putting the app away makes the page send what waits.
         XCUIDevice.shared.press(.home)
+        let pressed = Date()
         let kept = expectation(for: NSPredicate { _, _ in self.draftHoldsTheWork() }, evaluatedWith: nil)
         wait(for: [kept], timeout: 60)
+        // A person who swipes the app away leaves it about five seconds. The expectation looks once a second, so
+        // the figure is at most a second and a little too high.
+        let seconds = Date().timeIntervalSince(pressed)
+        print("NAMAT-RESULT the draft was there \(String(format: "%.1f", seconds)) s after Home")
+        XCTAssertLessThan(seconds, 5, "A draft this late is lost when the app is swiped away")
         app.terminate()
 
         let storage = appData().appendingPathComponent("Library/WebKit/WebsiteData")
