@@ -166,20 +166,26 @@ def check_strings(resources):
     return faults
 
 
-def status_of(address):
-    """The code a plain visit of the page ends with, or why there was none."""
+def visit(address):
+    """How a plain visit of the page ends (the code, or why there was none) and the title of what came."""
     request = urllib.request.Request(address, headers={'User-Agent': 'store-gate'})
     try:
         with urllib.request.urlopen(request, timeout=30) as answer:
-            return answer.status
+            body = answer.read(200_000).decode('utf-8', 'replace')
+            title = re.search(r'<title[^>]*>(.*?)</title>', body, re.DOTALL)
+            return answer.status, title.group(1).strip() if title else ''
     except urllib.error.HTTPError as error:
-        return error.code
+        return error.code, ''
     except (urllib.error.URLError, TimeoutError) as error:
-        return str(getattr(error, 'reason', error))
+        return str(getattr(error, 'reason', error)), ''
 
 
-def check_pages(addresses, names, read, status=status_of):
-    """The privacy and support pages: the app leads to them and they answer."""
+# What the title of each page says. A site that answers every address with its home page would pass a status check.
+TITLES = {'privacy': ('Privacy', 'الخصوصية'), 'support': ('Support', 'الدعم')}
+
+
+def check_pages(addresses, names, read, fetch=visit):
+    """The privacy and support pages: the app leads to them and they are there."""
     faults = []
     ours = b''.join(read(n) for n in names
                     if n.startswith('base/assets/public/') and n.endswith('.js') and not LIBRARY_CHUNKS.search(n))
@@ -187,9 +193,12 @@ def check_pages(addresses, names, read, status=status_of):
         if site.encode() not in ours:
             faults.append(f'the app does not lead to {site}')
     for address in addresses:
-        answer = status(address)
+        answer, title = fetch(address)
+        words = TITLES[address.rstrip('/').rsplit('/', 1)[1]]
         if answer != 200:
             faults.append(f'no page at {address} ({answer})')
+        elif not any(word in title for word in words):
+            faults.append(f'no page at {address}: what answers is titled “{title}”')
     return faults
 
 

@@ -103,10 +103,14 @@ class GateTest(unittest.TestCase):
         def pages(status, files=files):
             return gate.check_pages(addresses, list(files), files.__getitem__, status)
 
-        self.assertEqual(pages(lambda _: 200), [])
-        self.one(pages(lambda a: 404 if 'support' in a else 200), 'no page at https://example.org/support/ (404)')
-        self.one(pages(lambda _: 'no such host'), 'no such host')
-        self.one(pages(lambda _: 200, {'base/assets/public/assets/index-1.js': b''}), 'does not lead')
+        def there(address):
+            return 200, 'Privacy | X' if 'privacy' in address else 'الدعم | X'
+
+        self.assertEqual(pages(there), [])
+        self.one(pages(lambda a: (404, '') if 'support' in a else there(a)), 'https://example.org/support/ (404)')
+        self.one(pages(lambda _: ('no such host', '')), 'no such host')
+        self.one(pages(lambda _: (200, 'The home page')), 'titled “The home page”')
+        self.one(pages(there, {'base/assets/public/assets/index-1.js': b''}), 'does not lead')
 
     def test_a_text_in_one_language(self):
         both = ''.join(f'  resource 0x7f string/{n}\n      () "a"\n      (ar) "b"\n' for n in gate.OWN_STRINGS)
