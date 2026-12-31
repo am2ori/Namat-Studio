@@ -131,6 +131,13 @@ export interface MobileShell {
   openExternal(url: string): Promise<void>;
   /** One picture from the system's picture picker, which needs no permission. `null` when the user went back. */
   pickImage(): Promise<{ bytes: Uint8Array; name: string } | null>;
+  /**
+   * Small texts that must outlive the web view's own storage, which the system may empty: signatures, settings. `null`
+   * removes one. Rejects when it could not be written.
+   */
+  keep(key: string, value: string | null): Promise<void>;
+  /** What was kept, or `null`. */
+  kept(key: string): Promise<string | null>;
 }
 
 /** One page of a document, drawn for the printer. */
