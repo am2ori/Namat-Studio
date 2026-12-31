@@ -22,7 +22,6 @@ import { ReaderScreen } from './ReaderScreen';
 import { SheetsHost } from './SheetsHost';
 import { ConfirmHost, PasswordDialog, PrintDialog, Toast } from './Dialogs';
 import { useStrings } from './strings';
-import { asDataUrl } from './pictures';
 
 const PagesScreen = lazy(() => import('./PagesScreen'));
 const Presentation = lazy(() => import('./Presentation'));
@@ -122,7 +121,7 @@ export function MobileApp() {
     if (!shell) return imageInput.current?.click(); // the development server
     try {
       const picture = await shell.pickImage();
-      if (picture) annotationOps.insertGraphicOnCurrentPage('image', await asDataUrl(picture), 0.32, 0.2);
+      if (picture) await annotationOps.insertPicture(new Blob([picture.bytes]));
     } catch (err) {
       console.error('Picture picker:', err);
       showToast(t.pictureFailed, 'problem');

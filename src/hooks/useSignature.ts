@@ -1,17 +1,28 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { cleanPicture, needsCleaning, plainDataUrl } from '../services/cleanPicture';
+import { showToast, useUiStore } from '../state/uiStore';
+
+/** Where saved signatures live, where that is not the web view's storage. */
+export interface SignatureStore {
+  load(): Promise<string[]>;
+  save(signatures: string[]): Promise<void>;
+}
 
 interface SignatureDeps {
+  /** Left out: the web view's storage, as on the desktop and the web. Must be the same object on every render. */
+  store?: SignatureStore;
   isOpen: boolean;
   onClose: () => void;
   onSelectSignature: (dataUrl: string) => void;
 }
 
 /** Drawing, typing or uploading a signature, and the ones kept from before: the same in every interface. */
-export function useSignature({ isOpen, onClose, onSelectSignature }: SignatureDeps) {
+export function useSignature({ isOpen, onClose, onSelectSignature, store }: SignatureDeps) {
   const [mode, setMode] = useState<'draw' | 'type' | 'upload'>('draw');
   const [penColor, setPenColor] = useState<string>('#1d4ed8');
   const [typedName, setTypedName] = useState<string>('');
   const [savedSignatures, setSavedSignatures] = useState<string[]>(() => {
+    if (store) return []; // they arrive in a moment
     try {
       const raw =
         localStorage.getItem('namat_saved_signatures') ?? localStorage.getItem('uts_pdf_saved_signatures');
@@ -20,6 +31,37 @@ export function useSignature({ isOpen, onClose, onSelectSignature }: SignatureDe
       return [];
     }
   });
+
+  // The list as it is, also after the sheet that showed it was closed: a change must not be lost with it.
+  const list = useRef(savedSignatures);
+  const ready = useRef<Promise<unknown>>(Promise.resolve());
+  const writes = useRef<Promise<unknown>>(Promise.resolve());
+
+  const couldNotKeep = (err: unknown) => {
+    console.warn('Could not keep the signatures:', err);
+    showToast(
+      useUiStore.getState().lang === 'ar' ? 'تعذر حفظ التوقيع على الجهاز' : 'Could not keep the signature',
+      'problem'
+    );
+  };
+
+  const change = (make: (current: string[]) => string[]) => {
+    const apply = () => {
+      list.current = make(list.current);
+      setSavedSignatures(list.current);
+      const next = list.current;
+      if (store) writes.current = writes.current.then(() => store.save(next)).catch(couldNotKeep);
+      else {
+        try {
+          localStorage.setItem('namat_saved_signatures', JSON.stringify(next));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+    };
+    if (store) void ready.current.then(apply);
+    else apply();
+  };
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [isDrawing, setIsDrawing] = useState(false);
@@ -84,21 +126,14 @@ export function useSignature({ isOpen, onClose, onSelectSignature }: SignatureDe
   };
 
   const saveAndUse = (dataUrl: string) => {
-    try {
-      const updated = [dataUrl, ...savedSignatures.filter((s) => s !== dataUrl)].slice(0, 4);
-      setSavedSignatures(updated);
-      localStorage.setItem('namat_saved_signatures', JSON.stringify(updated));
-    } catch {
-      // ignore storage quota errors
-    }
+    change((current) => [dataUrl, ...current.filter((s) => s !== dataUrl)].slice(0, 4));
     onSelectSignature(dataUrl);
     onClose();
   };
 
   const handleConfirmDraw = () => {
     if (!canvasRef.current || !hasDrawn) return;
-    const dataUrl = canvasRef.current.toDataURL('image/png');
-    saveAndUse(dataUrl);
+    saveAndUse(plainDataUrl(canvasRef.current.toDataURL('image/png')));
   };
 
   const handleConfirmTyped = () => {
@@ -123,25 +158,64 @@ export function useSignature({ isOpen, onClose, onSelectSignature }: SignatureDe
     ctx.quadraticCurveTo(canvas.width / 2, canvas.height / 2 + 62, 460, canvas.height / 2 + 34);
     ctx.stroke();
 
-    saveAndUse(canvas.toDataURL('image/png'));
+    saveAndUse(plainDataUrl(canvas.toDataURL('image/png')));
+  };
+
+  /** A signature from a picture: drawn anew, without what the camera wrote into it, then kept and placed. */
+  const placePicture = async (picture: Blob | string) => {
+    try {
+      saveAndUse(await cleanPicture(picture));
+    } catch (err) {
+      console.warn('Could not read the picture:', err);
+      showToast(
+        useUiStore.getState().lang === 'ar' ? 'تعذرت قراءة الصورة' : 'Could not read the picture',
+        'problem'
+      );
+    }
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        saveAndUse(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+    if (file) void placePicture(file);
+    e.target.value = '';
   };
 
+  /** Signatures that were kept before pictures were cleaned. Until that is done they are not offered. */
+  const cleanOld = async (kept: string[]) => {
+    if (!kept.some(needsCleaning)) return;
+    const cleaned = new Map<string, string>();
+    for (const signature of kept.filter(needsCleaning)) {
+      // One that fails stays kept, is not offered, and is tried again next time.
+      await cleanPicture(signature)
+        .then((c) => cleaned.set(signature, c))
+        .catch((err: unknown) => console.warn('Could not clean a signature:', err));
+    }
+    change((current) => current.map((s) => cleaned.get(s) ?? s));
+    if (!store) localStorage.removeItem('uts_pdf_saved_signatures');
+  };
+
+  useEffect(() => {
+    if (!store) {
+      void cleanOld(list.current);
+      return;
+    }
+    ready.current = store
+      .load()
+      .then((kept) => {
+        list.current = kept;
+        setSavedSignatures(kept);
+        void cleanOld(kept);
+      })
+      .catch(couldNotKeep);
+    // Once, when the signatures are shown.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const shownSignatures = savedSignatures.filter((s) => !needsCleaning(s));
+
   const deleteSavedSignature = (idx: number) => {
-    const updated = savedSignatures.filter((_, i) => i !== idx);
-    setSavedSignatures(updated);
-    localStorage.setItem('namat_saved_signatures', JSON.stringify(updated));
+    const gone = shownSignatures[idx];
+    change((current) => current.filter((s) => s !== gone));
   };
 
   const insertSaved = (dataUrl: string) => {
@@ -156,7 +230,7 @@ export function useSignature({ isOpen, onClose, onSelectSignature }: SignatureDe
     setPenColor,
     typedName,
     setTypedName,
-    savedSignatures,
+    savedSignatures: shownSignatures,
     canvasRef,
     hasDrawn,
     initCanvas,
@@ -166,6 +240,7 @@ export function useSignature({ isOpen, onClose, onSelectSignature }: SignatureDe
     handleConfirmDraw,
     handleConfirmTyped,
     handleFileUpload,
+    placePicture,
     deleteSavedSignature,
     insertSaved,
     keepAndInsert: saveAndUse,

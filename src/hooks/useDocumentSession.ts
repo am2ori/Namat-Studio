@@ -552,6 +552,22 @@ export function useDocumentSession() {
             },
       };
       const edits: DocEdits = { ...inFile, ...options.restored };
+      // Pictures in documents that were saved before pictures were cleaned (see services/cleanPicture).
+      if ([...inFile.annotations, ...edits.annotations].some((a) => a.imageDataUrl)) {
+        const { cleanMarkPictures } = await import('../services/cleanPicture');
+        const clean = await cleanMarkPictures(inFile.annotations);
+        inFile.annotations = clean.marks;
+        const restored = await cleanMarkPictures(edits.annotations);
+        edits.annotations = restored.marks;
+        if (clean.failed + restored.failed > 0) {
+          showToast(
+            lang === 'ar'
+              ? 'تعذر تنظيف صورة في هذا الملف: قد يبقى فيها مكان التقاطها وتاريخه'
+              : 'A picture in this file could not be cleaned: it may still say where and when it was taken',
+            'problem'
+          );
+        }
+      }
       const savedState = options.restored && options.restoredIsUnsaved === false ? edits : inFile;
 
       const recId =

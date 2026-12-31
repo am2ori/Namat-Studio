@@ -235,16 +235,23 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
     );
   };
 
+  // The picture is drawn anew before it goes onto the page, which takes a moment: what is on the page by then counts.
+  const latestInsert = useLatest(insertGraphicOnCurrentPage);
+  const insertPicture = async (picture: Blob | string) => {
+    try {
+      const { cleanPicture } = await import('../services/cleanPicture');
+      const clean = await cleanPicture(picture);
+      latestInsert.current('image', clean, 0.32, 0.2);
+    } catch (err) {
+      console.warn('Could not read the picture:', err);
+      showToast(lang === 'ar' ? 'تعذرت قراءة الصورة' : 'Could not read the picture', 'problem');
+    }
+  };
+
   const handleUploadImageAnnotation = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        insertGraphicOnCurrentPage('image', reader.result, 0.32, 0.2);
-      }
-    };
-    reader.readAsDataURL(file);
+    void insertPicture(file);
     e.target.value = '';
   };
 
@@ -262,5 +269,6 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
     handleQuickInsertSymbolOrDate,
     insertGraphicOnCurrentPage,
     handleUploadImageAnnotation,
+    insertPicture,
   };
 }

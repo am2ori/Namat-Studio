@@ -1,5 +1,9 @@
+import { plainDataUrl } from './cleanPicture';
 import { generateStampDataUrl } from './pdfEngine';
 import type { AppLanguage } from '../types/pdf';
+
+const plainStamp = (options: Parameters<typeof generateStampDataUrl>[0]): string =>
+  plainDataUrl(generateStampDataUrl(options));
 
 /** The ready-made stamps, and how they and the person's own are drawn: the same in every interface. */
 export const STAMP_PRESETS = [
@@ -62,7 +66,7 @@ export const STAMP_PRESETS = [
 export type StampPreset = (typeof STAMP_PRESETS)[number];
 
 export const presetStampDataUrl = (preset: StampPreset, lang: AppLanguage, includeDate: boolean): string =>
-  generateStampDataUrl({
+  plainStamp({
     titleAr: lang === 'ar' ? preset.titleAr : preset.titleEn,
     subtitleText: preset.subtitleText,
     color: preset.color,
@@ -74,7 +78,7 @@ export const presetStampDataUrl = (preset: StampPreset, lang: AppLanguage, inclu
 /** Null when there is nothing to write on it. */
 export function customStampDataUrl(title: string, subtitle: string, includeDate: boolean): string | null {
   if (!title.trim()) return null;
-  return generateStampDataUrl({
+  return plainStamp({
     titleAr: title.trim(),
     subtitleText: subtitle.trim() || 'CUSTOM STAMP',
     color: '#1e40af',
