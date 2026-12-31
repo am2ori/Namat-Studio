@@ -113,3 +113,18 @@ test('on a phone on its side the tools stand beside the page', async ({ page, sa
   await button(page, 'تعليق', 'Comment', 'ar').click();
   expect(await room()).toBeGreaterThan(300);
 });
+
+test('on a phone on its side a sheet stands beside the page', async ({ page, samples }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await start(page, 'en');
+  await openSample(page, 'en', samples);
+  await press(page, 'Tools');
+  await press(page, 'Watermark');
+  await press(page, 'CONFIDENTIAL');
+  const sheet = await box(page, '[data-sheet="watermark"]');
+  const area = await box(page, '[data-testid="reading-area"]');
+  expect(area.width).toBeGreaterThan(300);
+  expect(area.height).toBeGreaterThan(300);
+  expect(sheet.x >= area.x + area.width || sheet.x + sheet.width <= area.x).toBe(true);
+  await expect(page.locator('[data-page-number="1"]')).toContainText('CONFIDENTIAL');
+});

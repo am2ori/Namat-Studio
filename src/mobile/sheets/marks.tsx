@@ -1,7 +1,8 @@
 /** Sheets that put something on the page: words, a stamp, a signature; and what can be done at a place. */
 import { useEffect, useRef, useState } from 'react';
 import { Trash2, Upload } from 'lucide-react';
-import { useSignature } from '../../hooks/useSignature';
+import { useSignature, type SignatureStore } from '../../hooks/useSignature';
+import { signatureStore } from '../signatureStore';
 import { customStampDataUrl, presetStampDataUrl, STAMP_PRESETS } from '../../services/stamps';
 import { getPlatform } from '../../platform';
 import { showToast, useUiStore } from '../../state/uiStore';
@@ -87,6 +88,14 @@ export function StampsSheet({ annotationOps }: SheetContext) {
   );
 }
 
+let store: SignatureStore | undefined;
+/** The app's own files where the native part offers them, one object for the whole run. */
+function inAppStore(): SignatureStore | undefined {
+  const shell = getPlatform().mobile;
+  if (shell && !store) store = signatureStore(shell);
+  return store;
+}
+
 /** A drawing that was not yet used, kept while the sheet is closed. */
 let drawingDraft: string | null = null;
 
@@ -94,6 +103,7 @@ export function SignatureSheet({ annotationOps }: SheetContext) {
   const w = useWords();
   const used = useRef(false);
   const s = useSignature({
+    store: inAppStore(),
     isOpen: true,
     onClose: () => closeAllSheets(),
     onSelectSignature: (dataUrl) => {

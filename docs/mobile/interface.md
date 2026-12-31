@@ -5,7 +5,7 @@ Code: `src/mobile/`. Start: `src/mobile/main.tsx`, built by `vite.mobile.config.
 ```
 npm run dev:mobile          # in a browser; there is no native part and the browser's fallback is used
 npm run mobile:pictures     # pictures of the main screens in controls-report/mobile/ (not in git)
-npm run test:mobile         # builds, then tests/mobile/ (about 2 minutes)
+npm run test:mobile         # builds, runs check:mobile-page, then tests/mobile/ (about 2 minutes)
 npm run check:mobile-page   # after build:mobile: no file input and none of the words in dist-mobile/
 ```
 
@@ -24,7 +24,11 @@ npm run check:mobile-page   # after build:mobile: no file input and none of the 
 - **Pictures** come from `mobile.pickImage`; PDF files, also those merged in, from `openFiles`. File fields exist only in
   the development server (`import.meta.env.DEV`).
 - Several chosen pages are turned, copied or deleted in one undo step (`usePageBatch.ts`).
-- A phone on its side (lower than 480, wider than high) has the tools beside the page.
+- A phone on its side (lower than 480, wider than high) has the tools beside the page, and a sheet takes their place
+  beside it.
+- Signatures go into the app's own files (`MobileShell.keep`, one key each, `signatureStore.ts`); those in the web
+  view's storage are moved once. Until the shell exists they stay where they were.
+- Pictures are drawn anew before use (`services/cleanPicture.ts`, also on the desktop).
 - The page number fades in the continuous view while nothing scrolls; a keyboard and a screen reader still reach it.
 - Once a pen was seen, the tool's settings offer "Draw with the finger".
 - The only addresses are the product's privacy and support pages (`links.ts`). **Those pages do not exist yet.** Nobody
@@ -53,8 +57,7 @@ touch events. `words.spec.ts` looks for names of other systems in our own part o
 - **`mobileNative.ts` has no `mobile` shell yet** (`onBack`, `setCanGoBack`, `openExternal`, `pickImage`). Until it has,
   Android's back does nothing of ours and pictures (image on a page, signature picture) are not offered, so both are
   untested. The interface is wired for it.
-- Signatures are still kept in the web view's storage: `keep` / `kept` of the native part are not reachable through the
-  platform adapter.
+- The signature store is unit-tested only: there is no shell to run it against in the page yet.
 - **Nothing was run on a phone or tablet**, only in Chromium with touch. Above all: a real pen and palm, the on-screen
   keyboard (`--kb` in `useLayout.ts`), safe areas and notches, long press on iPhone, text selection with its handles,
   screen readers (TalkBack, VoiceOver), and the system's large font (the test enlarges the root size instead).
