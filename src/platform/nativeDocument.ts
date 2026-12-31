@@ -120,8 +120,12 @@ export interface NativeDocumentPlugin {
   /** The stage is a PDF. Resolves when the dialog of the system is closed. */
   print(options: { stage: string; jobName: string }): Promise<{ status: 'printed' | 'cancelled' }>;
 
-  /** Replaces the draft of this id. It is left out of the device's backup. */
-  keepDraft(options: { stage: string; id: string; meta: string }): Promise<void>;
+  /**
+   * Replaces the draft of this id. Without `stage` only `meta` is replaced and the content stays; that is a fault when
+   * there is no content yet. Left out of the device's backup. Nothing is ever dropped to make room: rejected with
+   * `NO_SPACE` when all drafts together would take more than 500 MB, or leave less than 200 MB free on the device.
+   */
+  keepDraft(options: { stage?: string; id: string; meta: string }): Promise<void>;
   drafts(): Promise<{ drafts: NativeDraft[] }>;
   dropDrafts(options: { ids: string[] }): Promise<void>;
 
