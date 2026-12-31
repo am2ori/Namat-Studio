@@ -159,6 +159,21 @@ test('once a pen draws, a finger only scrolls, and a palm beside the pen changes
   expect(await pageWidth(page)).toBe(width);
 });
 
+/** A page goes on moving a little after the finger has left it, longer on a busy machine. */
+async function atRest(page: Page) {
+  let last = -1;
+  await expect
+    .poll(
+      async () => {
+        const before = last;
+        last = await scrolled(page);
+        return last === before;
+      },
+      { intervals: [150] }
+    )
+    .toBe(true);
+}
+
 test('a finger that scrolls places no text, moves no mark, and while reading picks none', async ({
   page,
   samples,
@@ -172,9 +187,11 @@ test('a finger that scrolls places no text, moves no mark, and while reading pic
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   await press(page, 'Box');
-  const a = await inArea(page, 0.2, 0.3);
-  const b = await inArea(page, 0.8, 0.6);
-  await finger.drag(a, b);
+  await atRest(page);
+  // How far it moved differs, so the box is drawn on a page and not at a place of the screen, where a gap may be.
+  const sheet = (await page.locator('[data-page-number="2"]').boundingBox())!;
+  const at = (x: number, y: number) => ({ x: sheet.x + sheet.width * x, y: sheet.y + sheet.height * y });
+  await finger.drag(at(0.2, 0.1), at(0.7, 0.3));
   await expect(marks(page)).toHaveCount(1);
   await press(page, 'Done');
   const style = () => marks(page).first().getAttribute('style');

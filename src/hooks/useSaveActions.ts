@@ -268,15 +268,15 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
         showToast(
           result.how === 'overwrite'
             ? lang === 'ar'
-              ? `تم الحفظ فوق الملف الأصلي مباشرة (${tab.fileName}) ✓`
-              : `Saved directly over original file (${tab.fileName}) ✓`
+              ? `تم الحفظ فوق الملف الأصلي مباشرة (${tab.fileName})`
+              : `Saved directly over original file (${tab.fileName})`
             : result.how === 'picker'
               ? lang === 'ar'
-                ? `تم حفظ التعديلات على الملف (${savedName}) ✓`
-                : `Saved changes to (${savedName}) ✓`
+                ? `تم حفظ التعديلات على الملف (${savedName})`
+                : `Saved changes to (${savedName})`
               : lang === 'ar'
-                ? `تم حفظ الملف بنفس الاسم الأصلي (${tab.fileName}) ✓`
-                : `Saved file as (${tab.fileName}) ✓`
+                ? `تم حفظ الملف بنفس الاسم الأصلي (${tab.fileName})`
+                : `Saved file as (${tab.fileName})`
         );
         return __MOBILE__ ? { ...result, name: savedName } : undefined;
       }
@@ -290,11 +290,11 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
       showToast(
         result.how === 'picker'
           ? lang === 'ar'
-            ? `تم حفظ الملف باسم "${result.name}" بنجاح ✓`
-            : `Saved file as "${result.name}" ✓`
+            ? `تم حفظ الملف باسم "${result.name}" بنجاح`
+            : `Saved file as "${result.name}"`
           : lang === 'ar'
-            ? 'تم حفظ الملف بنجاح ✓'
-            : 'File saved successfully ✓'
+            ? 'تم حفظ الملف بنجاح'
+            : 'File saved successfully'
       );
     });
 
@@ -323,8 +323,8 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
     showToast(
       result.how === 'picker'
         ? lang === 'ar'
-          ? `تم حفظ "${result.name}" ✓`
-          : `Saved "${result.name}" ✓`
+          ? `تم حفظ "${result.name}"`
+          : `Saved "${result.name}"`
         : message
     );
   };
@@ -338,8 +338,8 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
         finalBytes,
         `${baseName(tab)}${lang === 'ar' ? '-معدل.pdf' : '-modified.pdf'}`,
         lang === 'ar'
-          ? 'تم تنزيل نسخة PDF معدلة بكامل الحقول والتعديلات ✓'
-          : 'Downloaded modified PDF copy with all fields & edits ✓'
+          ? 'تم تنزيل نسخة PDF معدلة بكامل الحقول والتعديلات'
+          : 'Downloaded modified PDF copy with all fields & edits'
       );
     });
 
@@ -358,8 +358,8 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
         if (result.status !== 'saved') return;
         showToast(
           lang === 'ar'
-            ? 'تم تصدير النسخة المسطّحة النهائية (غير قابلة للتعديل) بنجاح ✓'
-            : 'Exported final flattened PDF successfully ✓'
+            ? 'تم تصدير النسخة المسطّحة النهائية (غير قابلة للتعديل) بنجاح'
+            : 'Exported final flattened PDF successfully'
         );
       }
     );
@@ -428,8 +428,8 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
         if (result.status !== 'saved') return;
         showToast(
           lang === 'ar'
-            ? 'تم حفظ نسخة محمية بكلمة سر. احتفظ بها، لا يمكن استرجاعها ✓'
-            : 'Saved a password-protected copy. Keep the password, it cannot be recovered ✓'
+            ? 'تم حفظ نسخة محمية بكلمة سر. احتفظ بها، لا يمكن استرجاعها'
+            : 'Saved a password-protected copy. Keep the password, it cannot be recovered'
         );
       }
     );
@@ -475,8 +475,8 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
       if (saved.status !== 'saved') return summary;
       showToast(
         lang === 'ar'
-          ? `تم حفظ نسخة أخف: من ${formatFileSize(result.before)} إلى ${formatFileSize(result.after)} ✓`
-          : `Saved a lighter copy: ${formatFileSize(result.before)} → ${formatFileSize(result.after)} ✓`
+          ? `تم حفظ نسخة أخف: من ${formatFileSize(result.before)} إلى ${formatFileSize(result.after)}`
+          : `Saved a lighter copy: ${formatFileSize(result.before)} → ${formatFileSize(result.after)}`
       );
       return { ...summary, saved: true };
     });
@@ -509,11 +509,11 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
         const result = await platform.download(finalBytes, safeName, sourceOf(tab));
         if (result.status !== 'saved') return;
         await markTabSaved(tab.id, written, {});
-        showToast(lang === 'ar' ? 'تم تنزيل الملف بنجاح ✓' : 'Downloaded PDF successfully ✓');
+        showToast(lang === 'ar' ? 'تم تنزيل الملف بنجاح' : 'Downloaded PDF successfully');
         return;
       }
       await markTabSaved(tab.id, written, {});
-      showToast(lang === 'ar' ? 'تمت مشاركة الملف بنجاح ✓' : 'Shared PDF successfully ✓');
+      showToast(lang === 'ar' ? 'تمت مشاركة الملف بنجاح' : 'Shared PDF successfully');
     });
 
   const handlePrintPdf = () =>
