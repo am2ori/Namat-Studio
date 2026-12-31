@@ -294,7 +294,8 @@ jobs:
     # not keep. All the document tests with a current one; asked for like the measurements, or alone.
     if: >-
       github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[measure]') ||
-      contains(github.event.head_commit.message, '[newweb]')
+      contains(github.event.head_commit.message, '[newweb]') ||
+      contains(github.event.head_commit.message, '[emulators]')
     name: Android ${{ matrix.android }} with a newer web view
     runs-on: ubuntu-latest
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
