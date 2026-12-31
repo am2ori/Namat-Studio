@@ -20,9 +20,9 @@ concurrency:
 
 jobs:
   build:
-    name: Build, unit tests, start on iOS 17 and 27, archive
+    name: Build with Xcode 27, unit tests, archive
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 45
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v4
@@ -46,26 +46,34 @@ jobs:
           xcodebuild -version
 
       - name: Unit tests of the document part
-        id: unit
         run: |
           set -euo pipefail
           udid=$(mobile/ios/scripts/simulator.sh namat-unit "iPhone 17" 27)
           cd mobile/plugins/document
           scheme=$(xcodebuild -list -json | python3 -c 'import json,sys; s=json.load(sys.stdin)["workspace"]["schemes"]; print("NamatDocument-Package" if "NamatDocument-Package" in s else "NamatDocument")')
           xcodebuild test -scheme "$scheme" -destination "id=$udid" -resultBundlePath "$RUNNER_TEMP/unit.xcresult" \
-            2>&1 | tee "$RUNNER_TEMP/unit.log" | grep -E "error:|warning: .*Namat|Test (Case|Suite)|Executed|TEST" || { tail -60 "$RUNNER_TEMP/unit.log"; exit 1; }
+            2>&1 | tee "$RUNNER_TEMP/unit.log" | grep -E "error:|Test (Case|Suite)|Executed|TEST" || { tail -60 "$RUNNER_TEMP/unit.log"; exit 1; }
 
-      - name: Build for the simulator
+      - name: Build for the simulator, as it is and with the test page
         run: |
           set -euo pipefail
-          xcodebuild build -project mobile/ios/App/App.xcodeproj -scheme App -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
-            2>&1 | tee "$RUNNER_TEMP/build.log" | grep -E "error:|warning: .*/mobile/|BUILD" || { tail -60 "$RUNNER_TEMP/build.log"; exit 1; }
+          build() {
+            xcodebuild build -project mobile/ios/App/App.xcodeproj -scheme App -configuration Debug \
+              -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
+              2>&1 | tee "$RUNNER_TEMP/build-$1.log" | grep -E "error:|warning: .*/mobile/|BUILD" || { tail -60 "$RUNNER_TEMP/build-$1.log"; exit 1; }
+            mkdir -p "$RUNNER_TEMP/apps/$1"
+            cp -R "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app" "$RUNNER_TEMP/apps/$1/"
+          }
+          build real
+          node mobile/ios/tests/build-test-page.mjs
+          build test
+          tar -C "$RUNNER_TEMP" -cf "$RUNNER_TEMP/apps.tar" apps
+          (cd mobile && npx cap copy ios)
 
       - name: What the build asks of the system
         run: |
           set -euo pipefail
-          app="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
+          app="$RUNNER_TEMP/apps/real/App.app"
           plutil -p "$app/Info.plist"
           echo "--- libraries"
           binaries=("$app/App")
@@ -74,26 +82,7 @@ jobs:
           if otool -L "${binaries[@]}" | grep SwiftUICore; then echo "SwiftUICore is linked: iOS 17 cannot start this"; exit 1; fi
           find "$app" -name PrivacyInfo.xcprivacy
 
-      - name: Start on iOS 27
-        run: |
-          udid=$(mobile/ios/scripts/simulator.sh namat-new "iPhone 17 Pro Max" 27)
-          mobile/ios/scripts/launch-check.sh "$udid" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app" "$RUNNER_TEMP/out/ios27"
-
-      - name: Get the iOS 17 simulator
-        id: ios17
-        if: always()
-        run: |
-          xcodebuild -downloadPlatform iOS -buildVersion 17.5 2>&1 | tail -20
-          xcrun simctl list runtimes
-
-      - name: Start on iOS 17
-        if: always() && steps.ios17.outcome == 'success'
-        run: |
-          udid=$(mobile/ios/scripts/simulator.sh namat-old "iPhone SE (3rd generation)" 17)
-          mobile/ios/scripts/launch-check.sh "$udid" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app" "$RUNNER_TEMP/out/ios17"
-
       - name: Archive without signing
-        if: always()
         run: |
           set -euo pipefail
           mobile/ios/scripts/archive.sh "$RUNNER_TEMP/Namat.xcarchive" 2>&1 | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|unsigned|ARCHIVE" || { tail -60 "$RUNNER_TEMP/archive.log"; exit 1; }
@@ -101,21 +90,95 @@ jobs:
           plutil -p "$app/Info.plist"
           otool -L "$app/App"
           if otool -L "$app/App" | grep SwiftUICore; then exit 1; fi
+          nm -u "$app/App" | grep -E "NSUserDefaults|mach_absolute_time|systemUptime|_(f|l)?stat(at)?$|statv?fs|NSFileModificationDate|NSFileCreationDate|getattrlist" || echo "No symbol of a required-reason function"
           du -sh "$app"
 
       - name: Result
         if: always()
         run: |
           {
-            echo "### iPhone and iPad build: ${{ job.status }}"
+            echo "### Build: ${{ job.status }}"
             grep -hE "Executed .* tests" "$RUNNER_TEMP/unit.log" | tail -1 || echo "Unit tests did not run"
-            echo "iOS 17 simulator: ${{ steps.ios17.outcome }}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-apps
+          path: ${{ runner.temp }}/apps.tar
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-build-logs
+          path: ${{ runner.temp }}/*.log
+
+  ui:
+    name: Use it (${{ matrix.device }}, iOS ${{ matrix.ios }})
+    needs: build
+    # Also after a fault in a later step of the build, as long as there is an app.
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 60
+    continue-on-error: ${{ github.ref != 'refs/heads/main' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { machine: xcode-27, device: 'iPhone 17 Pro Max', ios: 27 }
+          - { machine: xcode-27, device: 'iPad Pro 11-inch (M4)', ios: 27 }
+          # Xcode 27 offers no iOS 17 simulator. Here the app that Xcode 27 built runs on one of Xcode 16.
+          - { machine: macos-15, device: 'iPhone SE (3rd generation)', ios: 17 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios-apps
+          path: ${{ runner.temp }}
+
+      - name: Simulator
+        run: |
+          set -euo pipefail
+          tar -C "$RUNNER_TEMP" -xf "$RUNNER_TEMP/apps.tar"
+          if [ "${{ matrix.ios }}" = "17" ]; then
+            xcodebuild -downloadPlatform iOS -buildVersion 17.5 2>&1 | tail -5
+          fi
+          # The keyboard on the screen, as on a phone.
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          udid=$(mobile/ios/scripts/simulator.sh namat-ui "${{ matrix.device }}" "${{ matrix.ios }}")
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+
+      - name: The app as it is starts
+        run: mobile/ios/scripts/launch-check.sh "$UDID" "$RUNNER_TEMP/apps/real/App.app" "$RUNNER_TEMP/out"
+
+      - name: User interface tests, with the test page in the app
+        env:
+          TEST_RUNNER_NAMAT_OUT: ${{ runner.temp }}/out
+        run: |
+          set -eo pipefail
+          mkdir -p "$TEST_RUNNER_NAMAT_OUT"
+          brew install --quiet xcodegen
+          (cd mobile/ios/tests && xcodegen generate)
+          xcrun simctl uninstall "$UDID" studio.namat.pdf
+          xcrun simctl install "$UDID" "$RUNNER_TEMP/apps/test/App.app"
+          xcodebuild test -project mobile/ios/tests/NamatTests.xcodeproj -scheme NamatUITests -destination "id=$UDID" \
+            -derivedDataPath "$RUNNER_TEMP/dd-tests" -resultBundlePath "$RUNNER_TEMP/ui.xcresult" \
+            2>&1 | tee "$RUNNER_TEMP/ui.log" | grep -E "error:|Test Case .*(passed|failed|skipped)|Executed|NAMAT-RESULT|\*\* TEST"
+
+      - name: Result
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          {
+            echo "### ${{ matrix.device }}, iOS ${{ matrix.ios }}: ${{ job.status }}"
+            grep -hE "Test Case .*(passed|failed)|Executed .* tests" "$RUNNER_TEMP/ui.log" || echo "The tests did not run"
+          } >> "$GITHUB_STEP_SUMMARY"
+          xcrun simctl spawn "$UDID" log show --style compact --last 40m --predicate 'process == "App"' 2>/dev/null \
+            | grep -iE "namat|error|fault" | tail -200 > "$RUNNER_TEMP/out/app-system.log" || true
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ios-build
+          name: ios-ui-${{ matrix.ios }}-${{ strategy.job-index }}
           path: |
             ${{ runner.temp }}/out
             ${{ runner.temp }}/*.log

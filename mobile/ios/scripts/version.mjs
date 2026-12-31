@@ -1,4 +1,4 @@
-// Writes App/Version.xcconfig from the version in package.json. CFBundleShortVersionString is that version;
+// Writes App/App/Version.xcconfig from the version in package.json. CFBundleShortVersionString is that version;
 // CFBundleVersion is MAJOR*1000000 + MINOR*1000 + PATCH, so it grows whenever the version grows and can never go
 // backwards. A second upload of the same version adds NAMAT_BUILD: 2002005.1, 2002005.2, ...
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -20,7 +20,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { version } = JSON.parse(readFileSync(resolve(here, '../../../package.json'), 'utf8'));
   const settings = versionSettings(version, process.env.NAMAT_BUILD ?? '');
   writeFileSync(
-    resolve(here, '../App/Version.xcconfig'),
+    resolve(here, '../App/App/Version.xcconfig'),
     `// Written by scripts/version.mjs, do not edit.\nMARKETING_VERSION = ${settings.marketing}\nCURRENT_PROJECT_VERSION = ${settings.build}\n`
   );
   console.log(`CFBundleShortVersionString ${settings.marketing}, CFBundleVersion ${settings.build}`);

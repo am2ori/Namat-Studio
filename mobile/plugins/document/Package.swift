@@ -3,7 +3,8 @@ import PackageDescription
 
 let package = Package(
     name: "NamatDocument",
-    platforms: [.iOS("17.4")],
+    // The app's lowest version is 17.4. A package can only say 17, because Capacitor's generated package above it does.
+    platforms: [.iOS(.v17)],
     products: [
         .library(name: "NamatDocument", targets: ["NamatDocumentPlugin"])
     ],
