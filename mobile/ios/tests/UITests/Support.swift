@@ -93,13 +93,13 @@ class NamatTestCase: XCTestCase {
         press("pick")
         let stem = (name as NSString).deletingPathExtension
         let file = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH %@ OR label BEGINSWITH %@", stem, stem)).firstMatch
-        browseToOwner(until: file)
+        browseToOwner(until: file, opening: true)
         XCTAssertTrue(file.waitForExistence(timeout: 20), "The picker does not show \(name)")
         file.tap()
     }
 
     /// Opens "On My iPhone" (or iPad) and the other app's folder, unless the target is already on the screen.
-    func browseToOwner(until target: XCUIElement) {
+    func browseToOwner(until target: XCUIElement, opening: Bool = false) {
         if target.waitForExistence(timeout: 5) { return }
         let browse = app.buttons["Browse"].firstMatch
         if browse.waitForExistence(timeout: 10) { browse.tap() }
@@ -113,6 +113,13 @@ class NamatTestCase: XCTestCase {
             XCTAssertTrue(device.waitForExistence(timeout: 20), "No 'On My …' in the picker")
             device.tap()
         }
-        if folder.waitForExistence(timeout: 10) { folder.tap() }
+        guard folder.waitForExistence(timeout: 10) else { return }
+        folder.tap()
+        // A tap while the list of the picker still moves is lost: until the folder is open, it is tapped again.
+        let title = app.otherElements.matching(NSPredicate(format: "identifier ENDSWITH %@", "Title: FileOwner")).firstMatch
+        for _ in 0..<3 {
+            if opening ? target.waitForExistence(timeout: 8) : title.waitForExistence(timeout: 8) { return }
+            if folder.exists && folder.isHittable { folder.tap() }
+        }
     }
 }
