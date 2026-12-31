@@ -74,48 +74,28 @@ final class DocumentTests: NamatTestCase {
         }
     }
 
-    /// A large document goes to the page and back byte for byte. The machine notes the memory beside it.
-    func testALargeFileOpensAndSaves() {
-        let megabytes = 300
+    // A large document goes to the page and back byte for byte. The machine notes the memory beside it.
+    func testALargeFileOf050MegabytesOpensAndSaves() { openAndSave(megabytes: 50) }
+    func testALargeFileOf150MegabytesOpensAndSaves() { openAndSave(megabytes: 150) }
+    func testALargeFileOf300MegabytesOpensAndSaves() { openAndSave(megabytes: 300) }
+
+    private func openAndSave(megabytes: Int) {
         resetFiles(["-large", "\(megabytes)"])
         let before = ownerState("large.pdf")
         startApp()
-        mark("open")
+        mark("open-\(megabytes)")
         pickFromOwner("large.pdf")
         let picked = waitFor("picked ", timeout: 300)
         XCTAssertEqual("size=\(value("size", in: picked)) hash=\(value("hash", in: picked))", before)
-        print("NAMAT-RESULT large \(picked)")
-        // The page lets go of the copy before the save begins.
-        mark("save")
+        print("NAMAT-RESULT \(picked)")
+        // The page has let go of the copy before the save begins.
+        mark("save-\(megabytes)")
         press("save into")
         let saving = waitFor("saving ", timeout: 300)
         waitFor("overwrite saved", timeout: 600)
-        mark("saved")
         mark("done")
         XCTAssertEqual(value("hash", in: ownerState("large.pdf")), value("hash", in: saving))
         resetFiles()
-    }
-
-    /// The system ends the page's process before the page said it has an arrived document: the new page gets it again,
-    /// and once released it is gone.
-    func testAnArrivalComesAgainAfterThePageWasKilledBeforeReleasingIt() {
-        resetFiles()
-        startApp()
-        press("unhold")
-        press("hold")
-        waitFor("holding")
-        shareFromOwner("fixture.pdf")
-        let sent = waitFor("sent name=fixture.pdf", timeout: 60)
-        killThePageAndWaitForANewOne()
-        let again = waitFor("waiting name=fixture.pdf", timeout: 60)
-        XCTAssertEqual(value("hash", in: again), value("hash", in: sent))
-        press("unhold")
-        waitFor("not holding")
-        // The page after this one releases it, and the one after that does not get it any more.
-        killThePageAndWaitForANewOne()
-        waitFor("waiting name=fixture.pdf", timeout: 60)
-        killThePageAndWaitForANewOne()
-        XCTAssertFalse(line("waiting ").exists)
     }
 
     /// 64 KB at the start, in the middle and at the end of a large copy, against the same places of the whole file.

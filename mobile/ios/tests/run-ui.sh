@@ -52,6 +52,9 @@ tests() {
 }
 
 tests "$apps/test/App.app" ui.log -skip-testing:NamatUITests/RealPageTests || failed+=("tests with the test page")
+# After the app has been ended and started again many times: is the mark on the web view's storage still there?
+xcrun simctl terminate "$udid" studio.namat.pdf 2>/dev/null
+mobile/ios/tests/storage-report.sh "$udid" | tee -a "$out/ui.log"
 tests "$apps/real/App.app" ui-real.log -only-testing:NamatUITests/RealPageTests || failed+=("tests of the app's own interface")
 
 if [ "${#failed[@]}" != 0 ]; then

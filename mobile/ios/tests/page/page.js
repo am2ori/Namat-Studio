@@ -65,7 +65,68 @@ async function arrived(how, { documents, failed }) {
   for (const name of failed) log(`${how} failed=${name}`);
 }
 
+// A trial of the web view's own database: does it keep large values over the end of the app, byte for byte?
+const trialDatabase = () =>
+  new Promise((done, failed) => {
+    const request = indexedDB.open('namat-trial', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('values');
+    request.onsuccess = () => done(request.result);
+    request.onerror = () => failed(request.error);
+  });
+
+async function inStore(mode, use) {
+  const database = await trialDatabase();
+  return new Promise((done, failed) => {
+    const transaction = database.transaction('values', mode);
+    const request = use(transaction.objectStore('values'));
+    transaction.oncomplete = () => done(request.result);
+    transaction.onerror = transaction.onabort = () => failed(transaction.error);
+  });
+}
+
+/** The i-th megabyte: every four bytes differ, so that a piece in the wrong place is seen. */
+function megabyte(i) {
+  const words = new Uint32Array(1 << 18);
+  for (let k = 0; k < words.length; k++) words[k] = i * words.length + k;
+  return new Uint8Array(words.buffer);
+}
+
+async function writeTrial(kind, megabytes) {
+  let value;
+  if (kind === 'blob') {
+    value = new Blob(Array.from({ length: megabytes }, (_, i) => megabyte(i)));
+  } else {
+    value = new Uint8Array(megabytes << 20);
+    for (let i = 0; i < megabytes; i++) value.set(megabyte(i), i << 20);
+  }
+  const started = performance.now();
+  await inStore('readwrite', (store) => store.put(value, 'value'));
+  localStorage.setItem('trial', `${kind} ${megabytes}`);
+  log(`idb written kind=${kind} megabytes=${megabytes} ms=${Math.round(performance.now() - started)}`);
+}
+
+async function readTrial() {
+  const [kind, megabytes] = localStorage.getItem('trial').split(' ');
+  const started = performance.now();
+  const value = await inStore('readonly', (store) => store.get('value'));
+  if (!value) return log(`idb read kind=${kind} megabytes=${megabytes} equal=false missing`);
+  const size = value instanceof Blob ? value.size : value.length;
+  let equal = size === Number(megabytes) << 20;
+  for (let i = 0; equal && i < Number(megabytes); i++) {
+    const part = value instanceof Blob
+      ? new Uint8Array(await value.slice(i << 20, (i + 1) << 20).arrayBuffer())
+      : value.subarray(i << 20, (i + 1) << 20);
+    equal = megabyte(i).every((byte, k) => byte === part[k]);
+  }
+  log(`idb read kind=${kind} megabytes=${megabytes} equal=${equal} ms=${Math.round(performance.now() - started)}`);
+}
+
 const actions = {
+  'idb blob 50': () => writeTrial('blob', 50),
+  'idb blob 300': () => writeTrial('blob', 300),
+  'idb bytes 50': () => writeTrial('bytes', 50),
+  'idb bytes 300': () => writeTrial('bytes', 300),
+  'idb read': readTrial,
   pick: async () => {
     const { documents, failed } = await native.pick({ multiple: false });
     if (!documents.length && !failed.length) log('pick cancelled');

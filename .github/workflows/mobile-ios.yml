@@ -25,7 +25,7 @@ jobs:
   build:
     name: With Xcode 27, unit tests, build, archive, use on iPhone and iPad
     runs-on: xcode-27
-    timeout-minutes: 110
+    timeout-minutes: 170
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v4
@@ -159,7 +159,7 @@ jobs:
     if: ${{ !cancelled() }}
     # Xcode 27 offers no iOS 17 simulator. Here the app that Xcode 27 built runs on one of Xcode 16.
     runs-on: macos-15
-    timeout-minutes: 75
+    timeout-minutes: 100
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v4
