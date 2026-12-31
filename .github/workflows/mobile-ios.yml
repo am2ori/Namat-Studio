@@ -31,7 +31,7 @@ jobs:
   build:
     name: With Xcode 27, unit tests, build, archive
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 90
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v4
@@ -123,6 +123,24 @@ jobs:
           path: ${{ runner.temp }}/apps.tar
           retention-days: 3
 
+      # A short run does everything on the one machine it got: Xcode 27 machines are not always to be had.
+      - name: Use it here (short run only)
+        if: ${{ !cancelled() && env.NAMAT_ONLY != '' }}
+        run: |
+          set -uo pipefail
+          brew install --quiet xcodegen
+          (cd mobile/ios/tests && xcodegen generate)
+          status=0
+          mobile/ios/tests/run-ui.sh "iPhone 17 Pro Max" 27 "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out/iphone" || status=1
+          mobile/ios/tests/run-ui.sh "iPad Pro 11-inch (M4)" 27 "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out/ipad" || status=1
+          exit $status
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && env.NAMAT_ONLY != '' }}
+        with:
+          name: ios-probe
+          path: ${{ runner.temp }}/out
+
       - name: Result
         if: always()
         run: |
@@ -140,8 +158,8 @@ jobs:
   ios27:
     name: Use it on ${{ matrix.device }} (iOS 27)
     needs: build
-    # Also after a fault in a later step of the build, as long as there is an app.
-    if: ${{ !cancelled() }}
+    # Also after a fault in a later step of the build, as long as there is an app. A short run has done it already.
+    if: ${{ !cancelled() && !contains(github.event.head_commit.message, '[probe]') }}
     runs-on: xcode-27
     timeout-minutes: 100
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}

@@ -330,7 +330,8 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func keepDraft(_ call: CAPPluginCall) {
         onFileQueue(call) {
-            let stage = try self.documents.stages.complete(try call.required("stage"))
+            // Without a stage only what the page wrote beside the draft is replaced.
+            let stage = try call.getString("stage").map { try self.documents.stages.complete($0) }
             try self.documents.drafts.keep(id: try call.required("id"), meta: try call.required("meta"), content: stage)
             return [:]
         }

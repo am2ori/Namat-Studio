@@ -52,6 +52,30 @@ final class DraftsTests: FolderTestCase {
         XCTAssertEqual(try drafts.list(), [])
     }
 
+    func testOnlyWhatIsBesideADraftCanBeReplacedAndOnlyWhenThereIsOne() throws {
+        let drafts = Drafts(root: files.drafts)
+        assertCode(.noContent) { try drafts.keep(id: "a", meta: "1", content: nil) }
+        XCTAssertEqual(try drafts.list(), [])
+        try drafts.keep(id: "a", meta: "1", content: try makeFile("one", "content"), now: Date(timeIntervalSince1970: 1))
+        try drafts.keep(id: "a", meta: "2", content: nil, now: Date(timeIntervalSince1970: 2))
+        let list = try drafts.list()
+        XCTAssertEqual(list.map(\.meta), ["2"])
+        XCTAssertEqual(list[0].size, 7)
+        XCTAssertEqual(list[0].changedAt, 2000)
+    }
+
+    func testAllDraftsTogetherHaveALimitAndNoneIsDroppedForANewOne() throws {
+        let real = Drafts.mostBytes
+        defer { Drafts.mostBytes = real }
+        Drafts.mostBytes = 10
+        let drafts = Drafts(root: files.drafts)
+        try drafts.keep(id: "a", meta: "", content: try makeFile("one", "123456"))
+        assertCode(.noSpace) { try drafts.keep(id: "b", meta: "", content: try makeFile("two", "123456")) }
+        // Its own old content does not count against a draft that is replaced.
+        try drafts.keep(id: "a", meta: "", content: try makeFile("three", "1234567890"))
+        XCTAssertEqual(try drafts.list().map(\.id), ["a"])
+    }
+
     func testAWriteThatNeverFinishedIsCleanedUp() throws {
         let half = files.drafts.appendingPathComponent(".new-x", isDirectory: true)
         try FileManager.default.createDirectory(at: half, withIntermediateDirectories: true)
