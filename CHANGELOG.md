@@ -10,6 +10,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - The ground for the Android and iPhone/iPad apps: their projects in `mobile/`, a build of the interface of its own
   (`npm run build:mobile`) and the plan in `docs/mobile-plan.md`. Nothing changes in the desktop and the web app.
 
+### Fixed
+
+- Signatures made from large photos could silently fail to be kept for next time. They are now kept at a smaller size,
+  and if there is no room a message says so.
+
 ## [2.2.6] - 2026-12-31
 
 ### Fixed
