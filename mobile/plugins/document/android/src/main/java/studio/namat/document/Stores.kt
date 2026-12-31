@@ -34,6 +34,22 @@ class Stores private constructor(own: File, cache: File, link: ((File, File) -> 
     private val begun = AtomicBoolean()
 
     /**
+     * Runs `job` on `work`; where one of these documents is being written, once that has ended, and waited for off the
+     * queue: a slow cloud may take a minute and a half, and drafts of other documents are kept meanwhile.
+     */
+    fun afterSaves(refs: List<String>, job: () -> Unit) {
+        val busy = refs.filter(saves::atWork)
+        if (busy.isEmpty()) {
+            work.execute(job)
+            return
+        }
+        waiter.execute {
+            busy.forEach { saves.undisturbed(it) {} }
+            work.execute(job)
+        }
+    }
+
+    /**
      * Once for a process, not for a page: `ending` what the last run left unfinished, first in both queues, so that it
      * is done before anything new begins.
      */

@@ -469,4 +469,36 @@ class StoresTest {
         assertEquals(listOf("r_1"), waiting.take().first.map { it.getString("copy") })
     }
 
+
+    /** Opening the very document that is being saved waits for it, and nothing else waits with it. */
+    @Test
+    fun openingADocumentBeingSavedWaitsOffTheQueue() {
+        val stores = Stores.of(folder.newFolder("own"), folder.newFolder("cache"))
+        val goOn = java.util.concurrent.CountDownLatch(1)
+        val writing = java.util.concurrent.CountDownLatch(1)
+        var stored = "old".toByteArray()
+        val slow = object : Target {
+            override fun openRead() = stored.inputStream()
+            override fun openWrite() = object : java.io.ByteArrayOutputStream() {
+                override fun close() {
+                    writing.countDown()
+                    goOn.await()
+                    stored = toByteArray()
+                }
+            }
+        }
+        val content = aCopy("new content")
+        val saving = kotlin.concurrent.thread { stores.saves.replace("r", "{}", slow, content) }
+        writing.await()
+        val order = java.util.concurrent.LinkedBlockingQueue<String>()
+
+        stores.afterSaves(listOf("r")) { order.add("opened ${String(stored)}") }
+        stores.afterSaves(listOf("other")) { order.add("another") }
+
+        assertEquals("another", order.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+        goOn.countDown()
+        saving.join()
+        assertEquals("opened new content", order.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+    }
+
 }

@@ -275,6 +275,9 @@ class NamatDocumentPlugin : Plugin() {
         return Opened(documents, failed, full)
     }
 
+    /** The documents among these that the app knows. */
+    private fun refsOf(uris: List<Uri>): List<String> = uris.mapNotNull { registry.byUri(it.toString())?.ref }
+
     /** Only another app's `content://` documents: never our own files, whoever names them. */
     private fun isForeign(uri: Uri): Boolean =
         uri.scheme == "content" && uri.authority?.startsWith(context.packageName + ".") != true
@@ -287,7 +290,7 @@ class NamatDocumentPlugin : Plugin() {
         val uris = sharedUris(intent)
         if (uris.isEmpty()) return
         importing.incrementAndGet()
-        work.execute {
+        held.afterSaves(refsOf(uris)) {
             try {
                 val (foreign, refused) = uris.partition(::isForeign)
                 val (documents, failed) = openAll(foreign) { keepAccess(it, intent.flags) }
@@ -353,7 +356,7 @@ class NamatDocumentPlugin : Plugin() {
             emptyList()
         }
         val flags = data?.flags ?: 0
-        work.execute {
+        held.afterSaves(refsOf(uris)) {
             pendingFile.delete()
             try {
                 run {
