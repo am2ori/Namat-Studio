@@ -70,7 +70,13 @@ export async function makeSample(browser, lang) {
   const page = await browser.newPage();
   await page.setContent(html(lang));
   await page.evaluate(() => document.fonts.ready);
-  const printed = await page.pdf({ width: '794px', height: '1123px', printBackground: true });
+  const printed = await page.pdf({
+    width: '794px',
+    height: '1123px',
+    printBackground: true,
+    outline: true, // the headings become the document's outline
+    tagged: true,
+  });
   await page.close();
 
   const doc = await PDFDocument.load(printed);

@@ -20,6 +20,7 @@ export function MarkBar({ area, mark, onUpdate, onDuplicate, onDelete }: MarkBar
   const t = useStrings();
   const ref = useRef<HTMLDivElement | null>(null);
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
+  const placed = useRef<{ left: number; top: number } | null>(null);
   const words = mark.type === 'text' || mark.type === 'note';
   const coloured = ['text', 'rect', 'circle', 'arrow', 'pen', 'highlight'].includes(mark.type);
 
@@ -40,9 +41,11 @@ export function MarkBar({ area, mark, onUpdate, onDuplicate, onDelete }: MarkBar
     let top = m.top - height - 12;
     if (top < v.top + 4) top = m.bottom + 32;
     top = Math.max(v.top + 4, Math.min(v.bottom - height - 4, top)) - f.top;
-    setPlace((old) =>
-      old && Math.abs(old.left - left) < 1 && Math.abs(old.top - top) < 1 ? old : { left, top }
-    );
+    // Set only when it really moves: a call on every render, even with the same value, can go on forever.
+    const old = placed.current;
+    if (old && Math.abs(old.left - left) < 1 && Math.abs(old.top - top) < 1) return;
+    placed.current = { left, top };
+    setPlace(placed.current);
   };
 
   useLayoutEffect(follow);

@@ -34,7 +34,34 @@ import { LazyThumbFrame } from './LazyThumbFrame';
 import { getTranslations } from '../i18n/translations';
 import { scrollSideways } from '../services/scrollSideways';
 
+/** What a row of controls can ask of the running slideshow. */
+export interface SlideShowControls {
+  currentPage: number;
+  totalPages: number;
+  /** False a moment after the last touch: the controls fade out. */
+  shown: boolean;
+  previous: () => void;
+  next: () => void;
+  close: () => void;
+  tool: 'none' | 'laser' | 'pen';
+  setTool: (tool: 'none' | 'laser' | 'pen') => void;
+  canClearPen: boolean;
+  clearPen: () => void;
+  playing: boolean;
+  togglePlaying: () => void;
+  secondsPerSlide: number;
+  setSecondsPerSlide: (seconds: number) => void;
+  zoomBy: (step: number) => void;
+  fit: () => void;
+  blackOut: () => void;
+  elapsed: string;
+  pagesShown: boolean;
+  togglePages: () => void;
+}
+
 interface PresentationModeModalProps {
+  /** A row of controls for fingers, in place of the desktop's. With it, fingers also hold the laser and the pen. */
+  dock?: (controls: SlideShowControls) => React.ReactNode;
   isOpen: boolean;
   onClose: () => void;
   pdfDoc: pdfjsLib.PDFDocumentProxy;
@@ -66,6 +93,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
   requestThumbnail,
   cancelThumbnail,
   lang,
+  dock,
 }) => {
   const t = getTranslations(lang);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -81,7 +109,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
   const [zoomOffset, setZoomOffset] = useState<number>(0);
 
   // Presenter Tools
-  const [interactionTool, setInteractionTool] = useState<'none' | 'laser' | 'pen'>('laser');
+  const [interactionTool, setInteractionTool] = useState<'none' | 'laser' | 'pen'>(dock ? 'none' : 'laser');
   const [laserPos, setLaserPos] = useState<{ x: number; y: number } | null>(null);
   const [laserTrail, setLaserTrail] = useState<Array<{ x: number; y: number; id: number }>>([]);
   const [tempStrokes, setTempStrokes] = useState<Record<number, NormalizedPoint[][]>>({});
@@ -278,7 +306,8 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
       window.clearTimeout(hideControlsTimerRef.current);
     }
     hideControlsTimerRef.current = window.setTimeout(() => {
-      if (!showFilmstrip) {
+      // Under fingers there is no pointer to move: the controls stay until the slides play by themselves.
+      if (!showFilmstrip && (!dock || isAutoPlaying)) {
         setShowControls(false);
       }
     }, 3000);
@@ -323,15 +352,23 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
           className="fixed inset-0 z-[110] bg-black flex items-center justify-center cursor-pointer"
         >
           <span className="text-slate-700 text-xs font-bold">
-            {lang === 'ar'
-              ? 'اضغط في أي مكان أو اضغط زر B للعودة للشريحة'
-              : 'Click anywhere or press B to resume slide'}
+            {dock
+              ? lang === 'ar'
+                ? 'المس للعودة إلى الشريحة'
+                : 'Tap to return to the slide'
+              : lang === 'ar'
+                ? 'اضغط في أي مكان أو اضغط زر B للعودة للشريحة'
+                : 'Click anywhere or press B to resume slide'}
           </span>
         </div>
       )}
 
       {/* Main Slide Stage */}
-      <div className="flex-1 w-full h-full flex items-center justify-center overflow-auto p-3">
+      <div
+        // Under fingers the padding is in pixels: a large system font must not take the slide's room.
+        className={`flex-1 w-full h-full flex items-center justify-center overflow-auto ${dock ? 'p-[8px]' : 'p-3'}`}
+        {...(dock && { tabIndex: 0, role: 'region', 'aria-label': lang === 'ar' ? 'الشريحة' : 'Slide' })}
+      >
         <div
           onPointerMove={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
@@ -351,6 +388,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             setLaserTrail([]);
           }}
           onPointerDown={(e) => {
+            if (dock && !showControls) return; // this touch only brings the controls back
             if (interactionTool === 'pen') {
               e.currentTarget.setPointerCapture(e.pointerId);
               const rect = e.currentTarget.getBoundingClientRect();
@@ -360,7 +398,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                   y: (e.clientY - rect.top) / Math.max(1, rect.height),
                 },
               ]);
-            } else if (e.button === 0) {
+            } else if (e.button === 0 && !(dock && interactionTool === 'laser')) {
               // A click goes to the next slide; at the side the text starts on, back to the previous one.
               const rect = e.currentTarget.getBoundingClientRect();
               const clickX = (e.clientX - rect.left) / Math.max(1, rect.width);
@@ -384,7 +422,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
           }}
           className={`relative bg-white shadow-[0_0_70px_rgba(0,0,0,0.85)] rounded-sm transition-all duration-200 shrink-0 ${
             interactionTool === 'laser'
-              ? 'cursor-none'
+              ? `cursor-none ${dock ? 'touch-none' : ''}`
               : interactionTool === 'pen'
                 ? 'cursor-crosshair touch-none'
                 : 'cursor-pointer'
@@ -671,7 +709,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
       </div>
 
       {/* Filmstrip Slide Picker Popup */}
-      {showFilmstrip && (
+      {showFilmstrip && !dock && (
         <div
           onWheel={scrollSideways}
           className="fixed bottom-20 inset-x-4 max-w-4xl mx-auto bg-slate-900/95 backdrop-blur-md border border-slate-700 rounded-2xl p-3 z-50 flex items-center gap-2.5 overflow-x-auto shadow-2xl"
@@ -719,197 +757,222 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
         </div>
       )}
 
+      {dock?.({
+        currentPage,
+        totalPages,
+        shown: showControls || showFilmstrip,
+        previous: goPrevSlide,
+        next: goNextSlide,
+        close: onClose,
+        tool: interactionTool,
+        setTool: setInteractionTool,
+        canClearPen: pageTempStrokes.length > 0,
+        clearPen: () => setTempStrokes((prev) => ({ ...prev, [currentPage]: [] })),
+        playing: isAutoPlaying,
+        togglePlaying: () => setIsAutoPlaying((prev) => !prev),
+        secondsPerSlide: autoPlayIntervalSec,
+        setSecondsPerSlide: setAutoPlayIntervalSec,
+        zoomBy: (step) => setZoomOffset((z) => Math.max(-0.5, Math.min(1.5, +(z + step).toFixed(2)))),
+        fit: () => setZoomOffset(0),
+        blackOut: () => setIsBlackScreen(true),
+        elapsed: formatTimer(elapsedSeconds),
+        pagesShown: showFilmstrip,
+        togglePages: () => setShowFilmstrip((prev) => !prev),
+      })}
+
       {/* Floating Presenter Control Dock */}
-      <div
-        onWheel={scrollSideways}
-        data-testid="slideshow-controls"
-        className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-slate-900/90 backdrop-blur-md border border-slate-700/80 shadow-2xl transition-opacity duration-300 max-w-[96vw] overflow-x-auto no-scrollbar md:w-max md:flex-wrap md:justify-center ${
-          showControls || showFilmstrip ? 'opacity-100' : 'opacity-0 pointer-events-none'
-        }`}
-      >
-        {/* Prev / Slide Counter / Next */}
-        <div className="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded-xl shrink-0">
-          <button
-            type="button"
-            disabled={currentPage <= 1}
-            onClick={goPrevSlide}
-            className="p-1.5 rounded-lg hover:bg-slate-700 disabled:opacity-30 transition"
-            title={t.prevPage}
-            aria-label={t.prevPage}
-          >
-            {lang === 'ar' ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowFilmstrip((prev) => !prev)}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-slate-700 text-xs font-extrabold whitespace-nowrap transition"
-          >
-            <Grid className="w-3.5 h-3.5 text-blue-400" />
-            <span>
-              {t.slideWord} {currentPage} / {totalPages}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            disabled={currentPage >= totalPages && !isAutoPlaying}
-            onClick={goNextSlide}
-            className="p-1.5 rounded-lg hover:bg-slate-700 disabled:opacity-30 transition"
-            title={t.nextPage}
-            aria-label={t.nextPage}
-          >
-            {lang === 'ar' ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-          </button>
-        </div>
-
-        <div className="h-5 w-px bg-slate-700 shrink-0" />
-
-        {/* Laser Pointer Toggle */}
-        <button
-          type="button"
-          aria-pressed={interactionTool === 'laser'}
-          onClick={() => setInteractionTool((prev) => (prev === 'laser' ? 'none' : 'laser'))}
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition shrink-0 ${
-            interactionTool === 'laser'
-              ? 'bg-red-600 text-white shadow-sm'
-              : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+      {!dock && (
+        <div
+          onWheel={scrollSideways}
+          data-testid="slideshow-controls"
+          className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-slate-900/90 backdrop-blur-md border border-slate-700/80 shadow-2xl transition-opacity duration-300 max-w-[96vw] overflow-x-auto no-scrollbar md:w-max md:flex-wrap md:justify-center ${
+            showControls || showFilmstrip ? 'opacity-100' : 'opacity-0 pointer-events-none'
           }`}
         >
-          <CircleDot className="w-3.5 h-3.5" />
-          <span>{t.laserPointer}</span>
-        </button>
+          {/* Prev / Slide Counter / Next */}
+          <div className="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded-xl shrink-0">
+            <button
+              type="button"
+              disabled={currentPage <= 1}
+              onClick={goPrevSlide}
+              className="p-1.5 rounded-lg hover:bg-slate-700 disabled:opacity-30 transition"
+              title={t.prevPage}
+              aria-label={t.prevPage}
+            >
+              {lang === 'ar' ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+            </button>
 
-        {/* Live Slide Pen Toggle */}
-        <button
-          type="button"
-          aria-pressed={interactionTool === 'pen'}
-          onClick={() => setInteractionTool((prev) => (prev === 'pen' ? 'none' : 'pen'))}
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition shrink-0 ${
-            interactionTool === 'pen'
-              ? 'bg-amber-500 text-slate-950 shadow-sm'
-              : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
-          }`}
-        >
-          <PenTool className="w-3.5 h-3.5" />
-          <span>{t.slidePen}</span>
-        </button>
+            <button
+              type="button"
+              onClick={() => setShowFilmstrip((prev) => !prev)}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-slate-700 text-xs font-extrabold whitespace-nowrap transition"
+            >
+              <Grid className="w-3.5 h-3.5 text-blue-400" />
+              <span>
+                {t.slideWord} {currentPage} / {totalPages}
+              </span>
+            </button>
 
-        {pageTempStrokes.length > 0 && (
+            <button
+              type="button"
+              disabled={currentPage >= totalPages && !isAutoPlaying}
+              onClick={goNextSlide}
+              className="p-1.5 rounded-lg hover:bg-slate-700 disabled:opacity-30 transition"
+              title={t.nextPage}
+              aria-label={t.nextPage}
+            >
+              {lang === 'ar' ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+            </button>
+          </div>
+
+          <div className="h-5 w-px bg-slate-700 shrink-0" />
+
+          {/* Laser Pointer Toggle */}
           <button
             type="button"
-            onClick={() =>
-              setTempStrokes((prev) => ({
-                ...prev,
-                [currentPage]: [],
-              }))
-            }
-            className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-slate-800 hover:bg-red-600/30 text-red-400 text-xs font-bold whitespace-nowrap transition shrink-0"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span>{t.clearSlidePen}</span>
-          </button>
-        )}
-
-        {/* Auto-Play Slideshow */}
-        <div className="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded-xl shrink-0">
-          <button
-            type="button"
-            aria-pressed={isAutoPlaying}
-            onClick={() => setIsAutoPlaying((prev) => !prev)}
-            className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-extrabold whitespace-nowrap transition ${
-              isAutoPlaying ? 'bg-emerald-700 text-white' : 'hover:bg-slate-700 text-slate-300'
+            aria-pressed={interactionTool === 'laser'}
+            onClick={() => setInteractionTool((prev) => (prev === 'laser' ? 'none' : 'laser'))}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition shrink-0 ${
+              interactionTool === 'laser'
+                ? 'bg-red-600 text-white shadow-sm'
+                : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
             }`}
           >
-            {isAutoPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-            <span>{t.autoPlaySlides}</span>
+            <CircleDot className="w-3.5 h-3.5" />
+            <span>{t.laserPointer}</span>
           </button>
-          <select
-            value={autoPlayIntervalSec}
-            onChange={(e) => {
-              setAutoPlayIntervalSec(Number(e.target.value));
-              e.target.blur(); // the arrow keys go back to moving the slides
-            }}
-            title={lang === 'ar' ? 'مدة عرض الشريحة' : 'Time per slide'}
-            aria-label={lang === 'ar' ? 'مدة عرض الشريحة' : 'Time per slide'}
-            className="bg-slate-900 text-slate-200 text-[11px] font-bold px-1.5 py-0.5 rounded border border-slate-700 focus:outline-none"
+
+          {/* Live Slide Pen Toggle */}
+          <button
+            type="button"
+            aria-pressed={interactionTool === 'pen'}
+            onClick={() => setInteractionTool((prev) => (prev === 'pen' ? 'none' : 'pen'))}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition shrink-0 ${
+              interactionTool === 'pen'
+                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+            }`}
           >
-            {[5, 8, 15, 30].map((seconds) => (
-              <option key={seconds} value={seconds}>
-                {lang === 'ar' ? `${seconds} ث` : `${seconds}s`}
-              </option>
-            ))}
-          </select>
+            <PenTool className="w-3.5 h-3.5" />
+            <span>{t.slidePen}</span>
+          </button>
+
+          {pageTempStrokes.length > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                setTempStrokes((prev) => ({
+                  ...prev,
+                  [currentPage]: [],
+                }))
+              }
+              className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-slate-800 hover:bg-red-600/30 text-red-400 text-xs font-bold whitespace-nowrap transition shrink-0"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>{t.clearSlidePen}</span>
+            </button>
+          )}
+
+          {/* Auto-Play Slideshow */}
+          <div className="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded-xl shrink-0">
+            <button
+              type="button"
+              aria-pressed={isAutoPlaying}
+              onClick={() => setIsAutoPlaying((prev) => !prev)}
+              className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-extrabold whitespace-nowrap transition ${
+                isAutoPlaying ? 'bg-emerald-700 text-white' : 'hover:bg-slate-700 text-slate-300'
+              }`}
+            >
+              {isAutoPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              <span>{t.autoPlaySlides}</span>
+            </button>
+            <select
+              value={autoPlayIntervalSec}
+              onChange={(e) => {
+                setAutoPlayIntervalSec(Number(e.target.value));
+                e.target.blur(); // the arrow keys go back to moving the slides
+              }}
+              title={lang === 'ar' ? 'مدة عرض الشريحة' : 'Time per slide'}
+              aria-label={lang === 'ar' ? 'مدة عرض الشريحة' : 'Time per slide'}
+              className="bg-slate-900 text-slate-200 text-[11px] font-bold px-1.5 py-0.5 rounded border border-slate-700 focus:outline-none"
+            >
+              {[5, 8, 15, 30].map((seconds) => (
+                <option key={seconds} value={seconds}>
+                  {lang === 'ar' ? `${seconds} ث` : `${seconds}s`}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Zoom in Slide */}
+          <div className="flex items-center gap-0.5 bg-slate-800 p-1 rounded-xl shrink-0">
+            <button
+              type="button"
+              onClick={() => setZoomOffset((z) => Math.max(-0.5, +(z - 0.15).toFixed(2)))}
+              className="p-1 rounded hover:bg-slate-700"
+              title={lang === 'ar' ? 'تصغير' : 'Zoom out'}
+              aria-label={lang === 'ar' ? 'تصغير' : 'Zoom out'}
+            >
+              <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-pressed={zoomOffset === 0}
+              onClick={() => setZoomOffset(0)}
+              className="px-1.5 text-[11px] font-bold hover:text-blue-400"
+              title={lang === 'ar' ? 'ملاءمة الشريحة' : 'Fit slide'}
+            >
+              {zoomOffset === 0 ? (lang === 'ar' ? 'ملاءمة' : 'Fit') : `${Math.round(slideScale * 100)}%`}
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoomOffset((z) => Math.min(1.5, +(z + 0.15).toFixed(2)))}
+              className="p-1 rounded hover:bg-slate-700"
+              title={lang === 'ar' ? 'تكبير' : 'Zoom in'}
+              aria-label={lang === 'ar' ? 'تكبير' : 'Zoom in'}
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* Blackout Screen Button */}
+          <button
+            type="button"
+            onClick={() => setIsBlackScreen(true)}
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold whitespace-nowrap transition shrink-0"
+            title={t.blackScreen}
+          >
+            <MonitorOff className="w-3.5 h-3.5" />
+            <span className="hidden lg:inline">{t.blackScreen}</span>
+          </button>
+
+          {/* Fullscreen Toggle */}
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition shrink-0"
+            title={t.toggleFullscreen}
+            aria-label={t.toggleFullscreen}
+          >
+            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          </button>
+
+          {/* Elapsed Timer */}
+          <span className="px-2 py-1 rounded-lg bg-slate-950 text-emerald-400 font-mono text-xs font-bold shrink-0">
+            {formatTimer(elapsedSeconds)}
+          </span>
+
+          {/* Exit Presentation */}
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold whitespace-nowrap transition shrink-0"
+          >
+            <X className="w-4 h-4" />
+            <span>{t.exitSlideshow}</span>
+          </button>
         </div>
-
-        {/* Zoom in Slide */}
-        <div className="flex items-center gap-0.5 bg-slate-800 p-1 rounded-xl shrink-0">
-          <button
-            type="button"
-            onClick={() => setZoomOffset((z) => Math.max(-0.5, +(z - 0.15).toFixed(2)))}
-            className="p-1 rounded hover:bg-slate-700"
-            title={lang === 'ar' ? 'تصغير' : 'Zoom out'}
-            aria-label={lang === 'ar' ? 'تصغير' : 'Zoom out'}
-          >
-            <ZoomOut className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            aria-pressed={zoomOffset === 0}
-            onClick={() => setZoomOffset(0)}
-            className="px-1.5 text-[11px] font-bold hover:text-blue-400"
-            title={lang === 'ar' ? 'ملاءمة الشريحة' : 'Fit slide'}
-          >
-            {zoomOffset === 0 ? (lang === 'ar' ? 'ملاءمة' : 'Fit') : `${Math.round(slideScale * 100)}%`}
-          </button>
-          <button
-            type="button"
-            onClick={() => setZoomOffset((z) => Math.min(1.5, +(z + 0.15).toFixed(2)))}
-            className="p-1 rounded hover:bg-slate-700"
-            title={lang === 'ar' ? 'تكبير' : 'Zoom in'}
-            aria-label={lang === 'ar' ? 'تكبير' : 'Zoom in'}
-          >
-            <ZoomIn className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        {/* Blackout Screen Button */}
-        <button
-          type="button"
-          onClick={() => setIsBlackScreen(true)}
-          className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold whitespace-nowrap transition shrink-0"
-          title={t.blackScreen}
-        >
-          <MonitorOff className="w-3.5 h-3.5" />
-          <span className="hidden lg:inline">{t.blackScreen}</span>
-        </button>
-
-        {/* Fullscreen Toggle */}
-        <button
-          type="button"
-          onClick={toggleFullscreen}
-          className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition shrink-0"
-          title={t.toggleFullscreen}
-          aria-label={t.toggleFullscreen}
-        >
-          {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-        </button>
-
-        {/* Elapsed Timer */}
-        <span className="px-2 py-1 rounded-lg bg-slate-950 text-emerald-400 font-mono text-xs font-bold shrink-0">
-          {formatTimer(elapsedSeconds)}
-        </span>
-
-        {/* Exit Presentation */}
-        <button
-          type="button"
-          onClick={onClose}
-          className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold whitespace-nowrap transition shrink-0"
-        >
-          <X className="w-4 h-4" />
-          <span>{t.exitSlideshow}</span>
-        </button>
-      </div>
+      )}
     </div>
   );
 };

@@ -120,7 +120,10 @@ export function EditBars({ strip, activeTool, onTool, onQuickInsert, onPickImage
     else onQuickInsert(what);
   };
   return (
-    <div className="shrink-0 border-t border-stone-200 dark:border-white/10 bg-[#FAF9F6] dark:bg-[#14161D] px-[8px] pt-[8px] pb-[max(8px,env(safe-area-inset-bottom))] ps-[max(8px,env(safe-area-inset-left))] pe-[max(8px,env(safe-area-inset-right))] flex flex-col gap-[8px]">
+    <section
+      aria-label={t.editing}
+      className="shrink-0 border-t border-stone-200 dark:border-white/10 bg-[#FAF9F6] dark:bg-[#14161D] px-[8px] pt-[8px] pb-[max(8px,env(safe-area-inset-bottom))] ps-[max(8px,env(safe-area-inset-left))] pe-[max(8px,env(safe-area-inset-right))] flex flex-col gap-[8px]"
+    >
       <ToolSettings tool={activeTool} />
       <div role="toolbar" aria-label={t.toolStrip} className="flex flex-wrap justify-center gap-[8px]">
         {STRIPS[strip].map((entry) => (
@@ -134,6 +137,6 @@ export function EditBars({ strip, activeTool, onTool, onQuickInsert, onPickImage
           />
         ))}
       </div>
-    </div>
+    </section>
   );
 }

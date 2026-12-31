@@ -1,0 +1,257 @@
+/** Fingers and pens with real touch events, going back step by step, and turning the device in the middle of work. */
+import type { Page } from '@playwright/test';
+import { button, expect, inArea, LANGS, marks, openSample, start, test, touch, type Lang } from './helpers';
+
+const press = (page: Page, name: string) => button(page, name, name, 'en').click();
+const scrolled = (page: Page) => page.getByTestId('reading-area').evaluate((e) => e.scrollTop);
+const pageWidth = async (page: Page) =>
+  (await page.locator('[data-page-number]').first().boundingBox())!.width;
+
+async function ready(page: Page, samples: Record<Lang, Buffer>) {
+  await start(page, 'en');
+  await openSample(page, 'en', samples);
+  return touch(page);
+}
+
+test('reading: one tap hides the bars, a finger scrolls, two taps and two fingers zoom', async ({
+  page,
+  samples,
+}) => {
+  const finger = await ready(page, samples);
+  const chip = page.getByTestId('page-chip');
+  const at = await inArea(page, 0.9, 0.5);
+
+  await finger.drag(await inArea(page, 0.5, 0.8), await inArea(page, 0.5, 0.2));
+  await expect.poll(() => scrolled(page)).toBeGreaterThan(100);
+  await expect(chip).toBeVisible();
+
+  await page.touchscreen.tap(at.x, at.y);
+  await expect(chip).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Editing tools' })).toHaveCount(0);
+  await page.touchscreen.tap(at.x, at.y + 4);
+  await expect(chip).toBeVisible();
+
+  // The first tap of two must not hide the bars.
+  const fitted = await pageWidth(page);
+  await page.waitForTimeout(400); // longer than the time in which a second tap counts
+  await page.touchscreen.tap(at.x, at.y);
+  await page.touchscreen.tap(at.x, at.y);
+  await expect.poll(() => pageWidth(page)).toBeGreaterThan(fitted * 1.7);
+  await expect(chip).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.touchscreen.tap(at.x, at.y);
+  await page.touchscreen.tap(at.x, at.y);
+  await expect.poll(() => pageWidth(page)).toBeLessThan(fitted * 1.1);
+
+  const middle = await inArea(page, 0.5, 0.5);
+  const two = (spread: number) => [
+    { x: middle.x - spread, y: middle.y, id: 1 },
+    { x: middle.x + spread, y: middle.y, id: 2 },
+  ];
+  await finger.send('touchStart', two(40));
+  for (const spread of [55, 70, 85, 100]) await finger.send('touchMove', two(spread));
+  await finger.send('touchEnd', []);
+  await expect.poll(() => pageWidth(page)).toBeGreaterThan(fitted * 1.6);
+});
+
+for (const lang of LANGS) {
+  test(`page by page, a sideways flick turns the page, mirrored (${lang})`, async ({ page, samples }) => {
+    await start(page, lang);
+    await openSample(page, lang, samples);
+    const finger = await touch(page);
+    await button(page, 'المزيد', 'More', lang).click();
+    await button(page, 'صفحة بصفحة', 'Page by page', lang).click();
+    await page.evaluate(() => window.namatBack!());
+    const chip = page.getByTestId('page-chip');
+    const forward = lang === 'ar' ? [0.2, 0.8] : [0.8, 0.2];
+    await finger.drag(await inArea(page, forward[0], 0.5), await inArea(page, forward[1], 0.52));
+    await expect(chip).toContainText('2 / 4');
+    await finger.drag(await inArea(page, forward[1], 0.5), await inArea(page, forward[0], 0.52));
+    await expect(chip).toContainText('1 / 4');
+  });
+}
+
+test('without a pen, one finger draws and two fingers scroll', async ({ page, samples }) => {
+  const finger = await ready(page, samples);
+  await press(page, 'Comment');
+  await press(page, 'Pen');
+  await finger.drag(await inArea(page, 0.3, 0.3), await inArea(page, 0.6, 0.45));
+  await expect(marks(page)).toHaveCount(1);
+  expect(await scrolled(page)).toBe(0);
+
+  const a = await inArea(page, 0.3, 0.7);
+  const b = await inArea(page, 0.7, 0.7);
+  const two = (dy: number) => [
+    { ...a, y: a.y - dy, id: 1 },
+    { ...b, y: b.y - dy, id: 2 },
+  ];
+  await finger.send('touchStart', [two(0)[0]]);
+  await finger.send('touchStart', two(0));
+  for (let dy = 30; dy <= 210; dy += 30) await finger.send('touchMove', two(dy));
+  await finger.send('touchEnd', []);
+  await expect.poll(() => scrolled(page)).toBeGreaterThan(120);
+  await expect(marks(page)).toHaveCount(1);
+});
+
+test('once a pen draws, a finger only scrolls, and a palm beside the pen changes nothing', async ({
+  page,
+  samples,
+}) => {
+  const finger = await ready(page, samples);
+  await press(page, 'Comment');
+  await press(page, 'Pen');
+  await finger.pen(await inArea(page, 0.3, 0.3), await inArea(page, 0.6, 0.4));
+  await expect(marks(page)).toHaveCount(1);
+
+  await finger.drag(await inArea(page, 0.5, 0.8), await inArea(page, 0.5, 0.3));
+  await expect.poll(() => scrolled(page)).toBeGreaterThan(150);
+  await expect(marks(page)).toHaveCount(1);
+
+  // The palm lands and slides while the pen is on the page.
+  const before = await scrolled(page);
+  const width = await pageWidth(page);
+  const from = await inArea(page, 0.3, 0.3);
+  const cdp = await page.context().newCDPSession(page);
+  const pen = (type: 'mousePressed' | 'mouseMoved' | 'mouseReleased', x: number, y: number) =>
+    cdp.send('Input.dispatchMouseEvent', {
+      type,
+      x,
+      y,
+      button: 'left',
+      buttons: type === 'mouseReleased' ? 0 : 1,
+      clickCount: 1,
+      pointerType: 'pen',
+    });
+  await pen('mousePressed', from.x, from.y);
+  await pen('mouseMoved', from.x + 40, from.y + 10);
+  const palm = await inArea(page, 0.7, 0.85);
+  await finger.send('touchStart', [{ ...palm, id: 7 }]);
+  await finger.send('touchMove', [{ x: palm.x, y: palm.y - 80, id: 7 }]);
+  await finger.send('touchEnd', []);
+  await pen('mouseMoved', from.x + 80, from.y + 20);
+  await pen('mouseReleased', from.x + 80, from.y + 20);
+  await expect(marks(page)).toHaveCount(2);
+  expect(await scrolled(page)).toBe(before);
+  expect(await pageWidth(page)).toBe(width);
+});
+
+test('a finger that scrolls places no text, moves no mark, and while reading picks none', async ({
+  page,
+  samples,
+}) => {
+  const finger = await ready(page, samples);
+  await press(page, 'Comment');
+  await press(page, 'Text');
+  await finger.drag(await inArea(page, 0.5, 0.8), await inArea(page, 0.5, 0.4));
+  await expect.poll(() => scrolled(page)).toBeGreaterThan(100);
+  await expect(marks(page)).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await press(page, 'Box');
+  const a = await inArea(page, 0.2, 0.3);
+  const b = await inArea(page, 0.8, 0.6);
+  await finger.drag(a, b);
+  await expect(marks(page)).toHaveCount(1);
+  await press(page, 'Done');
+  const style = () => marks(page).first().getAttribute('style');
+  const place = await style();
+  const top = await scrolled(page);
+  await finger.drag(await inArea(page, 0.5, 0.5), await inArea(page, 0.5, 0.2));
+  await expect.poll(() => scrolled(page)).toBeGreaterThan(top);
+  expect(await style()).toBe(place);
+});
+
+test('selected words and a resting finger offer what can be done', async ({ page, samples }) => {
+  const finger = await ready(page, samples);
+  const at = await inArea(page, 0.9, 0.9);
+  await finger.send('touchStart', [at]);
+  await expect(page.getByRole('dialog', { name: 'Options for this place' })).toBeVisible();
+  await finger.send('touchEnd', []);
+  await expect(page.getByRole('dialog')).toBeVisible(); // lifting the finger does not close it
+  await press(page, 'Add Sticky Note');
+  await expect(marks(page)).toHaveCount(1);
+  await press(page, 'Done').catch(() => {});
+
+  await page.evaluate(() => {
+    const word = [...document.querySelectorAll('.namat-text-layer span')].find((s) =>
+      s.textContent!.includes('Garden')
+    )!;
+    getSelection()!.selectAllChildren(word);
+  });
+  const bar = page.getByRole('toolbar', { name: 'Options of the selected text' });
+  await expect(bar).toBeVisible();
+  await bar.getByRole('button', { name: 'Highlight Selection' }).tap();
+  await expect.poll(() => marks(page).count()).toBeGreaterThan(1);
+});
+
+test('going back closes one thing at a time and loses nothing', async ({ page, samples }) => {
+  await ready(page, samples);
+  const back = () => page.evaluate(() => window.namatBack!());
+  const chip = page.getByTestId('page-chip');
+
+  await press(page, 'Fill & sign');
+  await press(page, 'Check mark');
+  await press(page, 'Stamp');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  expect(await back()).toBe(true);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('toolbar', { name: 'Options of the chosen item' })).toBeVisible();
+  expect(await back()).toBe(true); // the chosen mark
+  await expect(page.getByRole('toolbar', { name: 'Options of the chosen item' })).toHaveCount(0);
+  expect(await back()).toBe(true); // editing
+  await expect(chip).toBeVisible();
+
+  await press(page, 'Tools');
+  await press(page, 'Watermark');
+  expect(await back()).toBe(true);
+  await expect(page.getByRole('dialog', { name: 'Document tools' })).toBeVisible();
+  expect(await back()).toBe(true);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await press(page, 'Search');
+  await page.keyboard.press('Escape'); // a keyboard goes back the same way
+  await expect(page.getByRole('searchbox')).toHaveCount(0);
+
+  await press(page, 'Pages');
+  await press(page, 'Select pages');
+  expect(await back()).toBe(true);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pages');
+  expect(await back()).toBe(true);
+  await expect(chip).toBeVisible();
+
+  expect(await back()).toBe(true); // to the files; the document stays open
+  await expect(button(page, '', 'Open a file', 'en')).toBeVisible();
+  await expect(page.locator('main li')).toContainText('Unsaved changes');
+  expect(await back()).toBe(false); // nothing left: the app may be left
+  await page.locator('main li > button').first().click();
+  await expect(marks(page)).toHaveCount(1);
+});
+
+test('turning the device while drawing and while typing loses nothing', async ({ page, samples }) => {
+  const finger = await ready(page, samples);
+  await press(page, 'Comment');
+  await press(page, 'Pen');
+  const from = await inArea(page, 0.3, 0.3);
+  await finger.send('touchStart', [from]);
+  await finger.send('touchMove', [{ x: from.x + 40, y: from.y + 20 }]);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await finger.send('touchMove', [{ x: from.x + 80, y: from.y + 30 }]);
+  await finger.send('touchEnd', []);
+  await expect(marks(page)).toHaveCount(1);
+  await expect(button(page, '', 'Pen', 'en')).toHaveAttribute('aria-pressed', 'true');
+
+  await press(page, 'Text');
+  const at = await inArea(page, 0.5, 0.5);
+  await page.touchscreen.tap(at.x, at.y);
+  const box = page.getByRole('dialog').getByRole('textbox');
+  await box.pressSequentially('half a sen');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(box).toHaveValue('half a sen');
+  await expect(box).toBeFocused();
+  await box.pressSequentially('tence');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(box).toHaveValue('half a sentence');
+  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+  await expect(marks(page)).toHaveCount(2);
+  await expect(marks(page).last()).toContainText('half a sentence');
+});

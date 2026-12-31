@@ -1,0 +1,51 @@
+# Interface of the phone and tablet apps
+
+Code: `src/mobile/`. Start: `src/mobile/main.tsx`, built by `vite.mobile.config.ts` into `dist-mobile/`.
+
+```
+npm run dev:mobile          # in a browser; files come from the browser's own fallback
+npm run mobile:pictures     # pictures of the main screens in controls-report/mobile/ (not in git)
+npm run test:mobile         # builds, then tests/mobile/ (about 2 minutes)
+```
+
+## What was decided, and why
+
+- **Same functions, own surroundings.** The hooks of the desktop do all the work. The pages are the desktop's
+  `PdfPageWorkspace`; its optional `touch` property changes how it behaves under fingers. The slideshow is the desktop's
+  too, with its own row of controls (`dock`). Left out, both behave as before.
+- **Fingers and pens** (`useGestures.ts`): the listeners sit on the reading area and keep events from the page layers.
+  A pen draws; once one was seen, a finger only scrolls. Without one, one finger draws and two scroll or zoom. Text and
+  notes are placed when the finger is lifted, so that scrolling places nothing. While reading, marks cannot be moved.
+- **Wide or narrow** is decided by the window alone (`useLayout.ts`): at least 700 by 500 gets the page pictures at the
+  side and sheets as a column beside the page.
+- **Going back** (`back.ts`): one list of what is open. **The native part must call `window.namatBack()`** on the back
+  gesture; `false` means that nothing is left to close and the app may be left. Going back to the files never closes a
+  document.
+- A sheet ignores a click whose press did not begin on it: the tap that opens it would otherwise press something in it.
+- Saving says where the file went from the `SaveResult` of the platform (`overwrite`, `picker` with its name,
+  `download`). The Android and iPhone adapters should return the same.
+- Appearance follows the system until chosen, and is kept in `localStorage` (`namat_mobile_theme`).
+
+## What the tests prove
+
+`layout.spec.ts`: every screen and sheet at 360x640, 390x844, 844x390, 768x1024, 1280x800 and 360x640 with a 200 %
+font, Arabic and English: controls at least 48x48 with 8 between, none outside the width or over another, nothing to
+push sideways, no words cut off, axe (WCAG 2.1 AA and best practices) without findings. Dark: files, reader, "more".
+Not measured: what lies on the page itself (form fields, links, marks) is as large as the document made it; fields can
+also be filled from "Form fields". File names are shortened in the top bar and shown whole elsewhere.
+
+`functions.spec.ts` uses every function and checks the result (saved files are read back). `gestures.spec.ts` uses real
+touch events. `words.spec.ts` looks for names of other systems in our own part of the build.
+
+## Open, and not tried
+
+- **Nothing was run on a phone or tablet**, only in Chromium with touch. Above all: a real pen and palm, the on-screen
+  keyboard (`--kb` in `useLayout.ts`), safe areas and notches, long press on iPhone, text selection with its handles,
+  screen readers (TalkBack, VoiceOver), and the system's large font (the test enlarges the root size instead).
+- The 200 % test enlarges what is measured in `rem`. A web view that enlarges text alone may behave differently.
+- Under fingers a pinch starts to count after two fingers moved apart by 24 px while a drawing tool is chosen.
+- The picture and word checks do not look into libraries or licence texts: PDF.js names "Windows" three times. That is
+  for the store gate.
+- Turning or copying several chosen pages is one undo step for each page.
+- Support and "About" link to the developer's page; the store's support address is still open (plan, section 9).
+- The native part does not exist yet: opening, saving in place, sharing and printing are the browser's here.

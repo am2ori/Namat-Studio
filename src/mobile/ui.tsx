@@ -6,7 +6,6 @@ import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode 
 import { X, type LucideIcon } from 'lucide-react';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { closeSheet, useMobileStore, type SheetName } from './mobileStore';
-import { useLayer } from './back';
 import { useStrings } from './strings';
 import { useWideLayout } from './useLayout';
 
@@ -165,6 +164,30 @@ export const FIELD =
 export const PRIMARY = `w-full min-h-[52px] rounded-xl bg-rose-700 text-white font-extrabold px-[16px] py-[8px] flex items-center justify-center gap-[8px] disabled:opacity-45 ${FOCUS}`;
 
 /**
+ * The handlers of what lies over the screen behind a sheet or a dialog. A click counts only when its press also began
+ * there: the tap or the resting finger that opened the sheet from the page ends on top of it, and must neither close it
+ * nor press something in it. (A click from a keyboard or a screen reader has no press, and `detail` 0.) A press beside
+ * the sheet closes it.
+ */
+export function useOutsidePress(close: () => void) {
+  const began = useRef<EventTarget | null>(null);
+  return {
+    onPointerDownCapture: (e: React.PointerEvent) => {
+      began.current = e.target;
+    },
+    onClickCapture: (e: React.MouseEvent) => {
+      if (e.detail !== 0 && !began.current) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+    onClick: (e: React.MouseEvent) => {
+      if (began.current === e.currentTarget && e.target === e.currentTarget) close();
+    },
+  };
+}
+
+/**
  * A sheet: from the bottom on phones, where it covers the page and keeps the focus; beside the page on wide windows,
  * where the page stays usable.
  */
@@ -173,7 +196,6 @@ export function Sheet({ name, title, children }: { name: SheetName; title: strin
   const t = useStrings();
   const ref = useRef<HTMLDivElement | null>(null);
   const close = () => closeSheet(name);
-  useLayer(true, `sheet:${name}`, close);
   // Only the sheet on top holds the focus. Escape is not the trap's business: it closes one thing at a time (back.ts).
   const isTop = useMobileStore((s) => s.sheets[s.sheets.length - 1]?.name === name);
   useFocusTrap(ref, isTop);
@@ -185,6 +207,7 @@ export function Sheet({ name, title, children }: { name: SheetName; title: strin
     [opener]
   );
   const titleId = `sheet-${name}-title`;
+  const outside = useOutsidePress(close);
   return (
     <div
       {...(isTop ? {} : { inert: '' })}
@@ -195,9 +218,7 @@ export function Sheet({ name, title, children }: { name: SheetName; title: strin
           : 'absolute inset-0 z-40 flex flex-col justify-end bg-black/50'
       }
       style={{ paddingBottom: 'var(--kb, 0px)' }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) close();
-      }}
+      {...outside}
     >
       <div
         ref={ref}
@@ -218,7 +239,13 @@ export function Sheet({ name, title, children }: { name: SheetName; title: strin
           </h2>
           <IconButton icon={X} label={t.close} onClick={close} />
         </div>
-        <div className="overflow-y-auto overscroll-contain min-h-0 p-[12px] pb-[max(16px,env(safe-area-inset-bottom))] flex flex-col gap-[8px]">
+        {/* Also reachable with a keyboard: some sheets hold nothing but words. */}
+        <div
+          tabIndex={0}
+          role="group"
+          aria-labelledby={titleId}
+          className="overflow-y-auto overscroll-contain min-h-0 p-[12px] pb-[max(16px,env(safe-area-inset-bottom))] flex flex-col gap-[8px] focus-visible:outline focus-visible:outline-[3px] focus-visible:-outline-offset-2 focus-visible:outline-rose-600"
+        >
           {children}
         </div>
       </div>
