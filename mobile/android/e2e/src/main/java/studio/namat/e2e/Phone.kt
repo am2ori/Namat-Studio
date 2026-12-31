@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.util.Log
 import android.view.KeyEvent
 import android.webkit.WebView
 import androidx.test.platform.app.InstrumentationRegistry
@@ -18,6 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 
 const val APP = "studio.namat.pdf"
+private val OUR_NAMES = listOf(APP, "Namat PDF", "نمط PDF")
 const val SENDER = "studio.namat.testsender"
 const val LONG = 40_000L
 const val EVIDENCE = "/sdcard/namat-e2e"
@@ -145,8 +147,37 @@ class Phone {
 
     fun start() {
         shell("am start -W -n $APP/.MainActivity")
-        assertTrue("the app did not come to the screen", device.wait(Until.hasObject(By.pkg(APP)), LONG))
+        until("the app comes to the screen") {
+            device.wait(Until.hasObject(By.pkg(APP)), 1_000) || run {
+                putAwayNotResponding()
+                false
+            }
+        }
         waitForPage()
+    }
+
+    private var putAway = 0
+
+    /**
+     * A slow emulator shows the system's "… isn't responding" window of some other program over the app. It is put away
+     * as a person would, with a note in the log and a picture. Naming this app, it fails the test. True when one was.
+     */
+    private fun putAwayNotResponding(): Boolean {
+        val button = device.findObject(By.res("android", "aerr_wait"))
+            ?: device.findObject(By.res("android", "aerr_close")) ?: return false
+        val title = device.findObject(By.res("android", "alertTitle"))?.text.orEmpty()
+        if (OUR_NAMES.any { title.contains(it) }) fail("The system says of the app: $title")
+        // one that keeps coming back is no passing slowness
+        if (++putAway > 5) fail("Still another window after putting away 5: $title")
+        Log.w("namat-e2e", "put away a window of another program: “$title”")
+        keepEvidence("put-away-$putAway")
+        try {
+            button.click()
+        } catch (redrawn: StaleObjectException) {
+            // it went by itself
+        }
+        device.waitForIdle()
+        return true
     }
 
     /** The start screen is drawn: its button to open a file is there. */
@@ -167,7 +198,10 @@ class Phone {
         val end = SystemClock.uptimeMillis() + timeout
         while (true) {
             val found = device.findObject(By.pkg(APP).text(pattern)) ?: device.findObject(By.pkg(APP).desc(pattern))
-            if (found != null || SystemClock.uptimeMillis() > end) return found
+            if (found != null) return found
+            // Behind such a window nothing of the app can be read: that says nothing about what is there.
+            if (putAwayNotResponding()) continue
+            if (SystemClock.uptimeMillis() > end) return null
             SystemClock.sleep(200)
         }
     }
@@ -245,7 +279,8 @@ class Phone {
             device.findObjects(By.descContains("")).mapNotNull { it.contentDescription }).joinToString("\n").take(3000)
 
     fun find(selector: androidx.test.uiautomator.BySelector, what: String, timeout: Long = LONG): UiObject2 =
-        device.wait(Until.findObject(selector), timeout) ?: run {
+        device.wait(Until.findObject(selector), timeout)
+            ?: (if (putAwayNotResponding()) device.wait(Until.findObject(selector), timeout) else null) ?: run {
             fail("$what is not on the screen:\n${describe()}")
             error("unreachable")
         }
@@ -327,6 +362,7 @@ class Phone {
     fun until(what: String, timeout: Long = LONG, condition: () -> Boolean) {
         val end = SystemClock.uptimeMillis() + timeout
         while (!condition()) {
+            putAwayNotResponding()
             if (SystemClock.uptimeMillis() > end) fail("Not in time: $what\n${describe()}")
             SystemClock.sleep(200)
         }

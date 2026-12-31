@@ -19,6 +19,8 @@ tests="$tests,studio.namat.e2e.DocumentsTest#opensThroughThePickerAndSavesIntoTh
 adb shell am instrument -w -e class "$tests" studio.namat.e2e/androidx.test.runner.AndroidJUnitRunner 2>&1 |
   tee "$out/instrument.txt"
 kill "$logcat"
+# said in the job's log, not only in the device's
+grep -o "put away a window of another program.*" "$out/logcat.txt" | tee -a "$out/webview.txt"
 adb pull /sdcard/namat-e2e "$out/evidence" >/dev/null 2>&1 || true
 # `am instrument` ends well whatever the tests did
 if ! grep -q '^OK (' "$out/instrument.txt"; then
