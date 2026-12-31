@@ -186,6 +186,7 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
         desktopFilePath: result.fullPath,
         fileHandle: result.handle,
         diskFingerprint: (result.fullPath ?? tab.desktopFilePath) ? await fingerprintBytes(bytes) : undefined,
+        contentInFile: result.lasting ? written.pdfBytes : undefined,
       },
       tab.password ? bytes : undefined
     );

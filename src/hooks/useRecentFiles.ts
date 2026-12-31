@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { OpenPdfDocumentTab, RecentPdfFileMeta } from '../types/pdf';
+import type { OpenPdfDocumentTab, RecentPdfFileMeta, RecentPdfFileRecord } from '../types/pdf';
 import { getPlatform } from '../platform';
 import { requestConfirm } from '../platform/confirmHost';
 import { hasUnsavedChanges } from '../services/dirtyState';
@@ -16,6 +16,10 @@ import { clearViewPrefs, removeViewPrefs } from '../services/viewPrefs';
 import { useUiStore } from '../state/uiStore';
 
 const COPY = 'copy_';
+
+/** Null where the file at the tab's place holds these pages and can be opened again: then no copy of it is kept. */
+const contentToKeep = (tab: OpenPdfDocumentTab, pdfBytes: Uint8Array): Uint8Array | null =>
+  tab.desktopFilePath && tab.contentInFile === pdfBytes ? null : pdfBytes;
 
 interface RememberOptions {
   /** Write the state the tab was last saved in: the user closed it and let the later changes go. */
@@ -35,9 +39,9 @@ export function useRecentFiles(
 ) {
   const [recentFiles, setRecentFiles] = useState<RecentPdfFileMeta[]>([]);
   const latestList = useLatest(recentFiles);
-  // Which exact PDF bytes are already stored in IndexedDB per recent file, so moving between pages
-  // only rewrites the small record instead of the whole PDF.
-  const persistedRecentBytesRef = useRef<Map<string, Uint8Array>>(new Map());
+  // Which exact PDF bytes are already stored in IndexedDB per recent file (null: the entry keeps none), so moving
+  // between pages only rewrites the small record instead of the whole PDF.
+  const persistedRecentBytesRef = useRef<Map<string, Uint8Array | null>>(new Map());
   // tab id -> key of that file in "Recent files": its path on disk, or name + fingerprint of the opened bytes. No two
   // tabs with a file on disk share one: the unsaved work of one would be written over that of the other.
   const recentIdByTabRef = useRef<Map<string, string>>(new Map());
@@ -91,7 +95,8 @@ export function useRecentFiles(
         metadata: edits.metadata,
         hasUnsavedEdits: !options.asSaved && hasUnsavedChanges(tab),
       });
-      if (persistedRecentBytesRef.current.get(id) === edits.pdfBytes) {
+      const content = contentToKeep(tab, edits.pdfBytes);
+      if (persistedRecentBytesRef.current.get(id) === content) {
         await updateRecentFileMeta(id, meta);
         return;
       }
@@ -103,11 +108,21 @@ export function useRecentFiles(
         lastOpenedAt: meta.lastOpenedAt ?? known?.lastOpenedAt ?? Date.now(),
         id,
         fileSize: edits.pdfBytes.byteLength,
-        pdfBytes: edits.pdfBytes,
+        pdfBytes: content ?? undefined,
       });
-      persistedRecentBytesRef.current.set(id, edits.pdfBytes);
+      persistedRecentBytesRef.current.set(id, content);
     },
     [latestList]
+  );
+
+  /** A file that was just opened: its entry, with the content unless the file itself can be opened again. */
+  const addEntry = useCallback(
+    (record: RecentPdfFileRecord): Promise<void> =>
+      writeInTurn(async () => {
+        await saveRecentFileRecord(record);
+        persistedRecentBytesRef.current.set(record.id, record.pdfBytes ?? null);
+      }),
+    [writeInTurn]
   );
 
   /** Writes what a tab holds into its entry. */
@@ -133,7 +148,7 @@ export function useRecentFiles(
         await moveRecentFileRecord(id, own, { desktopFilePath: undefined, diskFingerprint: undefined });
         const stored = persistedRecentBytesRef.current.get(id);
         persistedRecentBytesRef.current.delete(id);
-        if (stored) persistedRecentBytesRef.current.set(own, stored);
+        if (stored !== undefined) persistedRecentBytesRef.current.set(own, stored);
         void refreshRecentFiles();
       });
       return own;
@@ -219,11 +234,11 @@ export function useRecentFiles(
     recentFiles,
     refreshRecentFiles,
     writeInTurn,
+    addEntry,
     rememberTab,
     separateEntry,
     followToNewFile,
     pauseUpdates,
-    persistedRecentBytesRef,
     recentIdByTabRef,
     removeRecent,
     clearRecent,

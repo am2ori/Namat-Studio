@@ -189,8 +189,8 @@ describe('opening', () => {
     const opened = await platform.openFiles();
 
     expect(opened).toEqual([
-      { bytes: bytesOf(10, 1), name: 'a.pdf', fullPath: 'a' },
-      { bytes: bytesOf(20, 2), name: 'b.pdf', fullPath: 'b' },
+      { bytes: bytesOf(10, 1), name: 'a.pdf', fullPath: 'a', lasting: true },
+      { bytes: bytesOf(20, 2), name: 'b.pdf', fullPath: 'b', lasting: true },
     ]);
     expect(fake.copies.size).toBe(0);
   });
@@ -283,7 +283,7 @@ describe('saving', () => {
 
     const result = await platform.saveOverwrite(big, { desktopFilePath: 'a' }, 'a.pdf');
 
-    expect(result).toEqual({ status: 'saved', how: 'overwrite' });
+    expect(result).toEqual({ status: 'saved', how: 'overwrite', lasting: true });
     expect(fake.files.get('a')!.content).toEqual(big);
     expect(fake.log.filter((c) => c === 'appendStage')).toHaveLength(3);
     expect(fake.stages.size).toBe(0);
@@ -349,6 +349,7 @@ describe('files of earlier sessions', () => {
       bytes: bytesOf(4),
       name: 'a.pdf',
       fullPath: 'a',
+      lasting: true,
     });
     await platform.files.forgetFiles(['a']);
     expect(await platform.files.reopenFile('a')).toBe('missing');

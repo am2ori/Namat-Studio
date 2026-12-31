@@ -27,7 +27,6 @@ import {
   moveRecentFileRecord,
   removeRecentFileRecord,
   requestPersistentStorage,
-  saveRecentFileRecord,
   updateRecentFileMeta,
 } from '../services/recentFilesDb';
 import { fingerprintBytes, makeRecentFileId } from '../services/fileFingerprint';
@@ -61,6 +60,8 @@ export const DEFAULT_PAGE_NUMBERS: PageNumberSettings = {
 export interface OpenDocumentOptions {
   fullPath?: string;
   handle?: WritableFileHandle;
+  /** The file at `fullPath` can be opened again later, and `bytes` are what it holds. */
+  lasting?: boolean;
   initialPage?: number;
   /** Edits kept in "Recent files", put back on top of the file. */
   restored?: Partial<Omit<DocEdits, 'pdfBytes'>>;
@@ -309,11 +310,11 @@ export function useDocumentSession() {
     recentFiles,
     refreshRecentFiles,
     writeInTurn,
+    addEntry,
     rememberTab,
     separateEntry,
     followToNewFile,
     pauseUpdates,
-    persistedRecentBytesRef,
     recentIdByTabRef,
     removeRecent,
     clearRecent,
@@ -588,6 +589,7 @@ export function useDocumentSession() {
         savedSignature: options.restoredIsUnsaved ? '' : editSignature(savedState),
         diskFingerprint: options.diskFingerprint,
         password,
+        contentInFile: options.lasting && options.fullPath ? workingBytes : undefined,
       };
       recentIdByTabRef.current.set(newTab.id, recId);
       const openedDoc = doc;
@@ -615,7 +617,7 @@ export function useDocumentSession() {
           lastPage: startPage,
           lastOpenedAt: Date.now(),
           fileSize: bytes.byteLength,
-          pdfBytes: password ? bytes : workingBytes,
+          pdfBytes: newTab.contentInFile ? undefined : password ? bytes : workingBytes,
           annotations: password ? [] : edits.annotations,
           formFields: password ? [] : edits.formFields,
           ...(password
@@ -628,10 +630,7 @@ export function useDocumentSession() {
               }),
           diskFingerprint: options.diskFingerprint,
         };
-        await writeInTurn(async () => {
-          await saveRecentFileRecord(record);
-          persistedRecentBytesRef.current.set(recId, workingBytes);
-        });
+        await addEntry(record);
         // Never keep a picture (or edits, see above) of a document that asks for a password.
         const thumbnailDataUrl = password ? '' : await renderPageThumbnail(openedDoc, 1, 180).catch(() => '');
         const idNow = recentIdByTabRef.current.get(newTab.id) ?? recId;
@@ -679,7 +678,7 @@ export function useDocumentSession() {
 
   /** Opens a file from its place (disk or browser file handle), or shows the tab that already has it. */
   const openFile = async (file: OpenedFile, options: OpenDocumentOptions = {}) => {
-    const source = { fullPath: file.fullPath, handle: file.handle };
+    const source = { fullPath: file.fullPath, handle: file.handle, lasting: file.lasting };
     const fingerprint = file.fullPath ? await fingerprintBytes(file.bytes) : undefined;
 
     for (const tab of openDocsRef.current) {
@@ -729,19 +728,30 @@ export function useDocumentSession() {
           (rec) => rec.desktopFilePath === file.fullPath && rec.hasUnsavedEdits
         )
       : undefined;
-    const keptBytes = kept && (await getRecentFileBytes(kept.id));
+    const stored = kept && (await getRecentFileBytes(kept.id));
+    // An entry without a copy of its own has its edits for the file itself.
+    const keptBytes = stored ?? (file.lasting ? file.bytes : undefined);
     if (kept && keptBytes) {
       const sameFile = kept.diskFingerprint === fingerprint;
       await openTab(keptBytes, kept.fileName, {
         // Changed by another program since then: the edits must not be written over the newer file, so they become a
         // copy without a place.
-        ...(sameFile ? source : {}),
+        ...(sameFile ? { ...source, lasting: !stored && source.lasting } : {}),
         initialPage: kept.lastPage,
         restored: restoredEdits(kept),
         restoredIsUnsaved: true,
         recentId: sameFile ? await ownEntry(kept.id) : separateEntry(kept.id),
         diskFingerprint: sameFile ? fingerprint : undefined,
       });
+      if (!sameFile && !stored) {
+        showToast(
+          lang === 'ar'
+            ? 'الملف تغيّر من برنامج آخر. وضعنا تعديلاتك التي لم تُحفظ على محتواه الجديد في نسخة منفصلة، فتأكد من مواضعها'
+            : 'Another program changed this file. Your unsaved changes are on its new content, in a separate copy: check where they are',
+          'problem'
+        );
+        return;
+      }
       showToast(
         sameFile
           ? lang === 'ar'
@@ -786,6 +796,17 @@ export function useDocumentSession() {
     }
 
     const storedBytes = await getRecentFileBytes(rec.id);
+    // A phone keeps no copy of a file it can reach by its reference. That it cannot just now says little: cloud storage
+    // may be offline. The entry stays.
+    if (!storedBytes && __MOBILE__ && rec.desktopFilePath) {
+      showToast(
+        lang === 'ar'
+          ? `تعذر الوصول إلى «${rec.fileName}» الآن. ربما نُقل أو حُذف، أو أن التخزين السحابي غير متصل`
+          : `"${rec.fileName}" cannot be reached now. It was moved or deleted, or its cloud storage is offline`,
+        'problem'
+      );
+      return;
+    }
     if (!storedBytes) {
       showToast(
         lang === 'ar'
@@ -939,7 +960,10 @@ export function useDocumentSession() {
       tabId: string,
       saved: DocEdits,
       place: Partial<
-        Pick<OpenPdfDocumentTab, 'fileName' | 'desktopFilePath' | 'fileHandle' | 'diskFingerprint'>
+        Pick<
+          OpenPdfDocumentTab,
+          'fileName' | 'desktopFilePath' | 'fileHandle' | 'diskFingerprint' | 'contentInFile'
+        >
       >,
       lockedFile?: Uint8Array
     ): Promise<void> => {
@@ -960,7 +984,15 @@ export function useDocumentSession() {
       const known = Object.fromEntries(Object.entries(place).filter(([, value]) => value !== undefined));
       setOpenDocs((prev) =>
         prev.map((d) =>
-          d.id === tabId ? { ...d, ...known, savedState: saved, savedSignature: editSignature(saved) } : d
+          d.id === tabId
+            ? {
+                ...d,
+                ...known,
+                contentInFile: place.contentInFile,
+                savedState: saved,
+                savedSignature: editSignature(saved),
+              }
+            : d
         )
       );
       if (tabId === activeDocIdRef.current) {

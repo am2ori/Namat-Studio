@@ -160,6 +160,11 @@ export interface OpenPdfDocumentTab {
   diskFingerprint?: string;
   /** In-memory password for encrypted PDFs opened during this session; never persisted to disk. */
   password?: string;
+  /**
+   * Phones: the pages that the file at `desktopFilePath` holds, where it can be opened again later. While the tab shows
+   * those, "Recent files" keeps no copy of them.
+   */
+  contentInFile?: Uint8Array;
 }
 
 export interface RecentPdfFileRecord {
@@ -171,7 +176,8 @@ export interface RecentPdfFileRecord {
   lastOpenedAt: number;
   fileSize: number;
   thumbnailDataUrl?: string;
-  pdfBytes: Uint8Array;
+  /** Left out where the file itself can be opened again (see `OpenPdfDocumentTab.contentInFile`). */
+  pdfBytes?: Uint8Array;
   annotations?: PdfAnnotation[];
   formFields?: PdfFormField[];
   watermark?: WatermarkSettings;

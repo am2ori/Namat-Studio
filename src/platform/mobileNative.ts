@@ -134,13 +134,13 @@ export class MobileNativePlatform implements PlatformAdapter {
 
   /** Reads the copy the app made of a document (held before with `hold`), then lets the app delete it. */
   private async read(document: NativeDocument): Promise<OpenedFile> {
-    const { ref, name, size, url } = document;
+    const { ref, name, size, url, isLasting } = document;
     try {
       const response = await fetch(url);
       if (!response.ok) throw new Error(`Could not read “${name}” (${response.status})`);
       const bytes = new Uint8Array(await response.arrayBuffer());
       if (bytes.length !== size) throw new Error(`“${name}” arrived with ${bytes.length} of ${size} bytes`);
-      return { bytes, name, fullPath: ref };
+      return { bytes, name, fullPath: ref, lasting: isLasting };
     } finally {
       const left = this.reading.get(ref)! - 1;
       if (left > 0) this.reading.set(ref, left);
@@ -201,7 +201,7 @@ export class MobileNativePlatform implements PlatformAdapter {
       const answer = await this.native.overwrite({ stage, ref });
       if (answer.status === 'not-writable') return { status: 'not-writable' };
       await this.releaseUnused(answer.document.ref);
-      return { status: 'saved', how: 'overwrite' };
+      return { status: 'saved', how: 'overwrite', lasting: answer.document.isLasting };
     });
   }
 
@@ -219,6 +219,7 @@ export class MobileNativePlatform implements PlatformAdapter {
         name: document.name,
         // Only a PDF is a place the open document can be saved into again.
         fullPath: mimeType === MIME_TYPES.pdf ? document.ref : undefined,
+        lasting: document.isLasting,
       };
     });
   }
