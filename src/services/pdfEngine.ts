@@ -11,6 +11,8 @@ import { findInText } from './searchText';
 
 /** What changes and writes PDF files: loaded on first use, see its first comment. */
 export const loadPdfWriter = () => import('./pdfWriter');
+/** The heavy jobs of the writer, each in a worker that is ended afterwards. */
+export const loadWriterHost = () => import('./writerHost');
 const loadPageText = () => import('./pageText');
 
 // Configure PDF.js worker using Vite bundled asset URL
