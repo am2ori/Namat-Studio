@@ -90,7 +90,21 @@ describe('history', () => {
     for (let i = 0; i < 5; i++) {
       h = recordChange(h, { n: i, bytes: new Uint8Array(100) }, { maxBytes: 250, bytesOf });
     }
-    expect(h.past.map((s) => s.n)).toEqual([3, 4]);
+    // The newest is still the document on the screen when it is recorded: it takes no memory of its own.
+    expect(h.past.map((s) => s.n)).toEqual([2, 3, 4]);
+  });
+
+  it('keeps undo for a document that is larger than the byte budget', () => {
+    const bytesOf = (s: Snap) => s.bytes ?? null;
+    const opened = new Uint8Array(300);
+    let h: History<Snap> = emptyHistory();
+    for (let i = 0; i < 3; i++) h = recordChange(h, { n: i, bytes: opened }, { maxBytes: 200, bytesOf });
+    expect(h.past).toHaveLength(3); // three edits on a page
+
+    // A page is deleted: the step back needs the bytes of before.
+    h = recordChange(h, { n: 3, bytes: opened }, { maxBytes: 200, bytesOf });
+    const back = undoHistory(h, { n: 4, bytes: new Uint8Array(290) });
+    expect(back?.state.bytes).toBe(opened);
   });
 
   it('counts a shared byte array only once', () => {
