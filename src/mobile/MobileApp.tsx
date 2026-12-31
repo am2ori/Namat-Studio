@@ -1,6 +1,222 @@
-import { App } from '../App';
+/**
+ * The interface of the phone and tablet apps: the same hooks as the desktop, with screens made for a finger.
+ * The files screen, a document, its pages; sheets and dialogs over them.
+ */
+import { lazy, Suspense, useEffect, useRef } from 'react';
+import { useDocumentSession } from '../hooks/useDocumentSession';
+import { useAnnotationActions } from '../hooks/useAnnotationActions';
+import { useSaveActions } from '../hooks/useSaveActions';
+import { usePageOperations } from '../hooks/usePageOperations';
+import { useCloseActions } from '../hooks/useCloseActions';
+import { useContextMenus } from '../hooks/useContextMenus';
+import { useAppActions } from '../hooks/useAppActions';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import { useUiEffects } from '../state/useUiEffects';
+import { showToast, uiActions, useUiStore } from '../state/uiStore';
+import { closeAllSheets, useMobileStore } from './mobileStore';
+import { closeTopmost, useLayer } from './back';
+import { watchKeyboard } from './useLayout';
+import { FilesScreen } from './FilesScreen';
+import { ReaderScreen } from './ReaderScreen';
+import { SheetsHost } from './SheetsHost';
+import { ConfirmHost, PasswordDialog, PrintDialog, Toast } from './Dialogs';
+import { useStrings } from './strings';
 
-/** The interface of the phone and tablet apps. Until it has its own, it is the one of the desktop. */
+const PagesScreen = lazy(() => import('./PagesScreen'));
+const Presentation = lazy(() => import('./Presentation'));
+
+const THEME_KEY = 'namat_mobile_theme';
+
 export function MobileApp() {
-  return <App />;
+  useUiEffects();
+  const t = useStrings();
+  const lang = useUiStore((s) => s.lang);
+  const isHomeShown = useUiStore((s) => s.isHomeShown);
+  const activeTab = useUiStore((s) => s.activeTab);
+  const isViewOnlyLocked = useUiStore((s) => s.isViewOnlyLocked);
+  const presenting = useMobileStore((s) => s.presenting);
+
+  // The appearance starts as the system's, and then stays as chosen.
+  useEffect(() => {
+    const saved = localStorage.getItem(THEME_KEY);
+    uiActions.setDarkMode(saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches);
+    return useUiStore.subscribe((state, before) => {
+      if (state.darkMode !== before.darkMode)
+        localStorage.setItem(THEME_KEY, state.darkMode ? 'dark' : 'light');
+    });
+  }, []);
+  useEffect(watchKeyboard, []);
+
+  const session = useDocumentSession();
+  const imageInput = useRef<HTMLInputElement | null>(null);
+  const annotationOps = useAnnotationActions({ session, lang });
+  const saveOps = useSaveActions({ session, lang });
+  const pageOps = usePageOperations({ session, lang, recordHistory: annotationOps.recordHistory });
+  const closeOps = useCloseActions({ session, saveTabBeforeClosing: saveOps.saveTabBeforeClosing, lang });
+  const contextMenus = useContextMenus({ lang, isViewOnlyLocked, session, annotationOps, pageOps, closeOps });
+  const { runShortcut } = useAppActions({
+    session,
+    annotationOps,
+    saveOps,
+    pageOps,
+    closeOps,
+    imageUploadInputRef: imageInput,
+  });
+
+  const hasDocument = Boolean(session.pdfDoc);
+  const reading = hasDocument && !isHomeShown;
+  const showPages = reading && activeTab === 'pages' && !isViewOnlyLocked;
+
+  const toFiles = () => {
+    closeAllSheets();
+    useMobileStore.setState({ barsHidden: false });
+    uiActions.setActiveTab('read');
+    uiActions.setActiveTool('select');
+    uiActions.setShowSearchBar(false);
+    uiActions.setIsHomeShown(true);
+  };
+  // Going back from a document only leaves it: it stays open, with everything that was done to it.
+  useLayer(reading, 'document', toFiles);
+
+  // A keyboard keeps its shortcuts; Escape does what going back does.
+  useKeyboardShortcuts({
+    context: {
+      lang,
+      hasDocument: reading,
+      homeOverDocument: isHomeShown && hasDocument,
+      ownWindow: false,
+      currentPage: session.currentPage,
+      totalPages: session.totalPages,
+      hasSelectedAnnotation: !!session.selectedAnnotationId,
+    },
+    paused: presenting,
+    zoomByWheel: (delta) => {
+      if (reading) session.zoomBy(delta);
+    },
+    run: runShortcut,
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) closeTopmost();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Where a save went is said in the words of a phone.
+  const save = async () => {
+    const result = await saveOps.handleSaveOverwriteOriginal();
+    if (!result) return;
+    const name = result.name || session.fileName;
+    showToast(
+      result.how === 'overwrite'
+        ? t.savedInPlace(name)
+        : result.how === 'picker'
+          ? t.savedAsName(name)
+          : t.savedDownload(name)
+    );
+  };
+
+  const unsavedRecent = new Set(
+    session.openDocs.filter((d) => session.unsavedTabIds.has(d.id)).map((d) => d.fileName)
+  );
+  const unsavedIds = new Set(
+    session.recentFiles.filter((f) => unsavedRecent.has(f.fileName)).map((f) => f.id)
+  );
+
+  return (
+    <div
+      translate="no"
+      className="notranslate relative flex h-[100dvh] w-full overflow-hidden bg-[#FAF9F6] dark:bg-[#0B0C0F] text-[#111216] dark:text-stone-100 select-none"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        if (e.dataTransfer.files.length) void session.handleOpenFilesIntoTabs(e.dataTransfer.files);
+      }}
+    >
+      <input
+        ref={imageInput}
+        type="file"
+        accept="image/*"
+        onChange={annotationOps.handleUploadImageAnnotation}
+        className="hidden"
+      />
+      <input
+        ref={session.newTabFileInputRef}
+        type="file"
+        accept="application/pdf"
+        multiple
+        data-testid="open-input"
+        onChange={(e) => {
+          if (e.target.files?.length) void session.handleOpenFilesIntoTabs(e.target.files);
+          e.target.value = '';
+        }}
+        className="hidden"
+      />
+
+      <div className="relative flex-1 min-w-0 h-full">
+        {/* The document stays in place under the other screens, so that it comes back as it was left. */}
+        {hasDocument && (
+          <div className={`absolute inset-0 ${reading && !showPages ? '' : 'invisible'}`}>
+            <ReaderScreen
+              session={session}
+              annotationOps={annotationOps}
+              pageOps={pageOps}
+              contextMenus={contextMenus}
+              onBack={toFiles}
+              onSave={() => void save()}
+              onShare={() => void saveOps.handleSharePdf()}
+              onPickImage={() => imageInput.current?.click()}
+            />
+          </div>
+        )}
+        {showPages && (
+          <div className="absolute inset-0 bg-[#FAF9F6] dark:bg-[#0B0C0F]">
+            <Suspense fallback={null}>
+              <PagesScreen
+                session={session}
+                pageOps={pageOps}
+                annotationOps={annotationOps}
+                onExtract={(pages) => void saveOps.handleExtractPages(pages)}
+                onView={(page) => {
+                  uiActions.setActiveTab('read');
+                  session.jumpToPage(page);
+                }}
+                onDone={() => uiActions.setActiveTab('read')}
+              />
+            </Suspense>
+          </div>
+        )}
+        {!reading && (
+          <div className="absolute inset-0">
+            <FilesScreen
+              recentFiles={session.recentFiles}
+              unsavedNames={unsavedIds}
+              onOpen={() => void session.handleTriggerOpenFilePicker()}
+              onNew={() => void session.handleCreateBlankPdf()}
+              onOpenRecent={(file) => void session.handleOpenRecentFile(file)}
+            />
+          </div>
+        )}
+      </div>
+
+      <SheetsHost
+        session={session}
+        annotationOps={annotationOps}
+        pageOps={pageOps}
+        saveOps={saveOps}
+        closeOps={closeOps}
+        contextMenus={contextMenus}
+      />
+      {presenting && reading && (
+        <Suspense fallback={null}>
+          <Presentation session={session} />
+        </Suspense>
+      )}
+      <PasswordDialog session={session} />
+      <PrintDialog />
+      <ConfirmHost />
+      <Toast />
+    </div>
+  );
 }
