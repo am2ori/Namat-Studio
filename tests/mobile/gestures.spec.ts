@@ -54,6 +54,30 @@ test('reading: one tap hides the bars, a finger scrolls, two taps and two finger
   await expect.poll(() => pageWidth(page)).toBeGreaterThan(fitted * 1.6);
 });
 
+test('two fingers go on zooming when the text under them is drawn anew', async ({ page, samples }) => {
+  const finger = await ready(page, samples);
+  const fitted = await pageWidth(page);
+  const lines = page.locator('[data-page-number="1"] .namat-text-layer span');
+  const middleOf = async (i: number) => {
+    const box = (await lines.nth(i).boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const [upper, lower] = [await middleOf(0), await middleOf(3)];
+  /** Each finger on a line of text, then `factor` times as far from the other as at the start. */
+  const two = (factor: number) => [
+    { ...upper, id: 1 },
+    { x: upper.x + (lower.x - upper.x) * factor, y: upper.y + (lower.y - upper.y) * factor, id: 2 },
+  ];
+
+  await finger.send('touchStart', two(1));
+  await finger.send('touchMove', two(1.3));
+  await expect.poll(() => pageWidth(page)).toBeGreaterThan(fitted * 1.2);
+  await page.locator('[data-page-number="1"] .namat-text-layer').evaluate((layer) => layer.replaceChildren());
+  await finger.send('touchMove', two(2));
+  await expect.poll(() => pageWidth(page)).toBeGreaterThan(fitted * 1.8);
+  await finger.send('touchEnd', []);
+});
+
 for (const lang of LANGS) {
   test(`page by page, a sideways flick turns the page, mirrored (${lang})`, async ({ page, samples }) => {
     await start(page, lang);
