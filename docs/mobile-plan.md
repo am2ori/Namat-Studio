@@ -1,7 +1,7 @@
 # Android and iPhone/iPad: the whole road
 
-Status: **nothing is built yet.** Name, price, countries and lowest Android version are decided. Work starts when the open
-points of section 9 are answered.
+Status: **being built** since 2026-12-31. The owner said to begin; the open points of section 9 come back before phase 7.
+How the parts fit together: [`mobile-work.md`](mobile-work.md).
 Store rules were read on 2026-12-31 from the official pages linked here; every rule is read again before submitting
 (phase 8), because both stores change them.
 
@@ -152,22 +152,21 @@ One session leads, the others build. Builders run on Sonnet.
 
 - **Lead:** keeps this file, writes each task with its proof, reads every change, runs the suites again, merges, reports to
   the owner. Builds nothing itself that nobody else would check.
-- **Builders**, at most three at the same time, one task and one branch `mobile/<task>` each:
+- **Builders**, at most three at the same time, each with a session and a branch of its own:
 
-| Task | Phase | Touches |
+| Part | Branch | Phases |
 | --- | --- | --- |
-| Android trial, iOS trial | 1 | Thrown away |
-| Projects, machines, store gate | 2 | `mobile/`, `.github/`, `scripts/mobile/` |
-| Document part Android; the same for iOS | 3 | `mobile/plugins/document/` |
-| Its other half in the app, drafts | 3 | `src/platform/mobileNative.ts`, storage |
-| Phone interface: reading, editing, pages, dialogs | 4 | `src/mobile/` |
-| Tests like a person | 5 | `tests/mobile/` |
-| Pages, texts, pictures, answers | 6 | `site/`, `store/` |
-| Independent check before submitting | 8 | Nothing: reads and tries only |
+| Android: trials, project, document part, `mobileNative.ts`, machine | `claude/mobile-android` | 1, 2, 3 |
+| iPhone and iPad: trials, project, document part, machine | `claude/mobile-ios` | 1, 2, 3 |
+| Interface for phones and tablets | `claude/mobile-interface` | 4 |
+| Store gate | later | 2 |
+| Drafts, tests like a person | later | 3, 5 |
+| Privacy and support pages, texts, pictures, answers | later | 6 |
+| Independent check before submitting: reads and tries only | later | 8 |
 
 - A builder is done when its proof is there, the desktop's own suites are green, and it wrote down what it could not try.
   The next builder gets that note.
-- Branches of builders go into `mobile`. `main` gets it only with the owner's yes. Nobody but the owner publishes,
+- The lead merges the branches of the builders into the working branch. `main` gets it only with the owner's yes. Nobody but the owner publishes,
   submits, accepts an agreement or answers a legal question, and no session ever asks for a password in the chat.
 - Keys live only in GitHub secrets. No name, address or phone number of the owner in the repository: it is public.
 

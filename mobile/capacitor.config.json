@@ -1,0 +1,6 @@
+{
+  "appId": "studio.namat.pdf",
+  "appName": "Namat PDF",
+  "webDir": "../dist-mobile",
+  "loggingBehavior": "debug"
+}

@@ -72,7 +72,7 @@ const CONTENT_SECURITY_POLICY = [
   "form-action 'none'",
 ].join('; ');
 
-function contentSecurityPolicyPlugin(): Plugin {
+export function contentSecurityPolicyPlugin(): Plugin {
   return {
     name: 'namat-csp',
     apply: 'build',
@@ -88,12 +88,33 @@ function contentSecurityPolicyPlugin(): Plugin {
   };
 }
 
+// Stable, separately cached vendor files: an app update re-downloads only the (small) app chunk.
+// pdf-lib is imported on demand (see pdfEngine.ts), so its chunk is not loaded at start-up.
+export function manualChunks(id: string): string | undefined {
+  if (id.includes('node_modules/pdfjs-dist')) return 'vendor-pdfjs';
+  if (id.includes('node_modules/pdf-lib') || id.includes('node_modules/@pdf-lib')) {
+    return 'vendor-pdflib';
+  }
+  if (
+    id.includes('node_modules/react-dom') ||
+    id.includes('node_modules/react/') ||
+    id.includes('node_modules/scheduler')
+  ) {
+    return 'vendor-react';
+  }
+  if (id.includes('node_modules/lucide-react')) return 'vendor-icons';
+  return undefined;
+}
+
+export const APP_DEFINES = {
+  __APP_VERSION__: JSON.stringify(APP_VERSION),
+  __BUILD_DATE__: JSON.stringify(BUILD_DATE),
+};
+
 export default defineConfig({
   plugins: [react(), contentSecurityPolicyPlugin(), serviceWorkerPrecachePlugin()],
-  define: {
-    __APP_VERSION__: JSON.stringify(APP_VERSION),
-    __BUILD_DATE__: JSON.stringify(BUILD_DATE),
-  },
+  // `true` only in vite.mobile.config.ts.
+  define: { ...APP_DEFINES, __MOBILE__: 'false' },
   optimizeDeps: {
     include: ['pdfjs-dist', 'pdf-lib'],
   },
@@ -101,23 +122,7 @@ export default defineConfig({
     chunkSizeWarningLimit: 800,
     rollupOptions: {
       output: {
-        // Stable, separately cached vendor files: an app update re-downloads only the (small) app chunk.
-        // pdf-lib is imported on demand (see pdfEngine.ts), so its chunk is not loaded at start-up.
-        manualChunks(id: string) {
-          if (id.includes('node_modules/pdfjs-dist')) return 'vendor-pdfjs';
-          if (id.includes('node_modules/pdf-lib') || id.includes('node_modules/@pdf-lib')) {
-            return 'vendor-pdflib';
-          }
-          if (
-            id.includes('node_modules/react-dom') ||
-            id.includes('node_modules/react/') ||
-            id.includes('node_modules/scheduler')
-          ) {
-            return 'vendor-react';
-          }
-          if (id.includes('node_modules/lucide-react')) return 'vendor-icons';
-          return undefined;
-        },
+        manualChunks,
       },
     },
   },

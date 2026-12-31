@@ -5,6 +5,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The ground for the Android and iPhone/iPad apps: their projects in `mobile/`, a build of the interface of its own
+  (`npm run build:mobile`) and the plan in `docs/mobile-plan.md`. Nothing changes in the desktop and the web app.
+
 ## [2.2.5] - 2026-12-28
 
 ### Fixed

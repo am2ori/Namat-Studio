@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Namat PDF</string>
+    <string name="title_activity_main">Namat PDF</string>
+    <string name="package_name">studio.namat.pdf</string>
+    <string name="custom_url_scheme">studio.namat.pdf</string>
+</resources>
