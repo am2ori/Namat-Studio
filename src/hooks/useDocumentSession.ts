@@ -553,6 +553,22 @@ export function useDocumentSession() {
             },
       };
       const edits: DocEdits = { ...inFile, ...options.restored };
+      // Pictures in documents that were saved before pictures were cleaned (see services/cleanPicture).
+      if ([...inFile.annotations, ...edits.annotations].some((a) => a.imageDataUrl)) {
+        const { cleanMarkPictures } = await import('../services/cleanPicture');
+        const clean = await cleanMarkPictures(inFile.annotations);
+        inFile.annotations = clean.marks;
+        const restored = await cleanMarkPictures(edits.annotations);
+        edits.annotations = restored.marks;
+        if (clean.unreadable + restored.unreadable > 0) {
+          showToast(
+            lang === 'ar'
+              ? 'صورة في هذا الملف تعذرت قراءتها فأُزيلت'
+              : 'A picture in this file could not be read and was removed',
+            'problem'
+          );
+        }
+      }
       const savedState = options.restored && options.restoredIsUnsaved === false ? edits : inFile;
 
       const recId =
