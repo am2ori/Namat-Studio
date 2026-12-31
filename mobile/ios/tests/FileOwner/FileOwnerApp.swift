@@ -69,6 +69,8 @@ struct FileList: View {
     var body: some View {
         List {
             Button("refresh") { lines = Fixtures.describe() }
+            // For a test that opens the picker here.
+            Text(Fixtures.folder.path)
             ForEach(lines, id: \.self) { line in
                 Text(line)
                 let name = String(line.split(separator: " ")[0])

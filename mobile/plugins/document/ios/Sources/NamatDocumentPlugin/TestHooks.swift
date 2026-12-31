@@ -3,6 +3,13 @@ import Foundation
 /// Only in debug builds: lets a test end the app at the worst moment of a save. Release builds have nothing here.
 enum TestHooks {
     #if DEBUG
+    /// Started with `-NamatPickerIn <folder>`: the document picker opens there.
+    static var pickerFolder: URL? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let at = arguments.firstIndex(of: "-NamatPickerIn"), at + 1 < arguments.count else { return nil }
+        return URL(fileURLWithPath: arguments[at + 1], isDirectory: true)
+    }
+
     /// Started with `-NamatStallSave`: a save stops with the new content complete and the old one still in place, and
     /// says so with a notification of the system that the test waits for.
     static var beforeSwap: (() throws -> Void)? {
@@ -15,5 +22,6 @@ enum TestHooks {
     }
     #else
     static let beforeSwap: (() throws -> Void)? = nil
+    static let pickerFolder: URL? = nil
     #endif
 }

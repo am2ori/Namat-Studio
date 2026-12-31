@@ -54,9 +54,9 @@ whose files they open, save into and compare byte for byte.
 
 | Question | Answer | Proof |
 | --- | --- | --- |
-| Start on iOS 17 | open | |
+| Start on iOS 17 | Starts, with the UIKit start (iOS 17.5 simulator) | run 52972567546, job "iPhone SE" |
 | Opening in place from another app, saving into the same file | Works for "share to" on iPad, iOS 27.2 | run 52966748191, `testSentFromAnotherAppAtAColdStartAndWhileRunning` |
-| The same through the picker, and again after a restart | open | |
+| The same through the picker, and again after a restart | Works on iOS 17.5. **Opening through the picker on iOS 27: not proven**: a tap on another app's folder in the picker does not open it (iPhone and iPad) | run 52972567546 |
 | Largest file | open | |
 | Web view process killed | The page comes back | run 52966748191, `testThePageComesBackWhenItsProcessIsKilled` |
 | Keyboard at the bottom of a page | The field stays above the keyboard (iPad) | same run, `testAFieldAtTheBottomStaysAboveTheKeyboard` |

@@ -31,6 +31,7 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.pdf])
             picker.allowsMultipleSelection = multiple
+            if let folder = TestHooks.pickerFolder { picker.directoryURL = folder }
             self.present(picker, for: call) { urls in
                 guard let urls = urls else { return call.resolve(["documents": [], "failed": []]) }
                 // Held until read: the permission belongs to these very URLs.

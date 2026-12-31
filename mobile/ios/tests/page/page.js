@@ -71,6 +71,9 @@ const actions = {
     if (!documents.length && !failed.length) log('pick cancelled');
     await arrived('picked', { documents, failed });
   },
+  'pick several': async () => {
+    await arrived('picked', await native.pick({ multiple: true }));
+  },
   'pick picture': async () => {
     const result = await native.pickImage();
     if (result.status !== 'chosen') return log('picture cancelled');
