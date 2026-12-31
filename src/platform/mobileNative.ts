@@ -3,6 +3,7 @@
  * One implementation for both systems.
  */
 
+import { readPart, readWhole, type NativeContent } from '../services/nativeCopy';
 import { requestConfirm } from './confirmHost';
 import type { NativeDocument, NativeDocumentPlugin } from './nativeDocument';
 import type {
@@ -134,6 +135,12 @@ export class MobileNativePlatform implements PlatformAdapter {
     },
   };
 
+  private async reached(ref: string): Promise<NativeDocument> {
+    const answer = await this.native.reopen({ ref });
+    if (answer.status === 'missing') throw new Error('The file cannot be reached any more');
+    return answer.document;
+  }
+
   readonly files: KnownFiles = {
     reopenFile: async (ref) => {
       const answer = await this.native.reopen({ ref });
@@ -141,25 +148,35 @@ export class MobileNativePlatform implements PlatformAdapter {
       return this.read(answer.document);
     },
     readAgain: async (ref) => {
-      const answer = await this.native.reopen({ ref });
-      if (answer.status === 'missing') throw new Error('The file cannot be reached any more');
-      return (await this.read(answer.document)).bytes;
+      const document = await this.reached(ref);
+      try {
+        return await readWhole((await this.read(document)).bytes as NativeContent);
+      } finally {
+        await this.release(document.url);
+      }
+    },
+    fingerprintOf: async (ref) => {
+      const { size, sha256, url } = await this.reached(ref);
+      await this.release(url);
+      return `${size}-${sha256.slice(0, 12)}`;
     },
     forgetFiles: (refs) => this.native.forget({ refs }),
   };
 
-  /** Reads the copy the app made of a document, then lets the app delete it. */
-  private async read(document: NativeDocument): Promise<OpenedFile> {
-    const { ref, name, size, url, isLasting } = document;
+  /**
+   * The copy the app made of a document, which the page reads in parts. It is released when nothing stands on it any
+   * more (`services/nativeCopy`).
+   */
+  private async read({ ref, name, size, sha256, url, isLasting }: NativeDocument): Promise<OpenedFile> {
     try {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`Could not read “${name}” (${response.status})`);
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      if (bytes.length !== size) throw new Error(`“${name}” arrived with ${bytes.length} of ${size} bytes`);
-      return { bytes, name, fullPath: ref, lasting: isLasting };
-    } finally {
+      // One byte says whether the copy can be read at all, so that a file that cannot be is named when it is opened.
+      await readPart(url, 0, 1);
+    } catch (err) {
       await this.release(url);
+      throw err;
     }
+    const bytes = { url, byteLength: size, sha256, release: () => this.release(url) };
+    return { bytes, name, fullPath: ref, lasting: isLasting };
   }
 
   /** A copy that stays behind is deleted at the next start, so a failure here loses nothing. */

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MobileNativePlatform } from '../../src/platform/mobileNative';
+import { readPart, readWhole, type NativeContent } from '../../src/services/nativeCopy';
 import type { NativeDocument, NativeDocumentPlugin } from '../../src/platform/nativeDocument';
 import type { OpenedFile } from '../../src/platform/types';
 
@@ -185,9 +186,13 @@ let platform: MobileNativePlatform;
 beforeEach(() => {
   fake = fakeNative();
   platform = new MobileNativePlatform(fake.native);
-  vi.stubGlobal('fetch', async (url: string) => {
+  vi.stubGlobal('fetch', async (url: string, init?: { headers?: { Range?: string } }) => {
     const copy = fake.copies.get(url);
-    return copy ? new Response(copy.content.slice()) : new Response(null, { status: 404 });
+    if (!copy) return new Response(null, { status: 404 });
+    const range = /bytes=(\d+)-(\d+)/.exec(init?.headers?.Range ?? '');
+    return range
+      ? new Response(copy.content.slice(Number(range[1]), Number(range[2]) + 1), { status: 206 })
+      : new Response(copy.content.slice());
   });
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -213,16 +218,22 @@ describe('opening', () => {
     }
   );
 
-  it('reads the picked documents, names them by their ref and deletes the copies', async () => {
+  it('hands over the picked documents, names them by their ref and keeps the copies until released', async () => {
     fake.add('a', 'a.pdf', bytesOf(10, 1));
     fake.add('b', 'b.pdf', bytesOf(20, 2), false);
 
     const opened = await platform.openFiles();
 
-    expect(opened).toEqual([
-      { bytes: bytesOf(10, 1), name: 'a.pdf', fullPath: 'a', lasting: true },
-      { bytes: bytesOf(20, 2), name: 'b.pdf', fullPath: 'b', lasting: true },
+    expect(opened).toMatchObject([
+      { bytes: { byteLength: 10 }, name: 'a.pdf', fullPath: 'a', lasting: true },
+      { bytes: { byteLength: 20 }, name: 'b.pdf', fullPath: 'b', lasting: true },
     ]);
+    const copies = (opened as OpenedFile[]).map((file) => file.bytes as NativeContent);
+    expect(await readWhole(copies[0])).toEqual(bytesOf(10, 1));
+    expect(await readPart(copies[1].url, 3, 8)).toEqual(bytesOf(20, 2).slice(3, 8));
+    expect(copies[1].sha256).toBe(createHash('sha256').update(bytesOf(20, 2)).digest('hex'));
+    expect(fake.copies.size).toBe(2);
+    await Promise.all(copies.map((copy) => copy.release()));
     expect(fake.copies.size).toBe(0);
   });
 
@@ -271,8 +282,9 @@ describe('opening', () => {
       platform.files.reopenFile('a'),
     ]);
 
-    expect(first).toEqual(second);
-    expect(fake.copies.size).toBe(0);
+    const [one, two] = [first, second].map((file) => (file as OpenedFile).bytes as NativeContent);
+    expect(one.url).not.toBe(two.url);
+    expect(fake.copies.size).toBe(2);
   });
 
   it('reads a document that arrives twice at once, and confirms each', async () => {
@@ -285,7 +297,7 @@ describe('opening', () => {
 
     await vi.waitFor(() => expect(fake.log.filter((c) => c === 'received')).toHaveLength(2));
     expect(got).toHaveLength(2);
-    expect(fake.copies.size).toBe(0);
+    expect(fake.copies.size).toBe(2);
   });
 
   it('confirms a document only when it was taken, and also one that cannot be read', async () => {
@@ -293,7 +305,7 @@ describe('opening', () => {
     fake.add('b', 'b.pdf', bytesOf(5));
     const [shown, broken] = [fake.describeDocument('a'), fake.describeDocument('b')];
     fake.copies.delete(broken.url);
-    let show = () => {};
+    let show: (() => void) | undefined;
     const failed: string[] = [];
     platform.onExternalFileOpen(
       () => new Promise<void>((resolve) => (show = resolve)),
@@ -303,13 +315,13 @@ describe('opening', () => {
 
     fake.arrive([shown, broken]);
 
-    await vi.waitFor(() => expect(fake.log).toContain('release'));
+    await vi.waitFor(() => expect(show).toBeDefined());
     expect(fake.log).not.toContain('received');
-    expect(fake.copies.has(shown.url)).toBe(true);
-    show();
+    show!();
     await vi.waitFor(() => expect(fake.unconfirmed.size).toBe(0));
     expect(failed).toEqual(['b.pdf']);
-    expect(fake.copies.size).toBe(0);
+    // The one that was taken is kept, to be read in parts; the other is let go.
+    expect([...fake.copies.keys()]).toEqual([shown.url]);
   });
 
   it('gives each document that arrived once, waiting ones and later ones', async () => {
@@ -410,8 +422,11 @@ describe('files of earlier sessions', () => {
   it('opens one again, says when it is missing, and forgets', async () => {
     fake.add('a', 'a.pdf', bytesOf(4));
 
-    expect(await platform.files.reopenFile('a')).toEqual({
-      bytes: bytesOf(4),
+    expect(await platform.files.readAgain('a')).toEqual(bytesOf(4));
+    expect(await platform.files.fingerprintOf!('a')).toMatch(/^4-[0-9a-f]{12}$/);
+    expect(fake.copies.size).toBe(0);
+    expect(await platform.files.reopenFile('a')).toMatchObject({
+      bytes: { byteLength: 4 },
       name: 'a.pdf',
       fullPath: 'a',
       lasting: true,
