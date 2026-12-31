@@ -1,11 +1,13 @@
 # Android and iPhone/iPad: the whole road
 
-Status: **draft, nothing is built yet.** Work starts when the owner has answered section 8 and approved this file.
+Status: **nothing is built yet.** Name, price, countries and lowest Android version are decided. Work starts when the open
+points of section 9 are answered.
 Store rules were read on 2026-12-31 from the official pages linked here; every rule is read again before submitting
 (phase 8), because both stores change them.
 
 Nobody can promise that a human reviewer never refuses an app. What this plan does: every known reason for a refusal has
-one row in section 4, with the proof that closes it, and nothing is submitted while a row is open.
+one row in section 4, with the proof that closes it, and nothing is submitted while a row is open. Section 7 holds what
+happened to other developers; those are reports, not rules.
 
 ## 1. Decisions
 
@@ -14,7 +16,10 @@ one row in section 4, with the proof that closes it, and nothing is submitted wh
 | How it is built | The existing app inside a native app made with **Capacitor 9**, plus **our own native document part** in Kotlin and Swift | Keeps every function and test we have (about 20,000 lines). A rewrite in Kotlin and Swift would build and test all of it twice again. Tauri has no mobile printing, and a web view that dies on Android takes the whole app with it ([wry 1901](https://github.com/tauri-apps/wry/issues/1901)) |
 | Desktop | Stays on Tauri, untouched | It works and is tested |
 | Files | Opened where they are and saved back into the same file when the sender allows it, otherwise as a copy, and the app says which | Ready-made pickers only hand over copies, so this is our own native part |
-| Lowest systems | iOS / iPadOS **17.4**, Android **10** with web view 119 or newer | PDF.js as we ship it needs `Promise.withResolvers` and `AbortSignal.any`. The app must say so on an older web view and never stay blank |
+| Name | **نمط PDF** and **Namat PDF** | On 2026-12-31 no app with this name was found on Google Play; several are called "Namat" alone, so "PDF" always stays in the name. Apple's search did not answer: to be checked there by hand, and in trademark registers |
+| Price, countries | Free, no ads, no donations. Everywhere except France and mainland China in the first version | Those two ask for papers of their own. Both can be added later |
+| Lowest Android | **Android 10**, with web view 119 or newer | [94 %](https://composables.com/android-distribution-chart) of the devices, and the oldest system whose web view still gets security updates: Chrome and web view [ended Android 8 and 9](https://groups.google.com/a/chromium.org/g/chromium-dev/c/vEZz0721rUY) in 2025. The app says so on an older web view and never stays blank |
+| Lowest iPhone, iPad | **17.4** | PDF.js as we ship it needs `Promise.withResolvers` and `AbortSignal.any` |
 | Built with | Xcode 27 and the iOS 27 SDK, Android target API 37 | Apple asks for that SDK from April 2027, Google for API 36 today |
 | Devices | Phones **and** tablets from the first version | Apple reviews on iPad too (2.4.1); Android 16 ignores fixed orientations on large screens |
 | Functions | All of the desktop app, except: installing the web app, the app's own updater, anything about other systems | Store rules, section 4 |
@@ -23,7 +28,9 @@ one row in section 4, with the proof that closes it, and nothing is submitted wh
 
 Settled only by a trial (phase 1): which apps allow saving into the file they sent; opening in place from iCloud after a
 restart; the largest file a phone with little memory manages; reading parts of a file on Android; what is left after the
-system killed the web view; the Arabic keyboard at the bottom of a page; Apple Pencil with the palm resting; printing.
+system killed the web view, or the app while the file picker was open ([Capacitor 8592](https://github.com/ionic-team/capacitor/issues/8592));
+the Arabic keyboard at the bottom of a page; Apple Pencil with the palm resting; printing; and whether Capacitor 9 starts on
+iOS 17 ([one unconfirmed report](https://github.com/ionic-team/capacitor/issues/8844) says it does not; way back: Capacitor 8.5 or later).
 
 ## 2. Phases
 
@@ -31,7 +38,7 @@ A phase ends with its **gate**: a proof somebody else can look at (a log, a pict
 
 | | Phase | Contents | Gate |
 | --- | --- | --- | --- |
-| 0 | Accounts and names | Section 8. Name searched in both stores and in trademark registers, then reserved. Support address, privacy page address | Names reserved, access keys stored as GitHub secrets |
+| 0 | Accounts and names | Section 9. Name searched in both stores and in trademark registers, then reserved. Support address, privacy page address | Names reserved, access keys stored as GitHub secrets |
 | 1 | Trials | A bare app on both systems that answers the open questions of section 1. Thrown away afterwards | One line and one log or picture for each question; section 1 corrected if something turned out differently |
 | 2 | Foundation | `mobile/` with both projects; a mobile build of the interface without the desktop and web-app parts; builds and tests on GitHub's machines; the **store gate** (section 5) | A signed test build of both, made by a machine; store gate green |
 | 3 | Documents | The native part: open, "open with", save, save as, share, receive, print; drafts and signatures in the app's own files, not in the web view's storage | Every way in and out of a file tried on both systems; app killed in the middle of an edit, nothing lost |
@@ -77,7 +84,7 @@ only reached by pushing a row sideways. So this is a design of its own, on the s
 | Apple privacy manifest, Capacitor is on [the list](https://developer.apple.com/support/third-party-SDK-requirements/); scene life cycle; launch screen | – | Phase 2. Gate |
 | Google: target API, App Bundle, 64 bit, [16 KB pages](https://developer.android.com/guide/practices/page-sizes), edge to edge | – | Phase 2. Gate |
 | Google Data safety, Apple App Privacy: must match what the app does | Nothing is sent | Traffic of the finished app recorded in phase 5: none |
-| Encryption ([Apple](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption)): PDF passwords use AES of our own library | – | France needs a declaration. First version without France, unless the owner wants it. Questions answered truthfully |
+| Encryption ([Apple](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption)): PDF passwords use AES of our own library | – | France needs a declaration, so the first version leaves France out. Questions answered truthfully |
 | False or unprovable claims | "Official stamps" | "Ready stamps", no emblems of authorities; signature is called a drawn signature, never "certified"; whiteout is called covering, never removing |
 | Names, pictures and fonts of others | Fonts are OFL, libraries MIT, ISC, Apache | List of licences inside the app; own sample documents with invented people; own icon |
 | Apple 3.1.1: payment outside the store | None | No donation or purchase link, also not on the page the About dialog leads to |
@@ -111,7 +118,29 @@ with packages that hold each fault on purpose.
 Waiting that no work shortens: company number (D-U-N-S) up to 30 days, account checks some days, Google's closed test 14
 days plus up to 7 for the answer, first review of each store up to a week or more.
 
-## 7. How the work is divided
+## 7. What happened to others
+
+Searched on 2026-12-31. Forums mostly show people with problems, so nothing here says how often it happens.
+
+| Report | What we do |
+| --- | --- |
+| Developer accounts at Apple closed for "fraudulent conduct"; [one owner](https://news.ycombinator.com/item?id=47232860) had let an AI tool fill in the forms and suspects that. Never confirmed | **No machine and no AI ever operates the websites of the two stores.** The owner types, from prepared texts. Machines only use the documented upload interfaces |
+| [An account closed](https://news.ycombinator.com/item?id=47713756) while being changed from person to company | Type of account settled before anything is uploaded, not changed in the middle |
+| New accounts get a list of questions first: recording from a real device, devices tested, purpose, audience, services, differences between countries | All of it in the notes for the reviewer at the **first** submission |
+| First reviews that took one to several weeks, also for testers from outside in TestFlight | No date is promised; testers from inside do not need that review; a waiting submission is not withdrawn and sent again |
+| Capacitor apps refused as "not different enough from web browsing" although native functions had been added | Nothing loaded from the network, no browser look; the notes list what works in flight mode and what other PDF apps lack |
+| Faults only seen by the reviewer, on an iPad | Release build tried on a real iPad, above all text fields and opening files |
+| Refused again after an answer in general words | Answer point by point with the place in the app; ask which element is meant; one appeal; Apple's appointment with App Review |
+| The EU question whether one is a trader: a free app without purchases was accepted as "not a trader" and no address was shown | The owner decides; every purchase or tip later changes the answer |
+| Google Play refuses the first upload over its interface | First upload by hand |
+
+What Arabic-speaking users write about PDF apps on Google Play (496 reviews of 2025 and 2026, counted roughly), most
+frequent first: advertising; praise for being easy; functions that suddenly cost money; Arabic letters reversed or
+separated; work lost while saving; account or network demanded; slow or failed opening and sharing. So: free and without
+ads said in the first lines of the listing; Arabic typed, saved and read again **in other apps** is a gate of phase 5; a
+save never damages the original and says where the file went; opening takes one step.
+
+## 8. How the work is divided
 
 One session leads, the others build. Builders run on Sonnet.
 
@@ -136,15 +165,13 @@ One session leads, the others build. Builders run on Sonnet.
   submits, accepts an agreement or answers a legal question, and no session ever asks for a password in the chat.
 - Keys live only in GitHub secrets. No name, address or phone number of the owner in the repository: it is public.
 
-## 8. What the owner decides or provides
+## 9. Open with the owner
 
-1. Apple account: person or company? The seller name in the store follows from it and is public.
-2. Google Play account: is there one, person or company, opened when? A company needs a D-U-N-S number and is not asked for
-   the 12 testers; a person's account opened after 2023-11-13 is.
-3. Name in the stores, Arabic and English (30 letters at most).
-4. Price: free, without ads and donations?
-5. Countries. France and trader status in the EU have duties of their own.
-6. Public address for support, and the domain for the privacy and support pages.
-7. Devices for the real test: at least one iPhone and one Android phone, better one tablet.
-8. People for the test, if the Google account needs it.
-9. Later, step by step with instructions: App Store Connect key, Google service account, signing keys as GitHub secrets.
+Answers about the owner and the accounts are never written here: this repository is public.
+
+1. When the Google Play account was opened: decides whether the closed test of phase 7 is needed, or a company account.
+2. Support address shown to the public. **Without it neither store accepts the app.**
+3. Domain for the privacy and support pages.
+4. An iPhone, better also an iPad, for the real test. Android is there.
+5. People for the test, only if point 1 asks for it.
+6. Later, step by step with instructions: App Store Connect key, Google service account, signing keys as GitHub secrets.
