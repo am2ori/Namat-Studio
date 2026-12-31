@@ -46,7 +46,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
-import { RELEASES, latestVersion, versionToUpdate } from './published-release.mjs';
+import { latestVersion, publishedFile, versionToUpdate } from './published-release.mjs';
 
 const DEBUG_PORT = 9333;
 const LOCAL = join(homedir(), 'AppData', 'Local');
@@ -120,16 +120,12 @@ async function until(what, seconds, probe) {
   return fail(`Timed out after ${seconds}s waiting for ${what}${last ? ` (${last.message})` : ''}`);
 }
 
-/** A local installer as it is; a published version is downloaded from its (public) release. */
-async function installerFor(source, work) {
+/** A local installer as it is, or the one of a published version. */
+async function installerFor(source) {
   if (existsSync(source)) return resolve(source);
   const version = source === 'latest' ? await latestVersion() : source;
   if (!/^\d+\.\d+\.\d+$/.test(version)) fail(`"${source}" is neither a file, a version nor "latest"`);
-  const res = await fetch(`${RELEASES}/download/v${version}/Namat.Studio_${version}_x64-setup.exe`);
-  if (!res.ok) fail(`The installer of ${version} answered ${res.status}`);
-  const file = join(work, `namat-${version}-setup.exe`);
-  writeFileSync(file, Buffer.from(await res.arrayBuffer()));
-  return file;
+  return publishedFile(version);
 }
 
 function install(installer, extra = []) {
@@ -373,11 +369,12 @@ async function main() {
   const expectFault = process.argv.includes('--expect-fault') && option('--expect-fault');
   if (expectFault && !['old', 'empty'].includes(expectFault)) fail('--expect-fault takes "old" or "empty"');
   const work = mkdtempSync(join(tmpdir(), 'namat-upgrade-'));
-  const to = await installerFor(option('--to'), work);
-  const target = versionOf(to);
-  const source = option('--from') === 'latest' ? await versionToUpdate(target) : option('--from');
-  const [from, ...later] = await Promise.all(source.split(',').map((version) => installerFor(version, work)));
   const byButton = process.argv.includes('--by-button');
+  // With the button the app itself fetches the new version, and only its number is needed here.
+  const to = byButton ? null : await installerFor(option('--to'));
+  const target = to ? versionOf(to) : option('--to') === 'latest' ? await latestVersion() : option('--to');
+  const source = option('--from') === 'latest' ? await versionToUpdate(target) : option('--from');
+  const [from, ...later] = await Promise.all(source.split(',').map((version) => installerFor(version)));
   const first = join(work, 'before-update.pdf');
   const second = join(work, 'after-update.pdf');
   await samplePdf(first, 3);

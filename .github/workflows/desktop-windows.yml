@@ -83,6 +83,10 @@ jobs:
         with:
           workspaces: './src-tauri -> target'
       - run: npm ci
+      # Once here, so that the machines of the next job find it instead of each downloading it.
+      - uses: ./.github/actions/published-files
+        with:
+          versions: ${{ inputs.upgrade_from || 'latest' }}
       - name: Prepare in-app updates (real key if the owner set one, throwaway key for a dry run)
         id: updater
         shell: bash
@@ -157,6 +161,9 @@ jobs:
       # The runner has a web server on port 80, which decides how the fault looks (see the script). People have none.
       - if: matrix.computer != 'web server'
         uses: ./.github/actions/no-web-server
+      - uses: ./.github/actions/published-files
+        with:
+          versions: ${{ inputs.upgrade_from || 'latest' }}
       - name: Update with the new installer
         shell: bash
         env:
@@ -199,6 +206,10 @@ jobs:
         with:
           name: ${{ inputs.updater_dry_run && 'namat-studio-windows-updater-dry-run' || 'namat-studio-windows' }}
           path: new-build
+      - if: matrix.version != 'new'
+        uses: ./.github/actions/published-files
+        with:
+          versions: ${{ matrix.version }}
       - uses: ./.github/actions/newest-webview2
       - uses: ./.github/actions/no-web-server
       - name: Install the app
@@ -207,11 +218,8 @@ jobs:
           VERSION: ${{ matrix.version }}
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:VERSION -eq 'new') { $setup = (Get-ChildItem new-build/nsis/*-setup.exe).FullName }
-          else {
-            $setup = Join-Path $env:RUNNER_TEMP 'published-setup.exe'
-            Invoke-WebRequest "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$env:VERSION/Namat.Studio_$($env:VERSION)_x64-setup.exe" -OutFile $setup -UseBasicParsing
-          }
+          $folder = if ($env:VERSION -eq 'new') { 'new-build/nsis' } else { "published-files/Windows/$env:VERSION" }
+          $setup = (Get-ChildItem "$folder/*-setup.exe").FullName
           Start-Process $setup '/S' -Wait
           Set-DisplayResolution -Width 1440 -Height 900 -Force
       - name: Use it
@@ -253,6 +261,9 @@ jobs:
       # The runner has a web server on port 80, which decides how the fault looks (see the script). People have none.
       - if: matrix.computer != 'web server'
         uses: ./.github/actions/no-web-server
+      - uses: ./.github/actions/published-files
+        with:
+          versions: 2.2.1 2.2.2
       - run: node scripts/desktop-upgrade-test.mjs --wipe-this-machine --from 2.2.1 --to 2.2.2 --expect-fault ${{ matrix.fault }} --shots shots ${{ matrix.args }}
       - uses: actions/upload-artifact@v4
         if: always()
@@ -288,6 +299,9 @@ jobs:
         run: sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
       - run: npm ci
       - run: npx --yes @tauri-apps/cli@2 build --bundles ${{ matrix.bundle }}
+      - uses: ./.github/actions/published-files
+        with:
+          versions: ${{ inputs.upgrade_from || 'latest' }}
       - name: Update with the new build
         shell: bash
         env:
@@ -343,6 +357,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release list --exclude-drafts --exclude-pre-releases --limit 2 --json tagName --jq '"version=" + .[1].tagName[1:]' >> "$GITHUB_OUTPUT"
+      # Only the version to start from. The new one is fetched by the app itself, which is what this job is about.
+      - uses: ./.github/actions/published-files
+        with:
+          versions: ${{ inputs.button_from || steps.before.outputs.version }}
       - name: Press the button
         shell: bash
         env:

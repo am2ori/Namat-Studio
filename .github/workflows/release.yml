@@ -261,6 +261,9 @@ jobs:
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
 
+      - name: Have the published release at hand
+        uses: ./.github/actions/published-files
+
       # The draft is only worth publishing when it really updates what people have now. A red step here means: do not
       # publish.
       - name: Stop the web server of the runner, which people do not have
@@ -325,3 +328,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" files/SHA256SUMS.txt --clobber
+
+      # The tests after this release start from it. A copy at hand keeps them out of its download counts; without one
+      # they download it, so a failure here does not matter.
+      - name: Put the files aside for the tests
+        run: node scripts/published-release.mjs keep files "${TAG#v}"
+        continue-on-error: true
+      - uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: published-files/Windows
+          key: published-Windows-${{ needs.release.outputs.tag }}
+          enableCrossOsArchive: true
+      - uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: published-files/macOS
+          key: published-macOS-${{ needs.release.outputs.tag }}
+          enableCrossOsArchive: true
+      - uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: published-files/Linux
+          key: published-Linux-${{ needs.release.outputs.tag }}
+          enableCrossOsArchive: true

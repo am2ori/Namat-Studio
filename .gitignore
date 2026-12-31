@@ -14,6 +14,9 @@ src/generated/
 # Compiled desktop binaries (publish via GitHub Releases instead of Git)
 *.exe
 
+# Copies of published versions for the update tests (scripts/published-release.mjs)
+published-files/
+
 # Environment & local secrets
 .env
 .env.*
