@@ -30,6 +30,8 @@ import {
   updateRecentFileMeta,
 } from '../services/recentFilesDb';
 import { fingerprintBytes, makeRecentFileId } from '../services/fileFingerprint';
+import { opening } from '../services/opening';
+import { foundFields } from '../services/countedWords';
 import { loadViewPrefs, removeViewPrefs, saveViewPrefs, type FileViewPrefs } from '../services/viewPrefs';
 import { editSignature, hasUnsavedChanges } from '../services/dirtyState';
 import { DOCUMENT_AUTHOR } from '../version';
@@ -673,9 +675,11 @@ export function useDocumentSession() {
 
       if (edits.formFields.length > 0) {
         showToast(
-          lang === 'ar'
-            ? `تم اكتشاف ${edits.formFields.length} حقل تفاعلي قابل للتعبئة المباشرة`
-            : `Detected ${edits.formFields.length} interactive fillable form fields`
+          __MOBILE__
+            ? foundFields(edits.formFields.length, lang)
+            : lang === 'ar'
+              ? `تم اكتشاف ${edits.formFields.length} حقل تفاعلي قابل للتعبئة المباشرة`
+              : `Detected ${edits.formFields.length} interactive fillable form fields`
         );
       }
 
@@ -761,6 +765,7 @@ export function useDocumentSession() {
     } finally {
       // A phone's copy that became no document goes at once.
       if (__MOBILE__ && isNativeContent(file.bytes)) releaseIfNeverUsed(file.bytes);
+      if (__MOBILE__) opening.done(file);
     }
   };
 
@@ -896,6 +901,15 @@ export function useDocumentSession() {
 
   // Reopen a file from Recent Files list
   const openRecent = async (rec: RecentPdfFileMeta) => {
+    const done = __MOBILE__ ? opening.hold(rec.fileName) : undefined;
+    try {
+      await reopen(rec);
+    } finally {
+      done?.();
+    }
+  };
+
+  const reopen = async (rec: RecentPdfFileMeta) => {
     const existingTab = openDocsRef.current.find((d) =>
       d.desktopFilePath && rec.desktopFilePath
         ? d.desktopFilePath === rec.desktopFilePath
@@ -1189,6 +1203,10 @@ export function useDocumentSession() {
   // Open PDF files with the native dialog when the platform has one (so "save" can write back to them),
   // otherwise with the standard <input type=file>.
   const pickingRef = useRef(false);
+  const cannotOpen = (err: unknown) => {
+    console.error('Open dialog error:', err);
+    showToast(lang === 'ar' ? 'تعذر فتح الملف' : 'Could not open the file', 'problem');
+  };
   const handleTriggerOpenFilePicker = async () => {
     if (pickingRef.current) return; // the dialog is already open
     pickingRef.current = true;
@@ -1198,10 +1216,14 @@ export function useDocumentSession() {
         newTabFileInputRef.current?.click();
         return;
       }
+      if (__MOBILE__) {
+        // All take their place in the queue now, and the picker may be asked for again while they open.
+        for (const file of opened) void enqueue(() => jobs.current.openFile(file)).catch(cannotOpen);
+        return;
+      }
       for (const file of opened) await enqueue(() => jobs.current.openFile(file));
     } catch (err) {
-      console.error('Open dialog error:', err);
-      showToast(lang === 'ar' ? 'تعذر فتح الملف' : 'Could not open the file', 'problem');
+      cannotOpen(err);
     } finally {
       pickingRef.current = false;
     }

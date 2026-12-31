@@ -38,6 +38,7 @@ import { MarkBar } from './MarkBar';
 import { SearchRow } from './SearchRow';
 import { PageStrip } from './PageStrip';
 import { FOCUS, IconButton, TileButton } from './ui';
+import { useOpening } from './useOpening';
 import { useStrings } from './strings';
 
 const DEFAULT_COLOR = '#1d4ed8';
@@ -74,6 +75,7 @@ export function ReaderScreen({
   onPickImage,
 }: ReaderProps) {
   const t = useStrings();
+  const opening = useOpening();
   const lang = useUiStore((s) => s.lang);
   const activeTab = useUiStore((s) => s.activeTab);
   const activeTool = useUiStore((s) => s.activeTool);
@@ -327,7 +329,9 @@ export function ReaderScreen({
                       <span
                         className={`block text-xs font-bold ${unsaved ? 'text-rose-700 dark:text-rose-300' : 'text-stone-600 dark:text-stone-400'}`}
                       >
-                        <span data-testid="save-state">{busy ?? (unsaved ? t.unsaved : t.saved)}</span>
+                        <span data-testid="save-state">
+                          {busy ?? (opening !== null ? t.opening : unsaved ? t.unsaved : t.saved)}
+                        </span>
                         <span className="text-[0px]">
                           {documents > 1 ? t.documents(documents) : t.documentMenu}
                         </span>

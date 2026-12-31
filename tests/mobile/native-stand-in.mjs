@@ -42,6 +42,8 @@ export async function installNative(page) {
     faults: {},
     /** method -> a promise: the answer waits for it, as a slow cloud does. */
     holds: {},
+    /** A promise: what the page reads of a copy, past the first byte, waits for it, as a large file does. */
+    holdReads: null,
     /** method -> a promise: the work is done, and the answer waits for it. */
     answers: {},
     /** The names of the calls the page made. */
@@ -75,6 +77,10 @@ export async function installNative(page) {
       await page.goto('/__away');
       copies.clear();
       await page.goto(address);
+    },
+    /** The native side begins to take a document in. */
+    async coming(name) {
+      await page.evaluate((n) => window.__coming(n), name);
     },
     /** A document sent to the app while it runs. */
     async send(files, failed = []) {
@@ -191,6 +197,7 @@ export async function installNative(page) {
     if (phone.slowWhole && !route.request().headers().range) {
       await new Promise((resolve) => setTimeout(resolve, phone.slowWhole));
     }
+    if (route.request().headers().range !== 'bytes=0-0') await phone.holdReads;
     const body = copies.get(route.request().url().split('/').pop());
     // A copy that is gone, or a phone that says it has lost it.
     if (!body || phone.gone || phone.reads.bytes >= phone.goneAfter)
@@ -229,12 +236,13 @@ export async function installNative(page) {
     }
   });
   await page.addInitScript((names) => {
-    const listeners = [];
-    window.__arrive = (arrived) => listeners.forEach((l) => l(arrived));
+    const listeners = { documentsArrived: new Set(), documentComing: new Set() };
+    window.__arrive = (arrived) => listeners.documentsArrived.forEach((l) => l(arrived));
+    window.__coming = (name) => listeners.documentComing.forEach((l) => l({ name }));
     const plugin = {
-      addListener: async (_event, listener) => {
-        listeners.push(listener);
-        return { remove: async () => void listeners.splice(listeners.indexOf(listener), 1) };
+      addListener: async (event, listener) => {
+        listeners[event].add(listener);
+        return { remove: async () => void listeners[event].delete(listener) };
       },
     };
     for (const name of names)

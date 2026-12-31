@@ -3,6 +3,7 @@
  * One implementation for both systems.
  */
 
+import { opening } from '../services/opening';
 import { fingerprintOfCopy, readPart, readWhole, type NativeContent } from '../services/nativeCopy';
 import { requestConfirm } from './confirmHost';
 import type { NativeDocument, NativeDocumentPlugin } from './nativeDocument';
@@ -103,7 +104,7 @@ type Arrival = { documents: NativeDocument[]; failed: string[] };
 export class MobileNativePlatform implements PlatformAdapter {
   readonly kind: PlatformAdapter['kind'] = 'mobile-native';
 
-  private readonly arrived: NativeDocument[] = [];
+  private readonly arrived: { document: NativeDocument; done: () => void }[] = [];
   private readonly unreadable: string[] = [];
   private receiver: {
     onFile: (file: OpenedFile) => void | Promise<void>;
@@ -217,13 +218,27 @@ export class MobileNativePlatform implements PlatformAdapter {
   }
 
   async openFiles({ several = false } = {}): Promise<OpenedFile[] | 'unsupported'> {
-    const { documents, failed } = await this.native.pick({ multiple: several || !needsASecondPress() });
+    const mark = opening.mark();
+    let answer: Arrival;
+    try {
+      answer = await this.native.pick({ multiple: several || !needsASecondPress() });
+    } catch (err) {
+      opening.withdraw(mark);
+      throw err;
+    }
+    const { documents, failed } = answer;
+    // Held before what was announced is let go of, so that nothing flickers between the two.
+    const chosen = documents.map((document) => ({ document, done: opening.hold(document.name) }));
+    opening.withdraw(mark);
     failed.forEach((name) => this.receiver?.onError?.(name));
     const opened: OpenedFile[] = [];
-    for (const document of documents) {
+    for (const { document, done } of chosen) {
       try {
-        opened.push(await this.read(document));
+        const file = await this.read(document);
+        opening.handOn(file, done);
+        opened.push(file);
       } catch (err) {
+        done();
         console.warn('Could not read a file:', err);
         this.receiver?.onError?.(document.name);
       }
@@ -359,15 +374,21 @@ export class MobileNativePlatform implements PlatformAdapter {
   }
 
   private async listen(): Promise<void> {
+    let done = () => {};
     try {
+      await this.native.addListener('documentComing', ({ name }) => opening.announce(name));
       // The listener first: what arrives after this comes as an event, what came before is waiting.
       await this.native.addListener('documentsArrived', (arrival) => {
         this.accept(arrival);
+        opening.arrived(arrival.documents.length + arrival.failed.length);
         void this.deliver();
       });
+      done = opening.hold('');
       this.accept(await this.native.takeWaiting());
     } catch (err) {
       console.warn('Could not ask for waiting documents:', err);
+    } finally {
+      done();
     }
   }
 
@@ -378,7 +399,7 @@ export class MobileNativePlatform implements PlatformAdapter {
   }
 
   private accept({ documents, failed }: Arrival): void {
-    this.arrived.push(...documents);
+    this.arrived.push(...documents.map((document) => ({ document, done: opening.hold(document.name) })));
     this.unreadable.push(...failed);
   }
 
@@ -391,10 +412,13 @@ export class MobileNativePlatform implements PlatformAdapter {
         this.receiver.onError?.(name);
         continue;
       }
-      const document = this.arrived.shift()!;
+      const { document, done } = this.arrived.shift()!;
       try {
-        await this.receiver.onFile(await this.read(document));
+        const file = await this.read(document);
+        opening.handOn(file, done);
+        await this.receiver.onFile(file);
       } catch (err) {
+        done();
         console.warn('Could not read a file:', err);
         this.receiver?.onError?.(document.name);
       }
