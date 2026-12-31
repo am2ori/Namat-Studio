@@ -104,7 +104,7 @@ class GateTest(unittest.TestCase):
             return gate.check_pages(addresses, list(files), files.__getitem__, status)
 
         def there(address):
-            return 200, 'Privacy | X' if 'privacy' in address else 'الدعم | X'
+            return 200, 'Privacy policy | X' if 'privacy' in address else 'الدعم | X'
 
         self.assertEqual(pages(there), [])
         self.one(pages(lambda a: (404, '') if 'support' in a else there(a)), 'https://example.org/support/ (404)')

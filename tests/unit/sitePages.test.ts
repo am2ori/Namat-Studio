@@ -158,7 +158,10 @@ describe.each(SECOND_PAGES)('the %s page', (name) => {
     expect(html).toContain(`<html lang="${lang}"`);
     // the store gate takes a page for this one by its title
     const title = /<title>([^<]{20,70})<\/title>/.exec(html)?.[1] ?? '';
-    const word = { privacy: { ar: 'الخصوصية', en: 'Privacy' }, support: { ar: 'الدعم', en: 'Support' } };
+    const word = {
+      privacy: { ar: 'سياسة الخصوصية', en: 'Privacy policy' },
+      support: { ar: 'الدعم', en: 'Support' },
+    };
     expect(title).toContain(word[name as keyof typeof word][lang]);
     const desc = /<meta name="description" content="([^"]+)"/.exec(html)?.[1] ?? '';
     expect(desc.length).toBeGreaterThan(70);

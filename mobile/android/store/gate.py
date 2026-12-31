@@ -181,7 +181,7 @@ def visit(address):
 
 
 # What the title of each page says. A site that answers every address with its home page would pass a status check.
-TITLES = {'privacy': ('Privacy', 'الخصوصية'), 'support': ('Support', 'الدعم')}
+TITLES = {'privacy': ('Privacy policy', 'سياسة الخصوصية'), 'support': ('Support', 'الدعم')}
 
 
 def check_pages(addresses, names, read, fetch=visit):

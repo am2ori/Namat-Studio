@@ -193,9 +193,9 @@ class Phone {
     fun turnThePage() {
         press(Words.MORE)
         press(Words.TURN_PAGE)
-        assertSees(Words.UNSAVED)
-        device.pressBack()
+        device.pressBack() // the sheet stays open after turning, and hides what is behind it from being read
         assertGone(Words.TURN_PAGE, "the sheet")
+        assertSees(Words.UNSAVED)
     }
 
     /** In the share sheet, whose lower rows come into view by scrolling it. */
