@@ -1,5 +1,6 @@
 package studio.namat.e2e
 
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
@@ -216,6 +217,60 @@ class DocumentsTest {
         phone.assertSees(name)
         save()
         waitForSave(name)
+    }
+
+    @Test
+    fun opensAgainFromRecentFilesAfterARestartAndSavesIntoTheSameFile() {
+        val name = name("again")
+        phone.download(name)
+        phone.start()
+        phone.openFromDownloads(name)
+
+        phone.shell("am force-stop $APP")
+        phone.start()
+        phone.tap(By.pkg(APP).text(name), "$name in the recent files")
+        phone.until("the document is on the screen") { device.hasObject(By.pkg(APP).text("تدوير")) }
+        save()
+
+        waitForSave(name)
+    }
+
+    @Test
+    fun handsTheDocumentAsItIsToTheAppItIsSharedWith() {
+        // the share button is only on screens narrower than 768 dp in this interface
+        assumeTrue(device.displaySizeDp.x < 768)
+        val name = name("share")
+        phone.download(name)
+        phone.start()
+        phone.openFromDownloads(name)
+
+        phone.tap(By.pkg(APP).desc("مشاركة"), "the share button")
+        phone.tap(By.text("Namat test receiver"), "the receiving app in the share sheet")
+
+        phone.until("the receiver has the document") { phone.ofSender("received.pdf").savedByNamat() }
+        phone.assertSees(name)
+    }
+
+    @Test
+    fun bringsUnsavedEditsBackAfterTheProcessThatDrawsThePageWasEnded() {
+        val name = name("unsaved")
+        phone.download(name)
+        phone.start()
+        phone.openFromDownloads(name)
+        phone.tap(By.pkg(APP).text("تدوير"), "the rotate button")
+        // Not a wait for the app: the scenario is a user who stops for three seconds. Edits are kept 1.2 s after the last.
+        SystemClock.sleep(3_000)
+        val drawing = phone.drawingProcesses()
+
+        phone.shell("am start -W -n $APP/.MainActivity --ez namat.test.crashPage true")
+        phone.until("another process draws the page") {
+            phone.drawingProcesses().let { it.isNotEmpty() && it != drawing }
+        }
+        phone.waitForPage()
+        assertArrayEquals("nothing was written without asking", phone.sample, phone.inDownloads(name))
+        phone.openFromDownloads(name)
+
+        phone.assertSees("استرجعنا")
     }
 
     @Test
