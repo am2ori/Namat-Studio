@@ -57,6 +57,8 @@ export function useRecentFiles(
   // Which exact PDF bytes are already stored in IndexedDB per recent file (null: the entry keeps none), so moving
   // between pages only rewrites the small record instead of the whole PDF.
   const persistedRecentBytesRef = useRef<Map<string, number | null>>(new Map());
+  // Phones: the entries whose copy went to their draft. Before such a draft may go, the entry gets its content back.
+  const givenUpRef = useRef<Set<string>>(new Set());
   // tab id -> key of that file in "Recent files": its path on disk, or name + fingerprint of the opened bytes. No two
   // tabs with a file on disk share one: the unsaved work of one would be written over that of the other.
   const recentIdByTabRef = useRef<Map<string, string>>(new Map());
@@ -85,7 +87,8 @@ export function useRecentFiles(
       if (!__MOBILE__) return;
       void writeInTurn(async () => {
         // the entry may hold a newer content, or none, by now
-        if (persistedRecentBytesRef.current.get(id) === version) await giveContentToDraft(id, content);
+        if (persistedRecentBytesRef.current.get(id) !== version) return;
+        if (await giveContentToDraft(id, content)) givenUpRef.current.add(id);
       });
     },
     [writeInTurn]
@@ -124,13 +127,14 @@ export function useRecentFiles(
         const locked = { ...meta, thumbnailDataUrl: undefined, annotations: [], formFields: [] };
         if (__MOBILE__) void drafts.drop([id]); // nothing of a locked document is kept unlocked
         if (!options.lockedFile) return updateRecentFileMeta(id, locked);
-        return saveRecentFileRecord({
+        await saveRecentFileRecord({
           ...(locked as Partial<RecentPdfFileMeta> as RecentPdfFileMeta),
           lastOpenedAt: Date.now(),
           id,
           fileSize: options.lockedFile.byteLength,
           pdfBytes: options.lockedFile,
         });
+        return;
       }
       Object.assign(meta, {
         annotations: edits.annotations,
@@ -149,20 +153,27 @@ export function useRecentFiles(
         fileSize: edits.pdfBytes.byteLength,
       };
       const version = contentToKeep(tab, versionOf(edits.pdfBytes));
-      if (persistedRecentBytesRef.current.get(id) === version) {
+      // Nothing is unsaved any more, so the draft is about to go: the content has to be in the entry again first.
+      const takeBack = __MOBILE__ && !written.hasUnsavedEdits && givenUpRef.current.has(id);
+      if (persistedRecentBytesRef.current.get(id) === version && !takeBack) {
         await updateRecentFileMeta(id, meta);
         if (__MOBILE__) drafts.mirror({ ...written, contentInDraft: version !== null }, edits.pdfBytes);
         return;
       }
       // new or changed PDF (e.g. a page was deleted)
-      await saveRecentFileRecord({
+      const stored = await saveRecentFileRecord({
         ...written,
         // a new content is the entry's own until the draft has taken it over
         ...(__MOBILE__ && { contentInDraft: false, draftContent: undefined }),
         pdfBytes: version === null ? undefined : await readContent(edits.pdfBytes),
       });
-      persistedRecentBytesRef.current.set(id, version);
-      if (__MOBILE__) drafts.mirror({ ...written, contentInDraft: version !== null }, edits.pdfBytes);
+      if (stored) {
+        persistedRecentBytesRef.current.set(id, version);
+        givenUpRef.current.delete(id);
+      }
+      // Where the list could not be written, the draft may be the only copy: it follows unsaved work, and stays.
+      if (__MOBILE__ && (stored || written.hasUnsavedEdits))
+        drafts.mirror({ ...written, contentInDraft: version !== null }, edits.pdfBytes);
     },
     [latestList, drafts]
   );
@@ -175,8 +186,10 @@ export function useRecentFiles(
     (record: RecentPdfFileRecord, content: PdfContent): Promise<void> =>
       writeInTurn(async () => {
         const entry = __MOBILE__ ? { ...record, writtenAt: Date.now() } : record;
-        await saveRecentFileRecord(entry);
-        persistedRecentBytesRef.current.set(record.id, record.pdfBytes ? versionOf(record.pdfBytes) : null);
+        if (await saveRecentFileRecord(entry)) {
+          persistedRecentBytesRef.current.set(record.id, record.pdfBytes ? versionOf(record.pdfBytes) : null);
+          givenUpRef.current.delete(record.id);
+        }
         // Work that was brought back is newer in the list than its draft now: the draft follows at once.
         if (__MOBILE__ && entry.hasUnsavedEdits) {
           const { pdfBytes, ...meta } = entry;
@@ -212,6 +225,7 @@ export function useRecentFiles(
         const stored = persistedRecentBytesRef.current.get(id);
         persistedRecentBytesRef.current.delete(id);
         if (stored !== undefined) persistedRecentBytesRef.current.set(own, stored);
+        if (givenUpRef.current.delete(id)) givenUpRef.current.add(own);
         if (__MOBILE__) drafts.move(id, own);
         void refreshRecentFiles();
       });
@@ -225,6 +239,7 @@ export function useRecentFiles(
     (id: string, to: string): Promise<void> =>
       writeInTurn(async () => {
         await moveRecentFileRecord(id, to, {});
+        if (givenUpRef.current.delete(id)) givenUpRef.current.add(to);
         if (__MOBILE__) drafts.move(id, to);
       }),
     [writeInTurn, drafts]

@@ -68,6 +68,15 @@ describe('recent files storage', () => {
     ]);
   });
 
+  it('keeps the content of an entry without unsaved edits: no draft would hold on to it', async () => {
+    await saveRecentFileRecord(record('a', { hasUnsavedEdits: false }));
+
+    expect(await giveContentToDraft('a', '4-abc')).toBe(false);
+
+    expect(await getRecentFileBytes('a')).toHaveLength(4);
+    expect((await getAllRecentFiles())[0].contentInDraft).toBeUndefined();
+  });
+
   it('updating the light record never touches the stored PDF bytes', async () => {
     await saveRecentFileRecord(record('a', { pdfBytes: new Uint8Array([9, 9, 9, 9]) }));
     await updateRecentFileMeta('a', { lastPage: 7, lastOpenedAt: 500 });

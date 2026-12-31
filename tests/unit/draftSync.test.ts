@@ -100,6 +100,34 @@ describe('at the start', () => {
     expect(fake.drafts.size).toBe(0);
   });
 
+  it('the entry was written as saved before it had its content back: it gets it, then the draft goes', async () => {
+    await saveRecentFileRecord(entry(6, { hasUnsavedEdits: false, contentInDraft: true, draftContent: 'c' }));
+    draft(5, { contentInDraft: true, draftContent: 'c' });
+
+    await sync().start();
+
+    expect(await getRecentFileBytes('ref:1')).toEqual(inDraft);
+    expect(fake.drafts.size).toBe(0);
+  });
+
+  it('and where it cannot be given back, the draft stays and still opens', async () => {
+    await saveRecentFileRecord(entry(6, { hasUnsavedEdits: false, contentInDraft: true, draftContent: 'c' }));
+    draft(5, { contentInDraft: true, draftContent: 'c' });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const put = IDBObjectStore.prototype.put;
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args) {
+      if (this.name === 'recent_blobs') throw new DOMException('full', 'QuotaExceededError');
+      return put.apply(this, args);
+    });
+
+    const drafts = sync();
+    await drafts.start();
+
+    expect(fake.drafts.size).toBe(1);
+    const [now] = await getAllRecentFiles();
+    expect(await drafts.contentOf(now)).toEqual(inDraft);
+  });
+
   it('a draft that says nothing readable stays where it is', async () => {
     fake.drafts.set('x', { meta: 'not json', bytes: inDraft });
 

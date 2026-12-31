@@ -579,3 +579,111 @@ test('a change is in the draft as soon as the app is put away, and removing the 
   await press(page, 'Remove from the list');
   await expect.poll(() => phone.drafts.size).toBe(0);
 });
+
+/** A document another app sent, which cannot be reached again: the list and the drafts are all the app has of it. */
+async function sent(page: Page, samples: Record<'ar' | 'en', Buffer>) {
+  await start(page, 'en');
+  await phoneOf(page).send([{ name: 'sent.pdf', bytes: samples.en, canOverwrite: false, isLasting: false }]);
+  await expect(page.getByTestId('page-chip')).toContainText('1 / 4');
+  await change(page);
+  // The draft holds the changed document, and the list gave its own copy up.
+  await expect.poll(() => phoneOf(page).drafts.size).toBe(1);
+  await expect.poll(() => copies(page)).toEqual([]);
+  return phoneOf(page);
+}
+/** After a new start, the document in the list opens, as it was saved last. */
+async function opensFromTheList(page: Page, entries = 1) {
+  await page.reload();
+  await expect(page.locator('main li')).toHaveCount(entries);
+  // the one that was sent is the oldest
+  await page.locator('main li').last().locator('> button').first().click();
+  await expect(page.getByTestId('page-chip')).toContainText('1 / 4');
+}
+const undo = async (page: Page) => {
+  await press(page, 'Fill & sign');
+  await press(page, 'Undo');
+  await press(page, 'Done');
+};
+
+test('a change that is undone leaves a sent document openable', async ({ page, samples }) => {
+  const phone = await sent(page, samples);
+  await undo(page);
+  await expect(state(page)).toHaveText('Nothing to save');
+  await expect.poll(() => phone.drafts.size).toBe(0);
+  await opensFromTheList(page);
+  await expect(marks(page)).toHaveCount(0);
+});
+
+test('saving a copy of a sent document leaves the one in the list openable', async ({ page, samples }) => {
+  const phone = await sent(page, samples);
+  await save(page);
+  await expect(state(page)).toHaveText('Nothing to save');
+  await expect.poll(() => phone.drafts.size).toBe(0);
+  await opensFromTheList(page, 2);
+  await expect(marks(page)).toHaveCount(0);
+});
+
+test('closing a sent document without saving leaves it openable', async ({ page, samples }) => {
+  const phone = await sent(page, samples);
+  await page.getByRole('button', { name: /open documents/ }).click();
+  await page.getByRole('button', { name: /^Close sent/ }).click();
+  await press(page, "Don't save");
+  await expect.poll(() => phone.drafts.size).toBe(0);
+  await opensFromTheList(page);
+  await expect(marks(page)).toHaveCount(0);
+});
+
+/** The entry is written as saved while the draft still holds the only content: the app ended right there. */
+const markEntrySaved = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const open = indexedDB.open('uts_pdf_studio_db');
+        open.onsuccess = () => {
+          const tx = open.result.transaction('recent_meta', 'readwrite');
+          const all = tx.objectStore('recent_meta').getAll();
+          all.onsuccess = () =>
+            tx.objectStore('recent_meta').put({
+              ...all.result[0],
+              annotations: [],
+              hasUnsavedEdits: false,
+              writtenAt: Date.now(),
+            });
+          tx.oncomplete = () => {
+            open.result.close();
+            resolve();
+          };
+        };
+      })
+  );
+
+test('the app ended before the list had the content back: the next start gives it back', async ({
+  page,
+  samples,
+}) => {
+  const phone = await sent(page, samples);
+  await markEntrySaved(page);
+  await page.reload();
+  await expect.poll(() => phone.drafts.size).toBe(0);
+  await expect.poll(async () => (await copies(page)).length).toBe(1);
+  await opensFromTheList(page);
+  await expect(marks(page)).toHaveCount(0);
+});
+
+test('where the content cannot be written back, the draft stays', async ({ page, samples, errors }) => {
+  const phone = await sent(page, samples);
+  // The list's storage is full: no document goes into it.
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.name === 'recent_blobs') throw new DOMException('full', 'QuotaExceededError');
+      return put.apply(this, args);
+    };
+  });
+  await undo(page);
+  await expect(state(page)).toHaveText('Nothing to save');
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  await opensFromTheList(page);
+  expect(phone.drafts.size).toBe(1);
+  errors.length = 0; // the app writes the refusal to the console
+});
