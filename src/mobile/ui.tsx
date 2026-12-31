@@ -248,8 +248,8 @@ export function Sheet({ name, title, children }: { name: SheetName; title: strin
         tabIndex={-1}
         className={`flex flex-col bg-[#FAF9F6] dark:bg-[#14161D] shadow-2xl min-h-0 ${
           wide
-            ? 'w-[360px] max-w-[50vw] h-full border-s border-stone-300 dark:border-white/15 pt-[var(--safe-top)] pe-[var(--safe-right)] rtl:pe-[var(--safe-left)]'
-            : 'max-h-[85%] rounded-t-3xl ps-[var(--safe-left)] pe-[var(--safe-right)]'
+            ? 'w-[360px] max-w-[50vw] h-full border-s border-stone-300 dark:border-white/15 pt-[var(--safe-top)] pe-[var(--safe-end)]'
+            : 'max-h-[85%] rounded-t-3xl ps-[var(--safe-start)] pe-[var(--safe-end)]'
         }`}
       >
         <div className="flex items-center gap-[8px] ps-[16px] pe-[8px] py-[8px] border-b border-stone-200 dark:border-white/10 shrink-0">

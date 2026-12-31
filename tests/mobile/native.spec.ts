@@ -541,3 +541,31 @@ test('a share says that it is preparing, not saving', async ({ page, samples }) 
   shared();
   await expect(state(page)).toHaveText('Nothing to save');
 });
+
+// Sideways, the system's buttons take a strip of one side; no button of the app may reach into it.
+for (const lang of ['ar', 'en'] as const) {
+  for (const side of ['left', 'right'] as const) {
+    test(`sideways, no button is under the system's on the ${side} (${lang})`, async ({ page, samples }) => {
+      await page.setViewportSize({ width: 850, height: 390 });
+      await start(page, lang);
+      await page.evaluate(
+        (s) => document.documentElement.style.setProperty(`--safe-area-inset-${s}`, '48px'),
+        side
+      );
+      const under = () =>
+        page.locator('button:visible').evaluateAll(
+          (buttons, s) =>
+            buttons
+              .map((b) => [b.getAttribute('aria-label') ?? b.textContent, b.getBoundingClientRect()] as const)
+              .filter(([, r]) => (s === 'left' ? r.left < 48 : r.right > window.innerWidth - 48))
+              .map(([name]) => name),
+          side
+        );
+      await expect.poll(under).toEqual([]);
+      await openSample(page, lang, samples);
+      await expect.poll(under).toEqual([]);
+      await button(page, 'توقيع وتعبئة', 'Fill & sign', lang).click();
+      await expect.poll(under).toEqual([]);
+    });
+  }
+}

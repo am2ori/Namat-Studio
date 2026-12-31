@@ -22,7 +22,7 @@ export function FilesScreen({ recentFiles, unsavedIds, onOpen, onNew, onOpenRece
     new Intl.DateTimeFormat(lang === 'ar' ? 'ar' : 'en', { dateStyle: 'medium' }).format(at);
 
   return (
-    <main className="h-full flex flex-col ps-[var(--safe-left)] pe-[var(--safe-right)]">
+    <main className="h-full flex flex-col ps-[var(--safe-start)] pe-[var(--safe-end)]">
       <header className="flex items-center gap-[8px] ps-[16px] pe-[8px] pt-[max(8px,var(--safe-top))] pb-[8px] shrink-0">
         <h1 className="flex-1 min-w-0 min-h-[48px] flex items-center text-2xl leading-none font-extrabold break-words">
           {t.appName}
