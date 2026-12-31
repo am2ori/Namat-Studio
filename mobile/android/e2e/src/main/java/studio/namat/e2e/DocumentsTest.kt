@@ -351,7 +351,8 @@ class DocumentsTest {
         var moved = 0
         phone.until("the photo is on the page, red above blue") {
             phone.photoIsUpright() == true || run {
-                if (moved < 4 && phone.redIsSeen()) {
+                if (moved < 8 && phone.redIsSeen()) {
+                    if (moved == 0) phone.keepEvidence("photo-before-moving")
                     phone.scrollPageBesideMarks()
                     moved++
                 }

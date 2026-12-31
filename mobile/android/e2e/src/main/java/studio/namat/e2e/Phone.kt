@@ -123,7 +123,8 @@ class Phone {
     /** A slow drag upwards near the edge of the window, where no mark lies: the page moves a part of its height. */
     fun scrollPageBesideMarks() {
         val x = device.displayWidth / 20
-        device.swipe(x, device.displayHeight * 6 / 10, x, device.displayHeight * 4 / 10, 40)
+        // a tenth of the window: less than the photo is high, so a photo partly seen cannot be moved out of sight
+        device.swipe(x, device.displayHeight * 55 / 100, x, device.displayHeight * 45 / 100, 40)
         device.waitForIdle()
     }
 

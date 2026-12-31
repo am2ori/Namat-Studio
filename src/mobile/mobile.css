@@ -12,6 +12,19 @@
   --safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
 }
 
+/*
+ * The same by the direction of the writing, for padding that says "start" and "end": sideways, the system's buttons are
+ * on one side of the screen whatever the language.
+ */
+:root {
+  --safe-start: var(--safe-left);
+  --safe-end: var(--safe-right);
+}
+:root[dir='rtl'] {
+  --safe-start: var(--safe-right);
+  --safe-end: var(--safe-left);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

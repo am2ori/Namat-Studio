@@ -264,13 +264,16 @@ export function ReaderScreen({
   if (!pdfDoc) return null;
 
   const documents = session.openDocs.length;
+  const pageStrip = wide && thumbsOpen && !hidden && (sheetCount === 0 || window.innerWidth >= 900);
+  const toolsBeside = short && sheetCount === 0 && (editing || (!hidden && selectionItems.length === 0));
   return (
     <div className={`h-full flex min-h-0 ${short ? 'flex-row' : 'flex-col'}`}>
-      <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+      {/* What stands at the edge of the screen leaves the room for the system's bar there; its neighbour does not. */}
+      <div className={`flex-1 min-w-0 min-h-0 flex flex-col ${toolsBeside ? '[--safe-end:0px]' : ''}`}>
         {!hidden && (
           <header
             ref={topBar}
-            className="shrink-0 border-b border-stone-200 dark:border-white/10 bg-[#FAF9F6] dark:bg-[#14161D] pt-[var(--safe-top)] ps-[var(--safe-left)] pe-[var(--safe-right)]"
+            className="shrink-0 border-b border-stone-200 dark:border-white/10 bg-[#FAF9F6] dark:bg-[#14161D] pt-[var(--safe-top)] ps-[var(--safe-start)] pe-[var(--safe-end)]"
           >
             {showSearchBar ? (
               <SearchRow session={session} onClose={() => uiActions.setShowSearchBar(false)} />
@@ -347,129 +350,131 @@ export function ReaderScreen({
         )}
 
         <div className="flex-1 min-h-0 flex relative">
-          {wide && thumbsOpen && !hidden && (sheetCount === 0 || window.innerWidth >= 900) && (
-            <PageStrip session={session} />
-          )}
-          <main className="flex-1 min-w-0 relative flex flex-col">
-            <div
-              ref={area as React.RefObject<HTMLDivElement>}
-              tabIndex={0}
-              role="region"
-              aria-label={t.viewport}
-              dir="ltr"
-              data-testid="reading-area"
-              className="flex-1 min-h-0 overflow-auto relative bg-stone-200/75 dark:bg-[#0B0C0F] focus:outline-none"
-              // Page by page, a page that fits the width is not pushed sideways by the browser: that flick turns it.
-              style={{
-                touchAction: drawing
-                  ? 'none'
-                  : pageViewMode !== 'continuous' && session.zoomMode !== 'custom'
-                    ? 'pan-y'
-                    : 'pan-x pan-y',
-              }}
-            >
-              {/* As wide as the widest page, so that a zoomed page can be reached to both of its edges. */}
-              <div className="w-max min-w-full min-h-full flex flex-col">
-                <PdfPageWorkspace
-                  pdfDoc={pdfDoc}
-                  scrollContainerRef={area}
-                  currentPage={currentPage}
-                  totalPages={totalPages}
-                  pageViewMode={pageViewMode}
-                  scrollToPageSignal={session.scrollToPageSignal}
-                  onPageVisibleInScroll={session.setCurrentPage}
-                  onJumpToPage={session.jumpToPage}
-                  scale={session.scale}
-                  nightPaperMode={nightPaperMode}
-                  activeTool={tool}
-                  onResetToolToSelect={() => {
-                    if (!keepsTool) uiActions.setActiveTool('select');
-                  }}
-                  annotations={annotations}
-                  formFields={session.formFields}
-                  highlightFormFields={highlightFormFields}
-                  isViewOnlyLocked={isViewOnlyLocked}
-                  onUpdateFormField={annotationOps.handleUpdateFormField}
-                  selectedAnnotationId={editing ? selectedAnnotationId : null}
-                  onSelectAnnotation={(id) => {
-                    if (editing && !(id && keepsTool)) setSelectedAnnotationId(id);
-                  }}
-                  onAddAnnotation={annotationOps.handleAddAnnotation}
-                  onUpdateAnnotation={annotationOps.handleUpdateAnnotation}
-                  onDeleteAnnotation={annotationOps.handleDeleteAnnotation}
-                  onDuplicateAnnotation={annotationOps.handleDuplicateAnnotation}
-                  watermark={session.watermark}
-                  pageNumbers={session.pageNumbers}
-                  defaultColor={DEFAULT_COLOR}
-                  searchQuery={session.searchQuery}
-                  activeSearchMatch={session.activeSearchMatch}
-                  onPageContextMenu={(payload) => {
-                    contextMenus.openPageContextMenu(payload);
-                    if (!payload.selectedText) openSheet('context');
-                  }}
-                  lang={lang}
-                  touch={touch}
-                />
-              </div>
-            </div>
-
-            {selected && sheetCount === 0 && (
-              <MarkBar
-                area={area}
-                mark={selected}
-                onUpdate={annotationOps.handleUpdateAnnotation}
-                onDuplicate={annotationOps.handleDuplicateAnnotation}
-                onDelete={annotationOps.handleDeleteAnnotation}
-              />
-            )}
-
-            {!hidden && !editing && selectionItems.length === 0 && (
+          {pageStrip && <PageStrip session={session} />}
+          <main
+            className={`flex-1 min-w-0 flex ps-[var(--safe-start)] pe-[var(--safe-end)] bg-stone-200/75 dark:bg-[#0B0C0F] ${pageStrip ? '[--safe-start:0px]' : ''}`}
+          >
+            <div className="flex-1 min-w-0 relative flex flex-col">
               <div
-                className="absolute bottom-[8px] start-[8px] z-20 flex items-center gap-[8px]"
-                dir={lang === 'ar' ? 'rtl' : 'ltr'}
+                ref={area as React.RefObject<HTMLDivElement>}
+                tabIndex={0}
+                role="region"
+                aria-label={t.viewport}
+                dir="ltr"
+                data-testid="reading-area"
+                className="flex-1 min-h-0 overflow-auto relative focus:outline-none"
+                // Page by page, a page that fits the width is not pushed sideways by the browser: that flick turns it.
+                style={{
+                  touchAction: drawing
+                    ? 'none'
+                    : pageViewMode !== 'continuous' && session.zoomMode !== 'custom'
+                      ? 'pan-y'
+                      : 'pan-x pan-y',
+                }}
               >
-                {pageViewMode !== 'continuous' && (
-                  <IconButton
-                    icon={ChevronLeft}
-                    mirrored
-                    label={t.prevPage}
-                    disabled={currentPage <= 1}
-                    onClick={() => session.jumpToPage(currentPage - 1)}
-                    className="bg-stone-900/85 text-white"
+                {/* As wide as the widest page, so that a zoomed page can be reached to both of its edges. */}
+                <div className="w-max min-w-full min-h-full flex flex-col">
+                  <PdfPageWorkspace
+                    pdfDoc={pdfDoc}
+                    scrollContainerRef={area}
+                    currentPage={currentPage}
+                    totalPages={totalPages}
+                    pageViewMode={pageViewMode}
+                    scrollToPageSignal={session.scrollToPageSignal}
+                    onPageVisibleInScroll={session.setCurrentPage}
+                    onJumpToPage={session.jumpToPage}
+                    scale={session.scale}
+                    nightPaperMode={nightPaperMode}
+                    activeTool={tool}
+                    onResetToolToSelect={() => {
+                      if (!keepsTool) uiActions.setActiveTool('select');
+                    }}
+                    annotations={annotations}
+                    formFields={session.formFields}
+                    highlightFormFields={highlightFormFields}
+                    isViewOnlyLocked={isViewOnlyLocked}
+                    onUpdateFormField={annotationOps.handleUpdateFormField}
+                    selectedAnnotationId={editing ? selectedAnnotationId : null}
+                    onSelectAnnotation={(id) => {
+                      if (editing && !(id && keepsTool)) setSelectedAnnotationId(id);
+                    }}
+                    onAddAnnotation={annotationOps.handleAddAnnotation}
+                    onUpdateAnnotation={annotationOps.handleUpdateAnnotation}
+                    onDeleteAnnotation={annotationOps.handleDeleteAnnotation}
+                    onDuplicateAnnotation={annotationOps.handleDuplicateAnnotation}
+                    watermark={session.watermark}
+                    pageNumbers={session.pageNumbers}
+                    defaultColor={DEFAULT_COLOR}
+                    searchQuery={session.searchQuery}
+                    activeSearchMatch={session.activeSearchMatch}
+                    onPageContextMenu={(payload) => {
+                      contextMenus.openPageContextMenu(payload);
+                      if (!payload.selectedText) openSheet('context');
+                    }}
+                    lang={lang}
+                    touch={touch}
                   />
-                )}
-                <button
-                  type="button"
-                  data-testid="page-chip"
-                  aria-label={t.pageChip(currentPage, totalPages)}
-                  onClick={() => openSheet('goto')}
-                  className={`min-w-[64px] min-h-[48px] rounded-full bg-stone-900/85 text-white px-[14px] text-sm font-extrabold tabular-nums transition-opacity duration-300 ${
-                    chipFaded ? 'opacity-0 pointer-events-none focus-visible:opacity-100' : ''
-                  } ${FOCUS}`}
-                >
-                  <span dir="ltr">
-                    {currentPage} / {totalPages}
-                  </span>
-                </button>
-                {pageViewMode !== 'continuous' && (
-                  <IconButton
-                    icon={ChevronRight}
-                    mirrored
-                    label={t.nextPage}
-                    disabled={currentPage >= totalPages}
-                    onClick={() => session.jumpToPage(currentPage + 1)}
-                    className="bg-stone-900/85 text-white"
-                  />
-                )}
-                {isViewOnlyLocked && (
-                  <Lock
-                    role="img"
-                    aria-label={t.lock}
-                    className="w-6 h-6 text-stone-700 dark:text-stone-200"
-                  />
-                )}
+                </div>
               </div>
-            )}
+
+              {selected && sheetCount === 0 && (
+                <MarkBar
+                  area={area}
+                  mark={selected}
+                  onUpdate={annotationOps.handleUpdateAnnotation}
+                  onDuplicate={annotationOps.handleDuplicateAnnotation}
+                  onDelete={annotationOps.handleDeleteAnnotation}
+                />
+              )}
+
+              {!hidden && !editing && selectionItems.length === 0 && (
+                <div
+                  className="absolute bottom-[8px] start-[8px] z-20 flex items-center gap-[8px]"
+                  dir={lang === 'ar' ? 'rtl' : 'ltr'}
+                >
+                  {pageViewMode !== 'continuous' && (
+                    <IconButton
+                      icon={ChevronLeft}
+                      mirrored
+                      label={t.prevPage}
+                      disabled={currentPage <= 1}
+                      onClick={() => session.jumpToPage(currentPage - 1)}
+                      className="bg-stone-900/85 text-white"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    data-testid="page-chip"
+                    aria-label={t.pageChip(currentPage, totalPages)}
+                    onClick={() => openSheet('goto')}
+                    className={`min-w-[64px] min-h-[48px] rounded-full bg-stone-900/85 text-white px-[14px] text-sm font-extrabold tabular-nums transition-opacity duration-300 ${
+                      chipFaded ? 'opacity-0 pointer-events-none focus-visible:opacity-100' : ''
+                    } ${FOCUS}`}
+                  >
+                    <span dir="ltr">
+                      {currentPage} / {totalPages}
+                    </span>
+                  </button>
+                  {pageViewMode !== 'continuous' && (
+                    <IconButton
+                      icon={ChevronRight}
+                      mirrored
+                      label={t.nextPage}
+                      disabled={currentPage >= totalPages}
+                      onClick={() => session.jumpToPage(currentPage + 1)}
+                      className="bg-stone-900/85 text-white"
+                    />
+                  )}
+                  {isViewOnlyLocked && (
+                    <Lock
+                      role="img"
+                      aria-label={t.lock}
+                      className="w-6 h-6 text-stone-700 dark:text-stone-200"
+                    />
+                  )}
+                </div>
+              )}
+            </div>
           </main>
         </div>
 
@@ -479,7 +484,7 @@ export function ReaderScreen({
               role="toolbar"
               aria-label={t.selectionActions}
               onPointerDown={(e) => e.preventDefault()}
-              className="shrink-0 flex flex-wrap justify-center gap-[8px] p-[8px] pb-[max(8px,var(--safe-bottom))] border-t border-stone-200 dark:border-white/10"
+              className="shrink-0 flex flex-wrap justify-center gap-[8px] p-[8px] pb-[max(8px,var(--safe-bottom))] ps-[max(8px,var(--safe-start))] pe-[max(8px,var(--safe-end))] border-t border-stone-200 dark:border-white/10"
             >
               {selectionItems.map((item) => (
                 <TileButton
@@ -516,10 +521,10 @@ export function ReaderScreen({
           selectionItems.length === 0 && (
             <nav
               aria-label={t.toolStrip}
-              className={`shrink-0 flex gap-[8px] justify-center bg-[#FAF9F6] dark:bg-[#14161D] border-stone-200 dark:border-white/10 pe-[max(8px,var(--safe-right))] pb-[max(4px,var(--safe-bottom))] ${
+              className={`shrink-0 flex gap-[8px] justify-center bg-[#FAF9F6] dark:bg-[#14161D] border-stone-200 dark:border-white/10 pe-[max(8px,var(--safe-end))] pb-[max(4px,var(--safe-bottom))] ${
                 short
                   ? 'flex-col items-stretch w-[96px] box-content border-s ps-[8px] pt-[max(4px,var(--safe-top))] overflow-y-auto [&>button]:flex-none [&>button]:basis-auto [&>button]:max-w-none'
-                  : 'flex-wrap border-t ps-[max(8px,var(--safe-left))] pt-[4px]'
+                  : 'flex-wrap border-t ps-[max(8px,var(--safe-start))] pt-[4px]'
               }`}
             >
               <TileButton
