@@ -81,14 +81,16 @@ class MeasureTest {
                 "saved: " in log || "overwrite failed" in log
             }
         }.isSuccess
+        return "the process drawing the page was ended during the save " +
+            "(${if (over) "over since" else "not over after three minutes"}, $begun bytes)"
+    }
+
+    /** Old, new or neither. The new one is as long as what the plugin said it was saving, and ends as a PDF does. */
+    private fun documentNow(name: String, before: String): String {
+        if (md5(name) == before) return "old"
         val size = phone.shell("stat -c %s /sdcard/Download/$name").trim()
-        val content = when {
-            md5(name) == before -> "the old content whole"
-            size == begun && ending(name).contains("%%EOF") -> "the new content whole"
-            else -> "NEITHER the old nor the new content ($size bytes), a fault of the app"
-        }
-        return "the process drawing the page was ended during the save; " +
-            (if (over) "" else "not over after three minutes; ") + content
+        val begun = Regex("saving: (\\d+) bytes").find(phone.pluginLog())?.groupValues?.get(1)
+        return if (size == begun && ending(name).contains("%%EOF")) "new" else "NEITHER ($size bytes), a fault of the app"
     }
 
     private fun measure(name: String) {
@@ -104,6 +106,7 @@ class MeasureTest {
         var openedAfter = -1L
         var savedAfter = -1L
         var parts = "-"
+        var writer = "-"
         var peakOpen = Peak()
         var peakScroll = Peak()
         var afterScroll = Peak()
@@ -138,6 +141,7 @@ class MeasureTest {
             afterScroll = measuring { SystemClock.sleep(3_000) }
             check(phone.drawingProcesses() == drawing) { "the process drawing the page was ended on scrolling" }
             phone.shell("logcat -c")
+            phone.watchWarnings()
             val saving = SystemClock.uptimeMillis()
             var pageEnded = false
             peakSave = measuring {
@@ -159,6 +163,7 @@ class MeasureTest {
             // said by the plugin once the provider has it
             parts = phone.shell("logcat -d -s NamatDocument").lines().lastOrNull { "saved: " in it }
                 ?.substringAfter("bytes, ") ?: "-"
+            writer = phone.writerUsed()
         } catch (failure: Throwable) {
             val untouched = md5(name) == before
             outcome = "FAILED (${failure.message?.lines()?.first()?.take(200)}); original untouched: $untouched"
@@ -167,7 +172,7 @@ class MeasureTest {
         report(
             "$name | $size bytes | $outcome | open ${openedAfter}ms, app ${peakOpen.app} MB, page ${peakOpen.page} MB" +
                 " | scrolled to page $readTo, page while ${peakScroll.page} MB, after ${afterScroll.page} MB" +
-                " | save ${savedAfter}ms, app ${peakSave.app} MB, page ${peakSave.page} MB ($parts)"
+                " | save ${savedAfter}ms, app ${peakSave.app} MB, page ${peakSave.page} MB ($parts) | writer $writer | document at the end: ${documentNow(name, before)}"
         )
     }
 

@@ -70,8 +70,10 @@ class Waiting(private val file: File) {
         return waiting.isNotEmpty()
     }
 
-    /** The page that was given copies is gone: the next one is offered those without a receipt. */
-    /** The answer names the new page, for `gave`. */
+    /**
+     * The page that was given copies is gone: the next one is offered those without a receipt. The answer names that new
+     * page, for `gave`.
+     */
     @Synchronized
     fun newPage(): Int {
         given.clear()

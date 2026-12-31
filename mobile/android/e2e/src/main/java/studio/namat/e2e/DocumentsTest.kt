@@ -48,6 +48,41 @@ class DocumentsTest {
 
     private fun save() = phone.save()
 
+    /** One page with a grey picture of noise, 25 MB that nothing can shrink. */
+    private fun largePdf(): ByteArray {
+        val side = 5000
+        val picture = ByteArray(side * side).also { java.util.Random(1).nextBytes(it) }
+        val out = java.io.ByteArrayOutputStream(picture.size + 1000)
+        val offsets = mutableListOf<Int>()
+        fun text(part: String) = out.write(part.toByteArray(Charsets.ISO_8859_1))
+        fun next(body: () -> Unit) {
+            offsets.add(out.size())
+            text("${offsets.size} 0 obj\n")
+            body()
+            text("\nendobj\n")
+        }
+        text("%PDF-1.7\n")
+        next { text("<< /Type /Catalog /Pages 2 0 R >>") }
+        next { text("<< /Type /Pages /Count 1 /Kids [3 0 R] >>") }
+        next {
+            text("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R ")
+            text("/Resources << /XObject << /Im 5 0 R >> >> >>")
+        }
+        val draw = "q 595 0 0 842 0 0 cm /Im Do Q"
+        next { text("<< /Length ${draw.length} >>\nstream\n$draw\nendstream") }
+        next {
+            text("<< /Type /XObject /Subtype /Image /Width $side /Height $side /ColorSpace /DeviceGray ")
+            text("/BitsPerComponent 8 /Length ${picture.size} >>\nstream\n")
+            out.write(picture)
+            text("\nendstream")
+        }
+        val start = out.size()
+        text("xref\n0 ${offsets.size + 1}\n0000000000 65535 f \n")
+        offsets.forEach { text("%010d 00000 n \n".format(java.util.Locale.ROOT, it)) }
+        text("trailer\n<< /Size ${offsets.size + 1} /Root 1 0 R >>\nstartxref\n$start\n%%EOF\n")
+        return out.toByteArray()
+    }
+
     private fun waitForSave(name: String) =
         phone.until("$name holds what was saved") { phone.inDownloads(name).savedByNamat() }
 
@@ -124,6 +159,28 @@ class DocumentsTest {
         phone.assertOpen("cloud.pdf")
         Log.i("namat-e2e", "and the document opened again:\n${phone.describe()}")
         phone.keepEvidence("ended-during-save-opened")
+    }
+
+    /**
+     * Debug builds only. A document of 25 MB is turned and saved: from 20 MB on the page writes PDFs in a worker of its
+     * own, and falls back to the page where the web view does not start one. Which it was is written to the log, for each
+     * system's web view; either way the file has to be saved.
+     */
+    @Test
+    fun savesALargeDocumentAndSaysWhereItWasWritten() {
+        val name = name("large")
+        phone.download(name, largePdf())
+        phone.start()
+        phone.openFromDownloads(name)
+        phone.shell("logcat -c")
+        phone.watchWarnings()
+
+        phone.turnThePage()
+        save()
+
+        phone.assertSees(Words.SAVED_IN_PLACE)
+        Log.i("namat-e2e", "the writer of a 25 MB document ran ${phone.writerUsed()}, web view ${phone.webViewVersion()}")
+        assertTrue("the file is not what was saved", phone.inDownloads(name).savedByNamat())
     }
 
     /** Debug builds only. Where the web view cannot carry bytes, a save's pieces go as text: that way is kept sound. */

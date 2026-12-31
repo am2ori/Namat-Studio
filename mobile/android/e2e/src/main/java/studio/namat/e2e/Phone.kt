@@ -247,6 +247,19 @@ class Phone {
         shell("am start -W -n $APP/.MainActivity --es namat.test.script window.namatStage=void(0)")
     }
 
+    /** Debug builds only: from now on the page's warnings are copied into the log. */
+    fun watchWarnings() {
+        shell("am start -W -n $APP/.MainActivity --ez namat.test.warnings true")
+    }
+
+    /**
+     * Where the page wrote the PDF since `watchWarnings`: in a worker of its own, or in the page, which it says when the
+     * worker does not do it. A document below 20 MB is always written in the page, and nothing is said of it.
+     */
+    fun writerUsed(): String =
+        shell("logcat -d -s NAMAT-READ").lines().firstOrNull { "No worker for the PDF writer" in it }
+            ?.let { "in the page (${it.substringAfter("PDF writer:").trim().take(120)})" } ?: "in a worker"
+
     /** What the plugin logged. */
     fun pluginLog(): String = shell("logcat -d -s NamatDocument")
 
