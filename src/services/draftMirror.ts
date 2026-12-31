@@ -35,6 +35,8 @@ export function createDraftMirror(store: DraftStore, events: DraftMirrorEvents) 
   /** The version of the content each draft holds, so that it travels only when it changed. */
   const held = new Map<string, number>();
   const told = new Set<string>();
+  /** The ids that have a draft, as far as this run knows: listed at the start, or written since. */
+  const known = new Set<string>();
   /** Contents that changed and wait to settle. */
   const waiting = new Map<string, { entry: MirroredEntry; timer: ReturnType<typeof setTimeout> }>();
   /** False when the start could not read the drafts: then what they hold must not be dropped for a newer entry. */
@@ -55,11 +57,15 @@ export function createDraftMirror(store: DraftStore, events: DraftMirrorEvents) 
   const forget = async (ids: string[]) => {
     ids.forEach(stopWaiting);
     ids.forEach((id) => held.delete(id));
+    ids.forEach((id) => known.delete(id));
     ids.forEach((id) => told.delete(id));
     await store.drop(ids);
   };
 
   const send = async ({ id, fileName, meta, version, read }: MirroredEntry) => {
+    // After a start that could not read the drafts, one from before may be the only copy of older work: it is left
+    // alone, and the entry carries what is new.
+    if (!mayDrop && !held.has(id) && (await store.list()).some((draft) => draft.id === id)) return;
     try {
       if (held.get(id) !== version) {
         held.delete(id);
@@ -72,6 +78,7 @@ export function createDraftMirror(store: DraftStore, events: DraftMirrorEvents) 
         });
       }
       held.set(id, version);
+      known.add(id);
       told.delete(id);
     } catch (error) {
       if (codeOf(error) !== 'NO_SPACE') throw error;
@@ -93,7 +100,8 @@ export function createDraftMirror(store: DraftStore, events: DraftMirrorEvents) 
       const { id } = entry;
       stopWaiting(id);
       if (!entry.unsaved || entry.locked || entry.tooLarge) {
-        return inTurn(() => (mayDrop ? forget([id]) : Promise.resolve()));
+        // Nothing to ask of the app where there is no draft, which is so at every page turned in a file without edits.
+        return inTurn(() => (mayDrop && known.has(id) ? forget([id]) : Promise.resolve()));
       }
       // Changed pages: not at every step. The draft stays as it was meanwhile, content and what is beside it.
       if (held.has(id) && held.get(id) !== entry.version) {
@@ -123,10 +131,16 @@ export function createDraftMirror(store: DraftStore, events: DraftMirrorEvents) 
         const bytes = draft && (await store.read(id));
         if (draft && bytes) {
           await store.keep(to, draft.meta, bytes);
+          known.add(to);
           await forget([id]);
         }
         if (due) await send({ ...due.entry, id: to });
       });
+    },
+
+    /** The drafts there are when the run starts. */
+    know(ids: string[]): void {
+      ids.forEach((id) => known.add(id));
     },
 
     keepEverything(): void {

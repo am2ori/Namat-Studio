@@ -96,14 +96,33 @@ describe('the draft of an entry', () => {
   });
 
   it('is kept whatever the entry says after a start that could not read the drafts, until the person removes it', async () => {
-    await mirror.write(entry());
+    fake.drafts.set('a', { meta: 'before', bytes: content });
     mirror.keepEverything();
 
     await mirror.write(entry({ unsaved: false }));
-    expect(fake.drafts.size).toBe(1);
+    await mirror.write(entry({ meta: 'new work', ...{ version: 7 } }));
+    expect(fake.drafts.get('a')!.meta).toBe('before');
+    expect(fake.sent).toEqual([]);
+    // where there was none, the work is kept as ever
+    await mirror.write(entry({ id: 'b' }));
+    expect(fake.drafts.has('b')).toBe(true);
+    await mirror.drop(['b']);
 
     await mirror.drop(['a']);
     expect(fake.drafts.size).toBe(0);
+  });
+
+  it('asks nothing of the app for an entry that never had a draft', async () => {
+    const drop = vi.spyOn(fake.store, 'drop');
+
+    await mirror.write(entry({ unsaved: false }));
+    await mirror.write(entry({ unsaved: false, meta: 'another page' }));
+    expect(drop).not.toHaveBeenCalled();
+
+    mirror.know(['a']);
+    await mirror.write(entry({ unsaved: false }));
+    await mirror.write(entry({ unsaved: false }));
+    expect(drop).toHaveBeenCalledTimes(1);
   });
 
   it('follows its entry to another key', async () => {

@@ -49,7 +49,9 @@ export function createDraftSync(
   const rebuild = async () => {
     const entries = new Map((await getAllRecentFiles()).map((entry) => [entry.id, entry]));
     const stale: string[] = [];
-    for (const draft of await store.list()) {
+    const found = await store.list();
+    mirror.know(found.map((draft) => draft.id));
+    for (const draft of found) {
       const meta = metaOf(draft.meta);
       if (!meta) continue; // nothing to tell from: it stays
       const entry = entries.get(draft.id);
