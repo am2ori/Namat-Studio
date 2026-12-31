@@ -14,6 +14,12 @@ interface Target {
     fun openRead(): InputStream
 
     fun openWrite(): OutputStream
+
+    /**
+     * True after `openWrite` when the bytes went to the provider through a pipe: closing it does not mean they are
+     * stored, so what is read back may still be the old or a partial content for a while.
+     */
+    val storesLater: Boolean get() = false
 }
 
 /** What a save that was cut off left behind, and what was done about it. */
@@ -36,7 +42,12 @@ sealed class Recovery {
  * ones are kept in the app's own storage until the new content is written and read back. When anything fails the old
  * content is put back; an interrupted save is finished or undone by `recover` at the next start.
  */
-class SafeSave(private val journals: File) {
+class SafeSave(
+    private val journals: File,
+    /** How long a provider behind a pipe is given to store what it took. */
+    private val patienceMillis: Long = 90_000,
+    private val pauseMillis: Long = 500,
+) {
 
     /** `not-writable` is the answer when the document refused before anything of it was changed. */
     class NotWritable(cause: Throwable) : Exception(cause)
@@ -80,9 +91,16 @@ class SafeSave(private val journals: File) {
             }
             try {
                 out.use { sink -> wanted.inputStream().use { it.copyHashed(sink) } }
-                val written = target.openRead().use { it.copyHashed(null) }
-                if (written != new) throw IOException("The document holds ${written.size} bytes, not the ${new.size} written")
+                val written = readBack(target, new)
+                if (written != new) {
+                    val mismatch = IOException("The document holds ${written.size} bytes, not the ${new.size} written")
+                    // Writing the old content now could run into the provider still storing the new one.
+                    if (target.storesLater) throw KeptForLater(journal, mismatch)
+                    throw mismatch
+                }
                 documentIsWhole = true
+            } catch (error: KeptForLater) {
+                throw error
             } catch (error: Throwable) {
                 documentIsWhole = putBack(target, before, old)
                 // The journal stays: it holds the only good copies. `recover` tries again.
@@ -91,6 +109,16 @@ class SafeSave(private val journals: File) {
             }
         } finally {
             if (documentIsWhole) discard(journal)
+        }
+    }
+
+    /** What the document holds, asked again and again while a provider may still be storing it. */
+    private fun readBack(target: Target, wanted: Fingerprint): Fingerprint {
+        val end = System.nanoTime() + patienceMillis * 1_000_000
+        while (true) {
+            val found = target.openRead().use { it.copyHashed(null) }
+            if (found == wanted || !target.storesLater || System.nanoTime() >= end) return found
+            Thread.sleep(pauseMillis)
         }
     }
 

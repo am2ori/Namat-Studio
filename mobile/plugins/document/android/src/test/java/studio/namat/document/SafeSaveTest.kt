@@ -26,6 +26,11 @@ private class FakeDocument(var content: ByteArray) : Target {
     /** After the process died nothing can be read or written until `revive`. */
     private var dead = false
 
+    /** As a provider behind a pipe: the bytes are stored only after this many reads. */
+    var storesAfterReads = -1
+    private var taken: ByteArray? = null
+    override val storesLater get() = storesAfterReads >= 0
+
     class Died : Error()
 
     fun revive() {
@@ -34,14 +39,22 @@ private class FakeDocument(var content: ByteArray) : Target {
         breakAfter = Int.MAX_VALUE
     }
 
-    override fun openRead(): InputStream = if (dead) throw Died() else content.inputStream()
+    override fun openRead(): InputStream {
+        if (dead) throw Died()
+        val pending = taken
+        if (pending != null && storesAfterReads-- == 0) {
+            content = pending
+            taken = null
+        }
+        return content.inputStream()
+    }
 
     override fun openWrite(): OutputStream {
         if (dead) throw Died()
         refuseWrite?.let { throw it }
         writes++
         val limit = if (writes <= failures) breakAfter else Int.MAX_VALUE
-        content = ByteArray(0)
+        if (!storesLater) content = ByteArray(0)
         val written = ByteArrayOutputStream()
         return object : OutputStream() {
             override fun write(b: Int) {
@@ -57,7 +70,7 @@ private class FakeDocument(var content: ByteArray) : Target {
             }
 
             override fun close() {
-                content = written.toByteArray()
+                if (storesLater) taken = written.toByteArray() else content = written.toByteArray()
             }
         }
     }
@@ -72,7 +85,7 @@ class SafeSaveTest {
 
     private fun content(bytes: ByteArray = new): File = folder.newFile().also { it.writeBytes(bytes) }
 
-    private fun saves() = SafeSave(File(folder.root, "journals"))
+    private fun saves() = SafeSave(File(folder.root, "journals"), patienceMillis = 200, pauseMillis = 1)
 
     /** A save that was cut off after `after` bytes by the end of the process. */
     private fun cutOff(document: FakeDocument, after: Int, wanted: ByteArray = new) {
@@ -180,6 +193,28 @@ class SafeSaveTest {
 
         assertEquals(Recovery.Restored, saves().recoverOnly(document))
         assertArrayEquals(long, document.content)
+    }
+
+    @Test
+    fun waitsForAProviderThatStoresAfterThePipeIsClosed() {
+        val document = FakeDocument(old).apply { storesAfterReads = 4 }
+        val saves = saves()
+
+        saves.replace("a", "{}", document, content())
+
+        assertArrayEquals(new, document.content)
+        assertTrue(saves.pending().isEmpty())
+    }
+
+    @Test
+    fun writesNothingOverAProviderThatHasNotStoredInTime() {
+        val document = FakeDocument(old).apply { storesAfterReads = Int.MAX_VALUE }
+        val saves = saves()
+
+        assertThrows(SafeSave.KeptForLater::class.java) { saves.replace("a", "{}", document, content()) }
+
+        assertArrayEquals(old, document.content)
+        assertEquals(1, saves.pending().size)
     }
 
     @Test
