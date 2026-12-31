@@ -34,7 +34,7 @@ function Dock({ c, session }: { c: SlideShowControls; session: DocumentSession }
     <div
       onPointerDown={(e) => e.stopPropagation()}
       data-testid="slideshow-controls"
-      className={`fixed inset-x-0 bottom-0 z-50 bg-slate-900/95 flex flex-col gap-[8px] p-[8px] pb-[max(8px,var(--safe-bottom))] transition-opacity max-h-[70%] overflow-y-auto ${c.shown ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+      className={`fixed inset-x-0 bottom-0 z-50 bg-slate-900/95 flex flex-col gap-[8px] p-[8px] pb-[max(8px,var(--safe-bottom))] ps-[max(8px,var(--safe-start))] pe-[max(8px,var(--safe-end))] transition-opacity max-h-[70%] overflow-y-auto ${c.shown ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
     >
       {c.pagesShown && (
         <ul

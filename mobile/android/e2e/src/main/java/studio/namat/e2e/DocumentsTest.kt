@@ -9,6 +9,7 @@ import androidx.test.uiautomator.Until
 import java.util.regex.Pattern
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -120,6 +121,30 @@ class DocumentsTest {
         save()
 
         phone.until("the sender's file is saved") { phone.ofSender("writable.pdf").savedByNamat() }
+    }
+
+    /** Only the web view's storage goes, as when the system empties it: the turned page comes back from the draft. */
+    @Test
+    fun bringsATurnedPageBackAfterTheWebViewStorageWasEmptied() {
+        phone.send("view", "writable.pdf", lasting = true)
+        phone.assertOpen("writable.pdf")
+        phone.turnThePage()
+        phone.until("the draft is written") { phone.draftsOfApp().isNotBlank() }
+
+        phone.shell("am force-stop $APP")
+        phone.emptyWebStorage()
+        assertFalse("the draft went with it", phone.draftsOfApp().isBlank())
+        phone.start()
+        phone.pressContaining("writable")
+        phone.assertOpen("writable.pdf")
+        phone.assertSees(Words.UNSAVED)
+        save()
+
+        phone.until("the sender's file is saved") { phone.ofSender("writable.pdf").savedByNamat() }
+        val pages = phone.pageSizes(phone.ofSender("writable.pdf"))
+        val first = phone.pageSizes(phone.sample)
+        assertEquals("the first page is not turned", first[0].second to first[0].first, pages[0])
+        assertEquals("another page changed", first.drop(1), pages.drop(1))
     }
 
     @Test
@@ -298,7 +323,11 @@ class DocumentsTest {
         phone.press(Words.TYPE_NAME)
         phone.find(By.pkg(APP).clazz("android.widget.EditText"), "the name box").text = "Nora Hale"
         phone.press(Words.PLACE_SIGNATURE)
-        phone.until("the signature is kept") { phone.shell("run-as $APP ls files/namat/kept").isNotBlank() }
+        // two files, the signature and then the list that names it: ended between the two, there is no signature
+        phone.until("the signature and the list naming it are kept") {
+            val kept = phone.shell("run-as $APP ls files/namat/kept").lines()
+            kept.count { it.isNotBlank() && !it.endsWith(".part") } >= 2
+        }
 
         // what the web view stored is gone, what the app kept is not
         phone.shell("am force-stop $APP")
@@ -344,20 +373,8 @@ class DocumentsTest {
 
         phone.assertThere(Words.DELETE, "the picture's own actions, with the picture on the page,")
         // judged on the drawn page: saving draws all marks of a page into one picture of the page's size
-        // what was put on the page, before anything moves it
-        phone.keepEvidence("photo-as-placed")
-        // a new mark may land half behind the bar below the page: then the page is moved, a little and a few times, and
-        // only while some of the photo is seen, so that it cannot be moved out of sight
-        var moved = 0
-        phone.until("the photo is on the page, red above blue") {
-            phone.photoIsUpright() == true || run {
-                if (moved < 4 && phone.redIsSeen()) {
-                    phone.scrollPageBesideMarks()
-                    moved++
-                }
-                false
-            }
-        }
+        // where it was put is where the person looks: nothing is moved, and a photo not wholly in view fails
+        phone.until("the photo is on the page, red above blue") { phone.photoIsUpright() == true }
         phone.press(Words.DONE)
         phone.assertSees(Words.UNSAVED)
         save()

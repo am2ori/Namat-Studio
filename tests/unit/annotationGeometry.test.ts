@@ -176,6 +176,14 @@ describe('resizing a picture', () => {
     expect(resizeAnnotationPatch(picture, 0.6, 0.11).width).toBeCloseTo(0.6);
   });
 
+  it('never jumps while the corner is dragged across', () => {
+    const at = (step: number) => {
+      const turn = (step / 360) * 2 * Math.PI;
+      return resizeAnnotationPatch(picture, 0.3 + 0.1 * Math.cos(turn), 0.1 + 0.1 * Math.sin(turn)).width!;
+    };
+    for (let step = 0; step < 360; step++) expect(Math.abs(at(step + 1) - at(step))).toBeLessThan(0.01);
+  });
+
   it('stops at the edge of the page, still in its shape', () => {
     const patch = resizeAnnotationPatch(picture, 2, 2);
     expect(patch.width).toBeCloseTo(0.8);

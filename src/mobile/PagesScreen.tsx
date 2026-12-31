@@ -144,7 +144,7 @@ export function PagesScreen({
 
   return (
     <div className="h-full flex flex-col min-h-0">
-      <header className="shrink-0 flex items-center gap-[8px] px-[4px] py-[4px] pt-[max(4px,var(--safe-top))] border-b border-stone-200 dark:border-white/10 ps-[max(4px,var(--safe-left))] pe-[max(4px,var(--safe-right))]">
+      <header className="shrink-0 flex items-center gap-[8px] px-[4px] py-[4px] pt-[max(4px,var(--safe-top))] border-b border-stone-200 dark:border-white/10 ps-[max(4px,var(--safe-start))] pe-[max(4px,var(--safe-end))]">
         {selecting ? (
           <IconButton icon={X} label={t.cancelSelect} onClick={stopSelecting} />
         ) : (
@@ -169,7 +169,7 @@ export function PagesScreen({
         />
       </header>
 
-      <main className="flex-1 min-h-0 overflow-y-auto p-[12px]">
+      <main className="flex-1 min-h-0 overflow-y-auto p-[12px] ps-[max(12px,var(--safe-start))] pe-[max(12px,var(--safe-end))]">
         <ul
           ref={grid}
           className="grid gap-[8px] grid-cols-[repeat(auto-fill,minmax(min(100%,104px),1fr))] sm:grid-cols-[repeat(auto-fill,minmax(150px,1fr))] select-none"
@@ -242,7 +242,7 @@ export function PagesScreen({
         <div
           role="toolbar"
           aria-label={t.pagesTitle}
-          className="shrink-0 flex flex-wrap justify-center gap-[8px] p-[8px] pb-[max(8px,var(--safe-bottom))] ps-[max(8px,var(--safe-left))] pe-[max(8px,var(--safe-right))] border-t border-stone-200 dark:border-white/10"
+          className="shrink-0 flex flex-wrap justify-center gap-[8px] p-[8px] pb-[max(8px,var(--safe-bottom))] ps-[max(8px,var(--safe-start))] pe-[max(8px,var(--safe-end))] border-t border-stone-200 dark:border-white/10"
         >
           {selecting ? (
             <>
