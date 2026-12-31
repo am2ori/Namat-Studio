@@ -28,6 +28,8 @@ npm run check:mobile-page   # after build:mobile: no file input and none of the 
   beside it.
 - Signatures go into the app's own files (`MobileShell.keep`, one key each and one for their order, `signatureStore.ts`; `signatureList.ts` writes nothing before the kept ones were read); those in the web
   view's storage are moved once. Until the shell exists they stay where they were.
+- "Recent files" keeps no copy of a file that can be opened again by its reference (`contentInFile`), except while
+  changed pages are not saved. Such an entry stays when its file cannot be reached just now.
 - Pictures are drawn anew before use (`services/cleanPicture.ts`, also on the desktop).
 - The page number fades in the continuous view while nothing scrolls; a keyboard and a screen reader still reach it.
 - Once a pen was seen, the tool's settings offer "Draw with the finger".

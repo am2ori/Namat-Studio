@@ -176,3 +176,43 @@ describe('persistent storage request', () => {
     expect(await requestPersistentStorage()).toBe(false);
   });
 });
+
+describe('what the storage holds', () => {
+  const stored = (id: string) =>
+    new Promise<unknown>((resolve) => {
+      const open = indexedDB.open('uts_pdf_studio_db');
+      open.onsuccess = () => {
+        const get = open.result.transaction('recent_blobs').objectStore('recent_blobs').get(id);
+        get.onsuccess = () => {
+          open.result.close();
+          resolve((get.result as { pdfBytes: unknown } | undefined)?.pdfBytes);
+        };
+      };
+    });
+
+  it('keeps the content as a blob, and still opens what an older version kept as an array', async () => {
+    await saveRecentFileRecord(record('a', { pdfBytes: new Uint8Array([1, 2, 3]) }));
+    expect(await stored('a')).toBeInstanceOf(Blob);
+    await new Promise<void>((resolve) => {
+      const open = indexedDB.open('uts_pdf_studio_db');
+      open.onsuccess = () => {
+        const tx = open.result.transaction('recent_blobs', 'readwrite');
+        tx.objectStore('recent_blobs').put({ id: 'old', pdfBytes: new Uint8Array([4, 5]) });
+        tx.oncomplete = () => {
+          open.result.close();
+          resolve();
+        };
+      };
+    });
+    expect(Array.from((await getRecentFileBytes('a'))!)).toEqual([1, 2, 3]);
+    expect(Array.from((await getRecentFileBytes('old'))!)).toEqual([4, 5]);
+  });
+
+  it('keeps no copy for an entry without content, also where there was one', async () => {
+    await saveRecentFileRecord(record('a'));
+    await saveRecentFileRecord(record('a', { pdfBytes: undefined, lastPage: 3 }));
+    expect(await stored('a')).toBeUndefined();
+    expect(await getRecentFileBytes('a')).toBeUndefined();
+    expect((await getAllRecentFiles())[0]).toMatchObject({ id: 'a', lastPage: 3 });
+  });
+});

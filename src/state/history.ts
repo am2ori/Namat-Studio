@@ -27,7 +27,7 @@ export interface HistoryLimits<S> {
   /** Largest total size of the distinct PDF byte arrays the history may hold besides the document on the screen. */
   maxBytes: number;
   /** Bytes a snapshot holds on to (null when it holds none of its own). */
-  bytesOf?: (state: S) => Uint8Array | null;
+  bytesOf?: (state: S) => { byteLength: number } | null;
   /** Changes with the same key closer together than this are merged into one entry. */
   coalesceMs: number;
 }
@@ -45,9 +45,13 @@ export function emptyHistory<S>(): History<S> {
 export const canUndo = (h: History<unknown>): boolean => h.past.length > 0;
 export const canRedo = (h: History<unknown>): boolean => h.future.length > 0;
 
-function totalBytes<S>(entries: S[], onScreen: S, bytesOf?: (state: S) => Uint8Array | null): number {
+function totalBytes<S>(
+  entries: S[],
+  onScreen: S,
+  bytesOf?: (state: S) => { byteLength: number } | null
+): number {
   if (!bytesOf) return 0;
-  const seen = new Set<Uint8Array | null>([bytesOf(onScreen)]);
+  const seen = new Set<{ byteLength: number } | null>([bytesOf(onScreen)]);
   let total = 0;
   for (const entry of entries) {
     const bytes = bytesOf(entry);

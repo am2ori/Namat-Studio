@@ -19,6 +19,7 @@ import {
 import { askQuestion } from '../platform/confirmHost';
 import { editsOf, hasUnsavedChanges } from '../services/dirtyState';
 import { fingerprintBytes } from '../services/fileFingerprint';
+import { versionOf } from '../services/pdfContent';
 import { getPlatform, type SaveResult } from '../platform';
 import { showToast, uiActions } from '../state/uiStore';
 import type { DocumentSession } from './useDocumentSession';
@@ -186,6 +187,7 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
         desktopFilePath: result.fullPath,
         fileHandle: result.handle,
         diskFingerprint: (result.fullPath ?? tab.desktopFilePath) ? await fingerprintBytes(bytes) : undefined,
+        contentInFile: result.lasting ? versionOf(written.pdfBytes) : undefined,
       },
       tab.password ? bytes : undefined
     );

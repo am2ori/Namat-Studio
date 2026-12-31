@@ -136,15 +136,19 @@ export async function getAllRecentFiles(): Promise<RecentPdfFileMeta[]> {
   }
 }
 
-/** The PDF bytes of one recent file, or undefined when they are gone. */
+/** The PDF bytes of one recent file, or undefined when there are none. Entries of older versions hold an array. */
 export async function getRecentFileBytes(id: string): Promise<Uint8Array | undefined> {
   try {
     const db = await openRecentDb();
     return await new Promise<Uint8Array | undefined>((resolve, reject) => {
       const req = db.transaction(BLOB_STORE, 'readonly').objectStore(BLOB_STORE).get(id);
       req.onsuccess = () => {
-        const bytes = (req.result as { pdfBytes?: Uint8Array } | undefined)?.pdfBytes;
-        resolve(bytes ? new Uint8Array(bytes) : undefined);
+        const stored = (req.result as { pdfBytes?: Uint8Array | Blob } | undefined)?.pdfBytes;
+        if (stored instanceof Blob) {
+          stored.arrayBuffer().then((buffer) => resolve(new Uint8Array(buffer)), reject);
+        } else {
+          resolve(stored ? new Uint8Array(stored) : undefined);
+        }
       };
       req.onerror = () => reject(req.error);
     });
@@ -153,16 +157,20 @@ export async function getRecentFileBytes(id: string): Promise<Uint8Array | undef
   }
 }
 
-/** Stores a file with its bytes (when it is opened, or when its bytes change) and prunes the oldest saved ones. */
+/**
+ * Stores a file (when it is opened, or when its bytes change) and prunes the oldest saved ones. The bytes go in as a
+ * blob, which the browser keeps outside the page's memory. A record without bytes keeps none: an earlier copy goes.
+ */
 export async function saveRecentFileRecord(record: RecentPdfFileRecord): Promise<void> {
-  try {
+  const write = async (content: Blob | Uint8Array | undefined) => {
     const db = await openRecentDb();
     const tx = db.transaction([META_STORE, BLOB_STORE], 'readwrite');
     const meta = tx.objectStore(META_STORE);
     const blobs = tx.objectStore(BLOB_STORE);
 
     meta.put(toMeta(record));
-    blobs.put({ id: record.id, pdfBytes: new Uint8Array(record.pdfBytes) });
+    if (content) blobs.put({ id: record.id, pdfBytes: content });
+    else blobs.delete(record.id);
 
     const all = meta.getAll();
     all.onsuccess = () => {
@@ -177,6 +185,17 @@ export async function saveRecentFileRecord(record: RecentPdfFileRecord): Promise
       }
     };
     await done(tx);
+  };
+  const { pdfBytes } = record;
+  try {
+    try {
+      await write(pdfBytes && new Blob([pdfBytes as BlobPart]));
+    } catch (err) {
+      if (!pdfBytes) throw err;
+      // Some browsers refuse blobs in their private windows.
+      console.warn('Could not keep the recent file as a blob:', err);
+      await write(new Uint8Array(pdfBytes));
+    }
   } catch (err) {
     console.warn('Could not save recent file to IndexedDB:', err);
   }

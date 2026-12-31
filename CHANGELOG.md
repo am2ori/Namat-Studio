@@ -14,6 +14,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 - Signatures made from large photos could silently fail to be kept for next time. They are now kept at a smaller size,
   and if there is no room a message says so.
+- Opening a large file takes much less memory: the copy kept for "Recent files" no longer passes through the page.
 
 ## [2.2.6] - 2026-12-31
 

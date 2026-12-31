@@ -1,4 +1,5 @@
-import type { DocEdits } from '../types/pdf';
+import type { DocEdits, KeptEdits } from '../types/pdf';
+import { versionOf } from './pdfContent';
 
 /** Only the parts of a document tab that make up "the user's work". */
 export function editsOf(tab: DocEdits): DocEdits {
@@ -6,26 +7,15 @@ export function editsOf(tab: DocEdits): DocEdits {
   return { pdfBytes, annotations, formFields, watermark, pageNumbers, metadata };
 }
 
-// Page operations (rotate, delete, merge...) replace `pdfBytes` with a new array, so identity is the signal.
-const bytesIds = new WeakMap<object, number>();
-let nextBytesId = 1;
-function bytesId(bytes: object): number {
-  let id = bytesIds.get(bytes);
-  if (id === undefined) {
-    id = nextBytesId++;
-    bytesIds.set(bytes, id);
-  }
-  return id;
-}
-
 /**
  * A compact fingerprint of everything the user can change. Pictures (signatures, stamps) are reduced to their length
  * and ends so fingerprinting stays cheap. Text is never shortened: a digit corrected in the middle is a change.
  */
-export function editSignature(state: DocEdits): string {
+// The bytes count by their version: page operations (rotate, delete, merge...) make a new one.
+export function editSignature(state: KeptEdits): string {
   return JSON.stringify(
     [
-      bytesId(state.pdfBytes),
+      versionOf(state.pdfBytes),
       state.annotations,
       state.formFields,
       state.watermark,

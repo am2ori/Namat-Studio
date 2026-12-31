@@ -1,3 +1,4 @@
+import type { PdfContent } from '../services/pdfContent';
 import type { WritableFileHandle } from '../platform/types';
 import type { History } from '../state/history';
 
@@ -137,6 +138,10 @@ export interface DocEdits extends DocSnapshot {
   metadata: PdfDocumentMetadata;
 }
 
+/** A state that may not be on the screen: its bytes may be parked outside the page's memory. */
+export type KeptSnapshot = Omit<DocSnapshot, 'pdfBytes'> & { pdfBytes: PdfContent };
+export type KeptEdits = Omit<DocEdits, 'pdfBytes'> & { pdfBytes: PdfContent };
+
 export interface OpenPdfDocumentTab {
   id: string;
   fileName: string;
@@ -148,18 +153,23 @@ export interface OpenPdfDocumentTab {
   annotations: PdfAnnotation[];
   formFields: PdfFormField[];
   /** Undo / redo history of this document (annotations, form fields and page operations). */
-  history: History<DocSnapshot>;
+  history: History<KeptSnapshot>;
   watermark: WatermarkSettings;
   pageNumbers: PageNumberSettings;
   metadata: PdfDocumentMetadata;
   /** `editSignature()` of the state when the tab was opened or last saved; differs => unsaved changes. */
   savedSignature?: string;
   /** That state itself: what stays in "Recent files" when the tab is closed without saving. */
-  savedState: DocEdits;
+  savedState: KeptEdits;
   /** Fingerprint of the file at `desktopFilePath` when it was read or written here. */
   diskFingerprint?: string;
   /** In-memory password for encrypted PDFs opened during this session; never persisted to disk. */
   password?: string;
+  /**
+   * Phones: the version (`versionOf`) of the pages that the file at `desktopFilePath` holds, where it can be opened
+   * again later. While the tab shows those, "Recent files" keeps no copy of them.
+   */
+  contentInFile?: number;
 }
 
 export interface RecentPdfFileRecord {
@@ -171,7 +181,8 @@ export interface RecentPdfFileRecord {
   lastOpenedAt: number;
   fileSize: number;
   thumbnailDataUrl?: string;
-  pdfBytes: Uint8Array;
+  /** Left out where the file itself can be opened again (see `OpenPdfDocumentTab.contentInFile`). */
+  pdfBytes?: Uint8Array;
   annotations?: PdfAnnotation[];
   formFields?: PdfFormField[];
   watermark?: WatermarkSettings;
