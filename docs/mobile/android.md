@@ -14,7 +14,8 @@ cd mobile/android && ./gradlew :app:assembleDebug testDebugUnitTest :app:lintDeb
 ```
 Release: `:app:bundleRelease`. Signed only when `NAMAT_KEYSTORE`, `NAMAT_KEYSTORE_PASSWORD`, `NAMAT_KEY_ALIAS` and
 `NAMAT_KEY_PASSWORD` are all set. `versionCode` = (major·10000 + minor·100 + patch)·100 + `NAMAT_BUILD`.
-"[measure]" in the newest commit's message adds the measuring jobs. A green job proves nothing: read the job summary.
+In the newest commit's message "[measure]" adds the measuring jobs, "[emulators]" the newer web view on Android 10
+and 11, "[newweb]" runs only those two. A green job proves nothing: read the job summary.
 
 ## Signing for Google Play (the owner, when the account exists)
 Do not put the key or its passwords anywhere but the GitHub environment below.
@@ -38,29 +39,35 @@ Do not put the key or its passwords anywhere but the GitHub environment below.
 - "Can be written" = the system grants writing and, for documents, the provider says it supports it.
 
 ## Answers (section 1 of the plan)
-Proofs marked "old page" were made with the desktop interface, before the phone interface was merged.
+Run artifacts are deleted after 7 days, so the figures are written out here. 53016133215 (4ab8b6f) used every device:
+Android 10, 11, 15 (phone, tablet) and 17 (16 KB); the one failure was the HEIC photo on Android 10. 53019446119
+(c683513) is the measurement, on Android 15 emulators.
 
 | Question | Answer | Proof |
 | --- | --- | --- |
-| INTERNET permission | Not needed, and not there. Only AndroidX's own `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | run 52973654024, job build (`aapt2 dump permissions`); app loads and works on all emulators of that run |
-| Who lets us overwrite | "Downloads" of the Files app: yes. Its "Recent" list (media provider, flags without write): no. A provider that says read-only, one that refuses, one whose permission is for a moment: no, the original stays | run 52973654024, `DocumentsTest` (old page); logcat lines `write access …` |
-| Release build, 16 KB, 64 bit | No native libraries at all; shrunk build used on API 29, 35, 37 (16 KB pages) | run 52973654024 (old page). The "16 tests" of its release run include skipped ones: 13 ran |
-| Old web view | Message with a store button; nothing of the app loads | run 52973654024, Android 10 job (web view 74) |
-| Killed in the middle of a save | Original restored at next start. While a provider hangs inside a write the system may refuse to start the app again until that write returns | run 52973654024 |
-| App ended under the picker | The chosen document opens | run 52973654024 (old page) |
-| Printing to PDF | Works through the system dialog | run 52973654024 (old page) |
-| Page process ended | The app comes back to its start screen with a message; documents sent meanwhile wait. Unsaved edits older than 1.2 s: **open** (test not yet green) | run 52973654024 for the first part |
-| Largest file, 2/3/4 GB | **Open: measure again on the merged interface.** Indication (old page, run 52970536262): a 300 MB scan took about 1.8 GB in the page's process; with 2 GB the process was ended during the save and the original was untouched | |
-| Memory, 50 MB and 300 pages | **Open** (same reason) | |
-| Keyboard over a field at the bottom | **Open**: the measurement tapped the wrong box; corrected, not yet run on the real interface | |
+| INTERNET permission | Not needed, and not there. Only AndroidX's own `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | gate and `aapt2 dump permissions`, job build |
+| Who lets us overwrite | "Downloads" of the Files app: yes. Its "Recent" list (media provider): no on Android 11 and later, yes on Android 10. A provider that says read-only, one that refuses, one whose permission is for a moment: no, the original stays | 53016133215, `DocumentsTest`; logcat `write access …: granted=… writable=…` |
+| Release build, 16 KB, 64 bit | No native libraries at all; the shrunk build passes on Android 10, 15 and 17 | 53016133215, release run "OK (24 tests)" |
+| Old web view | Message with a store button; nothing of the app loads | 53016133215, Android 10 job |
+| Killed in the middle of a save | Original restored at next start. While a provider hangs inside a write the system may refuse to start the app again until that write returns | 53016133215 |
+| App ended under the picker | The chosen document opens | 53016133215 |
+| Page process ended | The app comes back to its start screen; documents sent meanwhile wait; unsaved edits come back | 53016133215 |
+| Printing | Works through the system dialog, to PDF. No real printer tried | 53016133215 |
+| Keyboard over a field at the bottom | Not covered: the field moved from y 1684 to 1220 and stays above the bars and the keyboard (screen 2400). Android 15 phone only | 53019446119, `keyboard-after.png` |
+| Largest file | 150 MB fits with 2, 3 and 4 GB (3 of 3 opened and saved). 300 MB: only with 4 GB (3 of 3; 1 of 3 with 2 and with 3 GB). 500 MB: not fit (0, 0 and 2 of 3). In every failure the system ended the page's process and the original was untouched | 53019446119, `measure.txt` |
+| Memory, 50 MB | app 82 to 101 MB; page 186 to 239 MB open, 342 to 433 MB while saving | the same |
+| Memory, 300 pages (1 MB) | app 83 to 89 MB; page 145 to 202 MB open, up to 216 MB while saving | the same |
+| Memory, 150 MB and larger | page while saving: 150 MB 848 to 1047 MB; 300 MB 1.6 to 1.9 GB; 500 MB about 3 GB | the same |
+| Keeping a draft of changed pages | 50 MB: 4.4 to 5.6 s, page +40 to 55 MB. 150 MB: 12.9 to 16.6 s, page +155 MB. 3 of 3 at both sizes on all three | the same, "draft of …" lines |
+
+Google's memory limits (from 2027-02-15) have not been held against these figures: **open**.
 
 ## Not tried
-- On any emulator: photo picker (HEIC), kept texts, back handling, slow cloud provider, the phone interface at all. Their
-  tests are in run 52984242966.
-- Back on Android 10/11 with the app running: their emulator images have too old a web view. A trial with a newer one is
-  in `ci/newer-webview.sh`, not yet run. Otherwise: the owner's device.
-- Sharing, checked by the bytes the receiver gets; reopening from recent files on the phone interface.
 - Real devices. A signed upload.
+- A HEIC photo on Android 10 with a current web view since the picker's "Images" fallback (15c9f14).
+- Since the measurement: the app beginning in the phone's language, one phone in Arabic, the per-app language, and a
+  picked document kept until the page has it (2ee0d0a).
+- Keyboard on a tablet and on Android 10, 11 and 17.
 
 ## What the copies cost on the disk
 
@@ -72,6 +79,7 @@ the device must have room for it and 200 MB more, else `NO_SPACE` and nothing is
 that does not say its size is stopped when the room runs out. What was just saved or recovered is copied regardless.
 
 ## Open
-- Drafts: the native functions exist and are tested; the page does not use them. Plan sent to the lead.
-- "Recent files" drops the oldest of 16 entries even when it holds unsaved edits (shared code).
+- "Recent files" drops the oldest of 16 entries only among those without unsaved edits; with 16 unsaved ones it grows.
 - A picture chosen when the system ends the app is lost; the person picks again (agreed).
+- A save whose page is ended while the system's "save here" picker is open: the file is written and shown, but the old
+  page's document stays marked unsaved.
