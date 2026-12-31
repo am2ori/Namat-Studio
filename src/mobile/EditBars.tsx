@@ -141,10 +141,10 @@ export function EditBars({ strip, activeTool, onTool, onQuickInsert, onPickImage
   return (
     <section
       aria-label={t.editing}
-      className={`shrink-0 bg-[#FAF9F6] dark:bg-[#14161D] border-stone-200 dark:border-white/10 flex gap-[8px] p-[8px] pb-[max(8px,env(safe-area-inset-bottom))] pe-[max(8px,env(safe-area-inset-right))] ${
+      className={`shrink-0 bg-[#FAF9F6] dark:bg-[#14161D] border-stone-200 dark:border-white/10 flex gap-[8px] p-[8px] pb-[max(8px,var(--safe-area-inset-bottom,env(safe-area-inset-bottom)))] pe-[max(8px,var(--safe-area-inset-right,env(safe-area-inset-right)))] ${
         side
-          ? 'flex-row items-start border-s overflow-y-auto min-h-0 pt-[max(8px,env(safe-area-inset-top))]'
-          : 'flex-col border-t ps-[max(8px,env(safe-area-inset-left))]'
+          ? 'flex-row items-start border-s overflow-y-auto min-h-0 pt-[max(8px,var(--safe-area-inset-top,env(safe-area-inset-top)))]'
+          : 'flex-col border-t ps-[max(8px,var(--safe-area-inset-left,env(safe-area-inset-left)))]'
       }`}
     >
       <div className={side ? 'w-[104px] flex flex-col items-center gap-[8px] empty:hidden' : 'contents'}>
