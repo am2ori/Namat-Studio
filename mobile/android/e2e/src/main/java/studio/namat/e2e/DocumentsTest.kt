@@ -226,6 +226,9 @@ class DocumentsTest {
         phone.start()
         phone.openFromDownloads(name)
 
+        // Ended as the system does it: after the user left. The list of recent files is written meanwhile.
+        device.pressHome()
+        SystemClock.sleep(3_000)
         phone.shell("am force-stop $APP")
         phone.start()
         phone.tap(By.pkg(APP).text(name), "$name in the recent files")
@@ -244,7 +247,7 @@ class DocumentsTest {
         phone.start()
         phone.openFromDownloads(name)
 
-        phone.tap(By.pkg(APP).desc("مشاركة"), "the share button")
+        phone.tap(By.pkg(APP).text("مشاركة"), "the share button")
         phone.tap(By.text("Namat test receiver"), "the receiving app in the share sheet")
 
         phone.until("the receiver has the document") { phone.ofSender("received.pdf").savedByNamat() }

@@ -130,22 +130,24 @@ class MeasureTest {
         phone.openFromDownloads("field.pdf")
         SystemClock.sleep(3_000)
         phone.keepEvidence("keyboard-before")
-        // to the bottom of the page
+        // to the bottom of the page: swipes inside the page, between the bars above and below it
         val width = phone.device.displayWidth
         val height = phone.device.displayHeight
-        repeat(4) { phone.device.swipe(width / 2, height * 3 / 4, width / 2, height / 4, 20) }
+        repeat(5) { phone.device.swipe(width / 2, height * 11 / 20, width / 2, height * 3 / 10, 20) }
         SystemClock.sleep(2_000)
         phone.keepEvidence("keyboard-scrolled")
+        // the form's field spans the page; the page-number box of the bar is small
         val field = phone.device.findObjects(By.pkg(APP).clazz("android.widget.EditText"))
-            .maxByOrNull { it.visibleBounds.top } ?: error("no field is on the screen")
+            .filter { it.visibleBounds.width() > width / 2 }
+            .maxByOrNull { it.visibleBounds.top } ?: error("the field at the bottom is not on the screen")
         report("field before: ${field.visibleBounds}")
         field.click()
         phone.until("the keyboard shows") { phone.shell("dumpsys input_method").contains("mInputShown=true") }
         SystemClock.sleep(2_000)
         phone.keepEvidence("keyboard-after")
         val after = phone.device.findObject(By.focused(true))
-        val keyboard = Regex("InputMethod.*?mFrame=\\[\\d+,(\\d+)]", RegexOption.DOT_MATCHES_ALL)
-            .find(phone.shell("dumpsys window InputMethod"))?.groupValues?.get(1)
-        report("field with keyboard: ${after?.visibleBounds}, keyboard window from y=$keyboard, screen height ${phone.device.displayHeight}")
+        val keyboard = phone.shell("dumpsys window InputMethod").lines()
+            .firstOrNull { it.contains("frame=", ignoreCase = true) }?.trim()
+        report("field with keyboard: ${after?.visibleBounds}, keyboard: $keyboard, screen height ${phone.device.displayHeight}")
     }
 }
