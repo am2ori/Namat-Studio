@@ -20,3 +20,9 @@ adb shell am instrument -w -e class "$tests" studio.namat.e2e/androidx.test.runn
   tee "$out/instrument.txt"
 kill "$logcat"
 adb pull /sdcard/namat-e2e "$out/evidence" >/dev/null 2>&1 || true
+# `am instrument` ends well whatever the tests did
+if ! grep -q '^OK (' "$out/instrument.txt"; then
+  echo "FAILED on Android 11" | tee -a "$out/webview.txt"
+  exit 1
+fi
+echo "passed on Android 11" | tee -a "$out/webview.txt"
