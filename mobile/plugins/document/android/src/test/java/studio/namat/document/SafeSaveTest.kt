@@ -1,0 +1,198 @@
+package studio.namat.document
+
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/** A document of another app: emptied when opened for writing, with faults on demand. */
+private class FakeDocument(var content: ByteArray) : Target {
+    var refuseWrite: Exception? = null
+    /** Writing fails after this many bytes; only the first `failures` times. */
+    var breakAfter = Int.MAX_VALUE
+    var failures = Int.MAX_VALUE
+    /** Ends the "process" in the middle of a write: nothing after it runs. */
+    var die = false
+    private var writes = 0
+
+    /** After the process died nothing can be read or written until `revive`. */
+    private var dead = false
+
+    class Died : Error()
+
+    fun revive() {
+        dead = false
+        die = false
+        breakAfter = Int.MAX_VALUE
+    }
+
+    override fun openRead(): InputStream = if (dead) throw Died() else content.inputStream()
+
+    override fun openWrite(): OutputStream {
+        if (dead) throw Died()
+        refuseWrite?.let { throw it }
+        writes++
+        val limit = if (writes <= failures) breakAfter else Int.MAX_VALUE
+        content = ByteArray(0)
+        val written = ByteArrayOutputStream()
+        return object : OutputStream() {
+            override fun write(b: Int) {
+                if (written.size() >= limit) {
+                    content = written.toByteArray()
+                    if (die) {
+                        dead = true
+                        throw Died()
+                    }
+                    throw IOException("write failed: ENOSPC (No space left on device)")
+                }
+                written.write(b)
+            }
+
+            override fun close() {
+                content = written.toByteArray()
+            }
+        }
+    }
+}
+
+class SafeSaveTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val old = ByteArray(3000) { (it % 251).toByte() }
+    private val new = ByteArray(5000) { (it * 7 % 251).toByte() }
+
+    private fun content(bytes: ByteArray = new): File = folder.newFile().also { it.writeBytes(bytes) }
+
+    private fun saves() = SafeSave(File(folder.root, "journals"))
+
+    /** A save that was cut off after `after` bytes by the end of the process. */
+    private fun cutOff(document: FakeDocument, after: Int, wanted: ByteArray = new) {
+        document.breakAfter = after
+        document.die = true
+        // the journal stays, as it would when the process ends here
+        assertThrows(SafeSave.KeptForLater::class.java) { saves().replace("a", "{}", document, content(wanted)) }
+        document.revive()
+    }
+
+    private fun SafeSave.recoverOnly(document: Target?) = recover(pending().single().first, document)
+
+    @Test
+    fun putsTheNewContentAndKeepsNothing() {
+        val document = FakeDocument(old)
+        val saves = saves()
+
+        saves.replace("a", "{}", document, content())
+
+        assertArrayEquals(new, document.content)
+        assertTrue(saves.pending().isEmpty())
+    }
+
+    @Test
+    fun putsTheOldContentBackWhenTheStorageFillsInTheMiddle() {
+        val document = FakeDocument(old).apply { breakAfter = 100; failures = 1 }
+        val saves = saves()
+
+        val error = assertThrows(IOException::class.java) { saves.replace("a", "{}", document, content()) }
+
+        assertEquals(Codes.NO_SPACE, faultOf(error).code)
+        assertArrayEquals(old, document.content)
+        assertTrue(saves.pending().isEmpty())
+    }
+
+    @Test
+    fun keepsBothCopiesWhenTheOldContentCannotBePutBack() {
+        val document = FakeDocument(old).apply { breakAfter = 100 }
+        val saves = saves()
+
+        assertThrows(SafeSave.KeptForLater::class.java) { saves.replace("a", "{}", document, content()) }
+
+        assertEquals("{}", saves.pending().single().second)
+        // the next start, the storage has room again
+        document.breakAfter = Int.MAX_VALUE
+        assertEquals(Recovery.Restored, saves.recoverOnly(document))
+        assertArrayEquals(old, document.content)
+        assertTrue(saves.pending().isEmpty())
+    }
+
+    @Test
+    fun undoesASaveThatWasCutOffByTheEndOfTheProcess() {
+        val document = FakeDocument(old)
+        cutOff(document, after = 1234)
+        assertArrayEquals(new.copyOf(1234), document.content)
+
+        assertEquals(Recovery.Restored, saves().recoverOnly(document))
+        assertArrayEquals(old, document.content)
+    }
+
+    @Test
+    fun changesNothingWhenTheDocumentHoldsOneOfTheTwo() {
+        for (state in listOf(old, new)) {
+            val document = FakeDocument(old)
+            cutOff(document, after = 10)
+            document.content = state
+            val saves = saves()
+
+            assertEquals(Recovery.Settled, saves.recoverOnly(document))
+            assertArrayEquals(state, document.content)
+            assertTrue(saves.pending().isEmpty())
+        }
+    }
+
+    @Test
+    fun leavesAloneWhatSomebodyElseWroteSinceAndHandsOverBothCopies() {
+        val document = FakeDocument(old)
+        cutOff(document, after = 10)
+        val theirs = "somebody else".toByteArray()
+        document.content = theirs
+
+        val result = saves().recoverOnly(document) as Recovery.NeedsUser
+
+        assertArrayEquals(theirs, document.content)
+        assertArrayEquals(old, result.before.readBytes())
+        assertArrayEquals(new, result.wanted.readBytes())
+    }
+
+    @Test
+    fun handsOverBothCopiesWhenTheAccessIsGone() {
+        val document = FakeDocument(old)
+        cutOff(document, after = 10)
+
+        assertTrue(saves().recoverOnly(null) is Recovery.NeedsUser)
+    }
+
+    @Test
+    fun recognisesAProviderThatDidNotEmptyTheFile() {
+        val long = ByteArray(8000) { 3 }
+        val short = ByteArray(4000) { 4 }
+        val document = FakeDocument(long)
+        cutOff(document, after = 10, wanted = short)
+        // the new content, then what was left of the old one behind it
+        document.content = short + long.copyOfRange(short.size, long.size)
+
+        assertEquals(Recovery.Restored, saves().recoverOnly(document))
+        assertArrayEquals(long, document.content)
+    }
+
+    @Test
+    fun answersNotWritableWithoutTouchingTheDocument() {
+        val refusals = listOf(SecurityException("no"), java.io.FileNotFoundException("no"), UnsupportedOperationException())
+        for (refusal in refusals) {
+            val document = FakeDocument(old).apply { refuseWrite = refusal }
+            val saves = saves()
+
+            assertThrows(SafeSave.NotWritable::class.java) { saves.replace("a", "{}", document, content()) }
+
+            assertArrayEquals(old, document.content)
+            assertTrue(saves.pending().isEmpty())
+        }
+    }
+}
