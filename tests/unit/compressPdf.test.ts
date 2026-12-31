@@ -12,13 +12,12 @@ import {
 } from 'pdf-lib';
 import {
   compressPdfBytes,
-  formatFileSize,
-  percentSaved,
   readJpegInfo,
   targetImageSize,
   type ImageSource,
   type Rasterizer,
 } from '../../src/services/compressPdf';
+import { formatFileSize, percentSaved } from '../../src/services/fileSize';
 
 /** Bytes that do not compress, so a test picture is as big in the file as it is in memory. */
 function noise(length: number): Uint8Array {

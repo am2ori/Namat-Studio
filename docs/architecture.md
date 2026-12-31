@@ -11,7 +11,7 @@ Decisions that were weighed and settled live in [`docs/adr/`](adr/).
  App.tsx (shell: state + handlers) ← the one place that owns the open documents (see "Known debts")
         │
    ┌────┴─────────────────────────────┐
-   │ src/services   (logic)           │  pdfEngine, annotationGeometry, textLayout, dirtyState,
+   │ src/services   (logic)           │  pdfEngine, pdfWriter, annotationGeometry, textLayout, dirtyState,
    │                                  │  recentFilesDb, fileFingerprint, viewPrefs, searchSummary, compressPdf, thumbnailQueue, fonts…
    │ src/platform   (where files      │  PlatformAdapter: open / save over the original / save as /
    │  come from and go to)            │  download / print / confirm
@@ -161,7 +161,7 @@ non-zero. e2e tests run against the **built** `dist/` (`npm run build` first) an
 - **Text of a page:** a PDF holds text in the order it was drawn, Arabic often letter by letter. `pageText.ts` (`readPageText`) puts the pieces of a page in reading order and finds the spaces from their places on the page; search (`searchText.ts`), the search marks (`searchMarks.ts`) and copying (`textSelection.ts`) all use that one text. The marks are boxes laid out with the measures of the PDF, because the text layer is set in another font. While text is selected with the mouse, both ends of the selection come from those measures too (`textPlace.ts`): browsers go by the word that is exactly under the pointer, and a quick movement would lose letters. `scripts/pdfjs-worker.mjs` corrects one place in the PDF.js worker (the letters of lam-alef) and stops the build when a new PDF.js version changed there; the result is `src/generated/`, which is not in Git.
 - **Context menus:** `useContextMenus` + `ContextMenu` replace the browser menu on pages, thumbnails and tabs.
 - **Save formats:** the default save keeps annotations editable (`editablePdf.ts`, `/NamatEdits` catalog marker, recognized by the small `editsMarker.ts`); "Flatten & Export" burns them in.
-- **Password-protected PDFs:** `PasswordModal` + `useDocumentSession` keep the password in memory only. Work happens on unlocked bytes (`openUnlocked` in `pdfEngine.ts`, also for files that only restrict changes: their content is locked with an empty password). Saving the document itself locks it again with the same password; copies and exports are unlocked. Uses `@cantoo/pdf-lib` (maintained fork, ADR 0001).
+- **Password-protected PDFs:** `PasswordModal` + `useDocumentSession` keep the password in memory only. Work happens on unlocked bytes (`openUnlocked` in `pdfWriter.ts`, also for files that only restrict changes: their content is locked with an empty password). Saving the document itself locks it again with the same password; copies and exports are unlocked. Uses `@cantoo/pdf-lib` (maintained fork, ADR 0001).
 - **Nothing left behind:** pdf-lib writes every object it ever read, also those that nothing points to. Everything that changes a document is written with `saveWithoutLeftovers` (`editablePdf.ts`), so deleted content is really gone and files do not grow.
 - **Accessibility:** axe (WCAG 2.1 AA) e2e check on the welcome screen (light/dark) and the workspace.
 

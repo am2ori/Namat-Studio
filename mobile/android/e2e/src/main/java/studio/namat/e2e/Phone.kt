@@ -197,6 +197,8 @@ class Phone {
         context.assets.open("photo.heic").use { source ->
             context.contentResolver.openOutputStream(uri)!!.use { source.copyTo(it) }
         }
+        // as a camera does: without it Android 10 does not list the photo among the recent ones
+        shell("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/$name")
     }
 
     /** A document of the test sender, as it is on disk. */
@@ -403,6 +405,10 @@ class Phone {
         if (drawer && !device.wait(Until.gone(menu), 5_000)) device.pressBack()
         // The heading changes before the list does: a tap then would choose from the place just left.
         device.waitForIdle()
+        // Pictures may be shown as a grid without names: the list has them.
+        if (!device.wait(Until.hasObject(pickerWindow().text(name)), 5_000)) {
+            device.findObject(pickerWindow().desc("List view"))?.click()
+        }
         // A tap while the list still moves does nothing: tap again until the picker is gone.
         until("the picker closes with $name") {
             tap(pickerWindow().text(name), "$name in $place")

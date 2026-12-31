@@ -1,4 +1,4 @@
-import { dataUrlToUint8Array, loadPdfLib } from './pdfEngine';
+import { dataUrlToUint8Array, loadPdfLib } from './pdfWriter';
 
 /**
  * Create a sample interactive PDF form with real AcroForm fields (Text fields, Checkboxes, Dropdown)

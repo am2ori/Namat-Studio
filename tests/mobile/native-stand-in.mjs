@@ -40,6 +40,15 @@ export async function installNative(page) {
     faults: {},
     /** method -> a promise: the answer waits for it, as a slow cloud does. */
     holds: {},
+    /** What an unconfirmed save handed over: it is in the file once `arrive` is called. */
+    late: null,
+    arrive() {
+      documents.get(phone.late.ref).bytes = phone.late.bytes;
+    },
+    /** Someone else writes the document that was opened first. */
+    changeElsewhere(bytes) {
+      documents.values().next().value.bytes = bytes;
+    },
     /** A document sent to the app while it runs. */
     async send(files, failed = []) {
       const arrived = { documents: files.map((f) => handOver(keep(f))), failed };
@@ -137,6 +146,8 @@ export async function installNative(page) {
     await phone.holds[method];
     const fault = phone.faults[method];
     if (fault === 'cancelled' || fault === 'not-writable') return { answer: { status: fault } };
+    if (fault === 'UNCONFIRMED' && method === 'overwrite')
+      phone.late = { ref: options.ref, bytes: bytesOf(options.stage) };
     if (fault) return { error: fault };
     return { answer: methods[method](options ?? {}) };
   });

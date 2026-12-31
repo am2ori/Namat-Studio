@@ -14,7 +14,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 - Signatures made from large photos could silently fail to be kept for next time. They are now kept at a smaller size,
   and if there is no room a message says so.
-- Opening a large file takes much less memory: the copy kept for "Recent files" no longer passes through the page.
+- Opening a large file takes much less memory on Windows and in Chrome or Edge: the copy kept for "Recent files" stays
+  outside the page.
+- When the kept copy of a recent file cannot be read, the app says so and leaves the entry in the list, with its unsaved
+  edits. Before, it took the file from the disk without a word.
 - Zooming with two fingers no longer stops halfway when the fingers rest on text.
 
 ## [2.2.6] - 2026-12-31

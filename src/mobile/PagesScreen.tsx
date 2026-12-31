@@ -36,7 +36,7 @@ export interface PagesScreenProps {
   onExtract: (pages: number[]) => void;
   onView: (page: number) => void;
   onDone: () => void;
-  saving: boolean;
+  busy: string | null;
 }
 
 export function PagesScreen({
@@ -46,7 +46,7 @@ export function PagesScreen({
   onExtract,
   onView,
   onDone,
-  saving,
+  busy,
 }: PagesScreenProps) {
   const t = useStrings();
   const batch = usePageBatch(session, annotationOps.recordHistory);
@@ -122,7 +122,7 @@ export function PagesScreen({
   const one = chosen.length === 1 ? chosen[0] : null;
   const merge = async () => {
     try {
-      const picked = await getPlatform().openFiles();
+      const picked = await getPlatform().openFiles({ several: true });
       // Without a picker of its own (only the development server) the field beside the button is used.
       if (picked === 'unsupported' || picked.length === 0) return;
       await pageOps.handleMergeFiles(picked.map((f) => new File([f.bytes], f.name)));
@@ -145,7 +145,7 @@ export function PagesScreen({
           <IconButton icon={ArrowLeft} mirrored label={t.done} onClick={onDone} />
         )}
         <h1 className="flex-1 min-w-0 text-lg font-extrabold truncate">
-          {saving ? t.saving : selecting ? t.selected(chosen.length) : t.pagesTitle}
+          {busy ?? (selecting ? t.selected(chosen.length) : t.pagesTitle)}
         </h1>
         <IconButton
           icon={Undo2}
