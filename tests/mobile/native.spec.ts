@@ -32,6 +32,49 @@ test('save writes into the file, or asks for a place when it may not', async ({ 
   await expect(state(page)).toHaveText('Nothing to save');
 });
 
+test('a slow save says so, the document stays usable, and what is changed meanwhile stays unsaved', async ({
+  page,
+  samples,
+}) => {
+  await start(page, 'en');
+  const phone = phoneOf(page);
+  await openSample(page, 'en', samples);
+  await change(page);
+  let confirm = () => {};
+  phone.holds.overwrite = new Promise<void>((resolve) => (confirm = resolve));
+  await save(page);
+  await expect(state(page)).toHaveText('Saving…');
+  await expect(page.getByTestId('saving-announcement')).toHaveText('Saving…');
+  await change(page);
+  await expect(marks(page)).toHaveCount(2);
+  confirm();
+  await expect(toast(page)).toContainText('Saved into the file you opened');
+  await expect(state(page)).toHaveText('Unsaved changes');
+  await expect(page.getByTestId('saving-announcement')).toHaveText('');
+  const first = (await extractEditablePdfState(new Uint8Array(phone.saved[0].bytes)))!;
+  expect(first.envelope.annotations).toHaveLength(1);
+  await save(page);
+  await expect(state(page)).toHaveText('Nothing to save');
+});
+
+test('a save that is not confirmed yet is no error, and the document stays unsaved', async ({
+  page,
+  samples,
+  errors,
+}) => {
+  await start(page, 'en');
+  const phone = phoneOf(page);
+  await openSample(page, 'en', samples);
+  await change(page);
+  phone.faults.overwrite = 'UNCONFIRMED';
+  await save(page);
+  await expect(toast(page)).toHaveText('Not confirmed yet. Your changes are kept here.');
+  await expect(toast(page)).not.toHaveAttribute('data-tone', 'problem');
+  await expect(state(page)).toHaveText('Unsaved changes');
+  expect(phone.saved).toEqual([]);
+  errors.length = 0; // the app writes it to the console
+});
+
 for (const fault of ['NO_SPACE', 'NO_ACCESS', 'cancelled']) {
   test(`a save that ends in ${fault} leaves the changes marked as not saved`, async ({
     page,

@@ -77,3 +77,24 @@ test.describe('unsaved changes are never lost silently', () => {
     await expect.poll(cancelsUnload).toBe(true);
   });
 });
+
+test('what is changed while a save is going on is not marked as saved', async ({ page }) => {
+  // A disk that takes its time: the file is closed when the test says so.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __writing?: () => void; showSaveFilePicker: () => Promise<unknown> };
+    w.showSaveFilePicker = async () => ({
+      name: 'sample.pdf',
+      createWritable: async () => ({
+        write: async () => {},
+        close: () => new Promise<void>((resolve) => (w.__writing = resolve)),
+      }),
+    });
+  });
+  await openPdf(page, await makeSamplePdf(2), 'a.pdf', 2);
+  await page.keyboard.press('Control+s');
+  await page.waitForFunction(() => '__writing' in window);
+  await makeAnEdit(page); // a watermark, while the file is being written
+  await page.evaluate(() => (window as unknown as { __writing: () => void }).__writing());
+  await expect(page.getByTestId('toast')).toBeVisible();
+  await expect(page.getByTestId('unsaved-dot')).toHaveCount(1);
+});

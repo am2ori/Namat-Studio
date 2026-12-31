@@ -192,6 +192,7 @@ export function MobileApp() {
               pageOps={pageOps}
               contextMenus={contextMenus}
               onBack={toFiles}
+              saving={saveOps.isExporting}
               onSave={() => void save()}
               onShare={() => void saveOps.handleSharePdf()}
               onPickImage={canPickImage ? () => void pickImage() : undefined}
@@ -211,6 +212,7 @@ export function MobileApp() {
                   session.jumpToPage(page);
                 }}
                 onDone={() => uiActions.setActiveTab('read')}
+                saving={saveOps.isExporting}
               />
             </Suspense>
           </div>
@@ -227,6 +229,11 @@ export function MobileApp() {
           </div>
         )}
       </div>
+
+      {/* There before it has something to say, so that screen readers hear it. */}
+      <p role="status" data-testid="saving-announcement" className="sr-only">
+        {saveOps.isExporting ? t.saving : ''}
+      </p>
 
       <SheetsHost
         session={session}
