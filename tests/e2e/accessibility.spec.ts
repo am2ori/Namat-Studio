@@ -20,8 +20,13 @@ async function expectNoCriticalOrSeriousViolations(page: import('@playwright/tes
 
 test.describe('Phase 4.5 accessibility (WCAG 2.1 AA)', () => {
   test('Welcome screen has zero critical/serious violations in light and dark modes', async ({ page }) => {
+    // How much is stored is shown once the browser has answered: here always, and before the first look.
+    await page.addInitScript(() => {
+      navigator.storage.estimate = async () => ({ usage: 3 * 1024 * 1024, quota: 1024 ** 3 });
+    });
     await page.goto('/');
     await expect(page.getByTestId('app-menu-bar')).toBeVisible();
+    await expect(page.getByTestId('storage-usage-pill')).toBeVisible();
     await expectNoCriticalOrSeriousViolations(page);
 
     await page.getByTitle('المظهر الليلي / النهاري').click();

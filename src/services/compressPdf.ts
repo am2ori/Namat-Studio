@@ -2,8 +2,6 @@ import type { PDFArray, PDFContext, PDFDict, PDFRawStream, PDFRef } from 'pdf-li
 
 const loadPdfLib = () => import('pdf-lib');
 
-export { formatFileSize, percentSaved } from './fileSize';
-
 /**
  * Compress = make the pictures inside a PDF lighter. Large images are scaled down to a sensible size and saved
  * again as JPEG; text, fonts and vector drawings are not touched. Everything happens on the device.

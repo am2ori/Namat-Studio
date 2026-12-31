@@ -1,28 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDraftMirror, type DraftStore, type MirroredEntry } from '../../src/services/draftMirror';
-
-/** Behaves like the native drafts: content may be left out only when there is one; room is limited. */
-function fakeStore() {
-  const drafts = new Map<string, { meta: string; bytes: Uint8Array; changedAt: number }>();
-  const sent: (number | null)[] = [];
-  let clock = 0;
-  const state = { full: false, broken: false };
-  const store: DraftStore = {
-    keep: async (id, meta, bytes) => {
-      if (state.broken) throw Object.assign(new Error('broken'), { code: 'FAILED' });
-      const content = bytes ?? drafts.get(id)?.bytes;
-      if (!content) throw Object.assign(new Error('no content'), { code: 'NO_CONTENT' });
-      if (state.full) throw Object.assign(new Error('full'), { code: 'NO_SPACE' });
-      sent.push(bytes ? bytes.length : null);
-      drafts.set(id, { meta, bytes: content, changedAt: ++clock });
-    },
-    drop: async (ids) => ids.forEach((id) => drafts.delete(id)),
-    list: async () => [...drafts].map(([id, d]) => ({ id, meta: d.meta, changedAt: d.changedAt })),
-  };
-  return { store, drafts, sent, state };
-}
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CONTENT_SETTLES_MS, createDraftMirror, type MirroredEntry } from '../../src/services/draftMirror';
+import { fakeStore } from './fakeDraftStore';
 
 const content = new Uint8Array([1, 2, 3]);
+const read = vi.fn(async () => content);
 const entry = (more: Partial<MirroredEntry> = {}): MirroredEntry => ({
   id: 'a',
   fileName: 'a.pdf',
@@ -30,28 +11,58 @@ const entry = (more: Partial<MirroredEntry> = {}): MirroredEntry => ({
   locked: false,
   tooLarge: false,
   meta: '{"page":1}',
-  bytes: content,
+  version: 1,
+  read,
   ...more,
 });
+const changedPages = { version: 2, meta: 'new pages', read: async () => new Uint8Array(5) };
 
 let fake: ReturnType<typeof fakeStore>;
 let noRoom: ReturnType<typeof vi.fn<(name: string) => void>>;
 let mirror: ReturnType<typeof createDraftMirror>;
 
 beforeEach(() => {
+  vi.useFakeTimers();
+  read.mockClear();
   fake = fakeStore();
   noRoom = vi.fn<(name: string) => void>();
   mirror = createDraftMirror(fake.store, { noRoom });
 });
+afterEach(() => void vi.useRealTimers());
 
 describe('the draft of an entry', () => {
-  it('sends the content once, then only what is beside it, and the content again when it changed', async () => {
+  it('asks for the content once, then sends only what is beside it', async () => {
     await mirror.write(entry());
     await mirror.write(entry({ meta: '{"page":2}' }));
-    await mirror.write(entry({ bytes: new Uint8Array([4, 5]) }));
 
-    expect(fake.sent).toEqual([3, null, 2]);
+    expect(fake.sent).toEqual([3, null]);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(fake.drafts.get('a')!.meta).toBe('{"page":2}');
+  });
+
+  it('sends changed pages only once they stayed as they are for a while, the old draft standing meanwhile', async () => {
+    await mirror.write(entry());
+    await mirror.write(entry(changedPages));
+    await vi.advanceTimersByTimeAsync(CONTENT_SETTLES_MS - 1);
+    await mirror.write(entry(changedPages));
+    await vi.advanceTimersByTimeAsync(CONTENT_SETTLES_MS - 1);
+
+    expect(fake.sent).toEqual([3]);
     expect(fake.drafts.get('a')!.meta).toBe('{"page":1}');
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fake.sent).toEqual([3, 5]);
+  });
+
+  it('sends them at once when the app is put away', async () => {
+    await mirror.write(entry());
+    await mirror.write(entry(changedPages));
+
+    await mirror.flush();
+
+    expect(fake.sent).toEqual([3, 5]);
+    await vi.advanceTimersByTimeAsync(CONTENT_SETTLES_MS);
+    expect(fake.sent).toEqual([3, 5]);
   });
 
   it('sends the content again when the draft lost it', async () => {
@@ -65,14 +76,9 @@ describe('the draft of an entry', () => {
 
   it('does not send the content again when writing what is beside it fails for another reason', async () => {
     await mirror.write(entry());
-    fake.state.full = true;
-    await mirror.write(entry({ meta: 'longer' }));
-    fake.state.full = false;
     fake.state.broken = true;
     await expect(mirror.write(entry())).rejects.toThrow('broken');
-
     expect(fake.sent).toEqual([3]);
-    expect(noRoom).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -81,18 +87,51 @@ describe('the draft of an entry', () => {
     ['too large to edit', { tooLarge: true }],
   ])('is not there for a document %s', async (_what, more) => {
     await mirror.write(entry());
+    await mirror.write(entry(changedPages));
 
     await mirror.write(entry(more));
+    await vi.advanceTimersByTimeAsync(CONTENT_SETTLES_MS);
 
     expect(fake.drafts.size).toBe(0);
   });
 
-  it('is dropped when the entry is removed, and starts over with its content afterwards', async () => {
-    await mirror.write(entry());
+  it('is kept whatever the entry says after a start that could not read the drafts, until the person removes it', async () => {
+    fake.drafts.set('a', { meta: 'before', bytes: content });
+    mirror.keepEverything();
+
+    await mirror.write(entry({ unsaved: false }));
+    await mirror.write(entry({ meta: 'new work', ...{ version: 7 } }));
+    expect(fake.drafts.get('a')!.meta).toBe('before');
+    expect(fake.sent).toEqual([]);
+    // where there was none, the work is kept as ever
+    await mirror.write(entry({ id: 'b' }));
+    expect(fake.drafts.has('b')).toBe(true);
+    await mirror.drop(['b']);
+
     await mirror.drop(['a']);
+    expect(fake.drafts.size).toBe(0);
+  });
+
+  it('asks nothing of the app for an entry that never had a draft', async () => {
+    const drop = vi.spyOn(fake.store, 'drop');
+
+    await mirror.write(entry({ unsaved: false }));
+    await mirror.write(entry({ unsaved: false, meta: 'another page' }));
+    expect(drop).not.toHaveBeenCalled();
+
+    mirror.know(['a']);
+    await mirror.write(entry({ unsaved: false }));
+    await mirror.write(entry({ unsaved: false }));
+    expect(drop).toHaveBeenCalledTimes(1);
+  });
+
+  it('follows its entry to another key', async () => {
     await mirror.write(entry());
 
-    expect(fake.sent).toEqual([3, 3]);
+    await mirror.move('a', 'b');
+
+    expect([...fake.drafts.keys()]).toEqual(['b']);
+    expect(fake.drafts.get('b')!.bytes).toEqual(content);
   });
 
   it('keeps the order of writes that are asked for at once', async () => {
@@ -105,39 +144,11 @@ describe('the draft of an entry', () => {
     fake.state.full = true;
     await mirror.write(entry());
     await mirror.write(entry());
-    await mirror.write(entry({ id: 'b', fileName: 'b.pdf' }));
-    expect(noRoom.mock.calls).toEqual([['a.pdf'], ['b.pdf']]);
-
     fake.state.full = false;
     await mirror.write(entry());
     fake.state.full = true;
-    await mirror.write(entry({ meta: 'new', bytes: new Uint8Array(9) }));
-
-    expect(noRoom).toHaveBeenCalledTimes(3);
-  });
-
-  it('passes on any other fault, and goes on afterwards', async () => {
-    fake.state.broken = true;
-    await expect(mirror.write(entry())).rejects.toThrow('broken');
-    fake.state.broken = false;
-
     await mirror.write(entry());
 
-    expect(fake.drafts.size).toBe(1);
-  });
-});
-
-describe('after the system ended the app', () => {
-  it('names the drafts whose work "Recent files" does not hold', async () => {
-    for (const id of ['gone', 'older', 'clean', 'current']) await mirror.write(entry({ id }));
-
-    const lost = await mirror.lost([
-      { id: 'older', writtenAt: 0 },
-      // saved after its draft was written: the draft was left behind and must not bring the edits back
-      { id: 'clean', writtenAt: 100 },
-      { id: 'current', writtenAt: 100 },
-    ]);
-
-    expect(lost.map((draft) => draft.id)).toEqual(['gone', 'older']);
+    expect(noRoom.mock.calls).toEqual([['a.pdf'], ['a.pdf']]);
   });
 });

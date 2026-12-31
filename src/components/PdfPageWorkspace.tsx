@@ -25,6 +25,7 @@ import { PdfTextLayer } from './PdfTextLayer';
 import { selectedText as pageSelection } from '../services/selectedText';
 import { PdfLinkLayer } from './PdfLinkLayer';
 import { TWO_PAGE_SCALE_FACTOR } from '../hooks/useViewport';
+import { useLiveState } from '../hooks/useLiveState';
 
 const EMPTY_ANNOTATIONS: PdfAnnotation[] = [];
 const EMPTY_FORM_FIELDS: PdfFormField[] = [];
@@ -287,8 +288,8 @@ const SinglePageSheet = memo(function SinglePageSheet({
   const [isRendering, setIsRendering] = useState<boolean>(false);
 
   // Freehand / Drag creation state
-  const [drawingPoints, setDrawingPoints] = useState<NormalizedPoint[]>([]);
-  const [dragCreateBox, setDragCreateBox] = useState<{
+  const [drawingPoints, setDrawingPoints, pointsNow] = useLiveState<NormalizedPoint[]>([]);
+  const [dragCreateBox, setDragCreateBox, boxNow] = useLiveState<{
     startX: number;
     startY: number;
     curX: number;
@@ -562,14 +563,12 @@ const SinglePageSheet = memo(function SinglePageSheet({
   };
 
   const handleOverlayPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (drawingPoints.length > 0) {
+    const box = boxNow.current;
+    if (pointsNow.current.length > 0) {
+      setDrawingPoints([...pointsNow.current, getNormalizedCoords(e)]);
+    } else if (box) {
       const pt = getNormalizedCoords(e);
-      setDrawingPoints((prev) => [...prev, pt]);
-      return;
-    }
-    if (dragCreateBox) {
-      const pt = getNormalizedCoords(e);
-      setDragCreateBox((prev) => (prev ? { ...prev, curX: pt.x, curY: pt.y } : null));
+      setDragCreateBox({ ...box, curX: pt.x, curY: pt.y });
     }
   };
 
@@ -587,9 +586,11 @@ const SinglePageSheet = memo(function SinglePageSheet({
       if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12) placeTextOrNote(getNormalizedCoords(e));
       return;
     }
-    if (drawingPoints.length > 1 && (activeTool === 'pen' || activeTool === 'highlight')) {
-      const xs = drawingPoints.map((p) => p.x);
-      const ys = drawingPoints.map((p) => p.y);
+    const points = pointsNow.current;
+    const box = boxNow.current;
+    if (points.length > 1 && (activeTool === 'pen' || activeTool === 'highlight')) {
+      const xs = points.map((p) => p.x);
+      const ys = points.map((p) => p.y);
       const minX = Math.max(0, Math.min(...xs) - 0.01);
       const maxX = Math.min(1, Math.max(...xs) + 0.01);
       const minY = Math.max(0, Math.min(...ys) - 0.01);
@@ -607,7 +608,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
         opacity: activeTool === 'highlight' ? 0.38 : 1,
         strokeWidth: activeTool === 'highlight' ? 18 : 3.5,
         fontSize: 16,
-        points: drawingPoints,
+        points,
         createdAt: Date.now(),
         ...touch?.toolStyle(activeTool),
       };
@@ -619,17 +620,14 @@ const SinglePageSheet = memo(function SinglePageSheet({
     }
     setDrawingPoints([]);
 
-    if (dragCreateBox && activeTool === 'arrow') {
+    if (box && activeTool === 'arrow') {
       // An arrow keeps the two points the user dragged between, so it can point in any direction.
-      const dragged = Math.hypot(
-        dragCreateBox.curX - dragCreateBox.startX,
-        dragCreateBox.curY - dragCreateBox.startY
-      );
-      const start = { x: dragCreateBox.startX, y: dragCreateBox.startY };
+      const dragged = Math.hypot(box.curX - box.startX, box.curY - box.startY);
+      const start = { x: box.startX, y: box.startY };
       const end =
         dragged < 0.02
           ? { x: Math.min(1, start.x + 0.24), y: start.y } // a plain click: default left-to-right arrow
-          : { x: dragCreateBox.curX, y: dragCreateBox.curY };
+          : { x: box.curX, y: box.curY };
       const newArrow: PdfAnnotation = {
         id: `ann_${Date.now()}`,
         pageNumber,
@@ -651,11 +649,11 @@ const SinglePageSheet = memo(function SinglePageSheet({
       return;
     }
 
-    if (dragCreateBox) {
-      const minX = Math.min(dragCreateBox.startX, dragCreateBox.curX);
-      const minY = Math.min(dragCreateBox.startY, dragCreateBox.curY);
-      const rawW = Math.abs(dragCreateBox.curX - dragCreateBox.startX);
-      const rawH = Math.abs(dragCreateBox.curY - dragCreateBox.startY);
+    if (box) {
+      const minX = Math.min(box.startX, box.curX);
+      const minY = Math.min(box.startY, box.curY);
+      const rawW = Math.abs(box.curX - box.startX);
+      const rawH = Math.abs(box.curY - box.startY);
 
       const w = rawW < 0.02 ? 0.24 : rawW;
       const h = rawH < 0.015 ? (activeTool === 'whiteout' ? 0.045 : 0.1) : rawH;

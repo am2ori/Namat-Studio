@@ -185,6 +185,39 @@ test('a finger that scrolls places no text, moves no mark, and while reading pic
   expect(await style()).toBe(place);
 });
 
+test('a quick stroke is whole though the app was too busy to draw it meanwhile', async ({
+  page,
+  samples,
+}) => {
+  await ready(page, samples);
+  await press(page, 'Comment');
+  /** Everything from the first touch to lifting the finger arrives before anything is drawn again. */
+  const stroke = () =>
+    page.locator('[data-page-number="1"]').evaluate((sheet) => {
+      const { left, top, width, height } = sheet.getBoundingClientRect();
+      const at = (part: number) => ({ clientX: left + width * part, clientY: top + height * part });
+      const target = document.elementFromPoint(at(0.2).clientX, at(0.2).clientY)!;
+      target.setPointerCapture = () => {}; // these events have no real finger
+      const send = (type: string, part: number) =>
+        target.dispatchEvent(
+          new PointerEvent(type, { ...at(part), pointerId: 7, pointerType: 'touch', bubbles: true })
+        );
+      send('pointerdown', 0.2);
+      for (const part of [0.25, 0.3, 0.35, 0.4]) send('pointermove', part);
+      send('pointerup', 0.4);
+    });
+  const widthOnPage = async () => (await marks(page).last().boundingBox())!.width / (await pageWidth(page));
+
+  await press(page, 'Box');
+  await stroke();
+  await expect(marks(page)).toHaveCount(1);
+  expect(await widthOnPage()).toBeCloseTo(0.2, 1);
+  await press(page, 'Pen');
+  await stroke();
+  await expect(marks(page)).toHaveCount(2);
+  expect(await widthOnPage()).toBeCloseTo(0.22, 1);
+});
+
 test('selected words and a resting finger offer what can be done', async ({ page, samples }) => {
   const finger = await ready(page, samples);
   const at = await inArea(page, 0.9, 0.9);

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { OpenPdfDocumentTab, RecentPdfFileMeta, RecentPdfFileRecord } from '../types/pdf';
 import { getPlatform } from '../platform';
+import type { PdfContent } from '../services/pdfContent';
+import { useNoDrafts, usePhoneDrafts } from './usePhoneDrafts';
 import { requestConfirm } from '../platform/confirmHost';
 import { editSignature, hasUnsavedChanges } from '../services/dirtyState';
 import { readContent, versionOf } from '../services/pdfContent';
@@ -8,6 +10,7 @@ import { useLatest } from './useLatest';
 import {
   clearAllRecentFiles,
   getAllRecentFiles,
+  getRecentFileBytes,
   moveRecentFileRecord,
   removeRecentFileRecord,
   saveRecentFileRecord,
@@ -25,6 +28,11 @@ export const looseId = () => `${COPY}${Date.now()}_${Math.random().toString(36).
 const contentToKeep = (tab: OpenPdfDocumentTab, version: number): number | null =>
   tab.desktopFilePath && tab.contentInFile === version ? null : version;
 
+const warn = (error: unknown) => console.warn('Drafts:', error);
+const never = () => false;
+// One or the other for the whole life of a build, so the order of hooks never changes.
+const useDrafts = __MOBILE__ ? usePhoneDrafts : useNoDrafts;
+
 interface RememberOptions {
   /** Write the state the tab was last saved in: the user closed it and let the later changes go. */
   asSaved?: boolean;
@@ -39,7 +47,9 @@ interface RememberOptions {
  */
 export function useRecentFiles(
   activeDoc: OpenPdfDocumentTab | undefined,
-  firstThumbnail: string | undefined
+  firstThumbnail: string | undefined,
+  /** Larger than the app edits: there are no edits to keep. */
+  isTooLargeToEdit: (size: number) => boolean = never
 ) {
   const [recentFiles, setRecentFiles] = useState<RecentPdfFileMeta[]>([]);
   const latestList = useLatest(recentFiles);
@@ -54,10 +64,6 @@ export function useRecentFiles(
     setRecentFiles(await getAllRecentFiles());
   }, []);
 
-  useEffect(() => {
-    void refreshRecentFiles();
-  }, [refreshRecentFiles]);
-
   // Entries are written one after the other: an older state never lands on top of a newer one.
   const lastWriteRef = useRef<Promise<void>>(Promise.resolve());
   const writeInTurn = useCallback((write: () => Promise<void>): Promise<void> => {
@@ -65,6 +71,23 @@ export function useRecentFiles(
     lastWriteRef.current = turn.catch(() => {});
     return turn;
   }, []);
+
+  const waitingRef = useRef<{ tabId: string; write: () => void } | null>(null);
+  /** Writes now what waits for its moment. */
+  const writeNow = useCallback(() => {
+    waitingRef.current?.write();
+    return writeInTurn(async () => {});
+  }, [writeInTurn]);
+  const drafts = useDrafts({ activeDoc, isTooLargeToEdit, writeNow });
+  /** The content of an entry: its own copy, or on phones what its draft holds. */
+  const contentOf = __MOBILE__
+    ? drafts.contentOf
+    : (entry: RecentPdfFileMeta) => getRecentFileBytes(entry.id);
+
+  // The first job in turn: what the drafts hold is back in the list before the list is shown or written.
+  useEffect(() => {
+    void (__MOBILE__ ? writeInTurn(drafts.start).catch(warn).then(refreshRecentFiles) : refreshRecentFiles());
+  }, [writeInTurn, drafts, refreshRecentFiles]);
 
   const writeEntry = useCallback(
     async (id: string, tab: OpenPdfDocumentTab, options: RememberOptions) => {
@@ -80,12 +103,14 @@ export function useRecentFiles(
           fingerprint: tab.unconfirmedSave.fingerprint,
           untouched: !options.asSaved && editSignature(tab) === tab.unconfirmedSave.signature,
         },
+        ...(__MOBILE__ && { writtenAt: Date.now() }),
         ...options.patch,
       };
       if (tab.password) {
         // For password-protected PDFs, keep the original encrypted blob in recent_blobs untouched
         // so reopening always prompts for the password and decrypted bytes never hit IndexedDB.
         const locked = { ...meta, thumbnailDataUrl: undefined, annotations: [], formFields: [] };
+        if (__MOBILE__) void drafts.drop([id]); // nothing of a locked document is kept unlocked
         if (!options.lockedFile) return updateRecentFileMeta(id, locked);
         return saveRecentFileRecord({
           ...(locked as Partial<RecentPdfFileMeta> as RecentPdfFileMeta),
@@ -103,46 +128,62 @@ export function useRecentFiles(
         metadata: edits.metadata,
         hasUnsavedEdits: !options.asSaved && hasUnsavedChanges(tab),
       });
-      const version = contentToKeep(tab, versionOf(edits.pdfBytes));
-      if (persistedRecentBytesRef.current.get(id) === version) {
-        await updateRecentFileMeta(id, meta);
-        return;
-      }
-      // new or changed PDF (e.g. a page was deleted)
       const known = latestList.current.find((rec) => rec.id === id);
-      await saveRecentFileRecord({
+      const written = {
         ...known,
         ...(meta as RecentPdfFileMeta),
         lastOpenedAt: meta.lastOpenedAt ?? known?.lastOpenedAt ?? Date.now(),
         id,
         fileSize: edits.pdfBytes.byteLength,
+      };
+      const version = contentToKeep(tab, versionOf(edits.pdfBytes));
+      if (persistedRecentBytesRef.current.get(id) === version) {
+        await updateRecentFileMeta(id, meta);
+        if (__MOBILE__) drafts.mirror({ ...written, contentInDraft: version !== null }, edits.pdfBytes);
+        return;
+      }
+      // new or changed PDF (e.g. a page was deleted)
+      await saveRecentFileRecord({
+        ...written,
         pdfBytes: version === null ? undefined : await readContent(edits.pdfBytes),
       });
       persistedRecentBytesRef.current.set(id, version);
+      if (__MOBILE__) drafts.mirror({ ...written, contentInDraft: version !== null }, edits.pdfBytes);
     },
-    [latestList]
+    [latestList, drafts]
   );
 
-  /** A file that was just opened: its entry, with the content unless the file itself can be opened again. */
+  /**
+   * A file that was just opened: its entry, with the content unless the file itself can be opened again. `content` is
+   * what the tab holds.
+   */
   const addEntry = useCallback(
-    (record: RecentPdfFileRecord): Promise<void> =>
+    (record: RecentPdfFileRecord, content: PdfContent): Promise<void> =>
       writeInTurn(async () => {
-        await saveRecentFileRecord(record);
+        const entry = __MOBILE__ ? { ...record, writtenAt: Date.now() } : record;
+        await saveRecentFileRecord(entry);
         persistedRecentBytesRef.current.set(record.id, record.pdfBytes ? versionOf(record.pdfBytes) : null);
+        // Work that was brought back is newer in the list than its draft now: the draft follows at once.
+        if (__MOBILE__ && entry.hasUnsavedEdits) {
+          const { pdfBytes, ...meta } = entry;
+          drafts.mirror({ ...meta, contentInDraft: Boolean(pdfBytes) }, content);
+        }
       }),
-    [writeInTurn]
+    [writeInTurn, drafts]
   );
 
   /** Writes what a tab holds into its entry. */
   const rememberTab = useCallback(
     (tab: OpenPdfDocumentTab, options: RememberOptions = {}): Promise<void> => {
       const id = recentIdByTabRef.current.get(tab.id) ?? tab.desktopFilePath ?? `file_${tab.fileName}`;
-      return writeInTurn(() =>
+      return writeInTurn(() => {
         // a loose copy whose changes are not wanted is of no use to anybody
-        options.asSaved && id.startsWith(COPY) ? removeRecentFileRecord(id) : writeEntry(id, tab, options)
-      );
+        if (!(options.asSaved && id.startsWith(COPY))) return writeEntry(id, tab, options);
+        if (__MOBILE__) void drafts.drop([id]);
+        return removeRecentFileRecord(id);
+      });
     },
-    [writeInTurn, writeEntry]
+    [writeInTurn, writeEntry, drafts]
   );
 
   /**
@@ -157,11 +198,22 @@ export function useRecentFiles(
         const stored = persistedRecentBytesRef.current.get(id);
         persistedRecentBytesRef.current.delete(id);
         if (stored !== undefined) persistedRecentBytesRef.current.set(own, stored);
+        if (__MOBILE__) drafts.move(id, own);
         void refreshRecentFiles();
       });
       return own;
     },
-    [writeInTurn, refreshRecentFiles]
+    [writeInTurn, refreshRecentFiles, drafts]
+  );
+
+  /** An entry gets the key of its file. */
+  const moveEntry = useCallback(
+    (id: string, to: string): Promise<void> =>
+      writeInTurn(async () => {
+        await moveRecentFileRecord(id, to, {});
+        if (__MOBILE__) drafts.move(id, to);
+      }),
+    [writeInTurn, drafts]
   );
 
   /**
@@ -178,12 +230,13 @@ export function useRecentFiles(
       } else {
         // what was never a file on disk has no use any more
         void writeInTurn(() => removeRecentFileRecord(oldId));
+        if (__MOBILE__) void drafts.drop([oldId]);
         persistedRecentBytesRef.current.delete(oldId);
       }
       recentIdByTabRef.current.set(tab.id, newPath);
       return thumbnailDataUrl ? { thumbnailDataUrl } : {};
     },
-    [latestList, rememberTab, writeInTurn]
+    [latestList, rememberTab, writeInTurn, drafts]
   );
 
   /** From now on the entries stay as they are: the window is closing. */
@@ -193,7 +246,6 @@ export function useRecentFiles(
   }, []);
 
   // Update the entry when the user navigates pages or edits annotations / fields.
-  const waitingRef = useRef<{ tabId: string; write: () => void } | null>(null);
   useEffect(() => {
     // Another tab came on the screen before the last changes of the one before it were written.
     if (waitingRef.current && waitingRef.current.tabId !== activeDoc?.id) waitingRef.current.write();
@@ -218,11 +270,12 @@ export function useRecentFiles(
     async (id: string) => {
       const path = latestList.current.find((rec) => rec.id === id)?.desktopFilePath;
       await removeRecentFileRecord(id);
+      if (__MOBILE__) await drafts.drop([id]);
       removeViewPrefs(id);
       if (path) await getPlatform().files?.forgetFiles([path]);
       await refreshRecentFiles();
     },
-    [refreshRecentFiles, latestList]
+    [refreshRecentFiles, latestList, drafts]
   );
 
   const clearRecent = useCallback(async () => {
@@ -233,16 +286,19 @@ export function useRecentFiles(
     );
     if (!confirmed) return;
     await clearAllRecentFiles();
+    if (__MOBILE__) await drafts.clear();
     clearViewPrefs();
     await getPlatform().files?.forgetFiles(null);
     await refreshRecentFiles();
-  }, [refreshRecentFiles]);
+  }, [refreshRecentFiles, drafts]);
 
   return {
     recentFiles,
     refreshRecentFiles,
     writeInTurn,
     addEntry,
+    contentOf,
+    moveEntry,
     rememberTab,
     separateEntry,
     followToNewFile,

@@ -549,6 +549,28 @@ test('the sample document, a mouse on the page, and focus into and out of sheets
   await expect(page.getByRole('searchbox')).toBeFocused();
   await page.keyboard.press('Escape');
 
+  // Also when both keys are pressed before the screen is drawn again: the sheet's end does not take the focus back.
+  await tools.click();
+  await expect.poll(inside).toBe(true);
+  await page.evaluate(async () => {
+    const press = (key: string, ctrlKey = false) =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key,
+          code: key === 'f' ? 'KeyF' : key,
+          ctrlKey,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+    press('Escape');
+    await Promise.resolve();
+    press('f', true);
+    for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+  });
+  await expect(page.getByRole('searchbox')).toBeFocused();
+  await page.keyboard.press('Escape');
+
   const at = await inArea(page, 0.9, 0.5);
   await page.mouse.click(at.x, at.y, { button: 'right' });
   await expect(page.getByRole('dialog', { name: 'Options for this place' })).toBeVisible();

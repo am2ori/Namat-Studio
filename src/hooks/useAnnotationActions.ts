@@ -102,7 +102,8 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
 
   /** Adds all of them as one step, so that one undo takes them back together. */
   const handleAddAnnotations = (added: PdfAnnotation[]) => {
-    pushHistory([...annotations, ...added]);
+    recordHistory(liveDocRef.current);
+    setAnnotations((prev) => [...prev, ...added]); // a picture is measured first: what came meanwhile stays
   };
 
   const handleAddAnnotation = (ann: PdfAnnotation) => handleAddAnnotations([ann]);
