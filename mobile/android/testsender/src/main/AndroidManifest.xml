@@ -7,6 +7,19 @@
             android:exported="true"
             android:theme="@android:style/Theme.NoDisplay" />
 
+        <!-- Takes a shared PDF and keeps it, so a test can read what arrived. -->
+        <activity
+            android:name=".ReceiveActivity"
+            android:exported="true"
+            android:label="Namat test receiver"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+        </activity>
+
         <provider
             android:name=".TestDocuments"
             android:authorities="studio.namat.testsender.documents"

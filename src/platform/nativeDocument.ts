@@ -56,8 +56,8 @@ export interface NativeDocumentPlugin {
 
   /**
    * One picture, from the picture picker of the system: no permission, and never `<input type="file">`, which offers the
-   * camera on an iPhone and loses its answer on Android when the system ended the app. JPEG, PNG or WebP; other kinds
-   * (HEIC) are handed over as JPEG. The copy behind `url` goes with `release`.
+   * camera on an iPhone. JPEG, PNG or WebP; other kinds (HEIC) are handed over as JPEG. The copy behind `url` goes with
+   * `release`. When the system ended the app under the picker, the person picks again: nothing was on the page yet.
    */
   pickImage(): Promise<
     { status: 'chosen'; picture: { ref: string; name: string; url: string } } | { status: 'cancelled' }

@@ -6,4 +6,5 @@
     <string name="old_web_view_button">فتح صفحته في المتجر</string>
     <string name="old_web_view_no_store">لم يُعثر على متجر. حدّث «Android System WebView» من متجر جهازك أو من تحديث النظام.</string>
     <string name="broken_web_view_message">الجزء الذي يعرض الصفحات في أندرويد يتوقف مراراً. أعد تشغيل الجهاز، أو حدّث Android System WebView.</string>
+    <string name="page_stopped">اضطُرّ التطبيق إلى البدء من جديد، غالباً لقلة الذاكرة. الملفات المحفوظة كما هي.</string>
 </resources>

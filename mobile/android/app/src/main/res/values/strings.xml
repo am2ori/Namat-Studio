@@ -6,4 +6,5 @@
     <string name="old_web_view_button">Open the store page</string>
     <string name="old_web_view_no_store">No store was found. Update “Android System WebView” from your device\'s app store or system update.</string>
     <string name="broken_web_view_message">The part of Android that shows pages keeps stopping. Restart the device, or update Android System WebView.</string>
+    <string name="page_stopped">The app had to start again, probably short of memory. Saved files are unchanged.</string>
 </resources>
