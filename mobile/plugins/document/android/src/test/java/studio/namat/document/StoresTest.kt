@@ -247,6 +247,23 @@ class StoresTest {
     }
 
     @Test
+    fun aNewPageKeepsOnlyWhatAwaitsItsReceipt() {
+        val waiting = Waiting(File(folder.root, "waiting.json"))
+        val copies = copies(waiting)
+        val (open, _) = copies.make(1)
+        val (arrivedUnread, _) = copies.make(2)
+        val (releasedUnread, _) = copies.make(3)
+        waiting.add(listOf(arrived(arrivedUnread), arrived(releasedUnread)))
+        waiting.gave(listOf(arrived(arrivedUnread), arrived(releasedUnread)))
+        copies.release(releasedUnread)
+
+        copies.newPage()
+
+        assertTrue(!open.exists() && arrivedUnread.exists() && releasedUnread.exists())
+        assertEquals(2, waiting.take().first.size)
+    }
+
+    @Test
     fun noCopyIsBegunAtTheCostOfTheReserve() {
         val copies = copies(free = 120)
         val full = assertThrows(NamatException::class.java) {

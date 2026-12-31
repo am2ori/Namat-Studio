@@ -66,6 +66,12 @@ class Waiting(private val file: File) {
         return waiting.isNotEmpty()
     }
 
+    /** The page that was given copies is gone: the next one is offered those without a receipt. */
+    @Synchronized
+    fun newPage() {
+        given.clear()
+    }
+
     /** The names of the copies that are still needed. */
     @Synchronized
     fun copies(): Set<String> = read().first.map { it.getString("copy") }.toSet()

@@ -62,6 +62,16 @@ class Copies(
         if (!waiting.released(copy.name)) copy.delete()
     }
 
+    /**
+     * For a new page: the one before it released nothing, and reads nothing any more. What stays is what still awaits
+     * its receipt, and is offered again.
+     */
+    fun newPage() {
+        waiting.newPage()
+        val wanted = waiting.copies()
+        folder.listFiles()?.forEach { if (it.name !in wanted) it.delete() }
+    }
+
     /** The page has read this copy, which arrived by itself. */
     fun received(copy: File) {
         if (waiting.taken(copy.name)) copy.delete()

@@ -19,6 +19,7 @@ import android.print.PrintJob
 import android.print.PrintManager
 import android.provider.DocumentsContract
 import android.util.Base64
+import android.webkit.WebView
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,6 +30,7 @@ import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
+import com.getcapacitor.WebViewListener
 import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 import java.io.File
@@ -84,6 +86,13 @@ class NamatDocumentPlugin : Plugin() {
             }
         }
         work.execute { started.await() }
+        // The process that draws the page may be ended while the app lives on, and a page may be loaded again in the
+        // same web view. Queued before anything the new page can ask.
+        bridge.addWebViewListener(object : WebViewListener() {
+            override fun onPageStarted(webView: WebView) {
+                work.execute { copies.newPage() }
+            }
+        })
     }
 
     private fun startUp() {
@@ -93,8 +102,7 @@ class NamatDocumentPlugin : Plugin() {
             android.util.Log.e(TAG, "Could not finish an interrupted save", error)
         }
         // Copies of the last run that nobody will read; those still waiting for the page stay.
-        val wanted = waiting.copies()
-        copies.folder.listFiles()?.forEach { if (it.name !in wanted) it.delete() }
+        copies.newPage()
         stages.clearLeftOvers(setOfNotNull(pending()?.optString("stage")), DAY)
         shares.listFiles()?.forEach {
             if (System.currentTimeMillis() - it.lastModified() > DAY) it.deleteRecursively()
