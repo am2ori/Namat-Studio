@@ -96,6 +96,22 @@ class GateTest(unittest.TestCase):
         self.one(files_faults(without=['base/assets/public/assets/Licences-1.js']), 'list of licences')
         self.one(files_faults(without=['BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map']), 'mapping')
 
+    def test_the_privacy_and_support_pages(self):
+        addresses = ['https://example.org/privacy/', 'https://example.org/support/']
+        files = {'base/assets/public/assets/index-1.js': b'const site="https://example.org"'}
+
+        def pages(status, files=files):
+            return gate.check_pages(addresses, list(files), files.__getitem__, status)
+
+        def there(address):
+            return 200, 'Privacy | X' if 'privacy' in address else 'الدعم | X'
+
+        self.assertEqual(pages(there), [])
+        self.one(pages(lambda a: (404, '') if 'support' in a else there(a)), 'https://example.org/support/ (404)')
+        self.one(pages(lambda _: ('no such host', '')), 'no such host')
+        self.one(pages(lambda _: (200, 'The home page')), 'titled “The home page”')
+        self.one(pages(there, {'base/assets/public/assets/index-1.js': b''}), 'does not lead')
+
     def test_a_text_in_one_language(self):
         both = ''.join(f'  resource 0x7f string/{n}\n      () "a"\n      (ar) "b"\n' for n in gate.OWN_STRINGS)
         self.assertEqual(gate.check_strings(both), [])
