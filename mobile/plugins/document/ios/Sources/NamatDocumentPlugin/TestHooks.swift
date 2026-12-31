@@ -3,6 +3,24 @@ import Foundation
 /// Only in debug builds: lets a test end the app at the worst moment of a save. Release builds have nothing here.
 enum TestHooks {
     #if DEBUG
+    /// Started with `-NamatEndPageOnPick`: the answer of the picker waits until a test has ended the page's process,
+    /// which it is told with a notification of the system.
+    static func beforeAnswer(_ documents: NamatDocuments, then answer: @escaping () -> Void) {
+        guard ProcessInfo.processInfo.arguments.contains("-NamatEndPageOnPick") else { return answer() }
+        let asked = documents.page
+        let name = CFNotificationName("studio.namat.pdf.test.picker-answering" as CFString)
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), name, nil, nil, true)
+        func wait() {
+            if documents.page != asked { return answer() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: wait)
+        }
+        wait()
+    }
+
+    /// Started with `-NamatForgetPicks`: the choice is not written down, as before. The test uses it to show that the
+    /// document is then lost.
+    static var forgetsPicks: Bool { ProcessInfo.processInfo.arguments.contains("-NamatForgetPicks") }
+
     /// Into the system's log, for the machine to read after a failure.
     static func log(_ message: String) {
         NSLog("Namat: %@", message)
@@ -26,6 +44,8 @@ enum TestHooks {
     #else
     static let beforeSwap: (() throws -> Void)? = nil
     static func log(_ message: String) {}
+    static func beforeAnswer(_ documents: NamatDocuments, then answer: @escaping () -> Void) { answer() }
+    static let forgetsPicks = false
     static func pageIsReady() {}
     #endif
 }

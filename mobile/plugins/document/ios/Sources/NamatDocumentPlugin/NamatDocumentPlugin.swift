@@ -31,6 +31,7 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.pdf])
             picker.allowsMultipleSelection = multiple
+            let asking = self.documents.page
             self.present(picker, for: call) { urls in
                 guard let urls = urls else { return call.resolve(["documents": [], "failed": []]) }
                 // Held until read: the permission belongs to these very URLs.
@@ -42,7 +43,7 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
                     var first: DocumentError?
                     for url in urls {
                         do {
-                            opened.append(try self.documents.store.open(url, inPlace: true))
+                            opened.append(try self.documents.store.open(url, inPlace: true, arrived: true))
                         } catch {
                             first = first ?? DocumentError.from(error)
                             failed.append(url.lastPathComponent)
@@ -50,11 +51,30 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
                     }
                     if opened.isEmpty, let error = first { return call.reject(error) }
                     DispatchQueue.main.async {
-                        call.resolve(["documents": opened.map(self.json), "failed": failed])
+                        TestHooks.beforeAnswer(self.documents) {
+                            self.answer(call, asked: asking, documents: opened, failed: failed)
+                        }
                     }
                 }
             }
         }
+    }
+
+    /// Main thread. The page that asked may be ending at this very moment, and the answer with it: what was chosen is
+    /// written down like what arrives by itself, until the page says it has it (`received`).
+    private func answer(_ call: CAPPluginCall, asked: Int, documents opened: [DocumentInfo], failed: [String]) {
+        let samePage = asked == documents.page
+        if !TestHooks.forgetsPicks {
+            _ = documents.arrivals.add(.init(documents: opened, failed: samePage ? [] : failed), listening: samePage)
+        }
+        if samePage {
+            return call.resolve(["documents": opened.map(json), "failed": failed])
+        }
+        TestHooks.log("the page that asked is gone: \(opened.count) chosen file(s) go to the next one")
+        // The new page may have asked for what waits already.
+        guard hasListeners("documentsArrived") else { return }
+        let batch = takeArrivals()
+        if !batch.isEmpty { deliver(batch) }
     }
 
     /// The system's picture picker runs in a process of its own and hands over what was chosen: no permission.
@@ -139,7 +159,10 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
            Navigation.startsNewPage(to: navigationAction.request.url, from: webView?.url,
                                     isReload: navigationAction.navigationType == .reload, origin: origin) {
             // On the file queue now, before the page that is about to load can call anything.
-            DispatchQueue.main.async { self.documents.arrivals.pageStarted() }
+            DispatchQueue.main.async {
+                self.documents.page += 1
+                self.documents.arrivals.pageStarted()
+            }
             documents.queue.async { self.documents.store.pageStarted() }
         }
         return nil

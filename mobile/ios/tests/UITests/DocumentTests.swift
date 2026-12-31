@@ -146,6 +146,29 @@ final class DocumentTests: NamatTestCase {
         waitFor("picked ")
     }
 
+    /// The system ends the page's process while the picker is answering: the choice reaches the next page. The second
+    /// half is the control, with the writing down switched off: the document is lost, so the first half means something.
+    func testAChoiceOfThePickerSurvivesThePageBeingEndedAsItAnswers() {
+        endThePageAsThePickerAnswers([])
+        let came = waitForArrival("fixture.pdf")
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'name=fixture'")).count, 1, came)
+    }
+
+    func testControlWithoutWritingDownTheChoiceIsLost() {
+        endThePageAsThePickerAnswers(["-NamatForgetPicks"])
+        XCTAssertFalse(line("waiting name=").waitForExistence(timeout: 15))
+        XCTAssertFalse(line("sent name=").exists)
+    }
+
+    private func endThePageAsThePickerAnswers(_ more: [String]) {
+        resetFiles()
+        startApp(["-NamatEndPageOnPick"] + more)
+        let answering = XCTDarwinNotificationExpectation(notificationName: "studio.namat.pdf.test.picker-answering")
+        pickFromDevice("fixture.pdf")
+        wait(for: [answering], timeout: 60)
+        killThePageAndWaitForANewOne()
+    }
+
     /// Waiting when the page asked, or sent to it a moment later: both are right.
     private func waitForArrival(_ name: String, file: StaticString = #filePath, line number: UInt = #line) -> String {
         let element = app.staticTexts.matching(

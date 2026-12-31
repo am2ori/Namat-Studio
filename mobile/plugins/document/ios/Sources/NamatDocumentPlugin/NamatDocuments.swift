@@ -14,6 +14,8 @@ public final class NamatDocuments {
     let kept: Kept
     /// Main thread.
     var arrivals = Arrivals<DocumentInfo>()
+    /// Main thread. Counts the pages: a new one after a reload or after the system ended the page's process.
+    var page = 0
     weak var plugin: NamatDocumentPlugin?
 
     private init() {

@@ -35,7 +35,7 @@ async function take(how, doc) {
     `canOverwrite=${doc.canOverwrite} isLasting=${doc.isLasting} ms=${Math.round(performance.now() - started)}`);
   // With "hold" on, the page never says it has the document, as when it ends while reading.
   if (!localStorage.getItem('hold')) {
-    if (how === 'waiting' || how === 'sent') await native.received({ url: doc.url });
+    if (how === 'waiting' || how === 'sent' || how === 'picked') await native.received({ url: doc.url });
     await native.release({ url: doc.url });
   }
 }
