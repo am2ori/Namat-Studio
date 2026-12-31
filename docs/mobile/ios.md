@@ -51,6 +51,13 @@ whose files they open, save into and compare byte for byte.
   `Finding content...Unable to connect to simulator`, exit code 70 (run 52966748191): the simulator service is now
   started first (`xcodebuild -runFirstLaunch`, `xcrun simctl list runtimes`).
 
+## The picker on the simulators of iOS 27
+
+Another app's folder in "On My iPhone" does not open there: not by any tap, not in the list view, not in a picker for
+several files or one that starts in it, and **not in the system's own Files app** (run 52984861703). It is the machine's
+Files, not the app. So the tests put their files straight into "On My …" (the simulator's storage is a folder of the
+Mac); the one test of another app's folder runs on iOS 17 only.
+
 ## Answers to the questions of the plan
 
 | Question | Answer | Proof |

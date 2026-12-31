@@ -3,9 +3,9 @@ import XCTest
 final class DocumentTests: NamatTestCase {
     func testOpenThroughThePickerSaveIntoTheSameFileAndReopenAfterARestart() {
         resetFiles()
-        let before = ownerState("fixture.pdf")
+        let before = fileState("fixture.pdf")
         startApp()
-        pickFromOwner("fixture.pdf")
+        pickFromDevice("fixture.pdf")
         let picked = waitFor("picked ")
         XCTAssertEqual("size=\(value("size", in: picked)) hash=\(value("hash", in: picked))", before)
         XCTAssertEqual(value("canOverwrite", in: picked), "true", picked)
@@ -15,7 +15,7 @@ final class DocumentTests: NamatTestCase {
         press("save into")
         let saving = waitFor("saving ")
         waitFor("overwrite saved")
-        let after = ownerState("fixture.pdf")
+        let after = fileState("fixture.pdf")
         XCTAssertNotEqual(after, before)
         XCTAssertEqual(value("hash", in: after), value("hash", in: saving))
         keep("saved")
@@ -29,35 +29,58 @@ final class DocumentTests: NamatTestCase {
         press("save into")
         let again = waitFor("saving ")
         waitFor("overwrite saved")
-        XCTAssertEqual(value("hash", in: ownerState("fixture.pdf")), value("hash", in: again))
+        XCTAssertEqual(value("hash", in: fileState("fixture.pdf")), value("hash", in: again))
     }
 
     func testTheAppEndedInTheMiddleOfASaveLeavesTheOldDocument() {
         resetFiles()
-        let before = ownerState("fixture.pdf")
+        let before = fileState("fixture.pdf")
         startApp(["-NamatStallSave"])
-        pickFromOwner("fixture.pdf")
+        pickFromDevice("fixture.pdf")
         waitFor("picked ")
         let stalled = XCTDarwinNotificationExpectation(notificationName: "studio.namat.pdf.test.save-stalled")
         press("save into")
         wait(for: [stalled], timeout: 60)
         app.terminate()
-        XCTAssertEqual(ownerState("fixture.pdf"), before)
+        XCTAssertEqual(fileState("fixture.pdf"), before)
         // And the app starts again and can save it after all.
         startApp()
         press("reopen")
         waitFor("reopened ")
         press("save into")
         waitFor("overwrite saved")
-        XCTAssertNotEqual(ownerState("fixture.pdf"), before)
+        XCTAssertNotEqual(fileState("fixture.pdf"), before)
+    }
+
+    /// The one test of a file in another app's own folder. It does not run on iOS 27 (run-ui.sh): there the
+    /// simulator's Files app itself does not open such a folder.
+    func testAnotherAppsFolderOpenSaveInPlaceAndReopen() {
+        resetOwnerFiles()
+        resetFiles()
+        startApp()
+        pickFromOwnersFolder("fixture.pdf")
+        let picked = waitFor("picked ")
+        XCTAssertEqual(value("canOverwrite", in: picked), "true", picked)
+        press("save into")
+        let saving = waitFor("saving ")
+        waitFor("overwrite saved")
+        XCTAssertEqual(value("hash", in: ownerState("fixture.pdf")), value("hash", in: saving))
+        app.terminate()
+        startApp()
+        press("reopen")
+        waitFor("reopened ")
+        press("save into")
+        let again = waitFor("saving ")
+        waitFor("overwrite saved")
+        XCTAssertEqual(value("hash", in: ownerState("fixture.pdf")), value("hash", in: again))
     }
 
     /// "Share to" from another app, the app not running: the document arrives once and can be saved into.
     func testSentFromAnotherAppAtAColdStartAndWhileRunning() {
-        resetFiles()
+        resetOwnerFiles()
         let before = ownerState("fixture.pdf")
         shareFromOwner("fixture.pdf")
-        let arrived = waitFor("waiting ", timeout: 60)
+        let arrived = waitForArrival("fixture.pdf")
         XCTAssertEqual(value("hash", in: arrived), value("hash", in: before), arrived)
         keep("cold")
         XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'name=fixture'")).count, 1)
@@ -65,14 +88,57 @@ final class DocumentTests: NamatTestCase {
         shareFromOwner("second.pdf")
         let sent = waitFor("sent name=second.pdf", timeout: 60)
         XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'name=second'")).count, 1, sent)
-        if value("canOverwrite", in: sent) == "true" {
-            press("save into")
-            let saving = waitFor("saving ")
-            waitFor("overwrite saved")
-            XCTAssertEqual(value("hash", in: ownerState("second.pdf")), value("hash", in: saving))
-        } else {
-            XCTFail("A document from an app that allows opening in place cannot be saved into: \(sent)")
+        XCTAssertEqual(value("canOverwrite", in: sent), "true", sent)
+        press("save into")
+        let saving = waitFor("saving ")
+        waitFor("overwrite saved")
+        XCTAssertEqual(value("hash", in: ownerState("second.pdf")), value("hash", in: saving))
+    }
+
+    /// The same cold start again and again: a document that is now and then lost would be the worst of faults.
+    func testSentFromAnotherAppTenColdStarts() {
+        resetOwnerFiles()
+        var ways: [String] = []
+        for round in 1...10 {
+            app.terminate()
+            shareFromOwner("fixture.pdf")
+            let arrived = waitForArrival("fixture.pdf")
+            ways.append(String(arrived.prefix { $0 != " " }))
+            waitFor("ready")
+            XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'name=fixture'")).count, 1,
+                           "round \(round)")
         }
+        print("NAMAT-RESULT ten cold starts, how the document came: \(ways.joined(separator: " "))")
+    }
+
+    /// The system ends the page's process before the page said it has an arrived document: the new page gets it once
+    /// more, and if that one ends too, the page after it is told the name and not given it again.
+    func testAnArrivalComesOnceMoreAfterThePageWasKilled() {
+        resetOwnerFiles()
+        startApp()
+        press("unhold")
+        press("hold")
+        waitFor("holding")
+        shareFromOwner("fixture.pdf")
+        let sent = waitForArrival("fixture.pdf")
+        killThePageAndWaitForANewOne()
+        let again = waitFor("waiting name=fixture.pdf", timeout: 60)
+        XCTAssertEqual(value("hash", in: again), value("hash", in: sent))
+        killThePageAndWaitForANewOne()
+        XCTAssertFalse(line("waiting name=").exists)
+        XCTAssertTrue(line("waiting failed=fixture.pdf").exists, "The person is not told about the document")
+        press("unhold")
+    }
+
+    /// Waiting when the page asked, or sent to it a moment later: both are right.
+    private func waitForArrival(_ name: String, file: StaticString = #filePath, line number: UInt = #line) -> String {
+        let element = app.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "waiting name=\(name)", "sent name=\(name)")).firstMatch
+        if !element.waitForExistence(timeout: 60) {
+            keep("no-arrival")
+            XCTFail("\(name) did not arrive", file: file, line: number)
+        }
+        return element.label
     }
 
     // A large document goes to the page and back byte for byte. The machine notes the memory beside it.
@@ -81,11 +147,11 @@ final class DocumentTests: NamatTestCase {
     func testALargeFileOf300MegabytesOpensAndSaves() { openAndSave(megabytes: 300) }
 
     private func openAndSave(megabytes: Int) {
-        resetFiles(["-large", "\(megabytes)"])
-        let before = ownerState("large.pdf")
+        resetFiles(large: megabytes)
+        let before = fileState("large.pdf")
         startApp()
         mark("open-\(megabytes)")
-        pickFromOwner("large.pdf")
+        pickFromDevice("large.pdf")
         let picked = waitFor("picked ", timeout: 300)
         XCTAssertEqual("size=\(value("size", in: picked)) hash=\(value("hash", in: picked))", before)
         print("NAMAT-RESULT \(picked)")
@@ -95,13 +161,13 @@ final class DocumentTests: NamatTestCase {
         let saving = waitFor("saving ", timeout: 300)
         waitFor("overwrite saved", timeout: 600)
         mark("done")
-        XCTAssertEqual(value("hash", in: ownerState("large.pdf")), value("hash", in: saving))
+        XCTAssertEqual(value("hash", in: fileState("large.pdf")), value("hash", in: saving))
         resetFiles()
     }
 
     /// 64 KB at the start, in the middle and at the end of a large copy, against the same places of the whole file.
     func testPartsOfALargeFile() {
-        resetFiles(["-large", "300"])
+        resetFiles(large: 300)
         startApp()
         mark("parts-before")
         press("pick parts")
@@ -152,7 +218,7 @@ final class DocumentTests: NamatTestCase {
     func testShareAndPrintDialogsAndSaveAs() {
         resetFiles()
         startApp()
-        pickFromOwner("fixture.pdf")
+        pickFromDevice("fixture.pdf")
         waitFor("picked ")
 
         press("share")
@@ -173,15 +239,14 @@ final class DocumentTests: NamatTestCase {
 
         press("save as")
         let save = app.navigationBars.buttons.matching(NSPredicate(format: "label == 'Save' OR label == 'Move'")).firstMatch
-        let folder = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH 'FileOwner' OR label BEGINSWITH 'FileOwner'")).firstMatch
-        browseToOwner(until: folder)
+        browseToDevice(until: app.cells.matching(NSPredicate(format: "label BEGINSWITH 'fixture'")).firstMatch)
         keep("save-as")
         XCTAssertTrue(save.waitForExistence(timeout: 20), "No button that saves")
         save.tap()
         waitFor("saveAs saved", timeout: 60)
         let saved = waitFor("after-save-as ")
         XCTAssertEqual(value("canOverwrite", in: saved), "true", saved)
-        XCTAssertEqual(value("hash", in: ownerState("saved copy.pdf")), value("hash", in: saved))
+        XCTAssertEqual(value("hash", in: fileState("saved copy.pdf")), value("hash", in: saved))
     }
 
     private func closeSheet() {

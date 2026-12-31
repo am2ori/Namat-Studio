@@ -202,9 +202,6 @@ const actions = {
     log(`stopped aborted=${stopped.reduce((a, b) => a + b, 0)} after=${after}`);
     await native.release({ url: doc.url });
   },
-  'pick several': async () => {
-    await arrived('picked', await native.pick({ multiple: true }));
-  },
   'pick picture': async () => {
     const result = await native.pickImage();
     if (result.status !== 'chosen') return log('picture cancelled');
@@ -297,7 +294,8 @@ for (const type of ['pointerdown', 'pointerup']) {
 }
 
 (async () => {
-  await native.addListener('documentsArrived', (batch) => arrived('sent', batch));
+  await native.addListener('documentsArrived', (batch) =>
+    arrived('sent', batch).catch((error) => log(`sent rejected code=${error.code} ${error.message}`)));
   log(`loaded ${Math.random().toString(36).slice(2, 8)}`);
   await arrived('waiting', await native.takeWaiting());
   log('ready');

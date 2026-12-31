@@ -50,6 +50,7 @@ public final class NamatDocuments {
     public func receive(_ items: [(url: URL, inPlace: Bool)]) {
         let items = items.filter { $0.url.isFileURL }
         if items.isEmpty { return }
+        TestHooks.log("received \(items.count) file(s), in place: \(items.map { $0.inPlace })")
         let scoped = items.map(\.url).filter { $0.startAccessingSecurityScopedResource() }
         queue.async {
             defer { scoped.forEach { $0.stopAccessingSecurityScopedResource() } }
@@ -65,6 +66,7 @@ public final class NamatDocuments {
             DispatchQueue.main.async {
                 // Kept until the page releases it, and for `takeWaiting` when the page does not listen.
                 let listening = self.plugin?.hasListeners("documentsArrived") ?? false
+                TestHooks.log("read \(batch.documents.count) file(s), failed \(batch.failed.count), listening: \(listening)")
                 if let now = self.arrivals.add(batch, listening: listening) { self.plugin?.deliver(now) }
             }
         }

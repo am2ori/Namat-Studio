@@ -32,10 +32,62 @@ class NamatTestCase: XCTestCase {
             .write(toFile: base + ".txt", atomically: true, encoding: .utf8)
     }
 
+    // MARK: - Files in "On My iPhone" / "On My iPad"
+
+    /// The folder behind "On My …", on the host: a simulator's storage is a folder of the Mac. On iOS 27 the
+    /// simulator's Files, and with it the picker, does not open another app's folder, so the files lie beside it.
+    func onMyDevice(file: StaticString = #filePath, line number: UInt = #line) -> URL {
+        let data = ProcessInfo.processInfo.environment["SIMULATOR_SHARED_RESOURCES_DIRECTORY"] ?? ""
+        let groups = URL(fileURLWithPath: data).appendingPathComponent("Containers/Shared/AppGroup")
+        func find() -> URL? {
+            let all = (try? FileManager.default.contentsOfDirectory(at: groups, includingPropertiesForKeys: nil)) ?? []
+            return all.first { group in
+                let about = group.appendingPathComponent(".com.apple.mobile_container_manager.metadata.plist")
+                return NSDictionary(contentsOf: about)?["MCMMetadataIdentifier"] as? String
+                    == "group.com.apple.FileProvider.LocalStorage"
+            }
+        }
+        if find() == nil {
+            // Made the first time the Files app is used.
+            let files = XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp")
+            files.launch()
+            _ = files.wait(for: .runningForeground, timeout: 60)
+            _ = files.cells.firstMatch.waitForExistence(timeout: 30)
+            files.terminate()
+        }
+        guard let group = find() else {
+            XCTFail("The storage of 'On My …' was not found under '\(groups.path)'", file: file, line: number)
+            return groups
+        }
+        let storage = group.appendingPathComponent("File Provider Storage", isDirectory: true)
+        try? FileManager.default.createDirectory(at: storage, withIntermediateDirectories: true)
+        return storage
+    }
+
+    /// The fixtures in "On My …", and with `large` one large file too. What earlier tests left is removed.
+    func resetFiles(large megabytes: Int? = nil) {
+        let storage = onMyDevice()
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: storage.path)) ?? [] where name.hasSuffix(".pdf") {
+            try? FileManager.default.removeItem(at: storage.appendingPathComponent(name))
+        }
+        Fixtures.write("fixture.pdf", Fixtures.pdf("Namat fixture"), in: storage)
+        Fixtures.write("second.pdf", Fixtures.pdf("Second fixture"), in: storage)
+        if let megabytes = megabytes { Fixtures.write("large.pdf", Fixtures.large(megabytes: megabytes), in: storage) }
+    }
+
+    /// `size=… hash=…` of a file in "On My …", as it is on disk now.
+    func fileState(_ name: String) -> String {
+        guard let data = try? Data(contentsOf: onMyDevice().appendingPathComponent(name)) else {
+            XCTFail("\(name) is not in 'On My …'")
+            return ""
+        }
+        return "size=\(data.count) hash=\(Fixtures.hash(data))"
+    }
+
     // MARK: - The files of the other app
 
-    func resetFiles(_ extra: [String] = []) {
-        owner.launchArguments = ["-reset"] + extra
+    func resetOwnerFiles() {
+        owner.launchArguments = ["-reset"]
         owner.launch()
         XCTAssertTrue(ownerLine("fixture.pdf").waitForExistence(timeout: 120))
         owner.terminate()
@@ -102,52 +154,46 @@ class NamatTestCase: XCTestCase {
     // MARK: - The system's picker
 
     /// From wherever the picker starts to the folder of the other app, then the file.
-    func pickFromOwner(_ name: String) {
+    func pickFromDevice(_ name: String) {
         press("pick")
         pickTheFile(name)
     }
 
+    private func cell(_ start: String) -> XCUIElement {
+        app.cells.matching(NSPredicate(format: "identifier BEGINSWITH %@ OR label BEGINSWITH %@", start, start)).firstMatch
+    }
+
     /// In the picker that is open.
     func pickTheFile(_ name: String) {
-        let stem = (name as NSString).deletingPathExtension
-        let file = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH %@ OR label BEGINSWITH %@", stem, stem)).firstMatch
-        browseToOwner(until: file, opening: true)
-        XCTAssertTrue(file.waitForExistence(timeout: 20), "The picker does not show \(name)")
+        let file = cell((name as NSString).deletingPathExtension)
+        browseToDevice(until: file)
+        XCTAssertTrue(file.waitForExistence(timeout: 30), "The picker does not show \(name)")
         file.tap()
     }
 
-    /// Opens "On My iPhone" (or iPad) and the other app's folder, unless the target is already on the screen.
-    func browseToOwner(until target: XCUIElement, opening: Bool = false) {
+    /// "On My iPhone" (or iPad), unless the target is already on the screen.
+    func browseToDevice(until target: XCUIElement) {
         if target.waitForExistence(timeout: 5) { return }
         let browse = app.buttons["Browse"].firstMatch
         if browse.waitForExistence(timeout: 10) { browse.tap() }
         if target.waitForExistence(timeout: 2) { return }
         let device = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH 'On My iP'")).firstMatch
-        let folder = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH 'FileOwner' OR label BEGINSWITH 'FileOwner'")).firstMatch
-        if !folder.waitForExistence(timeout: 3) {
-            // A second tap on "Browse" goes back to the list of places.
-            if !device.waitForExistence(timeout: 5) && browse.exists { browse.tap() }
-            XCTAssertTrue(device.waitForExistence(timeout: 20), "No 'On My …' in the picker")
-            device.tap()
-        }
-        guard folder.waitForExistence(timeout: 10) else { return }
-        // On iOS 27 a tap in the middle of the folder, where its name is, does not open it in the picker; on iOS 17 it
-        // does. The ways are tried one after the other, and the log says which one opened it.
-        let title = app.otherElements.matching(NSPredicate(format: "identifier ENDSWITH %@", "Title: FileOwner")).firstMatch
-        let ways: [(String, () -> Void)] = [
-            ("a tap on the icon", { folder.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap() }),
-            ("a tap in the middle", { folder.tap() }),
-            ("a double tap on the icon", { folder.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).doubleTap() }),
-            ("a short press on the icon", { folder.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).press(forDuration: 0.15) })
-        ]
-        for (way, open) in ways where folder.exists {
-            open()
-            if opening ? target.waitForExistence(timeout: 8) : title.waitForExistence(timeout: 8) {
-                print("NAMAT-RESULT the picker opened the folder with \(way)")
-                return
-            }
-        }
-        keep("folder-not-opened")
+        // A second tap on "Browse" goes back to the list of places.
+        if !device.waitForExistence(timeout: 5) && browse.exists { browse.tap() }
+        XCTAssertTrue(device.waitForExistence(timeout: 20), "No 'On My …' in the picker")
+        device.tap()
+    }
+
+    /// The other app's folder and a file in it. Works on iOS 17; see `onMyDevice`.
+    func pickFromOwnersFolder(_ name: String) {
+        press("pick")
+        let file = cell((name as NSString).deletingPathExtension)
+        let folder = cell("FileOwner")
+        browseToDevice(until: folder)
+        XCTAssertTrue(folder.waitForExistence(timeout: 20), "No folder of the other app")
+        folder.tap()
+        XCTAssertTrue(file.waitForExistence(timeout: 20), "The folder does not show \(name)")
+        file.tap()
     }
 }

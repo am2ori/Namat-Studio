@@ -21,6 +21,12 @@ concurrency:
   group: mobile-ios-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # "[probe]" in the message of the pushed commit: only these tests, on iOS 27.
+  NAMAT_ONLY: >-
+    ${{ contains(github.event.head_commit.message, '[probe]') &&
+    'NamatUITests/DocumentTests/testOpenThroughThePickerSaveIntoTheSameFileAndReopenAfterARestart NamatUITests/DocumentTests/testSentFromAnotherAppTenColdStarts' || '' }}
+
 jobs:
   build:
     name: With Xcode 27, unit tests, build, archive
@@ -180,7 +186,7 @@ jobs:
     name: Use it on the oldest system (iPhone SE, iOS 17)
     needs: build
     # Also after a fault in a later step of the build, as long as there is an app.
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !contains(github.event.head_commit.message, '[probe]') }}
     # Xcode 27 offers no iOS 17 simulator. Here the app that Xcode 27 built runs on one of Xcode 16.
     runs-on: macos-15
     timeout-minutes: 100

@@ -22,7 +22,7 @@ finish() {
   cat "$out"/ui*.log > "$out/all.log" 2>/dev/null
   python3 mobile/ios/tests/memory.py "$out/all.log" "$out/memory.log" | tee -a "$out/ui.log"
   xcrun simctl spawn "$udid" log show --style compact --last 40m --predicate 'process == "App"' 2>/dev/null |
-    grep -iE "namat|error|fault" | tail -200 > "$out/app-system.log" || true
+    grep -E "Namat:" | tail -300 > "$out/app-system.log" || true
   xcrun simctl shutdown "$udid" || true
 }
 trap finish EXIT
@@ -51,7 +51,20 @@ tests() {
   return "$status"
 }
 
-tests "$apps/test/App.app" ui.log -skip-testing:NamatUITests/RealPageTests || failed+=("tests with the test page")
+if [ -n "${NAMAT_ONLY:-}" ]; then
+  # A short run that asks one question: NAMAT_ONLY has test names, as for -only-testing.
+  only=()
+  for name in $NAMAT_ONLY; do only+=("-only-testing:$name"); done
+  tests "$apps/test/App.app" ui.log "${only[@]}" || failed+=("the tests asked for")
+  [ "${#failed[@]}" = 0 ] || { printf 'FAILED: %s\n' "${failed[@]}"; exit 1; }
+  exit 0
+fi
+skip=(-skip-testing:NamatUITests/RealPageTests)
+if [ "$ios" != 17 ]; then
+  echo "NAMAT-RESULT not run here: another app's folder, which the Files app of this iOS $ios simulator does not open"
+  skip+=(-skip-testing:NamatUITests/DocumentTests/testAnotherAppsFolderOpenSaveInPlaceAndReopen)
+fi
+tests "$apps/test/App.app" ui.log "${skip[@]}" || failed+=("tests with the test page")
 # After the app has been ended and started again many times: is the mark on the web view's storage still there?
 xcrun simctl terminate "$udid" studio.namat.pdf 2>/dev/null
 mobile/ios/tests/storage-report.sh "$udid" | tee -a "$out/ui.log"

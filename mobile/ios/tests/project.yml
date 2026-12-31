@@ -11,7 +11,7 @@ targets:
   FileOwner:
     type: application
     platform: iOS
-    sources: [FileOwner]
+    sources: [FileOwner, Shared]
     info:
       path: FileOwner-Info.plist
       properties:
@@ -28,7 +28,7 @@ targets:
   NamatUITests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [UITests]
+    sources: [UITests, Shared]
     dependencies:
       - target: FileOwner
     settings:

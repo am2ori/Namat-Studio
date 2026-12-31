@@ -25,13 +25,13 @@ final class RealPageTests: NamatTestCase {
 
     func testOpenThroughThePickerChangeSaveIntoTheSameFileAndOpenAgain() {
         resetFiles()
-        let before = ownerState("fixture.pdf")
+        let before = fileState("fixture.pdf")
         app.launch()
         button(["Open a file", "فتح ملف"]).tap()
         pickTheFile("fixture.pdf")
         turnAndSave()
         keep("saved")
-        let after = ownerState("fixture.pdf")
+        let after = fileState("fixture.pdf")
         XCTAssertNotEqual(after, before)
 
         // Ended and started again: the file is in "recent", opens from where it is and takes the next save.
@@ -39,6 +39,6 @@ final class RealPageTests: NamatTestCase {
         app.launch()
         button(["fixture"]).tap()
         turnAndSave()
-        XCTAssertNotEqual(ownerState("fixture.pdf"), after)
+        XCTAssertNotEqual(fileState("fixture.pdf"), after)
     }
 }

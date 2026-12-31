@@ -31,7 +31,6 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.pdf])
             picker.allowsMultipleSelection = multiple
-            if let folder = TestHooks.pickerFolder { picker.directoryURL = folder }
             self.present(picker, for: call) { urls in
                 guard let urls = urls else { return call.resolve(["documents": [], "failed": []]) }
                 // Held until read: the permission belongs to these very URLs.
@@ -102,8 +101,8 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
         // Behind the reading of whatever has arrived, so that nothing is still on its way when the answer goes out.
         documents.queue.async {
             DispatchQueue.main.async {
-                let (batch, dropped) = self.documents.arrivals.take(name: \.name)
-                self.documents.queue.async { dropped.forEach { self.documents.store.discard(folder: $0.folder) } }
+                let batch = self.takeArrivals()
+                TestHooks.log("the page asks: \(batch.documents.count) waiting, \(batch.failed.count) failed")
                 call.resolve(self.json(batch))
             }
         }
@@ -112,6 +111,26 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
     /// Main thread.
     func deliver(_ batch: Arrivals<DocumentInfo>.Batch) {
         notifyListeners("documentsArrived", data: json(batch))
+    }
+
+    /// What arrived while nobody listened is not left lying: the page may have asked for it before it came.
+    override public func addListener(_ call: CAPPluginCall) {
+        super.addListener(call)
+        guard call.getString("eventName") == "documentsArrived" else { return }
+        documents.queue.async {
+            DispatchQueue.main.async {
+                let batch = self.takeArrivals()
+                TestHooks.log("a listener: \(batch.documents.count) waiting")
+                if !batch.isEmpty { self.deliver(batch) }
+            }
+        }
+    }
+
+    /// Main thread.
+    private func takeArrivals() -> Arrivals<DocumentInfo>.Batch {
+        let (batch, dropped) = documents.arrivals.take(name: \.name)
+        documents.queue.async { dropped.forEach { self.documents.store.discard(folder: $0.folder) } }
+        return batch
     }
 
     /// Asked before every navigation, also the reload after the system ended the page's process. Decides nothing.

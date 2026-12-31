@@ -94,6 +94,33 @@ final class SmallThingsTests: FolderTestCase {
         XCTAssertTrue(arrivals.take { $0 }.batch.isEmpty)
     }
 
+    /// The document arrives, the page adds its listener, the page asks: in every order it gets the document once.
+    /// (The plugin takes what waits when a listener is added.)
+    func testEveryOrderOfArrivingListeningAndAsking() {
+        enum Step { case arrives, listens, asks }
+        let orders: [[Step]] = [
+            [.arrives, .listens, .asks], [.arrives, .asks, .listens], [.listens, .arrives, .asks],
+            [.listens, .asks, .arrives], [.asks, .arrives, .listens], [.asks, .listens, .arrives]
+        ]
+        for order in orders {
+            var arrivals = Arrivals<String>()
+            var listening = false
+            var given: [String] = []
+            for step in order {
+                switch step {
+                case .arrives:
+                    given += arrivals.add(.init(documents: ["d"]), listening: listening)?.documents ?? []
+                case .listens:
+                    listening = true
+                    given += arrivals.take { $0 }.batch.documents
+                case .asks:
+                    given += arrivals.take { $0 }.batch.documents
+                }
+            }
+            XCTAssertEqual(given, ["d"], "\(order)")
+        }
+    }
+
     func testTheRangeHeader() {
         XCTAssertEqual(ByteRange.of(nil, size: 10), .whole)
         XCTAssertEqual(ByteRange.of("bytes=0-3", size: 10), .part(ByteRange(first: 0, last: 3)))
