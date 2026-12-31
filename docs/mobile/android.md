@@ -16,6 +16,19 @@ Release: `:app:bundleRelease`. Signed only when `NAMAT_KEYSTORE`, `NAMAT_KEYSTOR
 `NAMAT_KEY_PASSWORD` are all set. `versionCode` = (major·10000 + minor·100 + patch)·100 + `NAMAT_BUILD`.
 "[measure]" in the newest commit's message adds the measuring jobs. A green job proves nothing: read the job summary.
 
+## Signing for Google Play (the owner, when the account exists)
+Do not put the key or its passwords anywhere but the GitHub environment below.
+1. On your own computer make the upload key and keep a copy somewhere safe:
+   `keytool -genkeypair -v -keystore upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000`
+2. GitHub, the repository, Settings, Environments, New environment: name it `google-play`.
+3. In it, under "Deployment branches and tags", choose "Selected branches and tags" and add only `main`. Add yourself
+   under "Required reviewers" if each signing should wait for your yes.
+4. In the same environment add the secrets `NAMAT_KEYSTORE_BASE64` (the output of `base64 -w0 upload.jks`, on a Mac
+   `base64 -i upload.jks`), `NAMAT_KEYSTORE_PASSWORD`, `NAMAT_KEY_ALIAS` (`upload`) and `NAMAT_KEY_PASSWORD`. Not as
+   repository secrets: every branch can read those.
+5. The next run of "Android app" on `main` signs the bundle (job `sign`); the artifact `android-release` holds it with
+   the mapping file. The first upload to the Play Console is done by hand.
+
 ## Decided, and why
 - A save keeps the old and new bytes in the app's files until the new content is read back; a cut-off save is undone at
   the next start, or both copies are handed to the person when the file cannot be reached. Behind a pipe the read-back

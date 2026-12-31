@@ -11,7 +11,7 @@ function fakeStore() {
     keep: async (id, meta, bytes) => {
       if (state.broken) throw Object.assign(new Error('broken'), { code: 'FAILED' });
       const content = bytes ?? drafts.get(id)?.bytes;
-      if (!content) throw Object.assign(new Error('no content'), { code: 'FAILED' });
+      if (!content) throw Object.assign(new Error('no content'), { code: 'NO_CONTENT' });
       if (state.full) throw Object.assign(new Error('full'), { code: 'NO_SPACE' });
       sent.push(bytes ? bytes.length : null);
       drafts.set(id, { meta, bytes: content, changedAt: ++clock });
@@ -61,6 +61,18 @@ describe('the draft of an entry', () => {
     await mirror.write(entry());
 
     expect(fake.drafts.get('a')!.bytes).toEqual(content);
+  });
+
+  it('does not send the content again when writing what is beside it fails for another reason', async () => {
+    await mirror.write(entry());
+    fake.state.full = true;
+    await mirror.write(entry({ meta: 'longer' }));
+    fake.state.full = false;
+    fake.state.broken = true;
+    await expect(mirror.write(entry())).rejects.toThrow('broken');
+
+    expect(fake.sent).toEqual([3]);
+    expect(noRoom).toHaveBeenCalledTimes(1);
   });
 
   it.each([
