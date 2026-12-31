@@ -136,20 +136,57 @@ class Phone {
 
     /** The start screen is drawn: its button to open a file is there. */
     fun waitForPage() {
-        assertTrue("the start screen did not come", device.wait(Until.hasObject(appButton(Words.OPEN_FILE)), LONG))
+        assertTrue("the start screen did not come", waitLabel(exactly(Words.OPEN_FILE)) != null)
     }
 
-    fun appButton(label: String) = By.pkg(APP).text(label)
+    // What a button of the app is called reaches the screen reader as its text on some web views and as its
+    // description on others (145 on Android 17), so both are looked at.
+    fun exactly(label: String): Pattern = Pattern.compile(Pattern.quote(label))
 
-    fun press(label: String) = tap(appButton(label), "“$label”")
+    private fun containing(label: String): Pattern = Pattern.compile(".*" + Pattern.quote(label) + ".*", Pattern.DOTALL)
+
+    private fun startingWith(label: String): Pattern = Pattern.compile(Pattern.quote(label) + ".*", Pattern.DOTALL)
+
+    /** The first thing of the app named like `pattern`, asked for again and again; null when none comes. */
+    private fun waitLabel(pattern: Pattern, timeout: Long = LONG): UiObject2? {
+        val end = SystemClock.uptimeMillis() + timeout
+        while (true) {
+            val found = device.findObject(By.pkg(APP).text(pattern)) ?: device.findObject(By.pkg(APP).desc(pattern))
+            if (found != null || SystemClock.uptimeMillis() > end) return found
+            SystemClock.sleep(200)
+        }
+    }
+
+    private fun tapLabel(pattern: Pattern, what: String) {
+        repeat(5) {
+            try {
+                (waitLabel(pattern) ?: break).click()
+                return
+            } catch (redrawn: StaleObjectException) {
+                device.waitForIdle()
+            }
+        }
+        (waitLabel(pattern) ?: run { fail("$what is not on the screen:\n${describe()}"); error("unreachable") }).click()
+    }
+
+    fun press(label: String) = tapLabel(exactly(label), "“$label”")
+
+    /** Something of the app whose name holds `text`, such as a file in the list. */
+    fun pressContaining(text: String) = tapLabel(containing(text), "“$text”")
 
     /** The button of the reader's bar; its name grows by a word while there is something to save. */
-    fun save() = tap(By.pkg(APP).textStartsWith(Words.SAVE), "the save button")
+    fun save() = tapLabel(startingWith(Words.SAVE), "the save button")
+
+    fun assertThere(label: String, what: String) {
+        if (waitLabel(startingWith(label)) == null) fail("$what is not on the screen:\n${describe()}")
+    }
+
+    fun assertGone(label: String, what: String) = until("$what is gone") { waitLabel(exactly(label), 0) == null }
 
     /** The document is on the screen, its pages counted. */
     fun assertOpen(name: String) {
         assertSees(name)
-        find(By.pkg(APP).textContains(Words.PAGE_CHIP), "the page counter of $name")
+        if (waitLabel(containing(Words.PAGE_CHIP)) == null) fail("no page counter for $name:\n${describe()}")
     }
 
     /** The "More" sheet stays open after this one of its rows, so it is closed as a person would, with "back". */
@@ -158,7 +195,7 @@ class Phone {
         press(Words.TURN_PAGE)
         assertSees(Words.UNSAVED)
         device.pressBack()
-        assertTrue("the sheet stayed open", device.wait(Until.gone(appButton(Words.TURN_PAGE)), LONG))
+        assertGone(Words.TURN_PAGE, "the sheet")
     }
 
     /** In the share sheet, whose lower rows come into view by scrolling it. */
@@ -182,14 +219,15 @@ class Phone {
      * ".pdf".
      */
     fun sees(text: String, timeout: Long = LONG): Boolean =
-        device.wait(Until.hasObject(By.pkg(APP).textContains(text.removeSuffix(".pdf"))), timeout)
+        waitLabel(containing(text.removeSuffix(".pdf")), timeout) != null
 
     fun assertSees(text: String) {
         if (!sees(text)) fail("“$text” is not on the screen:\n${describe()}")
     }
 
     private fun describe(): String =
-        device.findObjects(By.textContains("")).mapNotNull { it.text }.joinToString("\n").take(3000)
+        (device.findObjects(By.textContains("")).mapNotNull { it.text } +
+            device.findObjects(By.descContains("")).mapNotNull { it.contentDescription }).joinToString("\n").take(3000)
 
     fun find(selector: androidx.test.uiautomator.BySelector, what: String, timeout: Long = LONG): UiObject2 =
         device.wait(Until.findObject(selector), timeout) ?: run {

@@ -84,7 +84,7 @@ class MeasureTest {
                 val before = phone.drawingProcesses()
                 phone.until("$name is open", 600_000) {
                     check(phone.drawingProcesses() == before) { "the process drawing the page was ended" }
-                    phone.device.hasObject(By.pkg(APP).textContains(name.removeSuffix(".pdf"))) || phone.device.hasObject(By.textContains("تعذر"))
+                    phone.sees(name, 0) || phone.device.hasObject(By.textContains("تعذر"))
                 }
                 check(!phone.device.hasObject(By.textContains("تعذر"))) { "the app says it could not open it" }
                 // the first pages are drawn and the memory has stopped climbing

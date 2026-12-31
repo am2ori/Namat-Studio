@@ -249,7 +249,7 @@ class DocumentsTest {
         phone.assertSees(Words.TURN_PAGE)
 
         device.pressBack() // the sheet
-        assertTrue(device.wait(Until.gone(phone.appButton(Words.TURN_PAGE)), LONG))
+        phone.assertGone(Words.TURN_PAGE, "the sheet")
         phone.assertOpen(name)
         device.pressBack() // the document: the files are shown, the document stays open
         phone.assertSees(Words.RECENT)
@@ -257,7 +257,7 @@ class DocumentsTest {
         assertTrue("the app did not leave", device.wait(Until.gone(By.pkg(APP).depth(0)), LONG))
 
         phone.shell("am start -W -n $APP/.MainActivity")
-        phone.tap(By.pkg(APP).textContains(name.removeSuffix(".pdf")), "$name among the files")
+        phone.pressContaining(name.removeSuffix(".pdf"))
         phone.assertSees(Words.UNSAVED)
         assertArrayEquals("nothing was written without asking", phone.sample, phone.inDownloads(name))
     }
@@ -283,7 +283,7 @@ class DocumentsTest {
         phone.press(Words.FILL_AND_SIGN)
         phone.press(Words.SIGNATURE)
 
-        phone.find(phone.appButton(Words.SAVED_SIGNATURE), "the signature of before")
+        phone.assertThere(Words.SAVED_SIGNATURE, "the signature of before")
     }
 
     @Test
@@ -298,7 +298,7 @@ class DocumentsTest {
         phone.press(Words.PICTURE)
         phone.tap(By.descStartsWith("Photo taken"), "the photo in the system's picker")
 
-        phone.find(By.pkg(APP).textStartsWith(Words.DELETE), "the picture's own actions: it is on the page")
+        phone.assertThere(Words.DELETE, "the picture's own actions, with the picture on the page,")
         // judged on the drawn page: saving draws all marks of a page into one picture of the page's size
         phone.until("the photo is on the page, red above blue") { phone.photoIsUpright() == true }
         phone.press(Words.DONE)
@@ -322,7 +322,7 @@ class DocumentsTest {
         SystemClock.sleep(3_000)
         phone.shell("am force-stop $APP")
         phone.start()
-        phone.tap(By.pkg(APP).textContains(name.removeSuffix(".pdf")), "$name in the recent files")
+        phone.pressContaining(name.removeSuffix(".pdf"))
         phone.assertOpen(name)
         save()
 
