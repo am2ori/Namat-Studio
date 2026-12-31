@@ -1,3 +1,4 @@
+import { keepsBlobs } from './pdfContent';
 import { RecentPdfFileMeta, RecentPdfFileRecord } from '../types/pdf';
 
 /**
@@ -145,17 +146,6 @@ export class UnreadableContentError extends Error {
     this.reason = reason;
   }
 }
-
-/**
- * Whether content may be kept as a blob, which stays outside the page's memory. Proved in Chromium only: WebKit (the
- * Mac app, the Linux app, iPhone and iPad) has versions in which a kept blob becomes unreadable later, and unsaved work
- * can be the only thing in it. To be lifted for an engine once writing, restarting and reading back was tried on it.
- */
-const keepsBlobs = (): boolean => {
-  const data = (typeof navigator !== 'undefined' ? navigator : undefined) as
-    { userAgentData?: { brands: { brand: string }[] } } | undefined;
-  return Boolean(data?.userAgentData?.brands.some(({ brand }) => brand === 'Chromium'));
-};
 
 /**
  * The PDF bytes of one recent file, or undefined when the entry holds none. Rejects when there is a content that cannot

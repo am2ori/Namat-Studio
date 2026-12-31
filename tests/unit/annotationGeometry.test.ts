@@ -159,3 +159,34 @@ describe('arrows', () => {
     }
   });
 });
+
+describe('resizing a picture', () => {
+  const picture = { x: 0.2, y: 0.2, width: 0.3, height: 0.1, imageDataUrl: 'data:image/png;base64,' };
+  const shape = ({ width, height }: { width?: number; height?: number }) => width! / height!;
+
+  it('keeps its shape, whichever way the corner is dragged', () => {
+    for (const [w, h] of [
+      [0.6, 0.11],
+      [0.31, 0.3],
+      [0.15, 0.09],
+      [0.05, 0.1],
+    ]) {
+      expect(shape(resizeAnnotationPatch(picture, w, h))).toBeCloseTo(3);
+    }
+    expect(resizeAnnotationPatch(picture, 0.6, 0.11).width).toBeCloseTo(0.6);
+  });
+
+  it('never jumps while the corner is dragged across', () => {
+    const at = (step: number) => {
+      const turn = (step / 360) * 2 * Math.PI;
+      return resizeAnnotationPatch(picture, 0.3 + 0.1 * Math.cos(turn), 0.1 + 0.1 * Math.sin(turn)).width!;
+    };
+    for (let step = 0; step < 360; step++) expect(Math.abs(at(step + 1) - at(step))).toBeLessThan(0.01);
+  });
+
+  it('stops at the edge of the page, still in its shape', () => {
+    const patch = resizeAnnotationPatch(picture, 2, 2);
+    expect(patch.width).toBeCloseTo(0.8);
+    expect(shape(patch)).toBeCloseTo(3);
+  });
+});
