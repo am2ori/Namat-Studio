@@ -125,9 +125,9 @@ test('copies go when nothing stands on them: opened twice, and closed', async ({
 test('a copy that disappears under an open document is said', async ({ page, errors }) => {
   await start(page, 'en');
   const phone = phoneOf(page);
-  await openScan(page, await scan());
-  phone.gone = true;
-  await press(page, 'Pages'); // their little pictures need parts that were not read yet
+  const bytes = await scan();
+  phone.goneAfter = bytes.length / 2; // not a moment: a fast page has read all of it by then, and misses nothing
+  await openScan(page, bytes);
   await expect(toast(page)).toContainText('can no longer be read');
   errors.length = 0; // the app writes it to the console
 });

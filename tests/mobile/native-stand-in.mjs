@@ -55,6 +55,8 @@ export async function installNative(page) {
     slowWhole: 0,
     /** Copies can no longer be read. */
     gone: false,
+    /** The same, once this many bytes were read in parts. */
+    goneAfter: Infinity,
     /** How copies were read: whole, or in parts. */
     reads: { whole: 0, parts: 0, bytes: 0 },
     /** Copies the page still holds. */
@@ -175,7 +177,8 @@ export async function installNative(page) {
     }
     const body = copies.get(route.request().url().split('/').pop());
     // A copy that is gone, or a phone that says it has lost it.
-    if (!body || phone.gone) return route.fulfill({ status: 404, body: '' });
+    if (!body || phone.gone || phone.reads.bytes >= phone.goneAfter)
+      return route.fulfill({ status: 404, body: '' });
     const range = /bytes=(\d+)-(\d+)/.exec(route.request().headers().range ?? '');
     if (!range) {
       phone.reads.whole += 1;
