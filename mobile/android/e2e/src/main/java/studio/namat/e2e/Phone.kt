@@ -112,9 +112,25 @@ class Phone {
         find(By.pkg(APP).textContains(Words.PAGE_CHIP), "the page counter of $name")
     }
 
+    /** The "More" sheet stays open after this one of its rows, so it is closed as a person would, with "back". */
     fun turnThePage() {
         press(Words.MORE)
         press(Words.TURN_PAGE)
+        assertSees(Words.UNSAVED)
+        device.pressBack()
+        assertTrue("the sheet stayed open", device.wait(Until.gone(appButton(Words.TURN_PAGE)), LONG))
+    }
+
+    /** In the share sheet, whose lower rows come into view by scrolling it. */
+    fun chooseInShareSheet(app: String) {
+        until("$app is in the share sheet") {
+            device.wait(Until.hasObject(By.text(app)), 3_000) || run {
+                val (x, y) = device.displayWidth / 2 to device.displayHeight
+                device.swipe(x, y * 9 / 10, x, y / 3, 20)
+                false
+            }
+        }
+        tap(By.text(app), "$app in the share sheet")
     }
 
     fun send(how: String, names: String, lasting: Boolean = false) {

@@ -11,6 +11,7 @@ on:
     paths:
       - '.github/workflows/mobile-android.yml'
       - 'mobile/android/**'
+      - 'package.json'
       - 'mobile/plugins/document/android/**'
       - 'mobile/package.json'
       - 'mobile/package-lock.json'
@@ -50,8 +51,25 @@ jobs:
           npm ci
           npm run build:mobile
           cd mobile && npm ci && npx cap sync android
+      # The upload key of Google Play, from the repository's secrets and only on main: whoever can push a branch could
+      # otherwise read it. Without it the release stays unsigned, and the summary says so.
+      - name: Signing key
+        env:
+          KEY: ${{ github.ref == 'refs/heads/main' && secrets.NAMAT_KEYSTORE_BASE64 || '' }}
+        run: |
+          if [ -n "$KEY" ]; then
+            echo "$KEY" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "NAMAT_KEYSTORE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+            echo "The release build is signed." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No signing key here: the release build is UNSIGNED." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Debug and release, unit tests, lint
         working-directory: mobile/android
+        env:
+          NAMAT_KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.NAMAT_KEYSTORE_PASSWORD || '' }}
+          NAMAT_KEY_ALIAS: ${{ github.ref == 'refs/heads/main' && secrets.NAMAT_KEY_ALIAS || '' }}
+          NAMAT_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.NAMAT_KEY_PASSWORD || '' }}
         run: ./gradlew assembleDebug :app:bundleRelease :app:assembleRelease testDebugUnitTest :app:lintDebug :app:lintRelease :namat-document:lintDebug --console=plain
       - name: What the release holds
         if: success() || failure()
@@ -68,6 +86,22 @@ jobs:
             echo "native libraries in the bundle: $(unzip -l app/build/outputs/bundle/release/*.aab | grep -c '\.so$')"
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Store gate
+        if: success() || failure()
+        working-directory: mobile/android/store
+        run: |
+          set -o pipefail
+          python3 -m unittest test_gate
+          python3 gate.py ../app/build/outputs/bundle/release/*.aab | tee -a "$GITHUB_STEP_SUMMARY"
+      # The names behind a shrunk build's crash reports; a release needs them as long as it is in use.
+      - uses: actions/upload-artifact@v4
+        if: success() && github.ref == 'refs/heads/main'
+        with:
+          name: android-release
+          path: |
+            mobile/android/app/build/outputs/bundle/release/*.aab
+            mobile/android/app/build/outputs/mapping/release/
+          retention-days: 90
       - name: Unit test summary
         if: success() || failure()
         run: python3 mobile/android/ci/summary.py 'mobile/plugins/document/android/build/test-results/**/*.xml' 'Unit tests' | tee -a "$GITHUB_STEP_SUMMARY"

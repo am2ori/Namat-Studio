@@ -18,4 +18,5 @@ object Words {
     const val SAVED_SIGNATURE = "وضع التوقيع المحفوظ 1"
     const val PICTURE = "صورة"
     const val DONE = "تم"
+    const val DELETE = "حذف"
 }
