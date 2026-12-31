@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { cleanPicture, needsCleaning } from '../services/cleanPicture';
+import { showToast, useUiStore } from '../state/uiStore';
 
 interface SignatureDeps {
   isOpen: boolean;
@@ -126,20 +128,51 @@ export function useSignature({ isOpen, onClose, onSelectSignature }: SignatureDe
     saveAndUse(canvas.toDataURL('image/png'));
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        saveAndUse(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+  /** A signature from a picture: drawn anew, without what the camera wrote into it, then kept and placed. */
+  const placePicture = async (picture: Blob | string) => {
+    try {
+      saveAndUse(await cleanPicture(picture));
+    } catch (err) {
+      console.warn('Could not read the picture:', err);
+      showToast(
+        useUiStore.getState().lang === 'ar' ? 'تعذرت قراءة الصورة' : 'Could not read the picture',
+        'problem'
+      );
+    }
   };
 
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) void placePicture(file);
+    e.target.value = '';
+  };
+
+  // Signatures that were kept before pictures were cleaned. Until that is done they are not offered.
+  useEffect(() => {
+    if (!savedSignatures.some(needsCleaning)) return;
+    void (async () => {
+      const cleaned = new Map<string, string>();
+      for (const signature of savedSignatures.filter(needsCleaning)) {
+        // One that cannot be read cannot be shown either: it is let go.
+        await cleanPicture(signature)
+          .then((c) => cleaned.set(signature, c))
+          .catch(() => {});
+      }
+      setSavedSignatures((current) => {
+        const next = current.flatMap((s) => (needsCleaning(s) ? (cleaned.get(s) ?? []) : s));
+        localStorage.setItem('namat_saved_signatures', JSON.stringify(next));
+        localStorage.removeItem('uts_pdf_saved_signatures');
+        return next;
+      });
+    })();
+    // Once, on what was there when the signatures were shown.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const shownSignatures = savedSignatures.filter((s) => !needsCleaning(s));
+
   const deleteSavedSignature = (idx: number) => {
-    const updated = savedSignatures.filter((_, i) => i !== idx);
+    const updated = savedSignatures.filter((s) => s !== shownSignatures[idx]);
     setSavedSignatures(updated);
     localStorage.setItem('namat_saved_signatures', JSON.stringify(updated));
   };
@@ -156,7 +189,7 @@ export function useSignature({ isOpen, onClose, onSelectSignature }: SignatureDe
     setPenColor,
     typedName,
     setTypedName,
-    savedSignatures,
+    savedSignatures: shownSignatures,
     canvasRef,
     hasDrawn,
     initCanvas,
@@ -166,6 +199,7 @@ export function useSignature({ isOpen, onClose, onSelectSignature }: SignatureDe
     handleConfirmDraw,
     handleConfirmTyped,
     handleFileUpload,
+    placePicture,
     deleteSavedSignature,
     insertSaved,
     keepAndInsert: saveAndUse,
