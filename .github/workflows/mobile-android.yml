@@ -93,10 +93,11 @@ jobs:
       matrix:
         include:
           # Android 10 as it comes: its web view is too old, so this is the test of that message.
-          - { name: 'Android 10, phone', api: '29', target: google_apis, device: pixel_4 }
-          - { name: 'Android 15, phone', api: '35', target: google_apis, device: pixel_6 }
-          - { name: 'Android 15, tablet', api: '35', target: google_apis, device: pixel_tablet }
-          - { name: 'Android 17, phone, 16 KB pages', api: '37.0', target: google_apis_ps16k, device: pixel_8 }
+          - { name: 'Android 10, phone', api: '29', target: google_apis, device: pixel_4, ram: 3072 }
+          - { name: 'Android 15, phone', api: '35', target: google_apis, device: pixel_6, ram: 3072 }
+          - { name: 'Android 15, tablet', api: '35', target: google_apis, device: pixel_tablet, ram: 3072 }
+          # with 3 GB this system spends its time ending its own apps, and the tests measure that instead
+          - { name: 'Android 17, phone, 16 KB pages', api: '37.0', target: google_apis_ps16k, device: pixel_8, ram: 4096 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -136,7 +137,7 @@ jobs:
           target: ${{ matrix.target }}
           arch: x86_64
           profile: ${{ matrix.device }}
-          ram-size: 3072M
+          ram-size: ${{ matrix.ram }}M
           disk-size: 6G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none

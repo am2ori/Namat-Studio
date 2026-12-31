@@ -127,7 +127,16 @@ class Phone {
     fun choose(name: String, place: String = "Downloads") {
         // A wide screen shows the menu all the time.
         if (device.wait(Until.hasObject(By.desc("Show roots")), 5_000)) tap(By.desc("Show roots"), "the picker's menu")
-        tap(pickerWindow().text(place), "$place in the picker's menu")
+        // The same word also heads the list behind the menu: only the menu's own entry is meant.
+        val menu = By.res(Pattern.compile(".*:id/roots_list"))
+        until("$place is chosen in the picker's menu") {
+            try {
+                device.findObject(menu)?.findObject(By.text(place))?.click() != null &&
+                    device.wait(Until.hasObject(By.res(Pattern.compile(".*:id/header_title")).textContains(place)), 5_000)
+            } catch (redrawn: StaleObjectException) {
+                false
+            }
+        }
         // A tap while the list still moves does nothing: tap again until the picker is gone.
         until("the picker closes with $name") {
             tap(pickerWindow().text(name), "$name in $place")
