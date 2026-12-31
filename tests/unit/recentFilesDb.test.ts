@@ -76,6 +76,22 @@ describe('recent files storage', () => {
     expect(await getRecentFileBytes('f4')).toBeDefined();
   });
 
+  it('never lets go of a file with unsaved edits to make room', async () => {
+    await saveRecentFileRecord(record('unsaved', { lastOpenedAt: 1, hasUnsavedEdits: true }));
+    for (let i = 0; i < MAX_RECENT_FILES + 4; i++) {
+      await saveRecentFileRecord(record(`f${i}`, { lastOpenedAt: i + 2 }));
+    }
+    const ids = (await getAllRecentFiles()).map((r) => r.id);
+    expect(ids).toHaveLength(MAX_RECENT_FILES);
+    expect(ids).toContain('unsaved');
+    expect(await getRecentFileBytes('unsaved')).toBeDefined();
+
+    // Saved, or not wanted any more: it leaves like every other.
+    await updateRecentFileMeta('unsaved', { hasUnsavedEdits: false });
+    await saveRecentFileRecord(record('one more', { lastOpenedAt: 100 }));
+    expect((await getAllRecentFiles()).map((r) => r.id)).not.toContain('unsaved');
+  });
+
   it('removes one file or all files from both stores', async () => {
     await saveRecentFileRecord(record('a'));
     await saveRecentFileRecord(record('b'));
