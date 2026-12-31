@@ -218,7 +218,13 @@ export function Sheet({ name, title, children }: { name: SheetName; title: strin
           </h2>
           <IconButton icon={X} label={t.close} onClick={close} />
         </div>
-        <div className="overflow-y-auto overscroll-contain min-h-0 p-[12px] pb-[max(16px,env(safe-area-inset-bottom))] flex flex-col gap-[8px]">
+        {/* Also reachable with a keyboard: some sheets hold nothing but words. */}
+        <div
+          tabIndex={0}
+          role="group"
+          aria-labelledby={titleId}
+          className="overflow-y-auto overscroll-contain min-h-0 p-[12px] pb-[max(16px,env(safe-area-inset-bottom))] flex flex-col gap-[8px] focus-visible:outline focus-visible:outline-[3px] focus-visible:-outline-offset-2 focus-visible:outline-rose-600"
+        >
           {children}
         </div>
       </div>

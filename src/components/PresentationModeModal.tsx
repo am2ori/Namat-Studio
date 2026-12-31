@@ -363,7 +363,11 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
       )}
 
       {/* Main Slide Stage */}
-      <div className="flex-1 w-full h-full flex items-center justify-center overflow-auto p-3">
+      <div
+        // Under fingers the padding is in pixels: a large system font must not take the slide's room.
+        className={`flex-1 w-full h-full flex items-center justify-center overflow-auto ${dock ? 'p-[8px]' : 'p-3'}`}
+        {...(dock && { tabIndex: 0, role: 'region', 'aria-label': lang === 'ar' ? 'الشريحة' : 'Slide' })}
+      >
         <div
           onPointerMove={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();

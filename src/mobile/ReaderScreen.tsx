@@ -281,15 +281,10 @@ export function ReaderScreen({
                 <button
                   type="button"
                   onClick={() => openSheet('documents')}
-                  aria-label={
-                    documents > 1
-                      ? t.documents(session.fileName, documents)
-                      : t.documentMenu(session.fileName)
-                  }
                   className={`w-full min-h-[48px] rounded-xl flex items-center gap-[8px] px-[4px] text-start ${FOCUS}`}
                 >
                   <span className="min-w-0 flex-1">
-                    <span dir="auto" className="block font-extrabold truncate text-start">
+                    <span dir="auto" data-may-shorten className="block font-extrabold truncate text-start">
                       {session.fileName}
                     </span>
                     <span
@@ -298,6 +293,7 @@ export function ReaderScreen({
                     >
                       {unsaved ? t.unsaved : t.saved}
                     </span>
+                    <span className="sr-only">{documents > 1 ? t.documents(documents) : t.documentMenu}</span>
                   </span>
                   {documents > 1 ? (
                     <span
@@ -324,10 +320,11 @@ export function ReaderScreen({
         {wide && thumbsOpen && !hidden && (sheetCount === 0 || window.innerWidth >= 900) && (
           <PageStrip session={session} />
         )}
-        <div className="flex-1 min-w-0 relative flex flex-col">
-          <main
-            ref={area as React.RefObject<HTMLElement>}
+        <main className="flex-1 min-w-0 relative flex flex-col">
+          <div
+            ref={area as React.RefObject<HTMLDivElement>}
             tabIndex={0}
+            role="region"
             aria-label={t.viewport}
             dir="ltr"
             data-testid="reading-area"
@@ -377,7 +374,7 @@ export function ReaderScreen({
                 touch={touch}
               />
             </div>
-          </main>
+          </div>
 
           {selected && sheetCount === 0 && (
             <MarkBar
@@ -430,31 +427,33 @@ export function ReaderScreen({
               )}
             </div>
           )}
-        </div>
+        </main>
       </div>
 
       {selectionItems.length > 0 && (
-        <div
-          role="toolbar"
-          aria-label={t.selectionActions}
-          onPointerDown={(e) => e.preventDefault()}
-          className="shrink-0 flex flex-wrap justify-center gap-[8px] p-[8px] pb-[max(8px,env(safe-area-inset-bottom))] border-t border-stone-200 dark:border-white/10"
-        >
-          {selectionItems.map((item) => (
-            <TileButton
-              key={item.id}
-              icon={SELECTION_ICONS[item.id] ?? Copy}
-              label={item.label}
-              onClick={() => {
-                item.onSelect();
-                window.getSelection()?.removeAllRanges();
-                setHasSelection(false);
-                contextMenus.closeContextMenu();
-              }}
-              className="max-w-[120px]"
-            />
-          ))}
-        </div>
+        <section aria-label={t.selectionActions} className="contents">
+          <div
+            role="toolbar"
+            aria-label={t.selectionActions}
+            onPointerDown={(e) => e.preventDefault()}
+            className="shrink-0 flex flex-wrap justify-center gap-[8px] p-[8px] pb-[max(8px,env(safe-area-inset-bottom))] border-t border-stone-200 dark:border-white/10"
+          >
+            {selectionItems.map((item) => (
+              <TileButton
+                key={item.id}
+                icon={SELECTION_ICONS[item.id] ?? Copy}
+                label={item.label}
+                onClick={() => {
+                  item.onSelect();
+                  window.getSelection()?.removeAllRanges();
+                  setHasSelection(false);
+                  contextMenus.closeContextMenu();
+                }}
+                className="max-w-[120px]"
+              />
+            ))}
+          </div>
+        </section>
       )}
 
       {editing ? (

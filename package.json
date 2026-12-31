@@ -39,7 +39,8 @@
     "dev:lan": "vite --host",
     "preview:lan": "vite preview --host",
     "check:bundle": "node scripts/check-bundle-size.mjs",
-    "mobile:pictures": "npm run build:mobile && node scripts/mobile-pictures.mjs"
+    "mobile:pictures": "npm run build:mobile && node scripts/mobile-pictures.mjs",
+    "test:mobile": "npm run build:mobile && playwright test -c tests/mobile/playwright.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/cairo": "^5.3.1",
