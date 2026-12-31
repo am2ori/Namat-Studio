@@ -10,6 +10,13 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - The ground for the Android and iPhone/iPad apps: their projects in `mobile/`, a build of the interface of its own
   (`npm run build:mobile`) and the plan in `docs/mobile-plan.md`. Nothing changes in the desktop and the web app.
 
+### Fixed
+
+- A photo put on a page, or used as a signature, no longer carries the place where it was taken, the date or the camera
+  into the saved PDF. Anyone who received such a PDF could read them. Files saved before lose them when they are opened
+  and saved again, and so do signatures kept from before. Very large pictures are made smaller, and a picture that cannot
+  be read gives a message.
+
 ## [2.2.5] - 2026-12-28
 
 ### Fixed

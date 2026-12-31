@@ -1,0 +1,129 @@
+/* global window -- the part that is put into the page */
+// A stand-in for the native part of the apps (`src/platform/nativeDocument.ts`), put into the page before it loads, so
+// that tests and pictures run the page that ships, through `mobileNative.ts`. The "phone" lives here, outside the page:
+// what was picked, saved, shared and printed, and what goes wrong when a test asks for it.
+
+export async function installNative(page) {
+  const documents = new Map(); // ref -> { name, bytes, canOverwrite }
+  const copies = new Map(); // what the page reads: id -> bytes
+  const stages = new Map();
+  let count = 0;
+
+  const phone = {
+    /** What the next picker hands over: `{ name, bytes, canOverwrite? }`. Empty: the person goes back. */
+    next: [],
+    /** Documents that arrived before the page listened ("open with" that started the app). */
+    waiting: [],
+    saved: [],
+    shared: [],
+    printed: [],
+    opened: [],
+    /** Refs whose document is gone. */
+    missing: new Set(),
+    /** method -> error code, or 'cancelled' / 'not-writable'. Used until removed. */
+    faults: {},
+    /** A document sent to the app while it runs. */
+    async send(files, failed = []) {
+      const arrived = { documents: files.map((f) => handOver(keep(f))), failed };
+      await page.evaluate((a) => window.__arrive(a), arrived);
+    },
+  };
+
+  const keep = ({ name, bytes, canOverwrite = true }) => {
+    const ref = `ref:${++count}:${name}`;
+    documents.set(ref, { name, bytes, canOverwrite });
+    return ref;
+  };
+  const handOver = (ref) => {
+    const { name, bytes, canOverwrite } = documents.get(ref);
+    const id = String(++count);
+    copies.set(id, bytes);
+    return { ref, name, size: bytes.length, url: `/__native/${id}`, canOverwrite, isLasting: true };
+  };
+  const bytesOf = (stage) => Buffer.concat(stages.get(stage));
+
+  const methods = {
+    pick: () => {
+      const files = phone.next;
+      phone.next = [];
+      return { documents: files.map((f) => handOver(keep(f))), failed: [] };
+    },
+    takeWaiting: () => {
+      const files = phone.waiting;
+      phone.waiting = [];
+      return { documents: files.map((f) => handOver(keep(f))), failed: [] };
+    },
+    reopen: ({ ref }) =>
+      !documents.has(ref) || phone.missing.has(ref)
+        ? { status: 'missing' }
+        : { status: 'opened', document: handOver(ref) },
+    forget: () => undefined,
+    release: () => undefined,
+    beginStage: () => {
+      const stage = `stage:${++count}`;
+      stages.set(stage, []);
+      return { stage };
+    },
+    appendStage: ({ stage, base64 }) => void stages.get(stage).push(Buffer.from(base64, 'base64')),
+    dropStage: ({ stage }) => void stages.delete(stage),
+    overwrite: ({ stage, ref }) => {
+      const document = documents.get(ref);
+      if (!document || !document.canOverwrite) return { status: 'not-writable' };
+      document.bytes = bytesOf(stage);
+      phone.saved.push({ how: 'overwrite', name: document.name, bytes: document.bytes });
+      return { status: 'saved', document: handOver(ref) };
+    },
+    saveAs: ({ stage, name }) => {
+      const bytes = bytesOf(stage);
+      const ref = keep({ name, bytes });
+      phone.saved.push({ how: 'saveAs', name, bytes });
+      return { status: 'saved', document: handOver(ref) };
+    },
+    share: ({ stage, name }) => {
+      phone.shared.push({ name, bytes: bytesOf(stage) });
+      return { status: 'shared' };
+    },
+    print: ({ stage }) => {
+      phone.printed.push({ bytes: bytesOf(stage) });
+      return { status: 'printed' };
+    },
+    keepDraft: () => undefined,
+    drafts: () => ({ drafts: [] }),
+    dropDrafts: () => undefined,
+    keep: () => undefined,
+    kept: () => ({ value: null }),
+    openExternal: ({ url }) => void phone.opened.push(url),
+  };
+
+  await page.route('**/__native/*', (route) =>
+    route.fulfill({
+      body: copies.get(route.request().url().split('/').pop()) ?? Buffer.alloc(0),
+      contentType: 'application/octet-stream',
+    })
+  );
+  await page.exposeFunction('__phone', (method, options) => {
+    const fault = phone.faults[method];
+    if (fault === 'cancelled' || fault === 'not-writable') return { answer: { status: fault } };
+    if (fault) return { error: fault };
+    return { answer: methods[method](options ?? {}) };
+  });
+  await page.addInitScript((names) => {
+    const listeners = [];
+    window.__arrive = (arrived) => listeners.forEach((l) => l(arrived));
+    const plugin = {
+      addListener: async (_event, listener) => {
+        listeners.push(listener);
+        return { remove: async () => void listeners.splice(listeners.indexOf(listener), 1) };
+      },
+    };
+    for (const name of names)
+      plugin[name] = async (options) => {
+        const { answer, error } = await window.__phone(name, options);
+        if (error) throw Object.assign(new Error(error), { code: error });
+        return answer;
+      };
+    window.Capacitor = { Plugins: { NamatDocument: plugin } };
+  }, Object.keys(methods));
+
+  return phone;
+}

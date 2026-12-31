@@ -497,67 +497,70 @@ export function ReaderScreen({
         )}
       </div>
 
-      {editing ? (
-        <EditBars
-          side={short}
-          strip={strip}
-          activeTool={activeTool}
-          onTool={chooseTool}
-          onQuickInsert={annotationOps.handleQuickInsertSymbolOrDate}
-          onPickImage={onPickImage}
-        />
-      ) : (
-        !hidden &&
-        selectionItems.length === 0 && (
-          <nav
-            aria-label={t.toolStrip}
-            className={`shrink-0 flex gap-[8px] justify-center bg-[#FAF9F6] dark:bg-[#14161D] border-stone-200 dark:border-white/10 pe-[max(8px,env(safe-area-inset-right))] pb-[max(4px,env(safe-area-inset-bottom))] ${
-              short
-                ? 'flex-col items-stretch w-[96px] box-content border-s ps-[8px] pt-[max(4px,env(safe-area-inset-top))] overflow-y-auto [&>button]:flex-none [&>button]:basis-auto [&>button]:max-w-none'
-                : 'flex-wrap border-t ps-[max(8px,env(safe-area-inset-left))] pt-[4px]'
-            }`}
-          >
-            <TileButton
-              icon={MessageSquare}
-              label={t.comment}
-              disabled={isViewOnlyLocked}
-              onClick={() => startEditing('comment')}
-              className="max-w-[120px]"
-            />
-            <TileButton
-              icon={PenTool}
-              label={t.signShort}
-              full={t.fillSign}
-              disabled={isViewOnlyLocked}
-              onClick={() => startEditing('fill')}
-              className="max-w-[120px]"
-            />
-            <TileButton
-              icon={LayoutGrid}
-              label={t.pagesEntry}
-              disabled={isViewOnlyLocked}
-              onClick={() => uiActions.setActiveTab('pages')}
-              className="max-w-[120px]"
-            />
-            <TileButton
-              icon={Wrench}
-              label={t.tools}
-              onClick={() => openSheet('tools')}
-              className="max-w-[120px]"
-            />
-            {/* Filled while there is something to save. */}
-            <TileButton
-              icon={Save}
-              label={t.save}
-              data-unsaved={unsaved}
-              badge={unsaved}
-              badgeLabel={t.unsaved}
-              onClick={onSave}
-              className={`max-w-[120px] ${unsaved ? '!bg-rose-700 !text-white' : 'text-stone-600 dark:text-stone-400'}`}
-            />
-          </nav>
-        )
-      )}
+      {/* On a phone on its side a sheet takes the tools' place while it is open: the page stays wide enough to judge. */}
+      <div className={short && sheetCount > 0 ? 'hidden' : 'contents'}>
+        {editing ? (
+          <EditBars
+            side={short}
+            strip={strip}
+            activeTool={activeTool}
+            onTool={chooseTool}
+            onQuickInsert={annotationOps.handleQuickInsertSymbolOrDate}
+            onPickImage={onPickImage}
+          />
+        ) : (
+          !hidden &&
+          selectionItems.length === 0 && (
+            <nav
+              aria-label={t.toolStrip}
+              className={`shrink-0 flex gap-[8px] justify-center bg-[#FAF9F6] dark:bg-[#14161D] border-stone-200 dark:border-white/10 pe-[max(8px,env(safe-area-inset-right))] pb-[max(4px,env(safe-area-inset-bottom))] ${
+                short
+                  ? 'flex-col items-stretch w-[96px] box-content border-s ps-[8px] pt-[max(4px,env(safe-area-inset-top))] overflow-y-auto [&>button]:flex-none [&>button]:basis-auto [&>button]:max-w-none'
+                  : 'flex-wrap border-t ps-[max(8px,env(safe-area-inset-left))] pt-[4px]'
+              }`}
+            >
+              <TileButton
+                icon={MessageSquare}
+                label={t.comment}
+                disabled={isViewOnlyLocked}
+                onClick={() => startEditing('comment')}
+                className="max-w-[120px]"
+              />
+              <TileButton
+                icon={PenTool}
+                label={t.signShort}
+                full={t.fillSign}
+                disabled={isViewOnlyLocked}
+                onClick={() => startEditing('fill')}
+                className="max-w-[120px]"
+              />
+              <TileButton
+                icon={LayoutGrid}
+                label={t.pagesEntry}
+                disabled={isViewOnlyLocked}
+                onClick={() => uiActions.setActiveTab('pages')}
+                className="max-w-[120px]"
+              />
+              <TileButton
+                icon={Wrench}
+                label={t.tools}
+                onClick={() => openSheet('tools')}
+                className="max-w-[120px]"
+              />
+              {/* Filled while there is something to save. */}
+              <TileButton
+                icon={Save}
+                label={t.save}
+                data-unsaved={unsaved}
+                badge={unsaved}
+                badgeLabel={t.unsaved}
+                onClick={onSave}
+                className={`max-w-[120px] ${unsaved ? '!bg-rose-700 !text-white' : 'text-stone-600 dark:text-stone-400'}`}
+              />
+            </nav>
+          )
+        )}
+      </div>
     </div>
   );
 }

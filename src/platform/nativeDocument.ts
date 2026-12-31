@@ -86,7 +86,8 @@ export interface NativeDocumentPlugin {
   /**
    * The page has read the document: deletes the copy behind its `url`. For a document that arrived by itself this is also
    * the receipt. Until then the native side keeps it and gives it to `takeWaiting` again when the page starts anew, because
-   * the system may end the page (and only the page) while it is reading.
+   * the system may end the page (and only the page) while it is reading. It does so once more at most: the document may be
+   * what ends the page. After that its name is in `failed`, so that the person is told.
    */
   release(options: { ref: string }): Promise<void>;
 

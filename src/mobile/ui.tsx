@@ -7,7 +7,7 @@ import { X, type LucideIcon } from 'lucide-react';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { closeSheet, useMobileStore, type SheetName } from './mobileStore';
 import { useStrings } from './strings';
-import { useWideLayout } from './useLayout';
+import { useShortLayout, useWideLayout } from './useLayout';
 
 export const FOCUS = 'focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-rose-600';
 
@@ -207,7 +207,10 @@ export function useOutsidePress(close: () => void) {
  * where the page stays usable.
  */
 export function Sheet({ name, title, children }: { name: SheetName; title: string; children: ReactNode }) {
-  const wide = useWideLayout();
+  const wideWindow = useWideLayout();
+  const shortWindow = useShortLayout();
+  // On a phone on its side a sheet from the bottom would leave nothing of the page to see.
+  const wide = wideWindow || shortWindow;
   const t = useStrings();
   const ref = useRef<HTMLDivElement | null>(null);
   const close = () => closeSheet(name);
