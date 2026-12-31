@@ -77,9 +77,6 @@ class Phone {
         return red.bottom <= blue.top + 12 && height > width * 3 / 2
     }
 
-    /** Any part of the test photo's upper half is on the screen. */
-    fun redIsSeen(): Boolean = photoColours()?.first?.found == true
-
     /** Where the two colours of the test photo are on the screen. */
     private fun photoColours(): Pair<Spot, Spot>? {
         val screen = instrumentation.uiAutomation.takeScreenshot() ?: return null
@@ -129,14 +126,6 @@ class Phone {
             device.findObject(By.text("Done"))?.click()
             waitLabel(exactly(Words.DELETE), 1_000) != null
         }
-    }
-
-    /** A slow drag upwards near the edge of the window, where no mark lies: the page moves a part of its height. */
-    fun scrollPageBesideMarks() {
-        val x = device.displayWidth / 20
-        // a tenth of the window: less than the photo is high, so a photo partly seen cannot be moved out of sight
-        device.swipe(x, device.displayHeight * 55 / 100, x, device.displayHeight * 45 / 100, 40)
-        device.waitForIdle()
     }
 
     /** The screen without the strip of the system's buttons or gesture handle. */
