@@ -133,11 +133,17 @@ Searched on 2026-12-31. Forums mostly show people with problems, so nothing here
 | Refused again after an answer in general words | Answer point by point with the place in the app; ask which element is meant; one appeal; Apple's appointment with App Review |
 | The EU question whether one is a trader: a free app without purchases was accepted as "not a trader" and no address was shown | The owner decides; every purchase or tip later changes the answer |
 | Google Play refuses the first upload over its interface | First upload by hand |
+| Google Play accounts closed as ["associated"](https://support.google.com/googleplay/android-developer/thread/451690157) with another closed account, some within a week. Suspected: shared computer, network, card, or once having been a member of someone else's account | Before an account is opened or used: does the owner have, or did they ever have access to, another one? Own device, card and network, no VPN |
+| Publishing refused [although 12 people had tested for 14 days](https://support.google.com/googleplay/android-developer/thread/481992307), with no exact reason. Accepted ones had 15 to 20 people who really used the app, wrote to the developer and got updates | People we know, no testers for sale. A list of things to try, a log of every report and what was done, two or three updates in the 14 days, precise answers. One refusal is planned for in the time |
+| Changing a personal Play account into a company's: smooth for one, for another all apps vanished. Company numbers refused because name or address differed by one word | Type chosen before opening; papers compared letter by letter first |
+| A crash only on Google's test devices; an app refused for all-files access | Google's pre-launch report free of faults before anyone else gets the app; system file picker only |
+| First reviews at Google from one day to over two weeks | Nothing in the listing is changed while it waits |
 
 What Arabic-speaking users write about PDF apps on Google Play (496 reviews of 2025 and 2026, counted roughly), most
 frequent first: advertising; praise for being easy; functions that suddenly cost money; Arabic letters reversed or
-separated; work lost while saving; account or network demanded; slow or failed opening and sharing. So: free and without
-ads said in the first lines of the listing; Arabic typed, saved and read again **in other apps** is a gate of phase 5; a
+separated; work lost while saving; account or network demanded; slow or failed opening and sharing. So: free,
+without ads and offline are said in the long description, never in the name, icon, pictures or short description
+([Google](https://support.google.com/googleplay/android-developer/answer/9866151) does not want price words there); Arabic typed, saved and read again **in other apps** is a gate of phase 5; a
 save never damages the original and says where the file went; opening takes one step.
 
 ## 8. How the work is divided
@@ -170,6 +176,7 @@ One session leads, the others build. Builders run on Sonnet.
 Answers about the owner and the accounts are never written here: this repository is public.
 
 1. When the Google Play account was opened: decides whether the closed test of phase 7 is needed, or a company account.
+   And whether there ever was access to another Play account (section 7).
 2. Support address shown to the public. **Without it neither store accepts the app.**
 3. Domain for the privacy and support pages.
 4. An iPhone, better also an iPad, for the real test. Android is there.
