@@ -42,7 +42,9 @@ tests() {
   local app="$1" log="$out/$2"
   shift 2
   xcrun simctl uninstall "$udid" studio.namat.pdf
-  xcrun simctl install "$udid" "$app"
+  # Once by simctl, until the page is up: the first start of a freshly installed app has outlasted the patience of a test.
+  mobile/ios/scripts/launch-check.sh "$udid" "$app" "$out/start-$(basename "$log" .log)" || return 1
+  xcrun simctl terminate "$udid" studio.namat.pdf 2>/dev/null
   TEST_RUNNER_NAMAT_OUT="$out" xcodebuild test -project mobile/ios/tests/NamatTests.xcodeproj -scheme NamatUITests \
     -destination "id=$udid" -derivedDataPath "${RUNNER_TEMP:-/tmp}/dd-tests" "$@" \
     2>&1 | tee "$log" | grep -E "error:|Test Case .*(passed|failed|skipped)|Executed|NAMAT-|\*\* TEST"

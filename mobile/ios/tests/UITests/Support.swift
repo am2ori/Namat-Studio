@@ -177,7 +177,7 @@ class NamatTestCase: XCTestCase {
         wait(for: [still], timeout: 30)
         file.tap()
         // A lost tap leaves the picker open. It is tapped once more, and the log says that it was needed.
-        if !several && !file.waitForNonExistence(timeout: 10) {
+        if !several && !file.waitForNonExistence(timeout: 5) {
             print("NAMAT-RESULT \(self.name): the first tap on \(name) was lost, tapped again")
             file.tap()
         }
