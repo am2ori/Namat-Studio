@@ -23,9 +23,20 @@ export async function readPart(url: string, from: number, to: number): Promise<U
   const response = await fetch(url, { headers: { Range: `bytes=${from}-${to - 1}` } });
   // A whole file as the answer to a request for a part is a fault of the app, not data.
   if (response.status !== 206) throw new Error(`Could not read a part of a copy (${response.status})`);
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.length < to - from) throw new Error('A part of a copy arrived short');
-  return bytes.length === to - from ? bytes : bytes.slice(0, to - from); // more than asked for may come
+  // Android answers with everything from `from` to the end of the file. Only the part is taken in; reading the whole
+  // answer would load the file again for every part.
+  const part = new Uint8Array(to - from);
+  const reader = response.body!.getReader();
+  let filled = 0;
+  while (filled < part.length) {
+    const { value, done } = await reader.read();
+    if (done) throw new Error('A part of a copy arrived short');
+    const wanted = value.subarray(0, part.length - filled);
+    part.set(wanted, filled);
+    filled += wanted.length;
+  }
+  void reader.cancel().catch(() => {});
+  return part;
 }
 
 export async function readWhole({ url, byteLength }: NativeContent): Promise<Uint8Array> {

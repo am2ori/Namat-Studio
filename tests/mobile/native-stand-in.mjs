@@ -202,7 +202,8 @@ export async function installNative(page) {
     return route.fulfill({
       status: 206,
       headers: { 'content-range': `bytes ${from}-${to - 1}/${body.length}` },
-      body: body.subarray(from, to),
+      // Android's own server goes on to the end of the file. Here a little more says the same and stays quick.
+      body: body.subarray(from, to + 100_000),
       contentType: 'application/octet-stream',
     });
   });

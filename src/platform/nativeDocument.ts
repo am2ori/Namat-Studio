@@ -92,6 +92,16 @@ export interface NativeDocumentPlugin {
     listener: (arrived: { documents: NativeDocument[]; failed: string[] }) => void
   ): Promise<{ remove(): Promise<void> }>;
 
+  /**
+   * The app begins to take in a document that was chosen or sent: said before the first byte is read, because one from a
+   * cloud may have to be downloaded, and a large one takes seconds. For each document, in the order in which `pick` or
+   * `documentsArrived` gives them. Not said for `takeWaiting` and `reopen`: there the page is waiting for the answer.
+   */
+  addListener(
+    event: 'documentComing',
+    listener: (coming: { name: string }) => void
+  ): Promise<{ remove(): Promise<void> }>;
+
   /** Opens a document of an earlier session. */
   reopen(options: {
     ref: string;

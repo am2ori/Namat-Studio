@@ -674,8 +674,8 @@ export function useDocumentSession() {
       if (edits.formFields.length > 0) {
         showToast(
           lang === 'ar'
-            ? `تم اكتشاف ${edits.formFields.length} حقل تفاعلي قابل للتعبئة المباشرة ✓`
-            : `Detected ${edits.formFields.length} interactive fillable form fields ✓`
+            ? `تم اكتشاف ${edits.formFields.length} حقل تفاعلي قابل للتعبئة المباشرة`
+            : `Detected ${edits.formFields.length} interactive fillable form fields`
         );
       }
 

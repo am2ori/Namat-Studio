@@ -36,6 +36,8 @@ npm run check:mobile-page   # after build:mobile: no file input and none of the 
   only to change pages, save, share, print or export, and when the file holds edits of this app. A copy is released when
   no tab, undo step or saved state stands on it. Over 20 MB the text of the pages is read only when search or "copy text"
   asks for it, because reading it also reads the pictures of a scan.
+  Android answers a request for a part with everything up to the end of the file, so `readPart` takes the part from the
+  stream and stops the rest. Never take in the whole answer: a scan of 150 MB then used over 3 GB and did not open.
   **Known limit:** after a search on a large scan, the whole file is in the PDF.js worker until the document is closed
   or changed.
 - Recent files are kept as blobs in Chromium only (`keepsBlobs`): in WebKit a kept blob can become unreadable. To be
@@ -77,7 +79,8 @@ runs, `e4f358d` against the state before reading in parts):
 | 300   | 863 → 337          | 907 → 687    | 1864 → 1646 | 2621 → 1967         | 4.2 → 1.9       |
 
 Saving takes a little longer (300 MB: 18.8 → 19.9 s), because the file is read for it. On a phone each part goes through
-the app, so the time to open has to be measured there.
+the app, so the time to open has to be measured there. These figures did not show the fault with
+Android's long answers either: only the measurement on devices counts for the limits.
 
 ## Open, and not tried
 
