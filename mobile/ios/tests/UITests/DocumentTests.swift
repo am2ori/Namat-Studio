@@ -91,6 +91,7 @@ final class DocumentTests: NamatTestCase {
         let saving = waitFor("saving ", timeout: 300)
         waitFor("overwrite saved", timeout: 600)
         mark("saved")
+        mark("done")
         XCTAssertEqual(value("hash", in: ownerState("large.pdf")), value("hash", in: saving))
         resetFiles()
     }
@@ -115,6 +116,31 @@ final class DocumentTests: NamatTestCase {
         waitFor("waiting name=fixture.pdf", timeout: 60)
         killThePageAndWaitForANewOne()
         XCTAssertFalse(line("waiting ").exists)
+    }
+
+    /// 64 KB at the start, in the middle and at the end of a large copy, against the same places of the whole file.
+    func testPartsOfALargeFile() {
+        resetFiles(["-large", "300"])
+        startApp()
+        mark("parts-before")
+        press("pick parts")
+        pickTheFile("large.pdf")
+        for place in ["start", "middle", "end"] {
+            let part = waitFor("part at=\(place) ", timeout: 120)
+            XCTAssertEqual(value("status", in: part), "206", part)
+            XCTAssertEqual(value("bytes", in: part), "65536", part)
+            print("NAMAT-RESULT \(part)")
+        }
+        waitFor("parts read")
+        // The memory notes are taken twice a second: a moment of rest to be seen in them.
+        mark("parts-after")
+        _ = line("never").waitForExistence(timeout: 3)
+        mark("whole")
+        press("whole")
+        let whole = waitFor("whole ", timeout: 300)
+        XCTAssertEqual(value("equal", in: whole), "true", whole)
+        mark("done")
+        resetFiles()
     }
 
     /// A moment the memory notes of the machine are cut at.

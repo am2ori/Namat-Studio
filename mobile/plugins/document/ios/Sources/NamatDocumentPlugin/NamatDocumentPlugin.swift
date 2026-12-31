@@ -101,7 +101,9 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
         // Behind the reading of whatever has arrived, so that nothing is still on its way when the answer goes out.
         documents.queue.async {
             DispatchQueue.main.async {
-                call.resolve(self.json(self.documents.arrivals.take()))
+                let (batch, dropped) = self.documents.arrivals.take(name: \.name)
+                self.documents.queue.async { dropped.forEach { self.documents.store.release($0.ref) } }
+                call.resolve(self.json(batch))
             }
         }
     }

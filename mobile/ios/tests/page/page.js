@@ -71,6 +71,33 @@ const actions = {
     if (!documents.length && !failed.length) log('pick cancelled');
     await arrived('picked', { documents, failed });
   },
+  // Large files will be read in parts: the parts first, and the whole file only when asked, so that the memory of each
+  // can be told apart.
+  'pick parts': async () => {
+    const { documents } = await native.pick({ multiple: false });
+    const doc = documents[0];
+    state.parts = { doc, pieces: [] };
+    const piece = 64 * 1024;
+    for (const [where, from] of [['start', 0], ['middle', Math.floor(doc.size / 2)], ['end', doc.size - piece]]) {
+      const started = performance.now();
+      const response = await fetch(doc.url, { headers: { Range: `bytes=${from}-${from + piece - 1}` } });
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      state.parts.pieces.push({ from, bytes });
+      log(`part at=${where} status=${response.status} bytes=${bytes.length} ms=${Math.round(performance.now() - started)}`);
+    }
+    log(`parts read size=${doc.size}`);
+  },
+  whole: async () => {
+    const { doc, pieces } = state.parts;
+    const blob = await (await fetch(doc.url)).blob();
+    let equal = blob.size === doc.size;
+    for (const { from, bytes } of pieces) {
+      const same = new Uint8Array(await blob.slice(from, from + bytes.length).arrayBuffer());
+      equal = equal && same.length === bytes.length && same.every((byte, i) => byte === bytes[i]);
+    }
+    log(`whole size=${blob.size} equal=${equal}`);
+    await native.release({ ref: doc.ref });
+  },
   'pick several': async () => {
     await arrived('picked', await native.pick({ multiple: true }));
   },

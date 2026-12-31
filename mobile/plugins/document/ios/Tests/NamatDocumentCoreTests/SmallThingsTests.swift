@@ -48,17 +48,41 @@ final class SmallThingsTests: FolderTestCase {
         XCTAssertNil(arrivals.add(.init(documents: ["a"]), listening: false))
         XCTAssertNil(arrivals.add(.init(failed: ["x"]), listening: false))
         XCTAssertEqual(arrivals.add(.init(documents: ["b"]), listening: true)?.documents, ["b"])
-        let first = arrivals.take()
+        let first = arrivals.take { $0 }.batch
         XCTAssertEqual(first.documents, ["a"], "b went out as an event")
         XCTAssertEqual(first.failed, ["x"])
-        XCTAssertTrue(arrivals.take().isEmpty)
+        XCTAssertTrue(arrivals.take { $0 }.batch.isEmpty)
         arrivals.pageStarted()
-        XCTAssertEqual(arrivals.take().documents, ["a", "b"])
         arrivals.received { $0 == "a" }
-        arrivals.pageStarted()
-        let again = arrivals.take()
+        let again = arrivals.take { $0 }.batch
         XCTAssertEqual(again.documents, ["b"])
         XCTAssertEqual(again.failed, [], "a failure is told once")
+    }
+
+    func testADocumentThatKeepsEndingThePageIsGivenTwiceAndThenNamedAsFailed() {
+        var arrivals = Arrivals<String>()
+        _ = arrivals.add(.init(documents: ["huge"]), listening: false)
+        XCTAssertEqual(arrivals.take { $0 }.batch.documents, ["huge"])
+        arrivals.pageStarted()
+        XCTAssertEqual(arrivals.take { $0 }.batch.documents, ["huge"])
+        arrivals.pageStarted()
+        let third = arrivals.take { $0 }
+        XCTAssertEqual(third.batch.documents, [])
+        XCTAssertEqual(third.batch.failed, ["huge"])
+        XCTAssertEqual(third.dropped, ["huge"])
+        arrivals.pageStarted()
+        XCTAssertTrue(arrivals.take { $0 }.batch.isEmpty)
+    }
+
+    func testTheRangeHeader() {
+        XCTAssertEqual(ByteRange.of(nil, size: 10), .whole)
+        XCTAssertEqual(ByteRange.of("bytes=0-3", size: 10), .part(ByteRange(first: 0, last: 3)))
+        XCTAssertEqual(ByteRange.of("bytes=4-", size: 10), .part(ByteRange(first: 4, last: 9)))
+        XCTAssertEqual(ByteRange.of("bytes=8-100", size: 10), .part(ByteRange(first: 8, last: 9)))
+        XCTAssertEqual(ByteRange.of("bytes=-3", size: 10), .part(ByteRange(first: 7, last: 9)))
+        XCTAssertEqual(ByteRange.of("bytes=10-12", size: 10), .outside)
+        XCTAssertEqual(ByteRange.of("bytes=5-2", size: 10), .whole)
+        XCTAssertEqual(ByteRange.of("bytes=0-1,4-5", size: 10), .whole)
     }
 
     func testTheAppsFoldersAreLeftOutOfTheBackupAndStartEmpty() throws {

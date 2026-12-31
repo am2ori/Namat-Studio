@@ -30,8 +30,8 @@ private final class DocumentAssetHandler: WebViewAssetHandler {
         guard let url = task.request.url, url.path.hasPrefix(DocumentURL.prefix) else {
             return super.webView(webView, start: task)
         }
-        DocumentServer.shared.serve(task, url: url, file: DocumentURL.file(path: url.path,
-                                                                          root: NamatDocuments.shared.files.root))
+        DocumentServer.shared.serve(task, url: url, range: task.request.value(forHTTPHeaderField: "Range"),
+                                    file: DocumentURL.file(path: url.path, root: NamatDocuments.shared.files.root))
     }
 
     override func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {
@@ -50,7 +50,7 @@ private final class DocumentServer {
         running.remove(ObjectIdentifier(task)) != nil
     }
 
-    func serve(_ task: WKURLSchemeTask, url: URL, file: URL?) {
+    func serve(_ task: WKURLSchemeTask, url: URL, range: String?, file: URL?) {
         let id = ObjectIdentifier(task)
         running.insert(id)
         DispatchQueue.global(qos: .userInitiated).async {
@@ -67,14 +67,35 @@ private final class DocumentServer {
                 let handle = try FileHandle(forReadingFrom: file)
                 defer { try? handle.close() }
                 let size = try AppFiles.size(of: file)
-                let type = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-                let headers = ["Content-Type": type, "Content-Length": String(size), "Cache-Control": "no-store",
-                               "X-Content-Type-Options": "nosniff"]
-                guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                var headers = ["Content-Type": UTType(filenameExtension: file.pathExtension)?.preferredMIMEType
+                                   ?? "application/octet-stream",
+                               "Accept-Ranges": "bytes", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"]
+                var status = 200
+                var left = size
+                var start = 0
+                switch ByteRange.of(range, size: size) {
+                case .whole:
+                    break
+                case .part(let part):
+                    status = 206
+                    start = part.first
+                    left = part.count
+                    headers["Content-Range"] = "bytes \(part.first)-\(part.last)/\(size)"
+                case .outside:
+                    status = 416
+                    left = 0
+                    headers["Content-Range"] = "bytes */\(size)"
+                }
+                headers["Content-Length"] = String(left)
+                guard let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1",
                                                      headerFields: headers) else { throw URLError(.unknown) }
                 guard tell({ task.didReceive(response) }) else { return }
-                while let piece = try autoreleasepool(invoking: { try handle.read(upToCount: 1 << 20) }),
-                      !piece.isEmpty {
+                try handle.seek(toOffset: UInt64(start))
+                while left > 0 {
+                    let most = min(left, 1 << 20)
+                    guard let piece = try autoreleasepool(invoking: { try handle.read(upToCount: most) }),
+                          !piece.isEmpty else { throw URLError(.cannotDecodeContentData) }
+                    left -= piece.count
                     guard tell({ task.didReceive(piece) }) else { return }
                 }
                 _ = tell {

@@ -104,6 +104,11 @@ class NamatTestCase: XCTestCase {
     /// From wherever the picker starts to the folder of the other app, then the file.
     func pickFromOwner(_ name: String) {
         press("pick")
+        pickTheFile(name)
+    }
+
+    /// In the picker that is open.
+    func pickTheFile(_ name: String) {
         let stem = (name as NSString).deletingPathExtension
         let file = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH %@ OR label BEGINSWITH %@", stem, stem)).firstMatch
         browseToOwner(until: file, opening: true)
