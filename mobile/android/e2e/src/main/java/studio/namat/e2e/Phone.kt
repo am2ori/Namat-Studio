@@ -140,6 +140,8 @@ class Phone {
                 false
             }
         }
+        // The heading changes before the list does: a tap then would choose from the place just left.
+        device.waitForIdle()
         // A tap while the list still moves does nothing: tap again until the picker is gone.
         until("the picker closes with $name") {
             tap(pickerWindow().text(name), "$name in $place")
