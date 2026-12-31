@@ -151,17 +151,14 @@ class DocumentsTest {
         phone.send("view", "slow.pdf", lasting = true)
         phone.assertSees("slow.pdf")
         save()
-        phone.until("the save is half done") {
-            val now = phone.ofSender("slow.pdf")
-            now.size in 1 until phone.sample.size
-        }
+        phone.until("the save is half done") { phone.ofSender("slow.pdf").size in 1..100 }
 
         phone.shell("am force-stop $APP")
         // the write it is stuck in has to come back before the system can finish ending it
         phone.until("the app's process is gone") { phone.processOf(APP).isEmpty() }
         phone.start()
 
-        phone.until("the original is back") { phone.ofSender("slow.pdf").contentEquals(phone.sample) }
+        phone.until("the original is back") { phone.ofSender("slow.pdf").contentEquals(phone.longSample) }
     }
 
     @Test

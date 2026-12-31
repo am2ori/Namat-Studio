@@ -17,7 +17,7 @@ android {
         targetCompatibility JavaVersion.VERSION_21
     }
     sourceSets {
-        main.assets.srcDirs += '../../../tests/fixtures'
+        main.assets.srcDirs += ['../../../tests/fixtures', '../testsender/src/main/assets']
     }
 }
 

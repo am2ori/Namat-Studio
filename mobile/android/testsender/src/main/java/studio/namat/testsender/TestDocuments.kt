@@ -3,19 +3,13 @@ package studio.namat.testsender
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.os.CancellationSignal
-import android.os.Handler
-import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
-import android.os.ProxyFileDescriptorCallback
-import android.os.storage.StorageManager
 import android.provider.DocumentsContract.Document
 import android.provider.DocumentsContract.Root
 import android.provider.DocumentsProvider
-import android.system.ErrnoException
-import android.system.OsConstants
 import java.io.File
 import java.io.FileNotFoundException
-import java.io.RandomAccessFile
+import kotlin.concurrent.thread
 
 /**
  * Documents with a fault each, named after it:
@@ -23,7 +17,7 @@ import java.io.RandomAccessFile
  * - `readonly.pdf`: says it cannot be written.
  * - `refusing.pdf`: says it can, and refuses when somebody tries.
  * - `once.pdf`: can be read once; after that the permission is gone.
- * - `slow.pdf`: the first write stops after a few bytes for a while, then fails.
+ * - `slow.pdf`: a longer document whose first write stops after a few bytes.
  *
  * Their content is kept in this app's external folder, where the test reads it.
  */
@@ -38,7 +32,9 @@ class TestDocuments : DocumentsProvider() {
         val folder = context!!.getExternalFilesDir(null)!!
         val file = File(folder, id)
         if (!file.exists()) {
-            context!!.assets.open("multi-page.pdf").use { source -> file.outputStream().use { source.copyTo(it) } }
+            // the slow one has to be more than a pipe holds
+            val content = if (id == "slow.pdf") "long.pdf" else "multi-page.pdf"
+            context!!.assets.open(content).use { source -> file.outputStream().use { source.copyTo(it) } }
         }
         return file
     }
@@ -87,29 +83,21 @@ class TestDocuments : DocumentsProvider() {
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.parseMode(mode))
     }
 
-    /** A file whose first write keeps the first bytes and then does not come back for a long time. */
+    /**
+     * A first write that keeps the first bytes and then takes no more for a long time: the writer waits, as it would
+     * with a provider whose cloud is slow. Writers of more than a pipe holds (64 KB) stop inside their write.
+     */
     private fun stalling(file: File): ParcelFileDescriptor {
-        val content = RandomAccessFile(file, "rw")
-        content.setLength(0)
-        val thread = HandlerThread("stalling").apply { start() }
-        val callback = object : ProxyFileDescriptorCallback() {
-            override fun onGetSize(): Long = content.length()
-
-            override fun onWrite(offset: Long, size: Int, data: ByteArray): Int {
-                content.seek(offset)
-                content.write(data, 0, minOf(size, 100))
-                content.fd.sync()
-                Thread.sleep(15_000)
-                throw ErrnoException("write", OsConstants.EIO)
-            }
-
-            override fun onRelease() {
-                content.close()
-                thread.quitSafely()
+        val (read, write) = ParcelFileDescriptor.createPipe()
+        thread {
+            ParcelFileDescriptor.AutoCloseInputStream(read).use { incoming ->
+                val first = ByteArray(100)
+                val got = incoming.read(first)
+                if (got > 0) file.writeBytes(first.copyOf(got))
+                Thread.sleep(120_000)
             }
         }
-        return context!!.getSystemService(StorageManager::class.java)
-            .openProxyFileDescriptor(ParcelFileDescriptor.MODE_WRITE_ONLY, callback, Handler(thread.looper))
+        return write
     }
 
     companion object {

@@ -38,6 +38,9 @@ class Phone {
         shell("cp ${tree.absolutePath} $EVIDENCE/$name.xml")
     }
 
+    /** The content of the test sender's `slow.pdf`. */
+    val longSample: ByteArray by lazy { context.assets.open("long.pdf").use { it.readBytes() } }
+
     fun webViewVersion(): Int =
         WebView.getCurrentWebViewPackage()!!.versionName!!.substringBefore('.').toInt()
 
