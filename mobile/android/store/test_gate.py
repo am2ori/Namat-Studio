@@ -112,6 +112,13 @@ class GateTest(unittest.TestCase):
         self.one(pages(lambda _: (200, 'The home page')), 'titled “The home page”')
         self.one(pages(there, {'base/assets/public/assets/index-1.js': b''}), 'does not lead')
 
+    def test_the_trial_key_signs_no_release(self):
+        def signed(block):
+            return gate.check_signer(['META-INF/UPLOAD.RSA'], {'META-INF/UPLOAD.RSA': block}.__getitem__)
+
+        self.assertEqual(signed(b'CN=Somebody'), [])
+        self.one(signed(b'..Namat PDF trial builds - not for any store..'), 'trial builds')
+
     def test_a_text_in_one_language(self):
         both = ''.join(f'  resource 0x7f string/{n}\n      () "a"\n      (ar) "b"\n' for n in gate.OWN_STRINGS)
         self.assertEqual(gate.check_strings(both), [])
