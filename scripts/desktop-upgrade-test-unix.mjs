@@ -24,12 +24,11 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
-  writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { RELEASES, versionToUpdate } from './published-release.mjs';
+import { publishedFile, versionToUpdate } from './published-release.mjs';
 
 const VERSION = /^\d+\.\d+\.\d+$/;
 const MAC = process.platform === 'darwin';
@@ -76,19 +75,15 @@ const workerFiles = () =>
       .filter((file) => /service.?worker/i.test(file))
   );
 
-/** A local build as it is; a published version is downloaded from its (public) release. */
+/** A local build as it is, or the one of a published version. */
 async function appFor(version, name) {
   if (existsSync(version)) return resolve(version);
   if (!VERSION.test(version)) fail(`"${version}" is neither a file nor a version`);
-  const file = MAC ? 'Namat.Studio_universal.app.tar.gz' : `Namat.Studio_${version}_amd64.AppImage`;
-  const res = await fetch(`${RELEASES}/download/v${version}/${file}`);
-  if (!res.ok) fail(`${file} of ${version} answered ${res.status}`);
+  const file = await publishedFile(version);
+  if (!MAC) return file;
   const folder = join(work, name);
   mkdirSync(folder);
-  const download = join(folder, file);
-  writeFileSync(download, Buffer.from(await res.arrayBuffer()));
-  if (!MAC) return download;
-  run('tar', ['-xzf', download, '-C', folder]);
+  run('tar', ['-xzf', file, '-C', folder]);
   return join(folder, 'Namat Studio.app');
 }
 

@@ -49,3 +49,11 @@ gh attestation verify <file> --repo am2ori/Namat-Studio   # only for releases bu
 - **In-app updates:** with the variable `TAURI_UPDATER_PUBKEY` and the secrets `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, `scripts/tauri-updater-config.mjs` turns the updater on, the installers get `.sig` files and `latest.json` is attached to the release. Steps for the owner: [`desktop-signing-updates.md`](desktop-signing-updates.md).
 - **macOS signing:** the Apple secrets (`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`) sign and notarize the macOS build.
 - **Windows Authenticode is not set up**: secrets alone do not sign it; it needs a `signCommand` for the chosen signing service (see the same guide).
+
+## Download counts
+
+GitHub counts every download of a release file and does not say by whom. The update tests therefore keep the files they
+install (`.github/actions/published-files`), and the Release workflow puts them aside for the tests that follow. What our
+own machines still add to a release: one of every file, when the draft is checked, and two of `x64-setup.exe`, when the
+button in the app is tried after publishing. A copy that nobody used for a week is gone and is downloaded once more. An
+update with the button in the app is a download too, so the numbers are not a number of people.
