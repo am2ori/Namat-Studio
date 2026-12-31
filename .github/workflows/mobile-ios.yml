@@ -40,16 +40,6 @@ jobs:
           node-version: 24
           cache: npm
 
-      # A short run: the simulators start while the app is built, instead of being waited for afterwards.
-      - name: Start the simulators meanwhile
-        if: env.NAMAT_ONLY != ''
-        run: |
-          phone=$(mobile/ios/scripts/simulator.sh namat-phone "iPhone 17 Pro Max" 27)
-          tablet=$(mobile/ios/scripts/simulator.sh namat-tablet "iPad Pro 11-inch (M4)" 27)
-          echo "NAMAT_PHONE=$phone" >> "$GITHUB_ENV"
-          echo "NAMAT_TABLET=$tablet" >> "$GITHUB_ENV"
-          nohup sh -c "xcrun simctl bootstatus $phone -b; xcrun simctl bootstatus $tablet -b" > "$RUNNER_TEMP/boot.log" 2>&1 &
-
       - name: Page of the apps and the native project
         run: |
           set -euo pipefail
@@ -144,8 +134,8 @@ jobs:
           brew install --quiet xcodegen
           (cd mobile/ios/tests && xcodegen generate)
           status=0
-          NAMAT_UDID="$NAMAT_PHONE" mobile/ios/tests/run-ui.sh "iPhone 17 Pro Max" 27 "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out/iphone" || status=1
-          NAMAT_UDID="$NAMAT_TABLET" mobile/ios/tests/run-ui.sh "iPad Pro 11-inch (M4)" 27 "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out/ipad" || status=1
+          mobile/ios/tests/run-ui.sh "iPhone 17 Pro Max" 27 "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out/iphone" || status=1
+          mobile/ios/tests/run-ui.sh "iPad Pro 11-inch (M4)" 27 "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out/ipad" || status=1
           exit $status
 
       - uses: actions/upload-artifact@v4
