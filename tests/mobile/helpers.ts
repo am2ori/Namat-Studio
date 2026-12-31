@@ -26,7 +26,7 @@ export const test = base.extend<{ errors: string[] }, { samples: Record<Lang, Bu
 });
 export { expect };
 
-type File = { name: string; bytes: Buffer; canOverwrite?: boolean };
+type File = { name: string; bytes: Buffer; canOverwrite?: boolean; again?: boolean };
 type Phone = Awaited<ReturnType<typeof installNative>>;
 const phones = new WeakMap<Page, Phone>();
 /** The stand-in "phone" behind a started page. */

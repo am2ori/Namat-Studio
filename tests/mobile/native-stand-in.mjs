@@ -51,6 +51,12 @@ export async function installNative(page) {
     changeElsewhere(bytes) {
       documents.values().next().value.bytes = bytes;
     },
+    /** Copies can no longer be read. */
+    gone: false,
+    /** How copies were read: whole, or in parts. */
+    reads: { whole: 0, parts: 0, bytes: 0 },
+    /** Copies the page still holds. */
+    held: () => copies.size,
     /** A document sent to the app while it runs. */
     async send(files, failed = []) {
       const arrived = { documents: files.map((f) => handOver(keep(f))), failed };
@@ -58,7 +64,10 @@ export async function installNative(page) {
     },
   };
 
-  const keep = ({ name, bytes, canOverwrite = true }) => {
+  const keep = ({ name, bytes, canOverwrite = true, again = false }) => {
+    // `again`: the document that was chosen before, not another one of the same name.
+    const before = again && [...documents].find(([, document]) => document.name === name);
+    if (before) return before[0];
     const ref = `ref:${++count}:${name}`;
     documents.set(ref, { name, bytes, canOverwrite });
     return ref;
@@ -148,12 +157,25 @@ export async function installNative(page) {
     openExternal: ({ url }) => void phone.opened.push(url),
   };
 
-  await page.route('**/__native/*', (route) =>
-    route.fulfill({
-      body: copies.get(route.request().url().split('/').pop()) ?? Buffer.alloc(0),
+  await page.route('**/__native/*', (route) => {
+    const body = copies.get(route.request().url().split('/').pop());
+    // A copy that is gone, or a phone that says it has lost it.
+    if (!body || phone.gone) return route.fulfill({ status: 404, body: '' });
+    const range = /bytes=(\d+)-(\d+)/.exec(route.request().headers().range ?? '');
+    if (!range) {
+      phone.reads.whole += 1;
+      return route.fulfill({ body, contentType: 'application/octet-stream' });
+    }
+    const [from, to] = [Number(range[1]), Math.min(Number(range[2]) + 1, body.length)];
+    phone.reads.parts += 1;
+    phone.reads.bytes += to - from;
+    return route.fulfill({
+      status: 206,
+      headers: { 'content-range': `bytes ${from}-${to - 1}/${body.length}` },
+      body: body.subarray(from, to),
       contentType: 'application/octet-stream',
-    })
-  );
+    });
+  });
   await page.exposeFunction('__phone', async (method, options) => {
     await phone.holds[method];
     const fault = phone.faults[method];

@@ -1,3 +1,5 @@
+import type { PdfContent } from './pdfContent';
+import { isNativeContent } from './nativeCopy';
 import * as pdfjsLib from 'pdfjs-dist';
 // PDF.js worker with one correction for Arabic, written by scripts/sync-pdfjs-assets.mjs on install and before a build
 import pdfjsWorkerUrl from '../generated/pdf.worker.min.mjs?url';
@@ -106,13 +108,25 @@ function releaseRenderSlot(): void {
  * (`loadSystemFont` asserts `!this.disableFontFace`), so `useSystemFonts` is set to `!disableFontFace`.
  */
 export async function loadPdfJsDocument(
-  pdfBytes: Uint8Array,
+  content: PdfContent,
   disableFontFace = false,
   password?: string
 ): Promise<pdfjsLib.PDFDocumentProxy> {
-  const copy = new Uint8Array(pdfBytes);
+  let source: Parameters<typeof pdfjsLib.getDocument>[0] & object;
+  if (__MOBILE__ && isNativeContent(content)) {
+    const { rangeTransport, PART } = await import('./rangeTransport');
+    // Only the parts that are asked for, never the whole file in the background.
+    source = {
+      range: rangeTransport(content),
+      rangeChunkSize: PART,
+      disableAutoFetch: true,
+      disableStream: true,
+    };
+  } else {
+    source = { data: new Uint8Array(content as Uint8Array) };
+  }
   const loadingTask = pdfjsLib.getDocument({
-    data: copy,
+    ...source,
     password: password || undefined,
     cMapUrl: '/pdfjs/cmaps/',
     cMapPacked: true,

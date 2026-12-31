@@ -12,6 +12,7 @@ import {
   rotateFormFieldsForPage,
 } from '../services/pdfEngine';
 import { showToast } from '../state/uiStore';
+import { readContent } from '../services/pdfContent';
 import type { DocumentSession } from './useDocumentSession';
 
 type Edits = Pick<DocSnapshot, 'annotations' | 'formFields'>;
@@ -52,7 +53,7 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
   ): Promise<void> =>
     enqueueForActiveDoc(async (doc) => {
       try {
-        const next = await work(doc, await loadPdfWriter());
+        const next = await work({ ...doc, pdfBytes: await readContent(doc.pdfBytes) }, await loadPdfWriter());
         if (!next) return;
         let before: DocSnapshot | null = null;
         const shown = await replaceActiveDocument(next.bytes, (edits) => {

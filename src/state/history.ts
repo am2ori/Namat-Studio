@@ -54,7 +54,8 @@ function totalBytes<S>(entries: S[], onScreen: S, bytesOf?: (state: S) => PdfCon
   let total = 0;
   for (const entry of entries) {
     const bytes = bytesOf(entry);
-    if (bytes && !seen.has(version(bytes))) {
+    // A copy that the native side keeps takes nothing from the page.
+    if (bytes && !('url' in bytes) && !seen.has(version(bytes))) {
       seen.add(version(bytes));
       total += bytes.byteLength;
     }

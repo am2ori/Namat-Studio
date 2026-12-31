@@ -32,6 +32,10 @@ npm run check:mobile-page   # after build:mobile: no file input and none of the 
   changed pages are not saved. Such an entry stays when its file cannot be reached just now.
   Its unsaved marks then have no content to stand on, so the draft mirror must send the bytes of **every** document with
   unsaved edits, also where the entry keeps none (`MirroredEntry.bytes` is the content on the screen).
+- A document is read from the app's own copy in parts (`services/nativeCopy.ts`, `rangeTransport.ts`); the whole is read
+  only to change pages, save, share, print or export, and when the file holds edits of this app. A copy is released when
+  no tab, undo step or saved state stands on it. Over 20 MB the text of the pages is read only when search or "copy text"
+  asks for it, because reading it also reads the pictures of a scan.
 - Recent files are kept as blobs in Chromium only (`keepsBlobs`): in WebKit a kept blob can become unreadable. To be
   lifted per engine after writing 50 and 300 MB, restarting and reading back.
 - Pictures are drawn anew before use (`services/cleanPicture.ts`, also on the desktop).

@@ -21,6 +21,8 @@ import { LazyThumbFrame } from '../components/LazyThumbFrame';
 import type { DocumentSession } from '../hooks/useDocumentSession';
 import type { usePageOperations } from '../hooks/usePageOperations';
 import type { useAnnotationActions } from '../hooks/useAnnotationActions';
+import { isNativeContent } from '../services/nativeCopy';
+import { readContent } from '../services/pdfContent';
 import { canRedo, canUndo } from '../state/history';
 import { getPlatform } from '../platform';
 import { showToast } from '../state/uiStore';
@@ -125,7 +127,11 @@ export function PagesScreen({
       const picked = await getPlatform().openFiles({ several: true });
       // Without a picker of its own (only the development server) the field beside the button is used.
       if (picked === 'unsupported' || picked.length === 0) return;
-      await pageOps.handleMergeFiles(picked.map((f) => new File([f.bytes], f.name)));
+      const files = await Promise.all(
+        picked.map(async (f) => new File([(await readContent(f.bytes)) as BlobPart], f.name))
+      );
+      picked.forEach((f) => isNativeContent(f.bytes) && void f.bytes.release());
+      await pageOps.handleMergeFiles(files);
     } catch (err) {
       console.error('Open dialog error:', err);
       showToast(t.openFailed, 'problem');
