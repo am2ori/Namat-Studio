@@ -7,7 +7,8 @@
  * What goes in it: snapshots of the state *before* a change (annotations, form fields, and the PDF
  * bytes when a page operation replaced them). Snapshots share references with the live state (they are
  * never copied), so an annotation-only entry costs a few pointers and a page operation costs only the
- * previous bytes array. A byte budget keeps long sessions on big files from piling up old PDFs.
+ * previous bytes array. A byte budget keeps long sessions on big files from piling up old PDFs. The document on the
+ * screen does not count: it is in memory anyway, and a file larger than the budget would have no undo at all.
  */
 
 export interface History<S> {
@@ -23,7 +24,7 @@ export interface History<S> {
 export interface HistoryLimits<S> {
   /** Most entries kept (oldest dropped first). */
   maxEntries: number;
-  /** Largest total size of the distinct PDF byte arrays the history may hold. */
+  /** Largest total size of the distinct PDF byte arrays the history may hold besides the document on the screen. */
   maxBytes: number;
   /** Bytes a snapshot holds on to (null when it holds none of its own). */
   bytesOf?: (state: S) => Uint8Array | null;
@@ -44,9 +45,9 @@ export function emptyHistory<S>(): History<S> {
 export const canUndo = (h: History<unknown>): boolean => h.past.length > 0;
 export const canRedo = (h: History<unknown>): boolean => h.future.length > 0;
 
-function totalBytes<S>(entries: S[], bytesOf?: (state: S) => Uint8Array | null): number {
+function totalBytes<S>(entries: S[], onScreen: S, bytesOf?: (state: S) => Uint8Array | null): number {
   if (!bytesOf) return 0;
-  const seen = new Set<Uint8Array>();
+  const seen = new Set<Uint8Array | null>([bytesOf(onScreen)]);
   let total = 0;
   for (const entry of entries) {
     const bytes = bytesOf(entry);
@@ -58,13 +59,16 @@ function totalBytes<S>(entries: S[], bytesOf?: (state: S) => Uint8Array | null):
   return total;
 }
 
-/** Drops the oldest entries until the history fits the limits. */
+/** Drops the oldest entries until the history fits the limits. The newest is the document as it is on the screen now. */
 function trim<S>(h: History<S>, limits: Partial<HistoryLimits<S>>): History<S> {
   const maxEntries = limits.maxEntries ?? DEFAULT_HISTORY_LIMITS.maxEntries;
   const maxBytes = limits.maxBytes ?? DEFAULT_HISTORY_LIMITS.maxBytes;
   let past = h.past;
   if (past.length > maxEntries) past = past.slice(past.length - maxEntries);
-  while (past.length > 0 && totalBytes([...past, ...h.future], limits.bytesOf) > maxBytes) {
+  while (
+    past.length > 1 &&
+    totalBytes([...past, ...h.future], past[past.length - 1], limits.bytesOf) > maxBytes
+  ) {
     past = past.slice(1);
   }
   const future = h.future.length > maxEntries ? h.future.slice(h.future.length - maxEntries) : h.future;
