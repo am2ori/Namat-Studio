@@ -66,33 +66,33 @@ class Phone {
     }
 
     /**
-     * The test photo as the screen shows it: it is red over blue and twice as high as wide only when it was turned as
-     * its own notes say. Null while the two colours are not both there.
+     * The test photo (made by make-photo.py) as the screen shows it: it is magenta over lime and twice as high as wide
+     * only when it was turned as its own notes say. Null while the two colours are not both there.
      */
     fun photoIsUpright(): Boolean? {
-        val (red, blue) = photoColours() ?: return null
-        if (!red.found || !blue.found) return null
-        val width = maxOf(red.right, blue.right) - minOf(red.left, blue.left)
-        val height = maxOf(red.bottom, blue.bottom) - minOf(red.top, blue.top)
-        return red.bottom <= blue.top + 12 && height > width * 3 / 2
+        val (magenta, lime) = photoColours() ?: return null
+        if (!magenta.found || !lime.found) return null
+        val width = maxOf(magenta.right, lime.right) - minOf(magenta.left, lime.left)
+        val height = maxOf(magenta.bottom, lime.bottom) - minOf(magenta.top, lime.top)
+        return magenta.bottom <= lime.top + 12 && height > width * 3 / 2
     }
 
     /** Where the two colours of the test photo are on the screen. */
     private fun photoColours(): Pair<Spot, Spot>? {
         val screen = instrumentation.uiAutomation.takeScreenshot() ?: return null
-        val red = Spot()
-        val blue = Spot()
+        val magenta = Spot()
+        val lime = Spot()
         for (y in 0 until screen.height step 3) {
             for (x in 0 until screen.width step 3) {
                 val pixel = screen.getPixel(x, y)
                 val (r, g, b) = Triple(Color.red(pixel), Color.green(pixel), Color.blue(pixel))
-                // narrow enough that no colour of the interface counts
-                if (r > 180 && g < 50 && b < 45) red.add(x, y)
-                if (r < 50 && g < 80 && b > 180) blue.add(x, y)
+                // two colours the interface has nowhere, not among the tools' colours either
+                if (r > 180 && g < 60 && b > 180) magenta.add(x, y)
+                if (r in 100..200 && g > 190 && b < 60) lime.add(x, y)
             }
         }
         screen.recycle()
-        return red to blue
+        return magenta to lime
     }
 
     /**
