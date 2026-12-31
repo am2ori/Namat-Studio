@@ -106,7 +106,17 @@ class Phone {
         val photo = By.descStartsWith("Photo taken")
         until("a picker for pictures is open") { device.hasObject(photo) || device.hasObject(pickerWindow()) }
         if (device.hasObject(pickerWindow())) {
-            choose(name, "Recent")
+            // a list read a moment too early stays as it was: then the picker is closed and opened once more
+            if (!openPlace(name, "Recent")) {
+                // "back" may first return to the place shown before
+                until("the picker is closed") {
+                    device.pressBack()
+                    device.wait(Until.gone(pickerWindow()), 3_000)
+                }
+                press(Words.PICTURE)
+                openPlace(name, "Recent")
+            }
+            pickShown(name, "Recent")
         } else {
             tap(photo, "the photo in the system's picker")
         }
@@ -212,6 +222,13 @@ class Phone {
         }
         val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
         context.contentResolver.update(uri, done, null, null)
+        // the picker reads the media store once when it opens: the photo has to be there in full before that
+        until("the media store knows the photo, its kind and its size") {
+            val columns = arrayOf(MediaStore.Images.Media.MIME_TYPE, MediaStore.Images.Media.SIZE)
+            context.contentResolver.query(uri, columns, null, null, null)!!.use {
+                it.moveToFirst() && !it.isNull(0) && it.getLong(1) > 0
+            }
+        }
     }
 
     /** A document of the test sender, as it is on disk. */
@@ -341,11 +358,10 @@ class Phone {
         if (waitLabel(containing(Words.PAGE_CHIP)) == null) fail("no page counter for $name:\n${describe()}")
     }
 
-    /** The "More" sheet stays open after this one of its rows, so it is closed as a person would, with "back". */
+    /** The "More" sheet closes by itself after this one of its rows. */
     fun turnThePage() {
         press(Words.MORE)
         press(Words.TURN_PAGE)
-        device.pressBack() // the sheet stays open after turning, and hides what is behind it from being read
         assertGone(Words.TURN_PAGE, "the sheet")
         assertSees(Words.UNSAVED)
     }
@@ -415,6 +431,12 @@ class Phone {
      * come from another provider.
      */
     fun choose(name: String, place: String = "Downloads") {
+        openPlace(name, place)
+        pickShown(name, place)
+    }
+
+    /** Goes to a place of the picker's menu. True when `name` is listed there. */
+    private fun openPlace(name: String, place: String): Boolean {
         // Where the screen is wide enough the menu shows all the time and there is nothing to open.
         val drawer = device.wait(Until.hasObject(By.desc("Show roots")), 5_000)
         if (drawer) tap(By.desc("Show roots"), "the picker's menu")
@@ -442,6 +464,10 @@ class Phone {
         if (!device.wait(Until.hasObject(pickerWindow().text(name)), 5_000)) {
             device.findObject(pickerWindow().desc("List view"))?.click()
         }
+        return device.wait(Until.hasObject(pickerWindow().text(name)), 5_000)
+    }
+
+    private fun pickShown(name: String, place: String) {
         // A tap while the list still moves does nothing: tap again until the picker is gone.
         until("the picker closes with $name") {
             tap(pickerWindow().text(name), "$name in $place")
