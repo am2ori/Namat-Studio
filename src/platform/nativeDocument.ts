@@ -41,13 +41,21 @@ export interface NativeDraft {
 /**
  * Codes of rejected promises:
  * `NO_SPACE` storage is full; `NO_ACCESS` the system refuses the file; `UNREADABLE` it cannot be read (offline cloud
- * file, broken transfer); `UNKNOWN_STAGE` there is no such stage; `NO_PRINTER` this device cannot print;
+ * file, broken transfer); `UNKNOWN_STAGE` there is no such stage; `NO_CONTENT` (keepDraft without `stage`) the draft
+ * has no content yet; `NO_PRINTER` this device cannot print;
  * `UNCONFIRMED` (saving) the app that keeps the document took everything but has not confirmed it in 90 s: it may still
  * arrive, so this is no failure and nothing is written again, and the document stays unsaved; `FAILED` everything else,
  * with the reason in the message.
  */
 export type NativeDocumentErrorCode =
-  'NO_SPACE' | 'NO_ACCESS' | 'UNREADABLE' | 'UNKNOWN_STAGE' | 'NO_PRINTER' | 'UNCONFIRMED' | 'FAILED';
+  | 'NO_SPACE'
+  | 'NO_ACCESS'
+  | 'UNREADABLE'
+  | 'UNKNOWN_STAGE'
+  | 'NO_CONTENT'
+  | 'NO_PRINTER'
+  | 'UNCONFIRMED'
+  | 'FAILED';
 
 export interface NativeDocumentPlugin {
   /**
@@ -123,9 +131,10 @@ export interface NativeDocumentPlugin {
   print(options: { stage: string; jobName: string }): Promise<{ status: 'printed' | 'cancelled' }>;
 
   /**
-   * Replaces the draft of this id. Without `stage` only `meta` is replaced and the content stays; that is a fault when
-   * there is no content yet. Left out of the device's backup. Nothing is ever dropped to make room: rejected with
-   * `NO_SPACE` when all drafts together would take more than 500 MB, or leave less than 200 MB free on the device.
+   * Replaces the draft of this id. Without `stage` only `meta` is replaced and the content stays; rejected with
+   * `NO_CONTENT` when there is none yet. Left out of the device's backup. Nothing is ever dropped to make room:
+   * rejected with `NO_SPACE` when all drafts together would take more than 500 MB, or leave less than 200 MB free on
+   * the device.
    */
   keepDraft(options: { stage?: string; id: string; meta: string }): Promise<void>;
   drafts(): Promise<{ drafts: NativeDraft[] }>;
