@@ -31,7 +31,7 @@ jobs:
   build:
     name: With Xcode 27, unit tests, build, archive
     runs-on: xcode-27
-    timeout-minutes: 120
+    timeout-minutes: 90
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v4
@@ -129,6 +129,8 @@ jobs:
       # A short run does everything on the one machine it got: Xcode 27 machines are not always to be had.
       - name: Use it here (short run only)
         if: ${{ !cancelled() && env.NAMAT_ONLY != '' }}
+        # Below the job's limit, so that what follows still runs and the pictures are kept.
+        timeout-minutes: 55
         run: |
           set -uo pipefail
           brew install --quiet xcodegen
@@ -164,7 +166,7 @@ jobs:
     # Also after a fault in a later step of the build, as long as there is an app. A short run has done it already.
     if: ${{ !cancelled() && !contains(github.event.head_commit.message, '[probe]') }}
     runs-on: xcode-27
-    timeout-minutes: 150
+    timeout-minutes: 100
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
     strategy:
       fail-fast: false
@@ -187,6 +189,7 @@ jobs:
           cd mobile/ios/tests && xcodegen generate
 
       - name: Use it
+        timeout-minutes: 80
         run: mobile/ios/tests/run-ui.sh "${{ matrix.device }}" 27 "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out"
 
       - name: Result
@@ -210,7 +213,7 @@ jobs:
     if: ${{ !cancelled() && !contains(github.event.head_commit.message, '[probe]') }}
     # Xcode 27 offers no iOS 17 simulator. Here the app that Xcode 27 built runs on one of Xcode 16.
     runs-on: macos-15
-    timeout-minutes: 150
+    timeout-minutes: 100
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v4
@@ -231,6 +234,7 @@ jobs:
           cd mobile/ios/tests && xcodegen generate
 
       - name: Use it
+        timeout-minutes: 75
         run: mobile/ios/tests/run-ui.sh "iPhone SE (3rd generation)" 17 "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out"
 
       - name: Result
