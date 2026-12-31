@@ -170,8 +170,8 @@ export function notifyWentOffline(): void {
   uiActions.setIsOffline(true);
   showToast(
     text(
-      'أنت الآن في وضع عدم الاتصال — البرنامج يعمل بكامل مميزاته بدون إنترنت ✓',
-      'Offline mode active — all features work without internet ✓'
+      'أنت الآن في وضع عدم الاتصال — البرنامج يعمل بكامل مميزاته بدون إنترنت',
+      'Offline mode active — all features work without internet'
     )
   );
 }

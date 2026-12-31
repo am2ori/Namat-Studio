@@ -62,7 +62,7 @@ export function useContextMenus({
           onSelect: () => {
             void copyText(selectedText).then((copied) =>
               copied
-                ? showToast(lang === 'ar' ? 'تم نسخ النص ✓' : 'Copied to clipboard ✓')
+                ? showToast(lang === 'ar' ? 'تم نسخ النص' : 'Copied to clipboard')
                 : showToast(lang === 'ar' ? 'تعذر نسخ النص' : 'Could not copy the text', 'problem')
             );
           },
