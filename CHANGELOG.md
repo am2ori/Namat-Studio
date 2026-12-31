@@ -23,6 +23,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
   edits. Before, it took the file from the disk without a word.
 - Zooming with two fingers no longer stops halfway when the fingers rest on text.
 - A quick stroke or box drawn while the computer is busy is kept whole. Its end could be missing, or all of it.
+- The storage note beside "Recent files" has enough contrast to be read easily.
 - A new picture, signature, stamp, tick or date lands in the part of the page that is on the screen, and the box of a new
   picture has the picture's shape.
 
