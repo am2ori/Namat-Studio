@@ -31,6 +31,7 @@ import {
 } from '../services/recentFilesDb';
 import { fingerprintBytes, makeRecentFileId } from '../services/fileFingerprint';
 import { opening } from '../services/opening';
+import { foundFields } from '../services/countedWords';
 import { loadViewPrefs, removeViewPrefs, saveViewPrefs, type FileViewPrefs } from '../services/viewPrefs';
 import { editSignature, hasUnsavedChanges } from '../services/dirtyState';
 import { DOCUMENT_AUTHOR } from '../version';
@@ -674,9 +675,11 @@ export function useDocumentSession() {
 
       if (edits.formFields.length > 0) {
         showToast(
-          lang === 'ar'
-            ? `تم اكتشاف ${edits.formFields.length} حقل تفاعلي قابل للتعبئة المباشرة`
-            : `Detected ${edits.formFields.length} interactive fillable form fields`
+          __MOBILE__
+            ? foundFields(edits.formFields.length, lang)
+            : lang === 'ar'
+              ? `تم اكتشاف ${edits.formFields.length} حقل تفاعلي قابل للتعبئة المباشرة`
+              : `Detected ${edits.formFields.length} interactive fillable form fields`
         );
       }
 

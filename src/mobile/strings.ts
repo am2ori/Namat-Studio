@@ -1,4 +1,5 @@
 /** Every word of the phone and tablet interface. Words that the shared hooks say come from the hooks. */
+import { countedOpenDocuments, countedPages } from '../services/countedWords';
 import { useUiStore } from '../state/uiStore';
 
 const ar = {
@@ -20,12 +21,12 @@ const ar = {
   openAgain: 'فتح',
   removeRecent: 'إزالة من القائمة',
   clearRecent: 'مسح القائمة كلها',
-  pages: (n: number) => (n === 1 ? 'صفحة واحدة' : n === 2 ? 'صفحتان' : n <= 10 ? `${n} صفحات` : `${n} صفحة`),
+  pages: (n: number) => countedPages(n, 'ar'),
   back: 'العودة إلى الملفات',
   search: 'بحث',
   share: 'مشاركة',
   more: 'المزيد',
-  documents: (n: number) => `، ${n} مستندات مفتوحة، للتبديل بينها`,
+  documents: (n: number) => `، ${countedOpenDocuments(n, 'ar')}، للتبديل بينها`,
   documentsTitle: 'المستندات المفتوحة',
   documentMenu: '، المستندات المفتوحة',
   closeDoc: (name: string) => `إغلاق ${name}`,
@@ -194,12 +195,12 @@ const en: typeof ar = {
   openAgain: 'Open',
   removeRecent: 'Remove from the list',
   clearRecent: 'Clear the whole list',
-  pages: (n) => (n === 1 ? '1 page' : `${n} pages`),
+  pages: (n) => countedPages(n, 'en'),
   back: 'Back to files',
   search: 'Search',
   share: 'Share',
   more: 'More',
-  documents: (n) => `, ${n} documents open, switch between them`,
+  documents: (n) => `, ${countedOpenDocuments(n, 'en')}, switch between them`,
   documentsTitle: 'Open documents',
   documentMenu: ', open documents',
   closeDoc: (name) => `Close ${name}`,

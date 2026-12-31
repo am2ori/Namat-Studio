@@ -88,6 +88,10 @@ does one whose worker says nothing for 10 seconds (`READY_WITHIN_MS`). All these
 stand-in: they say nothing about Android's answers to a `Range` request, whether a module worker starts in the system web
 views, or WebKit.
 
+"Smaller file" on the 50 MB scan (to 20 MB, medians of three runs), with its pictures shrunk in the page (`e87b652`)
+and in the worker: peak 459 → 484 MB, 4.4 s both times. The worker does not lower the peak of this job at this size;
+what it does is keep the job out of the page. Larger files were not measured.
+
 Saving takes a little longer (300 MB: 18.8 → 19.9 s), because the file is read for it. On a phone each part goes through
 the app, so the time to open has to be measured there. These figures did not show the fault with
 Android's long answers either: only the measurement on devices counts for the limits.
