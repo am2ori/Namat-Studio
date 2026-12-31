@@ -297,10 +297,17 @@ class DocumentsTest {
 
         phone.press(Words.PICTURE)
         phone.tap(By.descStartsWith("Photo taken"), "the photo in the system's picker")
+        phone.confirmPickedPhoto()
 
         phone.assertThere(Words.DELETE, "the picture's own actions, with the picture on the page,")
         // judged on the drawn page: saving draws all marks of a page into one picture of the page's size
-        phone.until("the photo is on the page, red above blue") { phone.photoIsUpright() == true }
+        // a new mark may land half behind the bar below the page: then the page is moved until all of it is seen
+        phone.until("the photo is on the page, red above blue") {
+            phone.photoIsUpright() == true || run {
+                phone.scrollPageBesideMarks()
+                false
+            }
+        }
         phone.press(Words.DONE)
         phone.assertSees(Words.UNSAVED)
         save()
