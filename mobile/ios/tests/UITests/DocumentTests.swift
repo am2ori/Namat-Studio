@@ -53,6 +53,29 @@ final class DocumentTests: NamatTestCase {
         XCTAssertNotEqual(fileState("fixture.pdf"), before)
     }
 
+    /// The page is ended while a save is at work: the save goes on to its end, and the next page, which asks for the
+    /// document while the save is still held, gets it only then, with the new content.
+    func testASaveGoesOnWhenThePageIsEndedAndTheDocumentOpensAfterIt() {
+        resetFiles()
+        let before = fileState("fixture.pdf")
+        startApp(["-NamatHoldSave"])
+        pickFromDevice("fixture.pdf")
+        waitFor("picked ")
+        let stalled = XCTDarwinNotificationExpectation(notificationName: "studio.namat.pdf.test.save-stalled")
+        press("save into")
+        let saving = waitFor("saving ")
+        wait(for: [stalled], timeout: 60)
+        killThePageAndWaitForANewOne(untilReady: false)
+        press("reopen")
+        XCTAssertFalse(line("reopened ").waitForExistence(timeout: 3), "The document was opened while it was being saved")
+        XCTAssertEqual(fileState("fixture.pdf"), before)
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                             CFNotificationName("studio.namat.pdf.test.save-go-on" as CFString), nil, nil, true)
+        let reopened = waitFor("reopened ", timeout: 60)
+        XCTAssertEqual(value("hash", in: reopened), value("hash", in: saving))
+        XCTAssertEqual(value("hash", in: fileState("fixture.pdf")), value("hash", in: saving))
+    }
+
     /// The one test of a file in another app's own folder. It does not run on iOS 27 (run-ui.sh): there the
     /// simulator's Files app itself does not open such a folder.
     func testAnotherAppsFolderOpenSaveInPlaceAndReopen() {

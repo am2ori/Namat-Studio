@@ -9,10 +9,21 @@ class NamatTestCase: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
-        // An app that a test left in the background has refused to be ended; brought forward first, it can be.
-        if app.state == .runningBackground || app.state == .runningBackgroundSuspended { app.activate() }
-        app.terminate()
+        end(app)
         owner.terminate()
+    }
+
+    /// Ends an app. Once, an app that had just been sent home was not ended at the first try: it gets a second one,
+    /// which is printed, and the machine then keeps what the system logged.
+    private func end(_ application: XCUIApplication) {
+        let options = XCTExpectedFailure.Options()
+        options.isStrict = false
+        options.issueMatcher = { $0.compactDescription.contains("Failed to terminate") }
+        XCTExpectFailure("Tried once more below", options: options) { application.terminate() }
+        if application.wait(for: .notRunning, timeout: 10) { return }
+        print("NAMAT-RESULT the app did not end at the first try (state \(application.state.rawValue))")
+        application.terminate()
+        XCTAssertTrue(application.wait(for: .notRunning, timeout: 30), "The app cannot be ended")
     }
 
     override func tearDownWithError() throws {
@@ -141,14 +152,15 @@ class NamatTestCase: XCTestCase {
     }
 
     /// Ends the page's process as the system does when memory is short, and waits until the new page is ready.
-    func killThePageAndWaitForANewOne(file: StaticString = #filePath, line number: UInt = #line) {
+    /// `untilReady: false` when the new page cannot be ready yet, because the app's file work is held.
+    func killThePageAndWaitForANewOne(untilReady: Bool = true, file: StaticString = #filePath, line number: UInt = #line) {
         let before = waitFor("loaded ")
         let killed = WebProcesses.killAll()
         print("NAMAT-RESULT killed \(killed) web content processes")
         XCTAssertGreaterThan(killed, 0, "No web content process was found", file: file, line: number)
         let back = expectation(for: NSPredicate { _, _ in
             let now = self.line("loaded ")
-            return now.exists && now.label != before && self.line("ready").exists
+            return now.exists && now.label != before && (!untilReady || self.line("ready").exists)
         }, evaluatedWith: nil)
         wait(for: [back], timeout: 60)
     }

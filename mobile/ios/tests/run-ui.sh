@@ -25,6 +25,10 @@ finish() {
   python3 mobile/ios/tests/memory.py "$out/all.log" "$out/memory.log" | tee -a "$out/ui.log"
   xcrun simctl spawn "$udid" log show --style compact --info --last 60m --predicate 'eventMessage CONTAINS "Namat:"' 2>/dev/null |
     tail -300 > "$out/app-system.log" || true
+  if grep -q "did not end at the first try" "$out/all.log" 2>/dev/null; then
+    xcrun simctl spawn "$udid" log show --style compact --info --last 90m --predicate 'eventMessage CONTAINS "studio.namat.pdf"' 2>/dev/null |
+      grep -iE "terminat|kill|watchdog|hang|exit" | tail -200 > "$out/terminate.log" || true
+  fi
   # A crash of the app must not pass for a fault of the test.
   find "$HOME/Library/Logs/DiagnosticReports" -name 'App-*' -newer "$apps/real/App.app" 2>/dev/null |
     while read -r report; do cp "$report" "$out/"; echo "NAMAT-RESULT the app crashed: $(basename "$report")"; done | tee -a "$out/ui.log"

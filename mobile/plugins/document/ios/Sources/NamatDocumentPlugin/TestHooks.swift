@@ -31,9 +31,24 @@ enum TestHooks {
         NSLog("Namat: the page is ready")
     }
 
+    private static let goOn = DispatchSemaphore(value: 0)
+
+    /// Started with `-NamatHoldSave`: the same stop, until the test says to go on. The test ends the page meanwhile.
+    private static var holdSave: () throws -> Void {
+        {
+            let center = CFNotificationCenterGetDarwinNotifyCenter()
+            CFNotificationCenterAddObserver(center, nil, { _, _, _, _, _ in TestHooks.goOn.signal() },
+                                            "studio.namat.pdf.test.save-go-on" as CFString, nil, .deliverImmediately)
+            let name = CFNotificationName("studio.namat.pdf.test.save-stalled" as CFString)
+            CFNotificationCenterPostNotification(center, name, nil, nil, true)
+            if goOn.wait(timeout: .now() + 180) == .timedOut { log("the held save was not told to go on") }
+        }
+    }
+
     /// Started with `-NamatStallSave`: a save stops with the new content complete and the old one still in place, and
     /// says so with a notification of the system that the test waits for.
     static var beforeSwap: (() throws -> Void)? {
+        if ProcessInfo.processInfo.arguments.contains("-NamatHoldSave") { return holdSave }
         guard ProcessInfo.processInfo.arguments.contains("-NamatStallSave") else { return nil }
         return {
             let name = CFNotificationName("studio.namat.pdf.test.save-stalled" as CFString)
