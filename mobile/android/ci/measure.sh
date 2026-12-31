@@ -22,6 +22,7 @@ measure() { # file, then the arguments of the instrumentation
   adb shell am instrument -w "$@" studio.namat.e2e/androidx.test.runner.AndroidJUnitRunner 2>&1 |
     tee -a "$out/instrument.txt"
 }
+if [ -n "${DRAFTS_ONLY:-}" ]; then files=''; fi
 for round in 1 2 3; do
   for f in $files; do
     # the keyboard is looked at once
@@ -35,6 +36,6 @@ done
 kill "$logcat"
 adb pull /sdcard/namat-e2e "$out/evidence" >/dev/null 2>&1 || true
 # how a large native copy can be read in pieces: Range requests against one blob
-python3 -I ci/probe.py 300 500 2>&1 | tee "$out/probe.txt"
+if [ -z "${DRAFTS_ONLY:-}" ]; then python3 -I ci/probe.py 300 500 2>&1 | tee "$out/probe.txt"; fi
 
 grep NAMAT-MEASURE "$out/logcat.txt" | sed 's/^.*NAMAT-MEASURE *: //' | tee "$out/measure.txt"

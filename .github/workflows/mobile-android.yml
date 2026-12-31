@@ -231,7 +231,10 @@ jobs:
 
   measure:
     # Large files and memory. Takes long, so only when asked for: "[measure]" in the commit message, or by hand.
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[measure]')
+    # "[drafts]" asks for the rounds that keep a draft alone, on the smallest and the largest of the devices.
+    if: >-
+      github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[measure]') ||
+      contains(github.event.head_commit.message, '[drafts]')
     name: measure with ${{ matrix.ram }} MB
     runs-on: ubuntu-latest
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
@@ -239,7 +242,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ram: [2048, 3072, 4096]
+        ram: ${{ fromJSON(contains(github.event.head_commit.message, '[drafts]') && '[2048, 4096]' || '[2048, 3072, 4096]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -269,7 +272,8 @@ jobs:
         run: ./gradlew :app:assembleDebug :e2e:assembleDebug --console=plain
       - uses: reactivecircus/android-emulator-runner@v2
         env:
-          SIZES: '50 150 300 500'
+          SIZES: ${{ contains(github.event.head_commit.message, '[drafts]') && '50 150' || '50 150 300 500' }}
+          DRAFTS_ONLY: ${{ contains(github.event.head_commit.message, '[drafts]') && 'yes' || '' }}
         with:
           api-level: '35'
           target: google_apis
