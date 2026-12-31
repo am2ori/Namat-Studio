@@ -48,7 +48,7 @@ class StoresTest {
 
     @Test
     fun aDraftIsReplacedAsAWholeAndDropped() {
-        val drafts = Drafts(folder.newFolder())
+        val drafts = Drafts(folder.newFolder(), free = { Long.MAX_VALUE })
         val file = folder.newFile()
         file.writeText("one")
         drafts.keep("a/b", "{\"n\":1}", file, now = 1)
@@ -63,6 +63,34 @@ class StoresTest {
 
         drafts.drop(listOf("a/b"))
         assertTrue(drafts.all().isEmpty())
+    }
+
+    @Test
+    fun aDraftCanChangeWhatIsBesideItWithoutSendingTheContentAgain() {
+        val drafts = Drafts(folder.newFolder(), free = { Long.MAX_VALUE })
+        assertEquals(Codes.FAILED, assertThrows(NamatException::class.java) { drafts.keep("a", "1", null) }.code)
+        drafts.keep("a", "1", folder.newFile().apply { writeText("content") })
+        drafts.keep("a", "2", null)
+
+        val draft = drafts.all().single()
+        assertEquals("2", draft.meta)
+        assertEquals("content", draft.data.readText())
+    }
+
+    @Test
+    fun draftsAreRefusedNotDroppedWhenThereIsNoRoom() {
+        var free = 1000L
+        val drafts = Drafts(folder.newFolder(), mostBytes = 10, leaveFree = 100, free = { free })
+        val six = folder.newFile().apply { writeText("123456") }
+        drafts.keep("a", "1", six)
+
+        assertEquals(Codes.NO_SPACE, assertThrows(NamatException::class.java) { drafts.keep("b", "1", six) }.code)
+        // its own old content does not count against it
+        drafts.keep("a", "2", six)
+        free = 105
+        assertEquals(Codes.NO_SPACE, assertThrows(NamatException::class.java) { drafts.keep("a", "3", six) }.code)
+
+        assertEquals("2", drafts.all().single().meta)
     }
 
     @Test

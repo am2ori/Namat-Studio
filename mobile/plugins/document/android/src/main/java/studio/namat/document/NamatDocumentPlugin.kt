@@ -523,11 +523,9 @@ class NamatDocumentPlugin : Plugin() {
             return
         }
         try {
-            target.openWrite().use { out -> content.inputStream().use { it.copyHashed(out) } }
-            val written = target.openRead().use { it.copyHashed(null) }
-            if (written != content.fingerprint()) {
-                throw NamatException(Codes.FAILED, "The new file holds ${written.size} bytes")
-            }
+            saves.fill(target, content)
+        } catch (unconfirmed: SafeSave.Unconfirmed) {
+            throw unconfirmed // it may still arrive
         } catch (error: Exception) {
             // no half written file under the user's name
             runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
@@ -668,7 +666,8 @@ class NamatDocumentPlugin : Plugin() {
 
     @PluginMethod
     fun keepDraft(call: PluginCall) = background(call) {
-        drafts.keep(required(call, "id"), required(call, "meta"), stages.complete(required(call, "stage")))
+        val content = call.getString("stage")?.let(stages::complete)
+        drafts.keep(required(call, "id"), required(call, "meta"), content)
         call.resolve()
     }
 

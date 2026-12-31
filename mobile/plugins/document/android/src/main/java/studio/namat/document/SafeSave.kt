@@ -97,9 +97,7 @@ class SafeSave(
                 if (target.storesLater) {
                     // Writing the old content now could run into the provider still storing the new one, so nothing
                     // that goes wrong from here on writes again.
-                    if (!storedInTime(target, new)) {
-                        throw KeptForLater(journal, IOException("The provider has not stored the ${new.size} bytes yet"))
-                    }
+                    if (!storedInTime(target, new)) throw Unconfirmed(journal)
                 } else {
                     val written = target.openRead().use { it.copyHashed(null) }
                     if (written != new) {
@@ -156,7 +154,25 @@ class SafeSave(
     }
 
     /** The document could not be given its old content back. */
-    class KeptForLater(val journal: File, cause: Throwable) : IOException(cause.message, cause)
+    open class KeptForLater(val journal: File, cause: Throwable) : IOException(cause.message, cause)
+
+    /** The provider took everything through a pipe and has not stored it in time: it may still. */
+    class Unconfirmed(journal: File) : KeptForLater(journal, IOException("Not stored yet"))
+
+    /**
+     * Writes into a new, empty document and checks that it holds the content. Throws `Unconfirmed` (without a journal)
+     * when a provider behind a pipe has not stored it in time; the caller must then leave the document where it is.
+     */
+    fun fill(target: Target, content: File) {
+        val wanted = content.fingerprint()
+        write(target, target.openWrite(), content)
+        if (target.storesLater) {
+            if (!storedInTime(target, wanted)) throw Unconfirmed(File(journals, "none"))
+            return
+        }
+        val written = target.openRead().use { it.copyHashed(null) }
+        if (written != wanted) throw IOException("The new document holds ${written.size} bytes, not ${wanted.size}")
+    }
 
     private fun putBack(target: Target, before: File, old: Fingerprint): Boolean = try {
         val now = runCatching { target.openRead().use { it.copyHashed(null) } }.getOrNull()

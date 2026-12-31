@@ -238,8 +238,9 @@ class SafeSaveTest {
         val document = FakeDocument(old).apply { storesAfterReads = Int.MAX_VALUE }
         val saves = saves()
 
-        assertThrows(SafeSave.KeptForLater::class.java) { saves.replace("a", "{}", document, content()) }
+        val error = assertThrows(SafeSave.Unconfirmed::class.java) { saves.replace("a", "{}", document, content()) }
 
+        assertEquals(Codes.UNCONFIRMED, faultOf(error).code)
         assertArrayEquals(old, document.content)
         assertEquals(1, saves.pending().size)
     }
@@ -285,6 +286,16 @@ class SafeSaveTest {
         assertArrayEquals(new, document.content)
         // once before the save for the old content, once when the size fits
         assertEquals(2, document.reads)
+    }
+
+    @Test
+    fun aNewDocumentBehindAPipeIsWaitedForToo() {
+        val slow = FakeDocument(ByteArray(0)).apply { storesAfterReads = 3 }
+        saves().fill(slow, content())
+        assertArrayEquals(new, slow.content)
+
+        val never = FakeDocument(ByteArray(0)).apply { storesAfterReads = Int.MAX_VALUE }
+        assertThrows(SafeSave.Unconfirmed::class.java) { saves().fill(never, content()) }
     }
 
     @Test
