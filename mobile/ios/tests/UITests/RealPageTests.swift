@@ -146,16 +146,28 @@ final class RealPageTests: NamatTestCase {
         XCTAssertTrue((text + annotations).contains { $0.isNumber }, "The date is not in the saved file: \(text)")
     }
 
+    /// The app begins in the language the system has for it.
+    func testStartsInTheLanguageOfThePhone() {
+        for (language, open) in [("en", "Open a file"), ("ar", "فتح ملف")] {
+            app.terminate()
+            app.launchArguments = ["-AppleLanguages", "(\(language))"]
+            app.launch()
+            _ = button([open])
+            keep("language-\(language)")
+        }
+        app.launchArguments = []
+    }
+
     /// The reader held sideways in Arabic, with its bars and without: pictures to look at, and no button at the very
     /// edge where the camera's island is.
     func testReaderSidewaysInArabic() {
         resetFiles()
         app.launchArguments = ["-AppleLanguages", "(ar)", "-AppleLocale", "ar_SA"]
         app.launch()
-        button(["فتح ملف", "Open a file"]).tap()
+        button(["فتح ملف"]).tap()
         pickTheFile("fixture.pdf")
         XCUIDevice.shared.orientation = .landscapeLeft
-        let save = button(["حفظ", "Save"])
+        let save = button(["حفظ"])
         let turned = expectation(for: NSPredicate { _, _ in self.app.windows.firstMatch.frame.width > self.app.windows.firstMatch.frame.height },
                                  evaluatedWith: nil)
         wait(for: [turned], timeout: 30)
