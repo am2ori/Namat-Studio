@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { X, Stamp, Check } from 'lucide-react';
-import { generateStampDataUrl } from '../services/pdfEngine';
+import { customStampDataUrl, presetStampDataUrl, STAMP_PRESETS } from '../services/stamps';
 import { AppLanguage } from '../types/pdf';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
@@ -11,66 +11,9 @@ interface StampModalProps {
   lang: AppLanguage;
 }
 
-const STAMP_PRESETS = [
-  {
-    id: 'approved',
-    titleAr: 'مُـعـتـمَـد ✓',
-    titleEn: 'APPROVED ✓',
-    subtitleText: 'APPROVED',
-    color: '#15803d',
-    bgColor: 'rgba(220, 252, 231, 0.92)',
-    borderColor: '#16a34a',
-  },
-  {
-    id: 'confidential',
-    titleAr: 'سِـرِّي للـغـايـة',
-    titleEn: 'CONFIDENTIAL',
-    subtitleText: 'TOP SECRET',
-    color: '#b91c1c',
-    bgColor: 'rgba(254, 226, 226, 0.92)',
-    borderColor: '#dc2626',
-  },
-  {
-    id: 'reviewed',
-    titleAr: 'تـمّـت الـمـراجـعـة',
-    titleEn: 'REVIEWED',
-    subtitleText: 'VERIFIED',
-    color: '#1d4ed8',
-    bgColor: 'rgba(219, 234, 254, 0.92)',
-    borderColor: '#2563eb',
-  },
-  {
-    id: 'urgent',
-    titleAr: 'عــاجِــل جــداً',
-    titleEn: 'URGENT',
-    subtitleText: 'PRIORITY',
-    color: '#c2410c',
-    bgColor: 'rgba(255, 237, 213, 0.92)',
-    borderColor: '#ea580c',
-  },
-  {
-    id: 'paid',
-    titleAr: 'مَـدفـوع بالكـامـل',
-    titleEn: 'PAID IN FULL',
-    subtitleText: 'PAID',
-    color: '#0f766e',
-    bgColor: 'rgba(204, 251, 241, 0.92)',
-    borderColor: '#0d9488',
-  },
-  {
-    id: 'draft',
-    titleAr: 'مُـسـوَّدة أولـيـة',
-    titleEn: 'DRAFT COPY',
-    subtitleText: 'DRAFT',
-    color: '#475569',
-    bgColor: 'rgba(241, 245, 249, 0.92)',
-    borderColor: '#64748b',
-  },
-];
-
 const TEXT = {
   ar: {
-    title: 'الأختام الرسمية الجاهزة والمخصصة',
+    title: 'أختام جاهزة وأختام تصممها بنفسك',
     subtitle: 'اضغط على أي ختم لوضعه مباشرة على الصفحة الحالية',
     includeDateLabel: 'إضافة تاريخ اليوم تلقائياً داخل الختم',
     customLabel: 'أو صمّم ختمك الخاص باسمك أو اسم شركتك:',
@@ -80,7 +23,7 @@ const TEXT = {
     defaultCustomTitle: 'معتمد من الإدارة',
   },
   en: {
-    title: 'Official & Custom Stamps',
+    title: 'Ready & Custom Stamps',
     subtitle: 'Click any preset stamp to place it directly on the current page',
     includeDateLabel: "Automatically include today's date inside the stamp",
     customLabel: 'Or design a custom stamp with your name or company:',
@@ -106,28 +49,13 @@ export const StampModal: React.FC<StampModalProps> = ({ isOpen, onClose, onSelec
   if (!isOpen) return null;
 
   const handlePresetClick = (preset: (typeof STAMP_PRESETS)[0]) => {
-    const dataUrl = generateStampDataUrl({
-      titleAr: lang === 'ar' ? preset.titleAr : preset.titleEn,
-      subtitleText: preset.subtitleText,
-      color: preset.color,
-      bgColor: preset.bgColor,
-      borderColor: preset.borderColor,
-      includeDate,
-    });
-    onSelectStamp(dataUrl);
+    onSelectStamp(presetStampDataUrl(preset, lang, includeDate));
     onClose();
   };
 
   const handleCustomStamp = () => {
-    if (!customTitle.trim()) return;
-    const dataUrl = generateStampDataUrl({
-      titleAr: customTitle.trim(),
-      subtitleText: customSubtitle.trim() || 'OFFICIAL STAMP',
-      color: '#1e40af',
-      bgColor: 'rgba(239, 246, 255, 0.94)',
-      borderColor: '#2563eb',
-      includeDate,
-    });
+    const dataUrl = customStampDataUrl(customTitle, customSubtitle, includeDate);
+    if (!dataUrl) return;
     onSelectStamp(dataUrl);
     onClose();
   };

@@ -1,0 +1,85 @@
+import { generateStampDataUrl } from './pdfEngine';
+import type { AppLanguage } from '../types/pdf';
+
+/** The ready-made stamps, and how they and the person's own are drawn: the same in every interface. */
+export const STAMP_PRESETS = [
+  {
+    id: 'approved',
+    titleAr: 'مُـعـتـمَـد ✓',
+    titleEn: 'APPROVED ✓',
+    subtitleText: 'APPROVED',
+    color: '#15803d',
+    bgColor: 'rgba(220, 252, 231, 0.92)',
+    borderColor: '#16a34a',
+  },
+  {
+    id: 'confidential',
+    titleAr: 'سِـرِّي للـغـايـة',
+    titleEn: 'CONFIDENTIAL',
+    subtitleText: 'TOP SECRET',
+    color: '#b91c1c',
+    bgColor: 'rgba(254, 226, 226, 0.92)',
+    borderColor: '#dc2626',
+  },
+  {
+    id: 'reviewed',
+    titleAr: 'تـمّـت الـمـراجـعـة',
+    titleEn: 'REVIEWED',
+    subtitleText: 'VERIFIED',
+    color: '#1d4ed8',
+    bgColor: 'rgba(219, 234, 254, 0.92)',
+    borderColor: '#2563eb',
+  },
+  {
+    id: 'urgent',
+    titleAr: 'عــاجِــل جــداً',
+    titleEn: 'URGENT',
+    subtitleText: 'PRIORITY',
+    color: '#c2410c',
+    bgColor: 'rgba(255, 237, 213, 0.92)',
+    borderColor: '#ea580c',
+  },
+  {
+    id: 'paid',
+    titleAr: 'مَـدفـوع بالكـامـل',
+    titleEn: 'PAID IN FULL',
+    subtitleText: 'PAID',
+    color: '#0f766e',
+    bgColor: 'rgba(204, 251, 241, 0.92)',
+    borderColor: '#0d9488',
+  },
+  {
+    id: 'draft',
+    titleAr: 'مُـسـوَّدة أولـيـة',
+    titleEn: 'DRAFT COPY',
+    subtitleText: 'DRAFT',
+    color: '#475569',
+    bgColor: 'rgba(241, 245, 249, 0.92)',
+    borderColor: '#64748b',
+  },
+];
+
+export type StampPreset = (typeof STAMP_PRESETS)[number];
+
+export const presetStampDataUrl = (preset: StampPreset, lang: AppLanguage, includeDate: boolean): string =>
+  generateStampDataUrl({
+    titleAr: lang === 'ar' ? preset.titleAr : preset.titleEn,
+    subtitleText: preset.subtitleText,
+    color: preset.color,
+    bgColor: preset.bgColor,
+    borderColor: preset.borderColor,
+    includeDate,
+  });
+
+/** Null when there is nothing to write on it. */
+export function customStampDataUrl(title: string, subtitle: string, includeDate: boolean): string | null {
+  if (!title.trim()) return null;
+  return generateStampDataUrl({
+    titleAr: title.trim(),
+    subtitleText: subtitle.trim() || 'CUSTOM STAMP',
+    color: '#1e40af',
+    bgColor: 'rgba(239, 246, 255, 0.94)',
+    borderColor: '#2563eb',
+    includeDate,
+  });
+}
