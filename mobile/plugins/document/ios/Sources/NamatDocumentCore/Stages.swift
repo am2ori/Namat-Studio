@@ -19,6 +19,7 @@ public final class Stages {
 
     public func begin(size: Int) throws -> String {
         guard size >= 0 else { throw DocumentError(.failed, "A stage cannot have a negative size") }
+        try Space.require(size, at: folder)
         let id = UUID().uuidString
         let file = folder.appendingPathComponent(id)
         do {

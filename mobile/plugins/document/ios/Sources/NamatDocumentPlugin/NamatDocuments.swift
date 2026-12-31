@@ -56,7 +56,7 @@ public final class NamatDocuments {
             var batch = Arrivals<DocumentInfo>.Batch()
             for item in items {
                 do {
-                    batch.documents.append(try self.store.open(item.url, inPlace: item.inPlace))
+                    batch.documents.append(try self.store.open(item.url, inPlace: item.inPlace, arrived: true))
                 } catch {
                     NSLog("Namat: a file that was sent to the app cannot be read: \(error)")
                     batch.failed.append(item.url.lastPathComponent)

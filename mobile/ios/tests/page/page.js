@@ -27,10 +27,17 @@ async function take(how, doc) {
   state.bytes = await read(doc.url);
   state.ref = doc.ref;
   localStorage.setItem('ref', doc.ref);
+  const sha = window.crypto?.subtle
+    ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', state.bytes))].map((b) => b.toString(16).padStart(2, '0')).join('')
+    : null;
   log(`${how} name=${doc.name} size=${doc.size} read=${state.bytes.length} hash=${hash(state.bytes)} ` +
+    `sha=${sha === null ? 'unchecked' : sha === doc.sha256 ? 'ok' : 'wrong'} ` +
     `canOverwrite=${doc.canOverwrite} isLasting=${doc.isLasting} ms=${Math.round(performance.now() - started)}`);
   // With "hold" on, the page never says it has the document, as when it ends while reading.
-  if (!localStorage.getItem('hold')) await native.release({ ref: doc.ref });
+  if (!localStorage.getItem('hold')) {
+    if (how === 'waiting' || how === 'sent') await native.received({ url: doc.url });
+    await native.release({ url: doc.url });
+  }
 }
 
 function base64(bytes) {
@@ -157,7 +164,43 @@ const actions = {
       equal = equal && same.length === bytes.length && same.every((byte, i) => byte === bytes[i]);
     }
     log(`whole size=${blob.size} equal=${equal}`);
-    await native.release({ ref: doc.ref });
+    state.parts.blob = blob;
+  },
+  // 1000 pieces of 64 KB at random places, 8 at a time, against the whole file; then requests stopped half way.
+  pieces: async () => {
+    const { doc, blob } = state.parts;
+    const piece = 64 * 1024;
+    const ask = (from, signal) => fetch(doc.url, { headers: { Range: `bytes=${from}-${from + piece - 1}` }, signal });
+    const places = Array.from({ length: 1000 }, () => Math.floor(Math.random() * (doc.size - piece)));
+    let wrong = 0;
+    const started = performance.now();
+    let next = 0;
+    let busy = 0;
+    await Promise.all(Array.from({ length: 8 }, async () => {
+      while (next < places.length) {
+        const from = places[next++];
+        const asked = performance.now();
+        const bytes = new Uint8Array(await (await ask(from)).arrayBuffer());
+        busy += performance.now() - asked;
+        const same = new Uint8Array(await blob.slice(from, from + piece).arrayBuffer());
+        if (bytes.length !== piece || !bytes.every((byte, i) => byte === same[i])) wrong++;
+      }
+    }));
+    log(`pieces count=${places.length} wrong=${wrong} ms=${Math.round(performance.now() - started)} each=${Math.round(busy / places.length)}`);
+    const stopped = await Promise.all(places.slice(0, 100).map(async (from, i) => {
+      const control = new AbortController();
+      if (i % 2) setTimeout(() => control.abort(), i % 7);
+      else control.abort();
+      try {
+        await (await ask(from, control.signal)).arrayBuffer();
+        return 0;
+      } catch (error) {
+        return error.name === 'AbortError' ? 1 : 1000;
+      }
+    }));
+    const after = (await (await ask(0)).arrayBuffer()).byteLength;
+    log(`stopped aborted=${stopped.reduce((a, b) => a + b, 0)} after=${after}`);
+    await native.release({ url: doc.url });
   },
   'pick several': async () => {
     await arrived('picked', await native.pick({ multiple: true }));
@@ -170,7 +213,7 @@ const actions = {
     await image.decode();
     const bytes = await read(result.picture.url);
     log(`picture name=${result.picture.name} size=${bytes.length} width=${image.naturalWidth}`);
-    await native.release({ ref: result.picture.ref });
+    await native.release({ url: result.picture.url });
   },
   reopen: async () => {
     const result = await native.reopen({ ref: state.ref });

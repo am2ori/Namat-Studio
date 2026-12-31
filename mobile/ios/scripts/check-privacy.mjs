@@ -1,5 +1,6 @@
 // Apple asks for a reason for some functions (developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
-// The app declares none. This fails when the app's sources or Capacitor's start to use one.
+// This fails when the app's sources or Capacitor's use a kind that PrivacyInfo.xcprivacy does not declare, and when it
+// declares one that nothing uses.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +26,18 @@ const files = (folder) =>
     return statSync(path).isDirectory() ? files(path) : /\.(swift|m|h)$/.test(name) ? [path] : [];
   });
 
+/** What the manifest declares, by the names above. */
+const CATEGORY = {
+  UserDefaults: 'UserDefaults',
+  'file timestamps': 'FileTimestamp',
+  'system boot time': 'SystemBootTime',
+  'disk space': 'DiskSpace',
+  'active keyboards': 'ActiveKeyboards',
+};
+const manifest = readFileSync(join(root, 'ios/App/App/PrivacyInfo.xcprivacy'), 'utf8');
+const declared = new Set([...manifest.matchAll(/NSPrivacyAccessedAPICategory(\w+)/g)].map((match) => match[1]));
+
+const used = new Set();
 let found = 0;
 for (const folder of folders) {
   for (const file of files(join(root, folder))) {
@@ -34,12 +47,20 @@ for (const folder of folders) {
         if (line.trim().startsWith('//') || line.trim().startsWith('*')) return;
         for (const [category, pattern] of Object.entries(forbidden)) {
           if (pattern.test(line)) {
-            console.log(`${file}:${index + 1}: ${category}: ${line.trim()}`);
+            used.add(CATEGORY[category]);
+            if (declared.has(CATEGORY[category])) continue;
+            console.log(`${file}:${index + 1}: ${category}, not declared: ${line.trim()}`);
             found++;
           }
         }
       });
   }
 }
+for (const category of declared) {
+  if (!used.has(category)) {
+    console.log(`PrivacyInfo.xcprivacy declares ${category}, which nothing uses.`);
+    found++;
+  }
+}
 if (found) process.exit(1);
-console.log('No required-reason API is used.');
+console.log(`Required-reason APIs used and declared: ${[...used].join(', ') || 'none'}.`);

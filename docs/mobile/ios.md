@@ -11,11 +11,12 @@ machine: `.github/workflows/mobile-ios.yml`.
 | Documents are served on the page's own origin, `capacitor://localhost/_namat_doc/…` | The content security policy stays as it is |
 | `NamatViewController` gives Capacitor's file handler a subclass of itself (`object_setClass`) | Capacitor's handler reads a whole file into memory on the main thread; documents are streamed in 1 MB pieces instead |
 | The app is 17.4, the Swift packages say 17 | Capacitor's generated `CapApp-SPM` can only name a whole iOS version |
+| Every copy is let go of by itself (`release({url})`), an arrived one only after `received({url})` | A page that ends between the two does not lose the document |
 | A picture is written anew, only its pixels, turned upright | The page needs no place, camera or date (the picker says "Location Included") |
 | An arrived document stays until `release` and is given again to a new page | The system may end the page while it reads |
 | `Library/WebKit` is left out of the backup, as are the app's own folders | The page keeps signatures in the web view's storage until it moves them to `keep` |
 | `CFBundleVersion` = MAJOR·1000000 + MINOR·1000 + PATCH, plus `.N` from `NAMAT_BUILD` | Grows with every version of `package.json` (`scripts/version.mjs`, tested) |
-| No required-reason API | `scripts/check-privacy.mjs` checks the app's and Capacitor's sources; the archive's symbols are checked too |
+| One required-reason API, declared: the free space (E174.1), asked before anything is written (200 MB stay free) | `scripts/check-privacy.mjs` fails on an undeclared and on an unused kind, in the app's and Capacitor's sources |
 | No `UIFileSharingEnabled`, no usage text, no `ITSAppUsesNonExemptEncryption` | Nothing needs them; the last one is the lead's to decide |
 
 ## When Capacitor is updated

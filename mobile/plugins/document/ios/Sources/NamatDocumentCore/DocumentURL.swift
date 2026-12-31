@@ -19,6 +19,15 @@ public enum DocumentURL {
         return base + prefix + area.rawValue + "/" + folder + "/" + encoded
     }
 
+    /// The folder of a copy, when `address` is one that `make` gave for a copy of a document; nil for any other text.
+    public static func openFolder(of address: String, origin: URL) -> String? {
+        guard let url = URL(string: address), url.scheme == origin.scheme, url.host == origin.host,
+              url.port == origin.port, url.query == nil, url.fragment == nil,
+              file(path: url.path, root: URL(fileURLWithPath: "/")) != nil else { return nil }
+        let parts = url.path.dropFirst(prefix.count).split(separator: "/")
+        return parts[0] == Area.open.rawValue ? String(parts[1]) : nil
+    }
+
     /// The file behind a decoded request path, or nil when the path is not one of ours. Nothing outside `root` comes out.
     public static func file(path: String, root: URL) -> URL? {
         guard path.hasPrefix(prefix) else { return nil }

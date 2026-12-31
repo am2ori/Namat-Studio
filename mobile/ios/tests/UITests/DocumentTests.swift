@@ -10,6 +10,7 @@ final class DocumentTests: NamatTestCase {
         XCTAssertEqual("size=\(value("size", in: picked)) hash=\(value("hash", in: picked))", before)
         XCTAssertEqual(value("canOverwrite", in: picked), "true", picked)
         XCTAssertEqual(value("isLasting", in: picked), "true", picked)
+        XCTAssertEqual(value("sha", in: picked), "ok", picked)
 
         press("save into")
         let saving = waitFor("saving ")
@@ -119,6 +120,14 @@ final class DocumentTests: NamatTestCase {
         press("whole")
         let whole = waitFor("whole ", timeout: 300)
         XCTAssertEqual(value("equal", in: whole), "true", whole)
+        mark("pieces")
+        press("pieces")
+        let pieces = waitFor("pieces ", timeout: 600)
+        print("NAMAT-RESULT \(pieces)")
+        XCTAssertEqual(value("wrong", in: pieces), "0", pieces)
+        let stopped = waitFor("stopped ", timeout: 120)
+        print("NAMAT-RESULT \(stopped)")
+        XCTAssertEqual(value("after", in: stopped), "65536", stopped)
         mark("done")
         resetFiles()
     }

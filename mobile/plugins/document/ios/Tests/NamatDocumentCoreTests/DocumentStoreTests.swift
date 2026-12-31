@@ -114,13 +114,77 @@ final class DocumentStoreTests: FolderTestCase {
         XCTAssertEqual(try text(original), "old")
     }
 
-    func testReleaseDeletesTheCopiesOfARef() throws {
+    private func openCopies() throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: files.open.path).sorted()
+    }
+
+    func testEveryCopyIsLetGoOfByItself() throws {
         let original = try makeFile("a.pdf", "x")
         let store = DocumentStore(files: files)
-        let info = try store.open(original, inPlace: true)
-        store.release(info.ref)
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: files.open.path), [])
+        let first = try store.open(original, inPlace: true)
+        let second = try store.open(original, inPlace: true)
+        XCTAssertTrue(store.release(folder: first.folder))
+        XCTAssertEqual(try openCopies(), [second.folder])
+        XCTAssertFalse(store.release(folder: first.folder), "already gone")
         XCTAssertEqual(try text(original), "x")
+    }
+
+    func testAnArrivedCopyWaitsForItsReceipt() throws {
+        let original = try makeFile("a.pdf", "x")
+        let store = DocumentStore(files: files)
+        let info = try store.open(original, inPlace: true, arrived: true)
+        store.release(folder: info.folder)
+        XCTAssertEqual(try openCopies(), [info.folder], "only marked")
+        store.received(folder: info.folder)
+        XCTAssertEqual(try openCopies(), [])
+    }
+
+    func testANewPageHasNotLetGoOfAnArrivedCopy() throws {
+        let store = DocumentStore(files: files)
+        let info = try store.open(try makeFile("a.pdf", "x"), inPlace: true, arrived: true)
+        store.release(folder: info.folder)
+        store.pageStarted()
+        store.received(folder: info.folder)
+        XCTAssertEqual(try openCopies(), [info.folder], "the new page still reads it")
+        store.release(folder: info.folder)
+        XCTAssertEqual(try openCopies(), [])
+    }
+
+    func testAReceiptDoesNothingToOtherCopies() throws {
+        let store = DocumentStore(files: files)
+        let info = try store.open(try makeFile("a.pdf", "x"), inPlace: true)
+        store.received(folder: info.folder)
+        XCTAssertEqual(try openCopies(), [info.folder])
+    }
+
+    func testEveryDocumentCarriesTheHashOfItsCopy() throws {
+        let original = try makeFile("a.pdf", "abc")
+        let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        let store = DocumentStore(files: files)
+        let info = try store.open(original, inPlace: true)
+        XCTAssertEqual(info.sha256, abc)
+        XCTAssertEqual(try store.reopen(info.ref)?.sha256, abc)
+        let saved = try XCTUnwrap(try store.overwrite(info.ref, with: try makeFile("stage", "abc")))
+        XCTAssertEqual(saved.sha256, abc)
+        XCTAssertEqual(try store.adopt(original, stage: try makeFile("stage2", "abc")).sha256, abc)
+    }
+
+    func testWithoutRoomNothingIsWritten() throws {
+        let original = try makeFile("a.pdf", "old")
+        let store = DocumentStore(files: files)
+        let ref = try store.open(original, inPlace: true).ref
+        let stage = try makeFile("stage", "new content")
+        let before = try openCopies()
+        let real = Space.free
+        defer { Space.free = real }
+        Space.free = { _ in Space.margin + 2 }
+        assertCode(.noSpace) { _ = try store.open(original, inPlace: true) }
+        assertCode(.noSpace) { _ = try store.overwrite(ref, with: stage) }
+        assertCode(.noSpace) { _ = try Stages(folder: files.stages).begin(size: 3) }
+        XCTAssertEqual(try openCopies(), before)
+        XCTAssertEqual(try text(original), "old")
+        Space.free = { _ in Space.margin + 100 }
+        XCTAssertNotNil(try store.overwrite(ref, with: stage))
     }
 
     func testAdoptingASavedDocumentMakesItFindable() throws {

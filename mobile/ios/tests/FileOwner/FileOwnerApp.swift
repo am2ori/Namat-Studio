@@ -26,7 +26,18 @@ enum Fixtures {
             var data = pdf("Large fixture")
             // A comment at the end keeps it a PDF.
             data.append(Data("%".utf8))
-            data.append(Data(repeating: UInt8(ascii: "x"), count: megabytes << 20))
+            // Every 4 KB carry their own number, so that a piece in the wrong place is seen.
+            var block = [UInt8](repeating: UInt8(ascii: "x"), count: 1 << 20)
+            for megabyte in 0..<megabytes {
+                for page in 0..<256 {
+                    var number = UInt32(megabyte * 256 + page)
+                    for at in 0..<8 {
+                        block[page * 4096 + at] = UInt8(ascii: "0") + UInt8(number % 10)
+                        number /= 10
+                    }
+                }
+                data.append(contentsOf: block)
+            }
             data.append(Data("\n%%EOF\n".utf8))
             write("large.pdf", data)
         }

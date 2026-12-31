@@ -9,6 +9,8 @@ public struct DocumentInfo: Equatable {
     public let file: String
     public let canOverwrite: Bool
     public let isLasting: Bool
+    /// Of the content of the copy, hex.
+    public let sha256: String
 }
 
 /// Opening, finding again and saving documents that stay where they are. Used on one serial queue only.
@@ -17,8 +19,15 @@ public final class DocumentStore {
     private let registry: Registry
     /// The very URLs the system gave in this run, which carry the permission to use them.
     private var session: [String: URL] = [:]
-    /// The folders of the copies the page still reads.
-    private var copies: [String: [String]] = [:]
+    private struct Copy {
+        /// The page has not said yet that it has this document, which arrived by itself.
+        var awaitsReceipt: Bool
+        /// The page has let go of it meanwhile.
+        var released = false
+    }
+
+    /// The folders of the copies this store made and still has.
+    private var copies: [String: Copy] = [:]
 
     public init(files: AppFiles) {
         self.files = files
@@ -28,7 +37,8 @@ public final class DocumentStore {
     // MARK: - Opening
 
     /// `inPlace`: the URL is the document itself and not a copy made for this app.
-    public func open(_ url: URL, inPlace: Bool) throws -> DocumentInfo {
+    /// `arrived`: it was sent to the app, and its copy stays until the page has said it has it.
+    public func open(_ url: URL, inPlace: Bool, arrived: Bool = false) throws -> DocumentInfo {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         do {
@@ -39,6 +49,7 @@ public final class DocumentStore {
                 return try describe(ref: ref.ref, name: name, copy: copy,
                                     canOverwrite: inPlace && isWritable(current), isLasting: ref.lasting)
             }
+            if arrived { copies[info.folder]?.awaitsReceipt = true }
             if !inPlace { removeIfOurs(url) }
             return info
         } catch {
@@ -80,17 +91,17 @@ public final class DocumentStore {
     }
 
     /// A picture for the page. It is the app's own copy and is not found again later.
-    public func holdPicture(_ source: URL) throws -> (ref: String, name: String, folder: String) {
-        let ref = UUID().uuidString
+    public func holdPicture(_ source: URL) throws -> (name: String, folder: String) {
         let folder = UUID().uuidString
         let directory = files.open.appendingPathComponent(folder, isDirectory: true)
         do {
+            try Space.require(try AppFiles.size(of: source), at: files.root)
             let file = try Pictures.forPage(source, in: directory)
-            copies[ref] = [folder]
-            return (ref, file.lastPathComponent, folder)
+            copies[folder] = Copy(awaitsReceipt: false)
+            return (file.lastPathComponent, folder)
         } catch {
             try? FileManager.default.removeItem(at: directory)
-            throw error
+            throw DocumentError.from(error, otherwise: .unreadable)
         }
     }
 
@@ -108,6 +119,7 @@ public final class DocumentStore {
             // The page's copy first: once the document is replaced, nothing may fail any more.
             copy = try files.makeOpenCopy(of: stage, name: name)
             let size = try AppFiles.size(of: copy!.file)
+            let sha256 = try Digest.sha256(of: copy!.file)
             var coordination: NSError?
             var outcome: Result<Void, Error> = .success(())
             var written = url
@@ -118,10 +130,10 @@ public final class DocumentStore {
             if let coordination = coordination { throw coordination }
             try outcome.get()
             refresh(ref, at: written, scoped: url, name: name)
-            copies[ref, default: []].append(copy!.folder)
+            copies[copy!.folder] = Copy(awaitsReceipt: false)
             return DocumentInfo(ref: ref, name: name, size: size, folder: copy!.folder,
                                 file: copy!.file.lastPathComponent, canOverwrite: true,
-                                isLasting: registry.entry(ref) != nil)
+                                isLasting: registry.entry(ref) != nil, sha256: sha256)
         } catch {
             if let copy = copy { try? FileManager.default.removeItem(at: files.open.appendingPathComponent(copy.folder)) }
             if DocumentError.isRefused(error as NSError) { return nil }
@@ -131,10 +143,35 @@ public final class DocumentStore {
 
     // MARK: - Letting go
 
-    public func release(_ ref: String) {
-        for folder in copies.removeValue(forKey: ref) ?? [] {
+    /// The page is done with one copy. One whose receipt is still to come is only marked: a page that ends between the
+    /// two must not lose the document. `false`: this is no copy of the store.
+    @discardableResult
+    public func release(folder: String) -> Bool {
+        guard let copy = copies[folder] else { return false }
+        if copy.awaitsReceipt {
+            copies[folder]?.released = true
+        } else {
+            discard(folder: folder)
+        }
+        return true
+    }
+
+    /// The page has a document that arrived by itself. Without effect on other copies.
+    public func received(folder: String) {
+        guard let copy = copies[folder], copy.awaitsReceipt else { return }
+        copies[folder]?.awaitsReceipt = false
+        if copy.released { discard(folder: folder) }
+    }
+
+    public func discard(folder: String) {
+        if copies.removeValue(forKey: folder) != nil {
             try? FileManager.default.removeItem(at: files.open.appendingPathComponent(folder))
         }
+    }
+
+    /// A new page has let go of nothing yet.
+    public func pageStarted() {
+        for folder in copies.keys { copies[folder]?.released = false }
     }
 
     public func forget(_ refs: [String]?) throws {
@@ -185,9 +222,18 @@ public final class DocumentStore {
 
     private func describe(ref: String, name: String, copy: (folder: String, file: URL),
                           canOverwrite: Bool, isLasting: Bool) throws -> DocumentInfo {
-        copies[ref, default: []].append(copy.folder)
-        return DocumentInfo(ref: ref, name: name, size: try AppFiles.size(of: copy.file), folder: copy.folder,
-                            file: copy.file.lastPathComponent, canOverwrite: canOverwrite, isLasting: isLasting)
+        let size: Int
+        let sha256: String
+        do {
+            size = try AppFiles.size(of: copy.file)
+            sha256 = try Digest.sha256(of: copy.file)
+        } catch {
+            try? FileManager.default.removeItem(at: files.open.appendingPathComponent(copy.folder))
+            throw error
+        }
+        copies[copy.folder] = Copy(awaitsReceipt: false)
+        return DocumentInfo(ref: ref, name: name, size: size, folder: copy.folder, file: copy.file.lastPathComponent,
+                            canOverwrite: canOverwrite, isLasting: isLasting, sha256: sha256)
     }
 
     private func isWritable(_ url: URL) -> Bool {

@@ -93,7 +93,7 @@ jobs:
           plutil -p "$app/Info.plist"
           otool -L "$app/App"
           if otool -L "$app/App" | grep SwiftUICore; then exit 1; fi
-          nm -u "$app/App" | grep -E "NSUserDefaults|mach_absolute_time|systemUptime|_(f|l)?stat(at)?$|statv?fs|NSFileModificationDate|NSFileCreationDate|getattrlist" || echo "No symbol of a required-reason function"
+          nm -u "$app/App" | grep -E "NSUserDefaults|mach_absolute_time|systemUptime|_(f|l)?stat(at)?$|NSFileModificationDate|NSFileCreationDate|getattrlist" || echo "No symbol of a required-reason function"
           du -sh "$app"
 
       - name: Nothing can reach the camera or the photo library

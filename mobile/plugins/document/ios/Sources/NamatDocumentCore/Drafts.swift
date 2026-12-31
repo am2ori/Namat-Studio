@@ -35,6 +35,7 @@ public struct Drafts {
         let target = root.appendingPathComponent(Drafts.folderName(id), isDirectory: true)
         let fresh = root.appendingPathComponent(".new-" + UUID().uuidString, isDirectory: true)
         defer { try? manager.removeItem(at: fresh) }
+        try Space.require(try AppFiles.size(of: content), at: root)
         try manager.createDirectory(at: fresh, withIntermediateDirectories: true)
         try manager.copyItem(at: content, to: fresh.appendingPathComponent(Drafts.contentName))
         let info = Info(id: id, meta: meta, changedAt: Int64(now.timeIntervalSince1970 * 1000))

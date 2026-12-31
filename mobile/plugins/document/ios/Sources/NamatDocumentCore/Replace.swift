@@ -9,6 +9,7 @@ public enum Replace {
         let work = try manager.url(for: .itemReplacementDirectory, in: .userDomainMask,
                                    appropriateFor: target, create: true)
         defer { try? manager.removeItem(at: work) }
+        try Space.require(try AppFiles.size(of: source), at: work)
         let fresh = work.appendingPathComponent(target.lastPathComponent)
         try manager.copyItem(at: source, to: fresh)
         try beforeSwap?()

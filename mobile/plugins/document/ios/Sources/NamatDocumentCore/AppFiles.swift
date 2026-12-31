@@ -45,6 +45,7 @@ public struct AppFiles {
         let folder = UUID().uuidString
         let directory = open.appendingPathComponent(folder, isDirectory: true)
         let file = directory.appendingPathComponent(FileNames.safe(name))
+        try Space.require(try AppFiles.size(of: source), at: root)
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: source, to: file)

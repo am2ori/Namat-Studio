@@ -23,6 +23,26 @@ final class SmallThingsTests: FolderTestCase {
         XCTAssertEqual(file?.path, files.open.appendingPathComponent("F/تقرير #1 ?.pdf").path)
     }
 
+    func testOnlyTheAddressOfACopyNamesOne() {
+        let origin = URL(string: "capacitor://localhost")!
+        let good = DocumentURL.make(origin: origin, area: .open, folder: "F1", name: "a b.pdf")
+        XCTAssertEqual(DocumentURL.openFolder(of: good, origin: origin), "F1")
+        let odd = [
+            "", "F1", "/_namat_doc/open/F1/a.pdf", "file:///_namat_doc/open/F1/a.pdf",
+            "https://localhost/_namat_doc/open/F1/a.pdf", "capacitor://elsewhere/_namat_doc/open/F1/a.pdf",
+            "capacitor://localhost:81/_namat_doc/open/F1/a.pdf", "capacitor://localhost/index.html",
+            "capacitor://localhost/_namat_doc/drafts/F1/data", "capacitor://localhost/_namat_doc/open/F1",
+            "capacitor://localhost/_namat_doc/open//a.pdf", "capacitor://localhost/_namat_doc/open/../a.pdf",
+            "capacitor://localhost/_namat_doc/open/%2E%2E/a.pdf",
+            "capacitor://localhost/_namat_doc/open/F1%2F..%2F../a.pdf",
+            "capacitor://localhost/_namat_doc/open/F1/a.pdf/more", "capacitor://localhost/_namat_doc/open/F1/a.pdf?x=1",
+            "capacitor://localhost/_namat_doc/open/F1/a.pdf#x"
+        ]
+        for address in odd {
+            XCTAssertNil(DocumentURL.openFolder(of: address, origin: origin), address)
+        }
+    }
+
     func testNothingOutsideTheFoldersIsServed() {
         for path in ["/_namat_doc/open/../refs.json", "/_namat_doc/open/F/../../refs.json", "/_namat_doc/stages/a/b",
                      "/_namat_doc/open/F", "/_namat_doc/open//x", "/index.html", "/_namat_doc/open/F/a/b"] {
@@ -161,7 +181,7 @@ final class PicturesTests: FolderTestCase {
     func testAPictureGoesWithRelease() throws {
         let store = DocumentStore(files: files)
         let held = try store.holdPicture(try picture(.png, "e.png"))
-        store.release(held.ref)
+        store.release(folder: held.folder)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: files.open.path), [])
     }
 }

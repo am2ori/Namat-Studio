@@ -11,7 +11,7 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "NamatDocumentPlugin"
     public let jsName = "NamatDocument"
     public let pluginMethods: [CAPPluginMethod] = [
-        "pick", "pickImage", "takeWaiting", "reopen", "forget", "release", "beginStage", "appendStage", "dropStage",
+        "pick", "pickImage", "takeWaiting", "reopen", "forget", "release", "received", "beginStage", "appendStage", "dropStage",
         "overwrite", "saveAs", "share", "print", "keepDraft", "drafts", "dropDrafts", "keep", "kept", "openExternal"
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
@@ -88,7 +88,7 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
                 do {
                     let picture = try self.documents.store.holdPicture(url)
                     call.resolve(["status": "chosen", "picture": [
-                        "ref": picture.ref, "name": picture.name, "url": self.address(.open, picture.folder, picture.name)
+                        "name": picture.name, "url": self.address(.open, picture.folder, picture.name)
                     ]])
                 } catch {
                     call.reject(DocumentError.from(error))
@@ -103,7 +103,7 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
         documents.queue.async {
             DispatchQueue.main.async {
                 let (batch, dropped) = self.documents.arrivals.take(name: \.name)
-                self.documents.queue.async { dropped.forEach { self.documents.store.release($0.ref) } }
+                self.documents.queue.async { dropped.forEach { self.documents.store.discard(folder: $0.folder) } }
                 call.resolve(self.json(batch))
             }
         }
@@ -118,6 +118,7 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
     override public func shouldOverrideLoad(_ navigationAction: WKNavigationAction) -> NSNumber? {
         if navigationAction.targetFrame?.isMainFrame == true {
             DispatchQueue.main.async { self.documents.arrivals.pageStarted() }
+            documents.queue.async { self.documents.store.pageStarted() }
         }
         return nil
     }
@@ -139,10 +140,29 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func release(_ call: CAPPluginCall) {
+        onCopy(call) { folder in
+            guard self.documents.store.release(folder: folder) else {
+                return NSLog("Namat: release of a copy the app does not have")
+            }
+        }
+    }
+
+    @objc func received(_ call: CAPPluginCall) {
+        onCopy(call) { folder in
+            self.documents.store.received(folder: folder)
+            DispatchQueue.main.async { self.documents.arrivals.received { $0.folder == folder } }
+        }
+    }
+
+    /// The url comes from the page: anything but the address of a copy the app made has no effect.
+    private func onCopy(_ call: CAPPluginCall, _ act: @escaping (String) -> Void) {
         onFileQueue(call) {
-            let ref = try call.required("ref")
-            self.documents.store.release(ref)
-            DispatchQueue.main.async { self.documents.arrivals.received { $0.ref == ref } }
+            let address = try call.required("url")
+            if let folder = DocumentURL.openFolder(of: address, origin: self.origin) {
+                act(folder)
+            } else {
+                NSLog("Namat: a url that is not one of a copy was ignored")
+            }
             return [:]
         }
     }
@@ -362,14 +382,15 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
         picker.presentationController?.delegate = dialog
     }
 
+    private var origin: URL { bridge?.config.localURL ?? URL(string: "capacitor://localhost")! }
+
     private func address(_ area: DocumentURL.Area, _ folder: String, _ name: String) -> String {
-        let origin = bridge?.config.localURL ?? URL(string: "capacitor://localhost")!
         return DocumentURL.make(origin: origin, area: area, folder: folder, name: name)
     }
 
     private func json(_ info: DocumentInfo) -> [String: Any] {
         ["ref": info.ref, "name": info.name, "size": info.size, "url": address(.open, info.folder, info.file),
-         "canOverwrite": info.canOverwrite, "isLasting": info.isLasting]
+         "canOverwrite": info.canOverwrite, "isLasting": info.isLasting, "sha256": info.sha256]
     }
 
     private func json(_ batch: Arrivals<DocumentInfo>.Batch) -> [String: Any] {

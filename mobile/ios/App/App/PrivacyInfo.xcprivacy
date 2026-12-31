@@ -8,8 +8,18 @@
 	<array/>
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array/>
-	<!-- No "required reason" API is used, neither here nor in Capacitor's own code. scripts/check-privacy.mjs keeps it true. -->
+	<!-- One "required reason" API: the free space, asked before a document is written. Capacitor's own code uses none.
+	     scripts/check-privacy.mjs keeps this true. -->
 	<key>NSPrivacyAccessedAPITypes</key>
-	<array/>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryDiskSpace</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>E174.1</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>
