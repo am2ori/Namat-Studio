@@ -98,7 +98,9 @@ class Phone {
     /**
      * In the picker the system has for pictures: its photo picker, or, where Android 10 and 11 have none, the file
      * picker, where a person finds a new photo under "Recent". The picker of the Android 10 image lists no pictures of
-     * the media store at all (neither there nor under "Images"), so on that version the photo is in "Downloads".
+     * the media store at all (neither there nor under "Images"), so on that version the photo is in "Downloads". For the
+     * app it is the same way in, a content address of a picture from the system's picker; and that provider takes no
+     * place out of a photo by itself, so what the test then does not find in the PDF was taken out by the app.
      */
     fun choosePhoto(name: String) {
         val photo = By.descStartsWith("Photo taken")
