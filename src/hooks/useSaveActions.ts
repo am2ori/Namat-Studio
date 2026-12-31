@@ -445,11 +445,11 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
   ): Promise<CompressionSummary | null> =>
     run({ log: 'Compress export', ar: 'تعذّر ضغط الملف', en: 'Could not compress the file' }, async (tab) => {
       const finalBytes = await buildVerifiedPdfBytes(tab, 'flattened');
-      const [{ compressPdfBytes }, { browserRasterizer }] = await Promise.all([
-        import('../services/compressPdf'),
+      const [{ compressInWriter }, { browserRasterizer }] = await Promise.all([
+        loadWriterHost(),
         import('../platform/imageRaster'),
       ]);
-      const result = await compressPdfBytes(finalBytes, level, browserRasterizer, onProgress);
+      const result = await compressInWriter(finalBytes, level, { rasterize: browserRasterizer, onProgress });
       const summary: CompressionSummary = {
         before: result.before,
         after: result.after,
