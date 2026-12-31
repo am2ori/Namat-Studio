@@ -1,6 +1,7 @@
 import { useCallback, useRef, type ChangeEvent } from 'react';
 import { flushSync } from 'react-dom';
-import type { AppLanguage, DocSnapshot, PdfAnnotation } from '../types/pdf';
+import type { AppLanguage, DocSnapshot, KeptSnapshot, PdfAnnotation } from '../types/pdf';
+import { readContent, versionOf, type PdfContent } from '../services/pdfContent';
 import { moveAnnotationPatch } from '../services/annotationGeometry';
 import { recordChange, redoHistory, undoHistory } from '../state/history';
 import { showToast, uiActions } from '../state/uiStore';
@@ -8,7 +9,7 @@ import type { DocumentSession } from './useDocumentSession';
 import { useLatest } from './useLatest';
 
 /** The PDF bytes a history entry keeps alive (annotation-only entries share the live document's). */
-const historyBytesOf = (snapshot: DocSnapshot): Uint8Array => snapshot.pdfBytes;
+const historyBytesOf = (snapshot: KeptSnapshot): PdfContent => snapshot.pdfBytes;
 
 /**
  * Everything the user does to the edits on a page: add, move, change, delete and duplicate annotations,
@@ -139,15 +140,26 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
 
   // Undo and redo wait for page operations that are still running, and go one step at a time.
   const latestHistory = useLatest(history);
-  const step = (move: typeof undoHistory<DocSnapshot>) =>
+  const step = (move: typeof undoHistory<KeptSnapshot>) =>
     enqueueForActiveDoc(async () => {
       const current = liveDocRef.current;
       const next = current && move(latestHistory.current, current);
       if (!next) return;
       const { state } = next;
       // A page operation replaced the PDF itself, so the old one is loaded again first; if that fails nothing changes.
-      if (state.pdfBytes !== current.pdfBytes) {
-        if (!(await replaceActiveDocument(state.pdfBytes, () => state))) return;
+      if (versionOf(state.pdfBytes) !== versionOf(current.pdfBytes)) {
+        let bytes: Uint8Array;
+        try {
+          bytes = await readContent(state.pdfBytes);
+        } catch (err) {
+          console.error('Could not read the earlier version:', err);
+          showToast(
+            lang === 'ar' ? 'تعذرت قراءة النسخة السابقة' : 'The earlier version could not be read',
+            'problem'
+          );
+          return;
+        }
+        if (!(await replaceActiveDocument(bytes, () => state))) return;
       }
       flushSync(() => {
         setHistory(next.history);

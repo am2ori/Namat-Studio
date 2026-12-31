@@ -1,7 +1,7 @@
 {
   "name": "namat-studio",
   "private": true,
-  "version": "2.2.5",
+  "version": "2.2.6",
   "description": "Namat Studio (ستوديو نمط) — Bilingual (Arabic/English) offline-ready PDF reader, form filler, signer & presenter",
   "author": "Umar Ali <https://umarali.cc>",
   "license": "Apache-2.0",
@@ -40,6 +40,7 @@
     "preview:lan": "vite preview --host",
     "check:bundle": "node scripts/check-bundle-size.mjs",
     "mobile:pictures": "npm run build:mobile && node scripts/mobile-pictures.mjs",
+    "site:pictures": "node scripts/site-pictures.mjs",
     "test:mobile": "npm run build:mobile && npm run check:mobile-page && playwright test -c tests/mobile/playwright.config.ts",
     "check:mobile-page": "node scripts/check-mobile-page.mjs"
   },

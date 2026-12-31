@@ -49,3 +49,6 @@ controls-report/
 playwright-report/
 coverage/
 .firebaserc
+
+# Python
+__pycache__/

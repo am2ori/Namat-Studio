@@ -36,6 +36,7 @@ export interface PagesScreenProps {
   onExtract: (pages: number[]) => void;
   onView: (page: number) => void;
   onDone: () => void;
+  saving: boolean;
 }
 
 export function PagesScreen({
@@ -45,6 +46,7 @@ export function PagesScreen({
   onExtract,
   onView,
   onDone,
+  saving,
 }: PagesScreenProps) {
   const t = useStrings();
   const batch = usePageBatch(session, annotationOps.recordHistory);
@@ -136,14 +138,14 @@ export function PagesScreen({
 
   return (
     <div className="h-full flex flex-col min-h-0">
-      <header className="shrink-0 flex items-center gap-[8px] px-[4px] py-[4px] pt-[max(4px,env(safe-area-inset-top))] border-b border-stone-200 dark:border-white/10 ps-[max(4px,env(safe-area-inset-left))] pe-[max(4px,env(safe-area-inset-right))]">
+      <header className="shrink-0 flex items-center gap-[8px] px-[4px] py-[4px] pt-[max(4px,var(--safe-top))] border-b border-stone-200 dark:border-white/10 ps-[max(4px,var(--safe-left))] pe-[max(4px,var(--safe-right))]">
         {selecting ? (
           <IconButton icon={X} label={t.cancelSelect} onClick={stopSelecting} />
         ) : (
           <IconButton icon={ArrowLeft} mirrored label={t.done} onClick={onDone} />
         )}
         <h1 className="flex-1 min-w-0 text-lg font-extrabold truncate">
-          {selecting ? t.selected(chosen.length) : t.pagesTitle}
+          {saving ? t.saving : selecting ? t.selected(chosen.length) : t.pagesTitle}
         </h1>
         <IconButton
           icon={Undo2}
@@ -234,7 +236,7 @@ export function PagesScreen({
         <div
           role="toolbar"
           aria-label={t.pagesTitle}
-          className="shrink-0 flex flex-wrap justify-center gap-[8px] p-[8px] pb-[max(8px,env(safe-area-inset-bottom))] ps-[max(8px,env(safe-area-inset-left))] pe-[max(8px,env(safe-area-inset-right))] border-t border-stone-200 dark:border-white/10"
+          className="shrink-0 flex flex-wrap justify-center gap-[8px] p-[8px] pb-[max(8px,var(--safe-bottom))] ps-[max(8px,var(--safe-left))] pe-[max(8px,var(--safe-right))] border-t border-stone-200 dark:border-white/10"
         >
           {selecting ? (
             <>

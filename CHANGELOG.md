@@ -12,10 +12,20 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Signatures made from large photos could silently fail to be kept for next time. They are now kept at a smaller size,
+  and if there is no room a message says so.
+- Opening a large file takes much less memory: the copy kept for "Recent files" no longer passes through the page.
+- Zooming with two fingers no longer stops halfway when the fingers rest on text.
+
+## [2.2.6] - 2026-12-31
+
+### Fixed
+
 - A photo put on a page, or used as a signature, no longer carries the place where it was taken, the date or the camera
   into the saved PDF. Anyone who received such a PDF could read them. Files saved before lose them when they are opened
   and saved again, and so do signatures kept from before. Very large pictures are made smaller, and a picture that cannot
   be read gives a message.
+- A file with unsaved edits stays in "Recent files". It left the list, with its edits, after 16 other files were opened.
 - Undo works in files larger than 200 MB. There it was never offered, neither for marks nor for a deleted page.
 - Searching just after a long document was opened could find nothing until another letter was typed, although the word
   was there.

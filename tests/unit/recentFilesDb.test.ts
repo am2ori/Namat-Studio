@@ -76,6 +76,22 @@ describe('recent files storage', () => {
     expect(await getRecentFileBytes('f4')).toBeDefined();
   });
 
+  it('never lets go of a file with unsaved edits to make room', async () => {
+    await saveRecentFileRecord(record('unsaved', { lastOpenedAt: 1, hasUnsavedEdits: true }));
+    for (let i = 0; i < MAX_RECENT_FILES + 4; i++) {
+      await saveRecentFileRecord(record(`f${i}`, { lastOpenedAt: i + 2 }));
+    }
+    const ids = (await getAllRecentFiles()).map((r) => r.id);
+    expect(ids).toHaveLength(MAX_RECENT_FILES);
+    expect(ids).toContain('unsaved');
+    expect(await getRecentFileBytes('unsaved')).toBeDefined();
+
+    // Saved, or not wanted any more: it leaves like every other.
+    await updateRecentFileMeta('unsaved', { hasUnsavedEdits: false });
+    await saveRecentFileRecord(record('one more', { lastOpenedAt: 100 }));
+    expect((await getAllRecentFiles()).map((r) => r.id)).not.toContain('unsaved');
+  });
+
   it('removes one file or all files from both stores', async () => {
     await saveRecentFileRecord(record('a'));
     await saveRecentFileRecord(record('b'));
@@ -158,5 +174,75 @@ describe('persistent storage request', () => {
       },
     });
     expect(await requestPersistentStorage()).toBe(false);
+  });
+});
+
+describe('what the storage holds', () => {
+  const stored = (id: string) =>
+    new Promise<unknown>((resolve) => {
+      const open = indexedDB.open('uts_pdf_studio_db');
+      open.onsuccess = () => {
+        const get = open.result.transaction('recent_blobs').objectStore('recent_blobs').get(id);
+        get.onsuccess = () => {
+          open.result.close();
+          resolve((get.result as { pdfBytes: unknown } | undefined)?.pdfBytes);
+        };
+      };
+    });
+
+  const inChromium = () => vi.stubGlobal('navigator', { userAgentData: { brands: [{ brand: 'Chromium' }] } });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps an array where blobs are not proved to stay readable', async () => {
+    await saveRecentFileRecord(record('a'));
+    expect(await stored('a')).toBeInstanceOf(Uint8Array);
+  });
+
+  it('keeps the content as a blob in Chromium, and still opens what is kept as an array', async () => {
+    inChromium();
+    await saveRecentFileRecord(record('a', { pdfBytes: new Uint8Array([1, 2, 3]) }));
+    expect(await stored('a')).toBeInstanceOf(Blob);
+    await new Promise<void>((resolve) => {
+      const open = indexedDB.open('uts_pdf_studio_db');
+      open.onsuccess = () => {
+        const tx = open.result.transaction('recent_blobs', 'readwrite');
+        tx.objectStore('recent_blobs').put({ id: 'old', pdfBytes: new Uint8Array([4, 5]) });
+        tx.oncomplete = () => {
+          open.result.close();
+          resolve();
+        };
+      };
+    });
+    expect(Array.from((await getRecentFileBytes('a'))!)).toEqual([1, 2, 3]);
+    expect(Array.from((await getRecentFileBytes('old'))!)).toEqual([4, 5]);
+  });
+
+  const put = (id: string, value: object) =>
+    new Promise<void>((resolve) => {
+      const open = indexedDB.open('uts_pdf_studio_db');
+      open.onsuccess = () => {
+        const tx = open.result.transaction('recent_blobs', 'readwrite');
+        tx.objectStore('recent_blobs').put({ id, ...value });
+        tx.oncomplete = () => {
+          open.result.close();
+          resolve();
+        };
+      };
+    });
+
+  it('says when a content is there but is not what was kept: that is not the same as none', async () => {
+    await saveRecentFileRecord(record('a'));
+    await put('a', { pdfBytes: new Uint8Array([1]), length: 4 });
+    await expect(getRecentFileBytes('a')).rejects.toThrow('cannot be read');
+    await put('a', { pdfBytes: new Blob([]), length: 4 });
+    await expect(getRecentFileBytes('a')).rejects.toThrow('cannot be read');
+  });
+
+  it('keeps no copy for an entry without content, also where there was one', async () => {
+    await saveRecentFileRecord(record('a'));
+    await saveRecentFileRecord(record('a', { pdfBytes: undefined, lastPage: 3 }));
+    expect(await stored('a')).toBeUndefined();
+    expect(await getRecentFileBytes('a')).toBeUndefined();
+    expect((await getAllRecentFiles())[0]).toMatchObject({ id: 'a', lastPage: 3 });
   });
 });

@@ -2,5 +2,10 @@
   "appId": "studio.namat.pdf",
   "appName": "Namat PDF",
   "webDir": "../dist-mobile",
-  "loggingBehavior": "none"
+  "loggingBehavior": "none",
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css"
+    }
+  }
 }

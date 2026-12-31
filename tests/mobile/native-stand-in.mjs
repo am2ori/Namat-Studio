@@ -3,6 +3,8 @@
 // that tests and pictures run the page that ships, through `mobileNative.ts`. The "phone" lives here, outside the page:
 // what was picked, saved, shared and printed, and what goes wrong when a test asks for it.
 
+import { createHash } from 'node:crypto';
+
 export async function installNative(page) {
   const documents = new Map(); // ref -> { name, bytes, canOverwrite }
   const copies = new Map(); // what the page reads: id -> bytes
@@ -36,6 +38,8 @@ export async function installNative(page) {
     missing: new Set(),
     /** method -> error code, or 'cancelled' / 'not-writable'. Used until removed. */
     faults: {},
+    /** method -> a promise: the answer waits for it, as a slow cloud does. */
+    holds: {},
     /** A document sent to the app while it runs. */
     async send(files, failed = []) {
       const arrived = { documents: files.map((f) => handOver(keep(f))), failed };
@@ -52,7 +56,8 @@ export async function installNative(page) {
     const { name, bytes, canOverwrite } = documents.get(ref);
     const id = String(++count);
     copies.set(id, bytes);
-    return { ref, name, size: bytes.length, url: `/__native/${id}`, canOverwrite, isLasting: true };
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    return { ref, name, size: bytes.length, sha256, url: `/__native/${id}`, canOverwrite, isLasting: true };
   };
   const bytesOf = (stage) => Buffer.concat(stages.get(stage));
 
@@ -70,7 +75,7 @@ export async function installNative(page) {
       copies.set(id, phone.picture.bytes);
       return {
         status: 'chosen',
-        picture: { ref: `ref:${id}`, name: phone.picture.name, url: `/__native/${id}` },
+        picture: { name: phone.picture.name, url: `/__native/${id}` },
       };
     },
     takeWaiting: () => {
@@ -83,7 +88,8 @@ export async function installNative(page) {
         ? { status: 'missing' }
         : { status: 'opened', document: handOver(ref) },
     forget: () => undefined,
-    release: () => undefined,
+    received: () => undefined,
+    release: ({ url }) => void copies.delete(url.split('/').pop()),
     beginStage: () => {
       const stage = `stage:${++count}`;
       stages.set(stage, []);
@@ -127,7 +133,8 @@ export async function installNative(page) {
       contentType: 'application/octet-stream',
     })
   );
-  await page.exposeFunction('__phone', (method, options) => {
+  await page.exposeFunction('__phone', async (method, options) => {
+    await phone.holds[method];
     const fault = phone.faults[method];
     if (fault === 'cancelled' || fault === 'not-writable') return { answer: { status: fault } };
     if (fault) return { error: fault };

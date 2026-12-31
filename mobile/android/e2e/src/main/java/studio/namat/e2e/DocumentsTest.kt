@@ -8,6 +8,7 @@ import androidx.test.uiautomator.Until
 import java.util.regex.Pattern
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -40,7 +41,7 @@ class DocumentsTest {
         device.unfreezeRotation()
     }
 
-    private fun save() = phone.ctrl(KeyEvent.KEYCODE_S)
+    private fun save() = phone.save()
 
     private fun waitForSave(name: String) =
         phone.until("$name holds what was saved") { phone.inDownloads(name).savedByNamat() }
@@ -93,7 +94,7 @@ class DocumentsTest {
     fun opensWithFromAColdStartAndSavesIntoIt() {
         phone.send("view", "writable.pdf")
 
-        phone.assertSees("writable.pdf")
+        phone.assertOpen("writable.pdf")
         save()
 
         phone.until("the sender's file is saved") { phone.ofSender("writable.pdf").savedByNamat() }
@@ -105,30 +106,30 @@ class DocumentsTest {
 
         phone.send("send", "writable.pdf")
 
-        phone.assertSees("writable.pdf")
-        // Turning the screen and coming back must not hand it out again: one tab, one title, as before.
-        val shown = device.findObjects(By.textContains("writable.pdf")).size
+        phone.assertOpen("writable.pdf")
+        // Turning the screen and coming back must not hand it out again: no second document is counted.
         device.setOrientationLeft()
         phone.assertSees("writable.pdf")
         device.pressHome()
         phone.shell("am start -W -n $APP/.MainActivity")
-        phone.assertSees("writable.pdf")
         device.setOrientationNatural()
-        phone.assertSees("writable.pdf")
-        assertTrue(device.findObjects(By.textContains("writable.pdf")).size <= shown)
+        phone.assertOpen("writable.pdf")
+        assertFalse("a second copy was opened", phone.sees("مستندات مفتوحة", 3_000))
     }
 
     @Test
     fun takesSeveralDocumentsSharedAtOnce() {
         phone.send("multiple", "writable.pdf,readonly.pdf")
 
-        phone.assertSees("writable.pdf")
+        // the last one is on the screen, and the list of open documents holds both
         phone.assertSees("readonly.pdf")
+        phone.pressContaining(Words.OPEN_DOCUMENTS)
+        phone.assertSees("writable.pdf")
     }
 
     private fun refusedSaveLeavesTheOriginal(name: String) {
         phone.send("view", name)
-        phone.assertSees(name)
+        phone.assertOpen(name)
 
         save()
 
@@ -150,16 +151,37 @@ class DocumentsTest {
     @Test
     fun putsTheOriginalBackAfterTheAppWasKilledInTheMiddleOfASave() {
         phone.send("view", "slow.pdf", lasting = true)
-        phone.assertSees("slow.pdf")
+        phone.assertOpen("slow.pdf")
         save()
         phone.until("the save is half done") { phone.ofSender("slow.pdf").size in 1..100 }
+        val app = phone.processOf(APP)
 
         phone.shell("am force-stop $APP")
-        // the write it is stuck in has to come back before the system can finish ending it
-        phone.until("the app's process is gone") { phone.processOf(APP).isEmpty() }
+        // `pidof` forgets a process that is still stuck in its write; its folder in /proc goes only with it
+        phone.until("the app's process has ended") { phone.shell("ls -d /proc/$app").isBlank() }
         phone.start()
 
         phone.until("the original is back") { phone.ofSender("slow.pdf").contentEquals(phone.longSample) }
+    }
+
+    @Test
+    fun staysUsableAndDoesNotSaySavedWhileASlowCloudIsStillStoring() {
+        phone.send("view", "cloud.pdf")
+        phone.assertOpen("cloud.pdf")
+        phone.turnThePage()
+        phone.assertSees(Words.UNSAVED)
+
+        save()
+
+        // twenty seconds pass before the provider stores anything: meanwhile the app answers and claims nothing
+        phone.press(Words.MORE)
+        phone.assertSees(Words.TURN_PAGE)
+        assertFalse("it said saved before it was", phone.sees(Words.SAVED_IN_PLACE, 1_000))
+        assertTrue("the provider was faster than the test", phone.ofSender("cloud.pdf").contentEquals(phone.longSample))
+        device.pressBack()
+
+        phone.assertSees(Words.SAVED_IN_PLACE)
+        assertTrue("saved is said of a whole file", phone.ofSender("cloud.pdf").savedByNamat())
     }
 
     @Test
@@ -202,21 +224,117 @@ class DocumentsTest {
     }
 
     @Test
-    fun keepsTheDocumentThroughRotationAndBack() {
+    fun keepsTheDocumentAndItsEditThroughRotation() {
         val name = name("turn")
         phone.download(name)
         phone.start()
         phone.openFromDownloads(name)
+        phone.turnThePage()
 
         device.setOrientationLeft()
         phone.assertSees(name)
         device.setOrientationNatural()
-        device.pressBack()
-        phone.shell("am start -W -n $APP/.MainActivity")
 
-        phone.assertSees(name)
+        phone.assertSees(Words.UNSAVED)
         save()
         waitForSave(name)
+    }
+
+    @Test
+    fun goesBackStepByStepThenLeavesAndComesBackAsItWas() {
+        val name = name("back")
+        phone.download(name)
+        phone.start()
+        phone.openFromDownloads(name)
+        phone.turnThePage()
+        phone.press(Words.MORE)
+        phone.assertSees(Words.TURN_PAGE)
+
+        device.pressBack() // the sheet
+        phone.assertGone(Words.TURN_PAGE, "the sheet")
+        phone.assertOpen(name)
+        device.pressBack() // the document: the files are shown, the document stays open
+        phone.assertSees(Words.RECENT)
+        device.pressBack() // nothing left: the system leaves the app
+        assertTrue("the app did not leave", device.wait(Until.gone(By.pkg(APP).depth(0)), LONG))
+
+        phone.shell("am start -W -n $APP/.MainActivity")
+        phone.pressContaining(name.removeSuffix(".pdf"))
+        phone.assertSees(Words.UNSAVED)
+        assertArrayEquals("nothing was written without asking", phone.sample, phone.inDownloads(name))
+    }
+
+    @Test
+    fun keepsASignatureInTheAppsOwnFiles() {
+        val name = name("sign")
+        phone.download(name)
+        phone.start()
+        phone.openFromDownloads(name)
+        phone.press(Words.FILL_AND_SIGN)
+        phone.press(Words.SIGNATURE)
+        phone.press(Words.TYPE_NAME)
+        phone.find(By.pkg(APP).clazz("android.widget.EditText"), "the name box").text = "Nora Hale"
+        phone.press(Words.PLACE_SIGNATURE)
+        phone.until("the signature is kept") { phone.shell("run-as $APP ls files/namat/kept").isNotBlank() }
+
+        // what the web view stored is gone, what the app kept is not
+        phone.shell("am force-stop $APP")
+        phone.shell("run-as $APP rm -rf app_webview")
+        phone.start()
+        phone.openFromDownloads(name)
+        phone.press(Words.FILL_AND_SIGN)
+        phone.press(Words.SIGNATURE)
+
+        phone.assertThere(Words.SAVED_SIGNATURE, "the signature of before")
+    }
+
+    @Test
+    fun keepsEveryButtonClearOfTheSystemsButtons() {
+        val name = name("bars")
+        phone.download(name)
+        phone.start()
+        phone.assertButtonsClearOfNavigation("on the start screen")
+
+        phone.openFromDownloads(name)
+        phone.assertButtonsClearOfNavigation("in the reader, back from the picker")
+        phone.press(Words.FILL_AND_SIGN)
+        phone.assertButtonsClearOfNavigation("while editing")
+
+        device.setOrientationLeft()
+        phone.assertButtonsClearOfNavigation("on its side")
+        device.setOrientationNatural()
+        phone.assertButtonsClearOfNavigation("upright again")
+    }
+
+    @Test
+    fun putsAHeicPhotoUprightOnThePageWithoutWhereItWasTaken() {
+        val name = name("photo")
+        phone.download(name)
+        val photo = "namat-photo-${System.nanoTime() % 1_000_000}.heic"
+        phone.takePhoto(photo)
+        phone.start()
+        phone.openFromDownloads(name)
+        phone.press(Words.FILL_AND_SIGN)
+
+        phone.press(Words.PICTURE)
+        phone.choosePhoto(photo)
+
+        phone.assertThere(Words.DELETE, "the picture's own actions, with the picture on the page,")
+        // judged on the drawn page: saving draws all marks of a page into one picture of the page's size
+        // a new mark may land half behind the bar below the page: then the page is moved until all of it is seen
+        phone.until("the photo is on the page, red above blue") {
+            phone.photoIsUpright() == true || run {
+                phone.scrollPageBesideMarks()
+                false
+            }
+        }
+        phone.press(Words.DONE)
+        phone.assertSees(Words.UNSAVED)
+        save()
+        waitForSave(name)
+        val saved = phone.inDownloads(name).contents()
+        assertTrue("the editable mark is not in the file, so nothing was searched", saved.contains("data:image/"))
+        assertFalse("the place it was taken is in the PDF", saved.contains("NAMAT-SECRET-PLACE"))
     }
 
     @Test
@@ -231,8 +349,8 @@ class DocumentsTest {
         SystemClock.sleep(3_000)
         phone.shell("am force-stop $APP")
         phone.start()
-        phone.tap(By.pkg(APP).text(name), "$name in the recent files")
-        phone.until("the document is on the screen") { device.hasObject(By.pkg(APP).text("تدوير")) }
+        phone.pressContaining(name.removeSuffix(".pdf"))
+        phone.assertOpen(name)
         save()
 
         waitForSave(name)
@@ -240,15 +358,13 @@ class DocumentsTest {
 
     @Test
     fun handsTheDocumentAsItIsToTheAppItIsSharedWith() {
-        // the share button is only on screens narrower than 768 dp in this interface
-        assumeTrue(device.displaySizeDp.x < 768)
         val name = name("share")
         phone.download(name)
         phone.start()
         phone.openFromDownloads(name)
 
-        phone.tap(By.pkg(APP).text("مشاركة"), "the share button")
-        phone.tap(By.text("Namat test receiver"), "the receiving app in the share sheet")
+        phone.press(Words.SHARE)
+        phone.chooseInShareSheet("Namat test receiver")
 
         phone.until("the receiver has the document") { phone.ofSender("received.pdf").savedByNamat() }
         phone.assertSees(name)
@@ -260,7 +376,7 @@ class DocumentsTest {
         phone.download(name)
         phone.start()
         phone.openFromDownloads(name)
-        phone.tap(By.pkg(APP).text("تدوير"), "the rotate button")
+        phone.turnThePage()
         // Not a wait for the app: the scenario is a user who stops for three seconds. Edits are kept 1.2 s after the last.
         SystemClock.sleep(3_000)
         val drawing = phone.drawingProcesses()
@@ -273,7 +389,7 @@ class DocumentsTest {
         assertArrayEquals("nothing was written without asking", phone.sample, phone.inDownloads(name))
         phone.openFromDownloads(name)
 
-        phone.assertSees("استرجعنا")
+        phone.assertSees(Words.UNSAVED)
     }
 
     @Test
@@ -289,7 +405,7 @@ class DocumentsTest {
         phone.until("another process draws the page") {
             phone.drawingProcesses().let { it.isNotEmpty() && it != drawing }
         }
-        phone.waitForPage()
+        // the new page may have the document before its start screen was ever seen
         phone.assertSees("writable.pdf")
         assertTrue("the app itself was ended", phone.processOf(APP) == app)
     }

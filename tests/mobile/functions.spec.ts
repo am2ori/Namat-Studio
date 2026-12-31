@@ -480,7 +480,7 @@ test('copy text, settings, about, and the slideshow', async ({ page, samples, co
   await page.getByRole('button', { name: /^PDF\.js Apache/ }).click();
   await expect(page.getByRole('dialog').last()).toContainText('Apache License');
   await page.keyboard.press('Escape');
-  await press(page, 'Privacy');
+  await press(page, 'Privacy policy');
   await expect(page.getByRole('dialog').last()).toContainText('Nothing leaves your device');
   await page.keyboard.press('Escape');
   await press(page, 'Support');

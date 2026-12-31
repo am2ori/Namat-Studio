@@ -1,10 +1,17 @@
 package studio.namat.e2e
 
 import android.content.ContentValues
+import android.graphics.Color
+import android.graphics.Point
+import android.graphics.Rect
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.util.Log
 import android.view.KeyEvent
+import android.view.WindowInsets
+import android.view.WindowManager
 import android.webkit.WebView
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -17,6 +24,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 
 const val APP = "studio.namat.pdf"
+private val OUR_NAMES = listOf(APP, "Namat PDF", "نمط PDF")
 const val SENDER = "studio.namat.testsender"
 const val LONG = 40_000L
 const val EVIDENCE = "/sdcard/namat-e2e"
@@ -41,10 +49,126 @@ class Phone {
     /** The content of the test sender's `slow.pdf`. */
     val longSample: ByteArray by lazy { context.assets.open("long.pdf").use { it.readBytes() } }
 
+    private class Spot {
+        var top = Int.MAX_VALUE
+        var bottom = -1
+        var left = Int.MAX_VALUE
+        var right = -1
+        val found get() = bottom >= 0
+
+        fun add(x: Int, y: Int) {
+            top = minOf(top, y)
+            bottom = maxOf(bottom, y)
+            left = minOf(left, x)
+            right = maxOf(right, x)
+        }
+    }
+
+    /**
+     * The test photo as the screen shows it: it is red over blue and twice as high as wide only when it was turned as
+     * its own notes say. Null while the two colours are not both there.
+     */
+    fun photoIsUpright(): Boolean? {
+        val screen = instrumentation.uiAutomation.takeScreenshot() ?: return null
+        val red = Spot()
+        val blue = Spot()
+        for (y in 0 until screen.height step 3) {
+            for (x in 0 until screen.width step 3) {
+                val pixel = screen.getPixel(x, y)
+                val (r, g, b) = Triple(Color.red(pixel), Color.green(pixel), Color.blue(pixel))
+                // narrow enough that no colour of the interface counts
+                if (r > 180 && g < 50 && b < 45) red.add(x, y)
+                if (r < 50 && g < 80 && b > 180) blue.add(x, y)
+            }
+        }
+        screen.recycle()
+        if (!red.found || !blue.found) return null
+        val width = maxOf(red.right, blue.right) - minOf(red.left, blue.left)
+        val height = maxOf(red.bottom, blue.bottom) - minOf(red.top, blue.top)
+        return red.bottom <= blue.top + 12 && height > width * 3 / 2
+    }
+
+    /**
+     * In the picker the system has for pictures: its photo picker, or, where Android 10 and 11 have none, the file
+     * picker, where a person finds a new photo under "Recent".
+     */
+    fun choosePhoto(name: String) {
+        val photo = By.descStartsWith("Photo taken")
+        until("a picker for pictures is open") { device.hasObject(photo) || device.hasObject(pickerWindow()) }
+        if (device.hasObject(pickerWindow())) {
+            choose(name, "Recent")
+        } else {
+            tap(photo, "the photo in the system's picker")
+        }
+        confirmPickedPhoto()
+    }
+
+    /** The photo picker of Android 17 ticks the photo and waits for “Done”; older ones give it to the app at once. */
+    fun confirmPickedPhoto() {
+        until("the picker has given the photo to the app") {
+            device.findObject(By.text("Done"))?.click()
+            waitLabel(exactly(Words.DELETE), 1_000) != null
+        }
+    }
+
+    /** A slow drag upwards near the edge of the window, where no mark lies: the page moves a part of its height. */
+    fun scrollPageBesideMarks() {
+        val x = device.displayWidth / 20
+        device.swipe(x, device.displayHeight * 6 / 10, x, device.displayHeight * 4 / 10, 40)
+        device.waitForIdle()
+    }
+
+    /** The screen without the strip of the system's buttons or gesture handle. */
+    private fun clearOfNavigation(): Rect {
+        val windows = context.getSystemService(WindowManager::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val screen = windows.maximumWindowMetrics
+            val bar = screen.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars())
+            val bounds = screen.bounds
+            return Rect(bar.left, 0, bounds.width() - bar.right, bounds.height() - bar.bottom)
+        }
+        // Android 10: the size an app is given ends where the buttons begin, at the bottom or, on its side, the right
+        @Suppress("DEPRECATION")
+        val size = Point().also { windows.defaultDisplay.getSize(it) }
+        return Rect(0, 0, size.x, size.y)
+    }
+
+    /** Every button of the app can be pressed: none reaches under the system's buttons. */
+    fun assertButtonsClearOfNavigation(where: String) {
+        device.waitForIdle()
+        var under = emptyList<String>()
+        val end = SystemClock.uptimeMillis() + LONG
+        do {
+            val clear = clearOfNavigation()
+            // a measure that finds no bar at all would let everything pass
+            val screen = device.takeScreenSize()
+            assertTrue("no navigation bar was found $where", clear.width() < screen.x || clear.height() < screen.y)
+            val buttons = device.findObjects(By.pkg(APP).clazz("android.widget.Button"))
+            under = try {
+                if (buttons.isEmpty()) {
+                    listOf("no button at all")
+                } else {
+                    buttons.map { it.visibleBounds }.filter { !clear.contains(it) }.map { "$it outside $clear" }
+                }
+            } catch (redrawn: StaleObjectException) {
+                listOf("drawn anew")
+            }
+            if (under.isEmpty()) return
+            SystemClock.sleep(200)
+        } while (SystemClock.uptimeMillis() < end)
+        fail("under the system's bar $where: ${under.joinToString()}")
+    }
+
     fun webViewVersion(): Int =
         WebView.getCurrentWebViewPackage()!!.versionName!!.substringBefore('.').toInt()
 
     fun shell(command: String): String = device.executeShellCommand(command)
+
+    /** The whole screen, the system's bars included. */
+    private fun UiDevice.takeScreenSize(): Point {
+        val screen = instrumentation.uiAutomation.takeScreenshot()
+        return Point(screen.width, screen.height).also { screen.recycle() }
+    }
 
     /** The output of a command byte for byte. */
     private fun output(command: String): ByteArray =
@@ -63,8 +187,21 @@ class Phone {
 
     fun inDownloads(name: String): ByteArray = output("cat /sdcard/Download/$name")
 
+    /** A HEIC photo among the pictures, as a camera would leave it. */
+    fun takePhoto(name: String) {
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, name)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/heic")
+        }
+        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)!!
+        context.assets.open("photo.heic").use { source ->
+            context.contentResolver.openOutputStream(uri)!!.use { source.copyTo(it) }
+        }
+    }
+
     /** A document of the test sender, as it is on disk. */
-    fun ofSender(name: String): ByteArray = output("cat /sdcard/Android/data/$SENDER/files/$name")
+    // Read as the sender itself: from Android 11 on the shell is shown nothing of another app's folders.
+    fun ofSender(name: String): ByteArray = output("run-as $SENDER cat files/$name")
 
     fun freshApp() {
         shell("am force-stop $APP")
@@ -78,35 +215,150 @@ class Phone {
 
     fun start() {
         shell("am start -W -n $APP/.MainActivity")
-        assertTrue("the app did not come to the screen", device.wait(Until.hasObject(By.pkg(APP)), LONG))
+        until("the app comes to the screen") {
+            device.wait(Until.hasObject(By.pkg(APP)), 1_000) || run {
+                putAwayNotResponding()
+                false
+            }
+        }
         waitForPage()
     }
 
-    /** The page is drawn: the web view has content a screen reader can read. */
+    private var putAway = 0
+
+    /**
+     * A slow emulator shows the system's "… isn't responding" window of some other program over the app. It is put away
+     * as a person would, with a note in the log and a picture. Naming this app, it fails the test. True when one was.
+     */
+    private fun putAwayNotResponding(): Boolean {
+        val button = device.findObject(By.res("android", "aerr_wait"))
+            ?: device.findObject(By.res("android", "aerr_close")) ?: return false
+        val title = device.findObject(By.res("android", "alertTitle"))?.text.orEmpty()
+        if (OUR_NAMES.any { title.contains(it) }) fail("The system says of the app: $title")
+        // one that keeps coming back is no passing slowness
+        if (++putAway > 5) fail("Still another window after putting away 5: $title")
+        Log.w("namat-e2e", "put away a window of another program: “$title”")
+        keepEvidence("put-away-$putAway")
+        try {
+            button.click()
+        } catch (redrawn: StaleObjectException) {
+            // it went by itself
+        }
+        device.waitForIdle()
+        return true
+    }
+
+    /** The start screen is drawn: its button to open a file is there. */
     fun waitForPage() {
-        assertTrue(
-            "the page stayed empty",
-            device.wait(Until.hasObject(By.pkg(APP).textContains("PDF")), LONG)
-        )
+        assertTrue("the start screen did not come", waitLabel(exactly(Words.OPEN_FILE)) != null)
+    }
+
+    // What a button of the app is called reaches the screen reader as its text on some web views and as its
+    // description on others (145 on Android 17), so both are looked at.
+    fun exactly(label: String): Pattern = Pattern.compile(Pattern.quote(label))
+
+    private fun containing(label: String): Pattern = Pattern.compile(".*" + Pattern.quote(label) + ".*", Pattern.DOTALL)
+
+    private fun startingWith(label: String): Pattern = Pattern.compile(Pattern.quote(label) + ".*", Pattern.DOTALL)
+
+    /** The first thing of the app named like `pattern`, asked for again and again; null when none comes. */
+    private fun waitLabel(pattern: Pattern, timeout: Long = LONG): UiObject2? {
+        val end = SystemClock.uptimeMillis() + timeout
+        while (true) {
+            val found = device.findObject(By.pkg(APP).text(pattern)) ?: device.findObject(By.pkg(APP).desc(pattern))
+            if (found != null) return found
+            // Behind such a window nothing of the app can be read: that says nothing about what is there.
+            if (putAwayNotResponding()) continue
+            if (SystemClock.uptimeMillis() > end) return null
+            SystemClock.sleep(200)
+        }
+    }
+
+    private fun tapLabel(pattern: Pattern, what: String) {
+        for (attempt in 1..5) {
+            try {
+                (waitLabel(pattern) ?: break).click()
+                return
+            } catch (redrawn: StaleObjectException) {
+                device.waitForIdle()
+            }
+        }
+        (waitLabel(pattern) ?: run { fail("$what is not on the screen:\n${describe()}"); error("unreachable") }).click()
+    }
+
+    fun press(label: String) = tapLabel(exactly(label), "“$label”")
+
+    /** Something of the app whose name holds `text`, such as a file in the list. */
+    fun pressContaining(text: String) = tapLabel(containing(text), "“$text”")
+
+    /** The button of the reader's bar; its name grows by a word while there is something to save. */
+    fun save() = tapLabel(startingWith(Words.SAVE), "the save button")
+
+    fun assertThere(label: String, what: String) {
+        if (waitLabel(startingWith(label)) == null) fail("$what is not on the screen:\n${describe()}")
+    }
+
+    fun assertGone(label: String, what: String) = until("$what is gone") { waitLabel(exactly(label), 0) == null }
+
+    /** The document is on the screen, its pages counted. */
+    fun assertOpen(name: String) {
+        assertSees(name)
+        if (waitLabel(containing(Words.PAGE_CHIP)) == null) fail("no page counter for $name:\n${describe()}")
+    }
+
+    /** The "More" sheet stays open after this one of its rows, so it is closed as a person would, with "back". */
+    fun turnThePage() {
+        press(Words.MORE)
+        press(Words.TURN_PAGE)
+        device.pressBack() // the sheet stays open after turning, and hides what is behind it from being read
+        assertGone(Words.TURN_PAGE, "the sheet")
+        assertSees(Words.UNSAVED)
+    }
+
+    /** In the share sheet, whose lower rows come into view by scrolling it. */
+    fun chooseInShareSheet(app: String) {
+        until("$app is in the share sheet") {
+            device.wait(Until.hasObject(By.text(app)), 3_000) || run {
+                val (x, y) = device.displayWidth / 2 to device.displayHeight
+                device.swipe(x, y * 9 / 10, x, y / 3, 20)
+                false
+            }
+        }
+        // The sheet fills in suggested people a moment after it opens, which moves everything below them: a tap at the
+        // place seen before would choose somebody else.
+        var seen: Rect? = null
+        until("the share sheet stands still") {
+            val now = runCatching { device.findObject(By.text(app))?.visibleBounds }.getOrNull()
+            val still = now != null && now == seen
+            seen = now
+            if (!still) SystemClock.sleep(1_000)
+            still
+        }
+        tap(By.text(app), "$app in the share sheet")
     }
 
     fun send(how: String, names: String, lasting: Boolean = false) {
         shell("am start -W -n $SENDER/.SendActivity --es how $how --es names $names --ez lasting $lasting")
     }
 
-    /** In the app itself: the same name also stands in the system's picker. */
+    /**
+     * In the app itself: the same name also stands in the system's picker. The app names a document without its
+     * ".pdf".
+     */
     fun sees(text: String, timeout: Long = LONG): Boolean =
-        device.wait(Until.hasObject(By.pkg(APP).textContains(text)), timeout)
+        waitLabel(containing(text.removeSuffix(".pdf")), timeout) != null
 
     fun assertSees(text: String) {
         if (!sees(text)) fail("“$text” is not on the screen:\n${describe()}")
     }
 
     private fun describe(): String =
-        device.findObjects(By.textContains("")).mapNotNull { it.text }.joinToString("\n").take(3000)
+        (device.findObjects(By.textContains("")).mapNotNull { it.text } +
+            device.findObjects(By.descContains("")).mapNotNull { it.contentDescription }).joinToString("\n").take(3000)
 
     fun find(selector: androidx.test.uiautomator.BySelector, what: String, timeout: Long = LONG): UiObject2 =
-        device.wait(Until.findObject(selector), timeout) ?: run {
+        device.wait(Until.findObject(selector), timeout)
+            ?: (if (putAwayNotResponding()) device.wait(Until.findObject(selector), timeout) else null) ?: run {
             fail("$what is not on the screen:\n${describe()}")
             error("unreachable")
         }
@@ -117,7 +369,7 @@ class Phone {
     }
 
     fun openPicker() {
-        ctrl(KeyEvent.KEYCODE_O)
+        press(Words.OPEN_FILE)
         assertTrue("the system's picker did not open", device.wait(Until.hasObject(pickerWindow()), LONG))
     }
 
@@ -136,7 +388,13 @@ class Phone {
         until("$place is chosen in the picker's menu") {
             try {
                 device.findObject(menu)?.findObject(By.text(place))?.click() != null &&
-                    device.wait(Until.hasObject(By.res(Pattern.compile(".*:id/header_title")).textContains(place)), 5_000)
+                    // Android 11 writes the heading in capitals
+                    device.wait(
+                        Until.hasObject(
+                            By.res(Pattern.compile(".*:id/header_title")).text(Pattern.compile("(?i).*$place.*"))
+                        ),
+                        5_000
+                    )
             } catch (redrawn: StaleObjectException) {
                 false
             }
@@ -175,13 +433,14 @@ class Phone {
     fun openFromDownloads(name: String, place: String = "Downloads") {
         openPicker()
         choose(name, place)
-        assertSees(name)
+        assertOpen(name)
     }
 
     /** Waits until `condition` holds, asking again and again. */
     fun until(what: String, timeout: Long = LONG, condition: () -> Boolean) {
         val end = SystemClock.uptimeMillis() + timeout
         while (!condition()) {
+            putAwayNotResponding()
             if (SystemClock.uptimeMillis() > end) fail("Not in time: $what\n${describe()}")
             SystemClock.sleep(200)
         }
@@ -209,3 +468,25 @@ class Evidence(private val phone: () -> Phone) : org.junit.rules.TestWatcher() {
         runCatching { phone().keepEvidence("${description.className.substringAfterLast('.')}-${description.methodName}") }
     }
 }
+
+/**
+ * All that a PDF holds, also what is compressed in it, and the pictures kept in it as text: where a file is searched
+ * for what must not be there.
+ */
+fun ByteArray.contents(): String {
+    val raw = String(this, Charsets.ISO_8859_1)
+    val inflated = Regex("stream\r?\n").findAll(raw).map { start ->
+        val from = start.range.last + 1
+        val to = raw.indexOf("endstream", from)
+        runCatching {
+            java.util.zip.InflaterInputStream(inputStreamOf(from, to)).readBytes().toString(Charsets.ISO_8859_1)
+        }.getOrDefault("")
+    }.joinToString("\n")
+    val all = raw + inflated
+    val pictures = Regex("data:image/[a-z]+;base64,([A-Za-z0-9+/=]+)").findAll(all).map {
+        String(java.util.Base64.getDecoder().decode(it.groupValues[1]), Charsets.ISO_8859_1)
+    }.joinToString("\n")
+    return all + pictures
+}
+
+private fun ByteArray.inputStreamOf(from: Int, to: Int) = java.io.ByteArrayInputStream(this, from, maxOf(0, to - from))

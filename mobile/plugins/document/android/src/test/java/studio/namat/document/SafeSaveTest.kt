@@ -21,12 +21,35 @@ private class FakeDocument(var content: ByteArray) : Target {
     var failures = Int.MAX_VALUE
     /** Ends the "process" in the middle of a write: nothing after it runs. */
     var die = false
-    private var writes = 0
+    var writes = 0
+        private set
 
     /** After the process died nothing can be read or written until `revive`. */
     private var dead = false
 
+    /** As a provider behind a pipe: the bytes are stored only after this many reads. */
+    var storesAfterReads = -1
+    private var taken: ByteArray? = null
+    override val storesLater get() = storesAfterReads >= 0
+
+    /** A provider at work: this many reads throw. */
+    var failingReads = 0
+    var failingClose = false
+    /** What the provider says the size is; null: it does not say. */
+    var saysSize = false
+    var reads = 0
+
     class Died : Error()
+
+    override fun size(): Long? {
+        if (!saysSize) return null
+        val pending = taken
+        if (pending != null && storesAfterReads-- == 0) {
+            content = pending
+            taken = null
+        }
+        return content.size.toLong()
+    }
 
     fun revive() {
         dead = false
@@ -34,14 +57,27 @@ private class FakeDocument(var content: ByteArray) : Target {
         breakAfter = Int.MAX_VALUE
     }
 
-    override fun openRead(): InputStream = if (dead) throw Died() else content.inputStream()
+    override fun openRead(): InputStream {
+        if (dead) throw Died()
+        reads++
+        if (writes > 0 && failingReads > 0) {
+            failingReads--
+            throw java.io.FileNotFoundException("busy")
+        }
+        val pending = taken
+        if (pending != null && storesAfterReads-- == 0) {
+            content = pending
+            taken = null
+        }
+        return content.inputStream()
+    }
 
     override fun openWrite(): OutputStream {
         if (dead) throw Died()
         refuseWrite?.let { throw it }
         writes++
         val limit = if (writes <= failures) breakAfter else Int.MAX_VALUE
-        content = ByteArray(0)
+        if (!storesLater) content = ByteArray(0)
         val written = ByteArrayOutputStream()
         return object : OutputStream() {
             override fun write(b: Int) {
@@ -57,7 +93,11 @@ private class FakeDocument(var content: ByteArray) : Target {
             }
 
             override fun close() {
-                content = written.toByteArray()
+                if (storesLater) taken = written.toByteArray() else content = written.toByteArray()
+                if (failingClose) {
+                    failingClose = false
+                    throw IOException("the pipe broke on close")
+                }
             }
         }
     }
@@ -72,7 +112,7 @@ class SafeSaveTest {
 
     private fun content(bytes: ByteArray = new): File = folder.newFile().also { it.writeBytes(bytes) }
 
-    private fun saves() = SafeSave(File(folder.root, "journals"))
+    private fun saves() = SafeSave(File(folder.root, "journals"), patienceMillis = 200, firstPauseMillis = 1)
 
     /** A save that was cut off after `after` bytes by the end of the process. */
     private fun cutOff(document: FakeDocument, after: Int, wanted: ByteArray = new) {
@@ -180,6 +220,82 @@ class SafeSaveTest {
 
         assertEquals(Recovery.Restored, saves().recoverOnly(document))
         assertArrayEquals(long, document.content)
+    }
+
+    @Test
+    fun waitsForAProviderThatStoresAfterThePipeIsClosed() {
+        val document = FakeDocument(old).apply { storesAfterReads = 4 }
+        val saves = saves()
+
+        saves.replace("a", "{}", document, content())
+
+        assertArrayEquals(new, document.content)
+        assertTrue(saves.pending().isEmpty())
+    }
+
+    @Test
+    fun writesNothingOverAProviderThatHasNotStoredInTime() {
+        val document = FakeDocument(old).apply { storesAfterReads = Int.MAX_VALUE }
+        val saves = saves()
+
+        val error = assertThrows(SafeSave.Unconfirmed::class.java) { saves.replace("a", "{}", document, content()) }
+
+        assertEquals(Codes.UNCONFIRMED, faultOf(error).code)
+        assertArrayEquals(old, document.content)
+        assertEquals(1, saves.pending().size)
+    }
+
+    @Test
+    fun aReadThatFailsWhileTheProviderStoresMeansNotYet() {
+        val document = FakeDocument(old).apply { storesAfterReads = 0; failingReads = 3 }
+
+        saves().replace("a", "{}", document, content())
+
+        assertArrayEquals(new, document.content)
+        assertEquals(1, document.writes)
+    }
+
+    @Test
+    fun writesNothingOverAProviderThatNeverBecomesReadable() {
+        val document = FakeDocument(old).apply { storesAfterReads = 0; failingReads = Int.MAX_VALUE }
+        val saves = saves()
+
+        assertThrows(SafeSave.KeptForLater::class.java) { saves.replace("a", "{}", document, content()) }
+
+        assertEquals(1, document.writes)
+        assertEquals(1, saves.pending().size)
+    }
+
+    @Test
+    fun anErrorOnClosingThePipeAfterAllBytesIsDecidedByReadingBack() {
+        val stored = FakeDocument(old).apply { storesAfterReads = 2; failingClose = true }
+        saves().replace("a", "{}", stored, content())
+        assertArrayEquals(new, stored.content)
+
+        val never = FakeDocument(old).apply { storesAfterReads = Int.MAX_VALUE; failingClose = true }
+        assertThrows(SafeSave.KeptForLater::class.java) { saves().replace("b", "{}", never, content()) }
+        assertEquals(1, never.writes)
+    }
+
+    @Test
+    fun readsTheContentOnlyWhenTheSizeFitsAndAsksLessAndLess() {
+        val document = FakeDocument(old).apply { storesAfterReads = 5; saysSize = true }
+
+        saves().replace("a", "{}", document, content())
+
+        assertArrayEquals(new, document.content)
+        // once before the save for the old content, once when the size fits
+        assertEquals(2, document.reads)
+    }
+
+    @Test
+    fun aNewDocumentBehindAPipeIsWaitedForToo() {
+        val slow = FakeDocument(ByteArray(0)).apply { storesAfterReads = 3 }
+        saves().fill(slow, content())
+        assertArrayEquals(new, slow.content)
+
+        val never = FakeDocument(ByteArray(0)).apply { storesAfterReads = Int.MAX_VALUE }
+        assertThrows(SafeSave.Unconfirmed::class.java) { saves().fill(never, content()) }
     }
 
     @Test

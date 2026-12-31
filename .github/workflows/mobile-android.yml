@@ -11,6 +11,7 @@ on:
     paths:
       - '.github/workflows/mobile-android.yml'
       - 'mobile/android/**'
+      - 'package.json'
       - 'mobile/plugins/document/android/**'
       - 'mobile/package.json'
       - 'mobile/package-lock.json'
@@ -28,6 +29,8 @@ concurrency:
 
 jobs:
   build:
+    # "[newweb]" in the commit message runs only the trials with a newer web view on Android 10 and 11.
+    if: ${{ !contains(github.event.head_commit.message, '[newweb]') }}
     runs-on: ubuntu-latest
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
     timeout-minutes: 30
@@ -68,6 +71,22 @@ jobs:
             echo "native libraries in the bundle: $(unzip -l app/build/outputs/bundle/release/*.aab | grep -c '\.so$')"
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Store gate
+        if: success() || failure()
+        working-directory: mobile/android/store
+        run: |
+          set -o pipefail
+          python3 -m unittest test_gate
+          python3 gate.py ../app/build/outputs/bundle/release/*.aab | tee -a "$GITHUB_STEP_SUMMARY"
+      # The names behind a shrunk build's crash reports; a release needs them as long as it is in use.
+      - uses: actions/upload-artifact@v4
+        if: success() && github.ref == 'refs/heads/main'
+        with:
+          name: android-release-unsigned
+          path: |
+            mobile/android/app/build/outputs/bundle/release/*.aab
+            mobile/android/app/build/outputs/mapping/release/
+          retention-days: 90
       - name: Unit test summary
         if: success() || failure()
         run: python3 mobile/android/ci/summary.py 'mobile/plugins/document/android/build/test-results/**/*.xml' 'Unit tests' | tee -a "$GITHUB_STEP_SUMMARY"
@@ -83,7 +102,58 @@ jobs:
             mobile/plugins/document/android/build/reports/*.html
           retention-days: 7
 
+  # Signing is apart from building: the key lives in the GitHub environment "google-play", which only main may deploy
+  # to, and this job runs nothing but the repository's own gate and what the runner brings (no npm, no Gradle).
+  sign:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: google-play
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            mobile/android/store
+            package.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-release-unsigned
+          path: release
+      - name: Sign the bundle
+        env:
+          KEYSTORE_BASE64: ${{ secrets.NAMAT_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.NAMAT_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.NAMAT_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.NAMAT_KEY_PASSWORD }}
+        run: |
+          bundle=$(find release -name '*.aab')
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "No signing key in the environment google-play: the bundle stays UNSIGNED." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          jarsigner -keystore "$RUNNER_TEMP/upload.jks" -storepass:env STORE_PASSWORD -keypass:env KEY_PASSWORD \
+            -sigalg SHA256withRSA -digestalg SHA-256 "$bundle" "$KEY_ALIAS"
+          rm "$RUNNER_TEMP/upload.jks"
+          # `-verify` also ends well for "jar is unsigned"
+          jarsigner -verify "$bundle" | tee "$RUNNER_TEMP/verify.txt"
+          grep -q '^jar verified\.' "$RUNNER_TEMP/verify.txt"
+      - name: Store gate on what would be uploaded
+        run: >
+          python3 mobile/android/store/gate.py "$(find release -name '*.aab')" --release |
+          tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-release
+          path: release
+          retention-days: 90
+
   emulator:
+    if: ${{ !contains(github.event.head_commit.message, '[newweb]') }}
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
@@ -211,10 +281,82 @@ jobs:
       - name: Measurements
         if: success() || failure()
         run: |
-          { echo "### ${{ matrix.ram }} MB"; echo '```'; cat mobile/android/ci-results/measure.txt || echo 'nothing measured'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### ${{ matrix.ram }} MB"; echo '```'; cat mobile/android/ci-results/measure.txt || echo 'nothing measured'; cat mobile/android/ci-results/probe.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: success() || failure()
         with:
           name: android-measure-${{ matrix.ram }}
+          path: mobile/android/ci-results/
+          retention-days: 7
+
+  newer-webview:
+    # The emulators of Android 10 and 11 come with a web view too old for the app, which phones of those versions do
+    # not keep. All the document tests with a current one; asked for like the measurements, or alone.
+    if: >-
+      github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[measure]') ||
+      contains(github.event.head_commit.message, '[newweb]') ||
+      contains(github.event.head_commit.message, '[emulators]')
+    name: Android ${{ matrix.android }} with a newer web view
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ github.ref != 'refs/heads/main' }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { android: '10', api: '29' }
+          - { android: '11', api: '30' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Interface
+        run: |
+          npm ci
+          npm run build:mobile
+          cd mobile && npm ci && npx cap sync android
+      - name: A current web view for x86_64 (fixed build of Chromium)
+        run: |
+          curl -sSf -o "$RUNNER_TEMP/chrome.zip" \
+            https://storage.googleapis.com/chromium-browser-snapshots/AndroidDesktop_x64/1785017/chrome-android-desktop.zip
+          unzip -j -o "$RUNNER_TEMP/chrome.zip" chrome-android-desktop/apks/SystemWebView.apk -d "$RUNNER_TEMP"
+          rm "$RUNNER_TEMP/chrome.zip"
+      - name: Hardware acceleration for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Build what is tested
+        working-directory: mobile/android
+        run: ./gradlew :app:assembleDebug :testsender:assembleDebug :e2e:assembleDebug --console=plain
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_4
+          ram-size: 3072M
+          disk-size: 6G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: mobile/android/ci/newer-webview.sh
+      - name: What it showed
+        if: success() || failure()
+        run: |
+          { echo '```'; cat mobile/android/ci-results/webview.txt; tail -20 mobile/android/ci-results/instrument.txt; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: android-${{ matrix.api }}-newer-webview
           path: mobile/android/ci-results/
           retention-days: 7

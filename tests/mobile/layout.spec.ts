@@ -38,7 +38,7 @@ async function screens(page: Page, lang: Lang, check: (state: string) => Promise
   await press(['الإعدادات', 'Settings']);
   for (const [state, row] of [
     ['licences', ['التراخيص', 'Licences']],
-    ['privacy', ['الخصوصية', 'Privacy']],
+    ['privacy', ['سياسة الخصوصية', 'Privacy policy']],
     ['support', ['الدعم', 'Support']],
   ] as [string, Words][]) {
     await press(row);

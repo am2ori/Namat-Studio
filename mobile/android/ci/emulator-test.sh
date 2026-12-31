@@ -24,6 +24,7 @@ if [ "$status" -eq 0 ] && [ -f app/build/outputs/apk/release/app-release.apk ]; 
   adb install -r testsender/build/outputs/apk/debug/testsender-debug.apk
   debug_only='studio.namat.e2e.DocumentsTest#comesBackWhenTheProcessThatDrawsThePageIsEnded'
   debug_only="$debug_only,studio.namat.e2e.DocumentsTest#bringsUnsavedEditsBackAfterTheProcessThatDrawsThePageWasEnded"
+  debug_only="$debug_only,studio.namat.e2e.DocumentsTest#keepsASignatureInTheAppsOwnFiles"
   adb shell am instrument -w -e notClass "$debug_only" \
     studio.namat.e2e/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$out/release.txt"
   grep -q '^OK (' "$out/release.txt" || status=1
