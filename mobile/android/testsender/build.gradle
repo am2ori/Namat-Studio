@@ -1,0 +1,16 @@
+// Another app, for the tests only: it opens and shares documents with Namat PDF the way other apps do, and offers
+// documents that behave badly. Never part of a release.
+apply plugin: 'com.android.application'
+
+android {
+    namespace = "studio.namat.testsender"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "studio.namat.testsender"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+    }
+    sourceSets {
+        main.assets.srcDirs += '../../../tests/fixtures'
+    }
+}

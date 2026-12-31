@@ -20,7 +20,8 @@ import {
 } from 'lucide-react';
 import type { ToolType } from '../types/pdf';
 import { openSheet, setStyle, useMobileStore, type Strip } from './mobileStore';
-import { FOCUS, TileButton } from './ui';
+import { DRAWING_TOOLS } from './useGestures';
+import { FOCUS, TileButton, Toggle } from './ui';
 import { useStrings, type Strings } from './strings';
 
 const HIGHLIGHT_COLORS = ['#facc15', '#4ade80', '#f472b6', '#38bdf8'];
@@ -30,6 +31,8 @@ interface Entry {
   id: string;
   icon: LucideIcon;
   word: (t: Strings) => string;
+  /** The short form under the icon, when the word is long. */
+  short?: (t: Strings) => string;
   tool?: ToolType;
   run?: 'signature' | 'stamp' | 'check' | 'cross' | 'date' | 'image';
 }
@@ -53,8 +56,8 @@ const STRIPS: Record<Strip, Entry[]> = {
     { id: 'signature', icon: Feather, word: (t) => t.signature, run: 'signature' },
     { id: 'stamp', icon: Stamp, word: (t) => t.stamp, run: 'stamp' },
     { id: 'image', icon: ImageIcon, word: (t) => t.image, run: 'image' },
-    { id: 'check', icon: Check, word: (t) => t.check, run: 'check' },
-    { id: 'cross', icon: X, word: (t) => t.cross, run: 'cross' },
+    { id: 'check', icon: Check, word: (t) => t.check, short: (t) => t.checkShort, run: 'check' },
+    { id: 'cross', icon: X, word: (t) => t.cross, short: (t) => t.crossShort, run: 'cross' },
     { id: 'date', icon: Calendar, word: (t) => t.date, run: 'date' },
   ],
 };
@@ -109,31 +112,62 @@ export interface EditBarsProps {
   onTool: (tool: ToolType) => void;
   onQuickInsert: (kind: 'check' | 'cross' | 'date') => void;
   onPickImage: () => void;
+  /** Beside the page instead of under it, for low windows. */
+  side?: boolean;
 }
 
-export function EditBars({ strip, activeTool, onTool, onQuickInsert, onPickImage }: EditBarsProps) {
+export function EditBars({ strip, activeTool, onTool, onQuickInsert, onPickImage, side }: EditBarsProps) {
   const t = useStrings();
+  const penSeen = useMobileStore((s) => s.penSeen);
+  const fingerDraws = useMobileStore((s) => s.fingerDraws);
   const run = (what: NonNullable<Entry['run']>) => {
     if (what === 'signature') openSheet('signature');
     else if (what === 'stamp') openSheet('stamps');
     else if (what === 'image') onPickImage();
     else onQuickInsert(what);
   };
-  return (
-    <div className="shrink-0 border-t border-stone-200 dark:border-white/10 bg-[#FAF9F6] dark:bg-[#14161D] px-[8px] pt-[8px] pb-[max(8px,env(safe-area-inset-bottom))] ps-[max(8px,env(safe-area-inset-left))] pe-[max(8px,env(safe-area-inset-right))] flex flex-col gap-[8px]">
+  const settings = (
+    <>
       <ToolSettings tool={activeTool} />
-      <div role="toolbar" aria-label={t.toolStrip} className="flex flex-wrap justify-center gap-[8px]">
+      {penSeen && DRAWING_TOOLS.has(activeTool) && (
+        <Toggle
+          label={t.fingerDraws}
+          checked={fingerDraws}
+          onChange={(on) => useMobileStore.setState({ fingerDraws: on })}
+        />
+      )}
+    </>
+  );
+  return (
+    <section
+      aria-label={t.editing}
+      className={`shrink-0 bg-[#FAF9F6] dark:bg-[#14161D] border-stone-200 dark:border-white/10 flex gap-[8px] p-[8px] pb-[max(8px,env(safe-area-inset-bottom))] pe-[max(8px,env(safe-area-inset-right))] ${
+        side
+          ? 'flex-row items-start border-s overflow-y-auto min-h-0 pt-[max(8px,env(safe-area-inset-top))]'
+          : 'flex-col border-t ps-[max(8px,env(safe-area-inset-left))]'
+      }`}
+    >
+      <div className={side ? 'w-[104px] flex flex-col items-center gap-[8px] empty:hidden' : 'contents'}>
+        {settings}
+      </div>
+      <div
+        role="toolbar"
+        aria-label={t.toolStrip}
+        aria-orientation={side ? 'vertical' : undefined}
+        className={side ? 'grid grid-cols-2 gap-[8px] w-[152px]' : 'flex flex-wrap justify-center gap-[8px]'}
+      >
         {STRIPS[strip].map((entry) => (
           <TileButton
             key={entry.id}
             icon={entry.icon}
-            label={entry.word(t)}
+            label={(entry.short ?? entry.word)(t)}
+            full={entry.short && entry.word(t)}
             aria-pressed={entry.tool ? activeTool === entry.tool : undefined}
             onClick={() => (entry.tool ? onTool(entry.tool) : run(entry.run!))}
             className="max-w-[96px]"
           />
         ))}
       </div>
-    </div>
+    </section>
   );
 }

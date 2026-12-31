@@ -217,109 +217,120 @@ export function PagesScreen({
         </ul>
       </main>
 
-      <div
-        role="toolbar"
-        aria-label={t.pagesTitle}
-        className="shrink-0 flex flex-wrap justify-center gap-[8px] p-[8px] pb-[max(8px,env(safe-area-inset-bottom))] ps-[max(8px,env(safe-area-inset-left))] pe-[max(8px,env(safe-area-inset-right))] border-t border-stone-200 dark:border-white/10"
-      >
-        {selecting ? (
-          <>
-            <TileButton
-              icon={RotateCw}
-              label={t.rotateRight}
-              disabled={!chosen.length}
-              onClick={() => each((p) => void pageOps.handleRotatePage(p, 90))}
-            />
-            <TileButton
-              icon={RotateCcw}
-              label={t.rotateLeft}
-              disabled={!chosen.length}
-              onClick={() => each((p) => void pageOps.handleRotatePage(p, -90))}
-            />
-            <TileButton
-              icon={Copy}
-              label={t.duplicate}
-              disabled={!chosen.length}
-              onClick={() => each((p) => void pageOps.handleDuplicatePage(p), 'down')}
-            />
-            <TileButton
-              icon={MoveRight}
-              label={t.moveEarlier}
-              disabled={!one || one <= 1}
-              onClick={() => move1(one!, one! - 1)}
-              className="ltr:[&_svg]:-scale-x-100"
-            />
-            <TileButton
-              icon={MoveLeft}
-              label={t.moveLater}
-              disabled={!one || one >= totalPages}
-              onClick={() => move1(one!, one! + 1)}
-              className="ltr:[&_svg]:-scale-x-100"
-            />
-            <TileButton
-              icon={Scissors}
-              label={t.extractSelected}
-              disabled={!chosen.length}
-              onClick={() => onExtract(chosen)}
-            />
-            <TileButton
-              icon={Trash2}
-              label={t.delete}
-              disabled={!chosen.length || chosen.length >= totalPages}
-              onClick={() => each((p) => void pageOps.handleDeletePage(p), 'down')}
-              className="text-rose-700 dark:text-rose-300"
-            />
-            <TileButton
-              icon={CheckCheck}
-              label={t.selectAll}
-              aria-pressed={chosen.length === totalPages}
-              onClick={() =>
-                setChosen(
-                  chosen.length === totalPages ? [] : Array.from({ length: totalPages }, (_, i) => i + 1)
-                )
-              }
-            />
-          </>
-        ) : (
-          <>
-            <TileButton
-              icon={CheckSquare}
-              label={t.select_}
-              onClick={() => setSelecting(true)}
-              className="max-w-[120px]"
-            />
-            <TileButton
-              icon={SquarePlus}
-              label={t.insertBlank}
-              onClick={() => void pageOps.handleInsertBlankPage(totalPages)}
-              className="max-w-[120px]"
-            />
-            <label
-              className={`relative flex-1 basis-[3.5rem] min-w-[56px] max-w-[120px] min-h-[56px] rounded-xl px-[2px] py-[4px] flex flex-col items-center justify-center gap-[2px] text-xs font-bold text-center cursor-pointer focus-within:outline focus-within:outline-[3px] focus-within:outline-rose-600`}
-            >
-              <FilePlus2 aria-hidden="true" className="w-6 h-6" />
-              <span>{t.merge}</span>
-              <input
-                type="file"
-                accept="application/pdf"
-                multiple
-                aria-label={t.merge}
-                onChange={(e) => {
-                  if (e.target.files?.length) void pageOps.handleMergeFiles(e.target.files);
-                  e.target.value = '';
-                }}
-                className="absolute inset-0 opacity-0 cursor-pointer"
+      <section aria-label={t.pagesTitle} className="contents">
+        <div
+          role="toolbar"
+          aria-label={t.pagesTitle}
+          className="shrink-0 flex flex-wrap justify-center gap-[8px] p-[8px] pb-[max(8px,env(safe-area-inset-bottom))] ps-[max(8px,env(safe-area-inset-left))] pe-[max(8px,env(safe-area-inset-right))] border-t border-stone-200 dark:border-white/10"
+        >
+          {selecting ? (
+            <>
+              <TileButton
+                icon={RotateCw}
+                label={t.rotateRightShort}
+                full={t.rotateRight}
+                disabled={!chosen.length}
+                onClick={() => each((p) => void pageOps.handleRotatePage(p, 90))}
               />
-            </label>
-            <TileButton
-              icon={RotateCw}
-              label={t.rotateAll}
-              onClick={() => void pageOps.handleRotateAllPages(90)}
-              className="max-w-[120px]"
-            />
-          </>
-        )}
-      </div>
+              <TileButton
+                icon={RotateCcw}
+                label={t.rotateLeftShort}
+                full={t.rotateLeft}
+                disabled={!chosen.length}
+                onClick={() => each((p) => void pageOps.handleRotatePage(p, -90))}
+              />
+              <TileButton
+                icon={Copy}
+                label={t.duplicate}
+                disabled={!chosen.length}
+                onClick={() => each((p) => void pageOps.handleDuplicatePage(p), 'down')}
+              />
+              <TileButton
+                icon={MoveRight}
+                label={t.moveEarlier}
+                disabled={!one || one <= 1}
+                onClick={() => move1(one!, one! - 1)}
+                className="ltr:[&_svg]:-scale-x-100"
+              />
+              <TileButton
+                icon={MoveLeft}
+                label={t.moveLater}
+                disabled={!one || one >= totalPages}
+                onClick={() => move1(one!, one! + 1)}
+                className="ltr:[&_svg]:-scale-x-100"
+              />
+              <TileButton
+                icon={SquarePlus}
+                label={t.blankAfter}
+                disabled={!one}
+                onClick={() => void pageOps.handleInsertBlankPage(one!)}
+              />
+              <TileButton
+                icon={Scissors}
+                label={t.extractSelected}
+                disabled={!chosen.length}
+                onClick={() => onExtract(chosen)}
+              />
+              <TileButton
+                icon={Trash2}
+                label={t.delete}
+                disabled={!chosen.length || chosen.length >= totalPages}
+                onClick={() => each((p) => void pageOps.handleDeletePage(p), 'down')}
+                className="text-rose-700 dark:text-rose-300"
+              />
+              <TileButton
+                icon={CheckCheck}
+                label={t.selectAll}
+                aria-pressed={chosen.length === totalPages}
+                onClick={() =>
+                  setChosen(
+                    chosen.length === totalPages ? [] : Array.from({ length: totalPages }, (_, i) => i + 1)
+                  )
+                }
+              />
+            </>
+          ) : (
+            <>
+              <TileButton
+                icon={CheckSquare}
+                label={t.selectShort}
+                full={t.select_}
+                onClick={() => setSelecting(true)}
+                className="max-w-[120px]"
+              />
+              <TileButton
+                icon={SquarePlus}
+                label={t.insertBlank}
+                onClick={() => void pageOps.handleInsertBlankPage(totalPages)}
+                className="max-w-[120px]"
+              />
+              <label
+                className={`relative flex-1 basis-[3.5rem] min-w-[56px] max-w-[120px] min-h-[56px] rounded-xl px-[2px] py-[4px] flex flex-col items-center justify-center gap-[2px] text-xs font-bold text-center cursor-pointer focus-within:outline focus-within:outline-[3px] focus-within:outline-rose-600`}
+              >
+                <FilePlus2 aria-hidden="true" className="w-6 h-6" />
+                <span>{t.merge}</span>
+                <input
+                  type="file"
+                  accept="application/pdf"
+                  multiple
+                  aria-label={t.merge}
+                  onChange={(e) => {
+                    if (e.target.files?.length) void pageOps.handleMergeFiles(e.target.files);
+                    e.target.value = '';
+                  }}
+                  className="absolute inset-0 opacity-0 cursor-pointer"
+                />
+              </label>
+              <TileButton
+                icon={RotateCw}
+                label={t.rotateAll}
+                onClick={() => void pageOps.handleRotateAllPages(90)}
+                className="max-w-[120px]"
+              />
+            </>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

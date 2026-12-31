@@ -63,7 +63,7 @@ export const UI_TEXT = {
     toolHand: 'تحريك',
     toolText: 'نص مباشر',
     toolSignature: 'توقيعي',
-    toolStamp: 'ختم رسمي',
+    toolStamp: 'ختم جاهز',
     toolHighlight: 'تظليل',
     toolPen: 'قلم حر',
     toolWhiteout: 'طمس',
@@ -80,7 +80,9 @@ export const UI_TEXT = {
     brandShort: 'ستوديو نمط',
     productBadge: 'نمط PDF',
     welcomeTitle: 'ستوديو نمط',
-    welcomeSub: 'بيئة سطح مكتب متكاملة لقراءة ملفات PDF، وتعبئة النماذج التفاعلية، والتوقيع، وعرض الشرائح',
+    welcomeSub: __MOBILE__
+      ? ''
+      : 'بيئة سطح مكتب متكاملة لقراءة ملفات PDF، وتعبئة النماذج التفاعلية، والتوقيع، وعرض الشرائح',
     choosePdfBtn: 'فتح ملف PDF من جهازك',
     recentSectionHeader: 'الملفات المفتوحة مؤخراً (اضغط للفتح الفوري)',
     pagesUnit: 'صفحات',
@@ -186,8 +188,9 @@ export const UI_TEXT = {
     brandShort: 'Namat Studio',
     productBadge: 'Namat PDF',
     welcomeTitle: 'Namat Studio',
-    welcomeSub:
-      'Professional desktop suite for reading PDFs, filling interactive forms, signing, and presenting slides',
+    welcomeSub: __MOBILE__
+      ? ''
+      : 'Professional desktop suite for reading PDFs, filling interactive forms, signing, and presenting slides',
     choosePdfBtn: 'Open PDF File from Computer',
     recentSectionHeader: 'Recent Files (Click to Open Instantly)',
     pagesUnit: 'pages',

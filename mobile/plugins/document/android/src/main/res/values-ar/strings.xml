@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="namat_recovered_before">%1$s (قبل الحفظ).pdf</string>
+    <string name="namat_recovered_saved">%1$s (ما حفظته).pdf</string>
+</resources>

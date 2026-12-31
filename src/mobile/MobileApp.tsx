@@ -14,7 +14,8 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useUiEffects } from '../state/useUiEffects';
 import { showToast, uiActions, useUiStore } from '../state/uiStore';
 import { closeAllSheets, useMobileStore } from './mobileStore';
-import { closeTopmost, useLayer } from './back';
+import { closeTopmost, useLayer, watchCanGoBack } from './back';
+import { getPlatform } from '../platform';
 import { watchKeyboard } from './useLayout';
 import { FilesScreen } from './FilesScreen';
 import { ReaderScreen } from './ReaderScreen';
@@ -24,6 +25,15 @@ import { useStrings } from './strings';
 
 const PagesScreen = lazy(() => import('./PagesScreen'));
 const Presentation = lazy(() => import('./Presentation'));
+
+const asDataUrl = ({ bytes, name }: { bytes: Uint8Array; name: string }): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const type = /\.png$/i.test(name) ? 'image/png' : /\.webp$/i.test(name) ? 'image/webp' : 'image/jpeg';
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(new Blob([bytes], { type }));
+  });
 
 const THEME_KEY = 'namat_mobile_theme';
 
@@ -46,6 +56,16 @@ export function MobileApp() {
     });
   }, []);
   useEffect(watchKeyboard, []);
+  useEffect(() => {
+    const shell = getPlatform().mobile;
+    if (!shell) return;
+    const stopBack = shell.onBack(() => void closeTopmost());
+    const stopWatching = watchCanGoBack((can) => shell.setCanGoBack(can));
+    return () => {
+      stopWatching();
+      stopBack();
+    };
+  }, []);
 
   const session = useDocumentSession();
   const imageInput = useRef<HTMLInputElement | null>(null);
@@ -103,6 +123,18 @@ export function MobileApp() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const pickImage = async () => {
+    const shell = getPlatform().mobile;
+    if (!shell) return imageInput.current?.click();
+    try {
+      const picture = await shell.pickImage();
+      if (picture) annotationOps.insertGraphicOnCurrentPage('image', await asDataUrl(picture), 0.32, 0.2);
+    } catch (err) {
+      console.error('Picture picker:', err);
+      showToast(t.pictureFailed, 'problem');
+    }
+  };
+
   // Where a save went is said in the words of a phone.
   const save = async () => {
     const result = await saveOps.handleSaveOverwriteOriginal();
@@ -117,11 +149,10 @@ export function MobileApp() {
     );
   };
 
-  const unsavedRecent = new Set(
-    session.openDocs.filter((d) => session.unsavedTabIds.has(d.id)).map((d) => d.fileName)
-  );
   const unsavedIds = new Set(
-    session.recentFiles.filter((f) => unsavedRecent.has(f.fileName)).map((f) => f.id)
+    session.openDocs
+      .filter((d) => session.unsavedTabIds.has(d.id))
+      .map((d) => session.recentIdOfTab?.(d.id) ?? '')
   );
 
   return (
@@ -166,7 +197,7 @@ export function MobileApp() {
               onBack={toFiles}
               onSave={() => void save()}
               onShare={() => void saveOps.handleSharePdf()}
-              onPickImage={() => imageInput.current?.click()}
+              onPickImage={() => void pickImage()}
             />
           </div>
         )}
@@ -191,7 +222,7 @@ export function MobileApp() {
           <div className="absolute inset-0">
             <FilesScreen
               recentFiles={session.recentFiles}
-              unsavedNames={unsavedIds}
+              unsavedIds={unsavedIds}
               onOpen={() => void session.handleTriggerOpenFilePicker()}
               onNew={() => void session.handleCreateBlankPdf()}
               onOpenRecent={(file) => void session.handleOpenRecentFile(file)}

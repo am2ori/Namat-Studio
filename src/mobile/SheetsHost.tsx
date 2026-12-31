@@ -1,6 +1,7 @@
 /** The open sheets, each loaded the first time it is used. */
 import { lazy, Suspense, type ComponentType } from 'react';
-import { useMobileStore, type SheetName } from './mobileStore';
+import { closeSheet, useMobileStore, type SheetName } from './mobileStore';
+import { useLayer } from './back';
 import type { SheetContext } from './sheets/context';
 
 type SheetComponent = ComponentType<SheetContext & { id: string }>;
@@ -41,14 +42,25 @@ const SHEETS: Record<SheetName, ReturnType<typeof from>> = {
   licences: lazy(() => import('./sheets/Licences')) as unknown as ReturnType<typeof from>,
 };
 
+/** Outside the lazy part: a sheet can be gone back from as soon as it was asked for, also while its code loads. */
+function SheetLayer({ name }: { name: SheetName }) {
+  useLayer(true, `sheet:${name}`, () => closeSheet(name));
+  return null;
+}
+
 export function SheetsHost(context: SheetContext) {
   const sheets = useMobileStore((s) => s.sheets);
   return (
-    <Suspense fallback={null}>
-      {sheets.map(({ name, id }) => {
-        const Sheet = SHEETS[name];
-        return <Sheet key={name} {...context} id={id ?? ''} />;
-      })}
-    </Suspense>
+    <>
+      {sheets.map(({ name }) => (
+        <SheetLayer key={name} name={name} />
+      ))}
+      <Suspense fallback={null}>
+        {sheets.map(({ name, id }) => {
+          const Sheet = SHEETS[name];
+          return <Sheet key={name} {...context} id={id ?? ''} />;
+        })}
+      </Suspense>
+    </>
   );
 }

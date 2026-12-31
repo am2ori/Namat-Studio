@@ -1,0 +1,28 @@
+// Tests that use the app as a person does, through the system's own pickers. They run in their own process, so they can
+// end the app's and look at files from outside.
+apply plugin: 'com.android.test'
+
+android {
+    namespace = "studio.namat.e2e"
+    compileSdk = rootProject.ext.compileSdkVersion
+    targetProjectPath = ':app'
+    experimentalProperties["android.experimental.self-instrumenting"] = true
+    defaultConfig {
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    sourceSets {
+        main.assets.srcDirs += ['../../../tests/fixtures', '../testsender/src/main/assets']
+    }
+}
+
+dependencies {
+    implementation "androidx.test:runner:1.7.0"
+    implementation "androidx.test.ext:junit:$androidxJunitVersion"
+    implementation "androidx.test.uiautomator:uiautomator:2.3.0"
+}

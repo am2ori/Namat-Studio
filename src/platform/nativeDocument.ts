@@ -83,7 +83,11 @@ export interface NativeDocumentPlugin {
   /** The user removed documents from "Recent files" (`null`: all). Access to them is given back to the system. */
   forget(options: { refs: string[] | null }): Promise<void>;
 
-  /** The page has read the document: deletes the copy behind its `url`. */
+  /**
+   * The page has read the document: deletes the copy behind its `url`. For a document that arrived by itself this is also
+   * the receipt. Until then the native side keeps it and gives it to `takeWaiting` again when the page starts anew, because
+   * the system may end the page (and only the page) while it is reading.
+   */
   release(options: { ref: string }): Promise<void>;
 
   /** Begins to hand over a document of the page. */

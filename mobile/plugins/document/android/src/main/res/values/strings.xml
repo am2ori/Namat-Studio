@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Names of the two copies kept when a save was cut off and the original could not be put back. -->
+    <string name="namat_recovered_before">%1$s (before saving).pdf</string>
+    <string name="namat_recovered_saved">%1$s (your save).pdf</string>
+</resources>

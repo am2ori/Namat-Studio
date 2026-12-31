@@ -15,7 +15,6 @@ import type {
 } from '../types/pdf';
 import {
   createBlankPdfDocumentBytes,
-  createSamplePdfBytes,
   destroyPdfDocument,
   extractAllFormFields,
   loadPdfJsDocument,
@@ -34,7 +33,7 @@ import {
 import { fingerprintBytes, makeRecentFileId } from '../services/fileFingerprint';
 import { loadViewPrefs, removeViewPrefs, saveViewPrefs, type FileViewPrefs } from '../services/viewPrefs';
 import { editSignature, hasUnsavedChanges } from '../services/dirtyState';
-import { APP_AUTHOR, APP_WEBSITE_LABEL } from '../version';
+import { DOCUMENT_AUTHOR } from '../version';
 import { getPlatform, type OpenedFile, type WritableFileHandle } from '../platform';
 import { emptyHistory, type History } from '../state/history';
 import { showToast, uiActions, useUiStore } from '../state/uiStore';
@@ -203,7 +202,7 @@ export function useDocumentSession() {
   const [pageNumbers, setPageNumbers] = useState<PageNumberSettings>(DEFAULT_PAGE_NUMBERS);
   const [metadata, setMetadata] = useState<PdfDocumentMetadata>({
     title: '',
-    author: `${APP_AUTHOR} (${APP_WEBSITE_LABEL})`,
+    author: DOCUMENT_AUTHOR,
     subject: '',
     keywords: 'PDF, Namat Studio, ستوديو نمط',
   });
@@ -547,7 +546,7 @@ export function useDocumentSession() {
           ? { ...envelope.metadata }
           : {
               title: name.replace(/\.pdf$/i, ''),
-              author: `${APP_AUTHOR} (${APP_WEBSITE_LABEL})`,
+              author: DOCUMENT_AUTHOR,
               subject: 'PDF Document',
               keywords: 'PDF, Namat Studio, ستوديو نمط',
             },
@@ -761,8 +760,8 @@ export function useDocumentSession() {
 
     // The desktop app opens the file itself, so it shows what is on disk now and "save" writes back to it.
     let movedAway = false;
-    if (rec.desktopFilePath && platform.desktop) {
-      const file = await platform.desktop.reopenFile(rec.desktopFilePath).catch(() => 'missing' as const);
+    if (rec.desktopFilePath && platform.files) {
+      const file = await platform.files.reopenFile(rec.desktopFilePath).catch(() => 'missing' as const);
       if (typeof file === 'object') {
         await openFile(file, { initialPage: rec.lastPage, recentId: rec.id });
         return;
@@ -785,8 +784,8 @@ export function useDocumentSession() {
     }
 
     await openTab(storedBytes, rec.fileName, {
-      // The desktop app may only write to files it was given in this session, so its save asks for a place.
-      fullPath: platform.desktop ? undefined : rec.desktopFilePath,
+      // The desktop and phone apps may only write to files they can reach, so their save asks for a place.
+      fullPath: platform.files ? undefined : rec.desktopFilePath,
       initialPage: rec.lastPage || 1,
       restored: restoredEdits(rec),
       restoredIsUnsaved: rec.hasUnsavedEdits,
@@ -795,9 +794,13 @@ export function useDocumentSession() {
     });
     if (movedAway) {
       showToast(
-        lang === 'ar'
-          ? 'الملف الأصلي نُقل أو حُذف من مكانه. هذه نسخة محفوظة داخل البرنامج، احفظها حيث تريد'
-          : 'The original file was moved or deleted. This is a copy kept in the app: save it where you like',
+        __MOBILE__
+          ? lang === 'ar'
+            ? 'لم يعد التطبيق يصل إلى الملف الأصلي. هذه نسخة محفوظة داخل التطبيق، احفظها حيث تريد'
+            : 'The app can no longer reach the original file. This is a copy kept in the app: save it where you like'
+          : lang === 'ar'
+            ? 'الملف الأصلي نُقل أو حُذف من مكانه. هذه نسخة محفوظة داخل البرنامج، احفظها حيث تريد'
+            : 'The original file was moved or deleted. This is a copy kept in the app: save it where you like',
         'problem'
       );
     }
@@ -863,6 +866,8 @@ export function useDocumentSession() {
   );
 
   const getDocs = useCallback(() => openDocsRef.current, []);
+  /** The "Recent files" entry of an open document. */
+  const recentIdOfTab = __MOBILE__ ? (tabId: string) => recentIdByTabRef.current.get(tabId) : undefined;
   const getActiveDoc = useCallback(
     () => openDocsRef.current.find((d) => d.id === activeDocIdRef.current),
     []
@@ -1017,8 +1022,8 @@ export function useDocumentSession() {
     if (openedCount > 1) {
       showToast(
         lang === 'ar'
-          ? `تم فتح ${openedCount} ملفات PDF في تبويبات!`
-          : `Opened ${openedCount} PDF files in tabs!`
+          ? `تم فتح ${openedCount} ملفات PDF${__MOBILE__ ? '' : ' في تبويبات'}!`
+          : `Opened ${openedCount} PDF files${__MOBILE__ ? '' : ' in tabs'}!`
       );
     } else if (openedCount === 0) {
       showToast(lang === 'ar' ? 'الرجاء اختيار ملف بصيغة PDF' : 'Please select a valid PDF file', 'problem');
@@ -1035,6 +1040,7 @@ export function useDocumentSession() {
   };
 
   const handleLoadSampleDocument = async () => {
+    const { createSamplePdfBytes } = await import('../services/samplePdf'); // only when asked for
     const bytes = await createSamplePdfBytes();
     await openNewDocumentTab(
       bytes,
@@ -1057,6 +1063,7 @@ export function useDocumentSession() {
     unsavedTabIds,
     getDocs,
     getActiveDoc,
+    recentIdOfTab,
     handleSwitchDocumentTab,
     closeTabs,
     forgetUnsavedEdits,

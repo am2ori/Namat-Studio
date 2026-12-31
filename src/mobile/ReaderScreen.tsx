@@ -32,7 +32,7 @@ import type { usePageOperations } from '../hooks/usePageOperations';
 import { closeAllSheets, openSheet, styleOfTool, useMobileStore, type Strip } from './mobileStore';
 import { DRAWING_TOOLS, useGestures } from './useGestures';
 import { useLayer } from './back';
-import { useWideLayout } from './useLayout';
+import { useShortLayout, useWideLayout } from './useLayout';
 import { EditBars } from './EditBars';
 import { MarkBar } from './MarkBar';
 import { SearchRow } from './SearchRow';
@@ -84,6 +84,7 @@ export function ReaderScreen({
   const sheetCount = useMobileStore((s) => s.sheets.length);
   useMobileStore((s) => s.styles);
   const wide = useWideLayout();
+  const short = useShortLayout();
 
   const { pdfDoc, currentPage, totalPages, annotations, selectedAnnotationId, setSelectedAnnotationId } =
     session;
@@ -235,230 +236,269 @@ export function ReaderScreen({
     uiActions.setActiveTool(next);
   };
 
+  // The page number is in the way of the words: in the continuous view it is there while the pages move.
+  const [chipShown, setChipShown] = useState(true);
+  useEffect(() => {
+    const viewport = area.current;
+    let timer = 0;
+    const show = () => {
+      setChipShown(true);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setChipShown(false), 2000);
+    };
+    show();
+    viewport?.addEventListener('scroll', show, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      viewport?.removeEventListener('scroll', show);
+    };
+  }, [area, hidden, pageViewMode, currentPage]);
+  const chipFaded = !chipShown && pageViewMode === 'continuous';
+
   // The one who draws with the pen or the highlighter goes on drawing; other shapes are chosen once drawn.
   const keepsTool = activeTool === 'pen' || activeTool === 'highlight';
   if (!pdfDoc) return null;
 
   const documents = session.openDocs.length;
   return (
-    <div className="h-full flex flex-col min-h-0">
-      {!hidden && (
-        <header
-          ref={topBar}
-          className="shrink-0 border-b border-stone-200 dark:border-white/10 bg-[#FAF9F6] dark:bg-[#14161D] pt-[env(safe-area-inset-top)] ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)]"
-        >
-          {showSearchBar ? (
-            <SearchRow session={session} onClose={() => uiActions.setShowSearchBar(false)} />
-          ) : editing ? (
-            <div className="flex items-center gap-[8px] px-[8px] py-[4px]">
-              <button
-                type="button"
-                onClick={done}
-                className={`shrink-0 min-h-[48px] min-w-[72px] rounded-xl bg-rose-700 text-white font-extrabold px-[16px] ${FOCUS}`}
-              >
-                {t.done}
-              </button>
-              <h1 className="flex-1 min-w-0 text-center font-bold truncate">{t.editing}</h1>
-              <IconButton
-                icon={Undo2}
-                label={t.undo}
-                mirrored
-                disabled={!canUndo(session.history)}
-                onClick={() => void annotationOps.handleUndo()}
-              />
-              <IconButton
-                icon={Redo2}
-                label={t.redo}
-                mirrored
-                disabled={!canRedo(session.history)}
-                onClick={() => void annotationOps.handleRedo()}
-              />
-            </div>
-          ) : (
-            <div className="flex items-center gap-[8px] px-[4px] py-[4px]">
-              <IconButton icon={ArrowLeft} mirrored label={t.back} onClick={onBack} />
-              <h1 className="flex-1 min-w-0">
+    <div className={`h-full flex min-h-0 ${short ? 'flex-row' : 'flex-col'}`}>
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+        {!hidden && (
+          <header
+            ref={topBar}
+            className="shrink-0 border-b border-stone-200 dark:border-white/10 bg-[#FAF9F6] dark:bg-[#14161D] pt-[env(safe-area-inset-top)] ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)]"
+          >
+            {showSearchBar ? (
+              <SearchRow session={session} onClose={() => uiActions.setShowSearchBar(false)} />
+            ) : editing ? (
+              <div className="flex items-center gap-[8px] px-[8px] py-[4px]">
                 <button
                   type="button"
-                  onClick={() => openSheet('documents')}
-                  aria-label={
-                    documents > 1
-                      ? t.documents(session.fileName, documents)
-                      : t.documentMenu(session.fileName)
-                  }
-                  className={`w-full min-h-[48px] rounded-xl flex items-center gap-[8px] px-[4px] text-start ${FOCUS}`}
+                  onClick={done}
+                  className={`shrink-0 min-h-[48px] min-w-[64px] rounded-full flex items-center justify-center ${FOCUS}`}
                 >
-                  <span className="min-w-0 flex-1">
-                    <span dir="auto" className="block font-extrabold truncate text-start">
-                      {session.fileName}
-                    </span>
-                    <span
-                      data-testid="save-state"
-                      className={`block text-xs font-bold ${unsaved ? 'text-rose-700 dark:text-rose-300' : 'text-stone-600 dark:text-stone-400'}`}
-                    >
-                      {unsaved ? t.unsaved : t.saved}
-                    </span>
+                  <span className="rounded-full bg-rose-700 text-white font-extrabold px-[16px] py-[6px]">
+                    {t.done}
                   </span>
-                  {documents > 1 ? (
-                    <span
-                      data-testid="document-count"
-                      aria-hidden="true"
-                      className="shrink-0 min-w-[24px] h-[24px] rounded-md border-2 border-current text-xs font-extrabold flex items-center justify-center"
-                    >
-                      {documents}
-                    </span>
-                  ) : (
-                    <ChevronDown aria-hidden="true" className="w-4 h-4 shrink-0" />
-                  )}
                 </button>
-              </h1>
-              <IconButton icon={Search} label={t.search} onClick={() => uiActions.setShowSearchBar(true)} />
-              <IconButton icon={Share2} label={t.share} onClick={onShare} />
-              <IconButton icon={MoreVertical} label={t.more} onClick={() => openSheet('more')} />
-            </div>
-          )}
-        </header>
-      )}
-
-      <div className="flex-1 min-h-0 flex relative">
-        {wide && thumbsOpen && !hidden && (sheetCount === 0 || window.innerWidth >= 900) && (
-          <PageStrip session={session} />
+                <h1 className="flex-1 min-w-0 text-center font-bold truncate">{t.editing}</h1>
+                <IconButton
+                  icon={Undo2}
+                  label={t.undo}
+                  mirrored
+                  disabled={!canUndo(session.history)}
+                  onClick={() => void annotationOps.handleUndo()}
+                />
+                <IconButton
+                  icon={Redo2}
+                  label={t.redo}
+                  mirrored
+                  disabled={!canRedo(session.history)}
+                  onClick={() => void annotationOps.handleRedo()}
+                />
+              </div>
+            ) : (
+              <div className="flex items-center gap-[8px] px-[4px] py-[4px]">
+                <IconButton icon={ArrowLeft} mirrored label={t.back} onClick={onBack} />
+                <h1 className="flex-1 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => openSheet('documents')}
+                    className={`w-full min-h-[48px] rounded-xl flex items-center gap-[8px] px-[4px] text-start ${FOCUS}`}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span dir="auto" data-may-shorten className="block font-extrabold truncate text-start">
+                        {session.fileName.replace(/\.pdf$/i, '')}
+                      </span>
+                      <span
+                        data-testid="save-state"
+                        className={`block text-xs font-bold ${unsaved ? 'text-rose-700 dark:text-rose-300' : 'text-stone-600 dark:text-stone-400'}`}
+                      >
+                        {unsaved ? t.unsaved : t.saved}
+                      </span>
+                      <span className="sr-only">
+                        {documents > 1 ? t.documents(documents) : t.documentMenu}
+                      </span>
+                    </span>
+                    {documents > 1 && (
+                      <>
+                        <span
+                          data-testid="document-count"
+                          aria-hidden="true"
+                          className="shrink-0 min-w-[20px] h-[20px] rounded border-2 border-current text-[11px] font-extrabold flex items-center justify-center"
+                        >
+                          {documents}
+                        </span>
+                        <ChevronDown aria-hidden="true" className="w-4 h-4 shrink-0 -ms-[6px]" />
+                      </>
+                    )}
+                  </button>
+                </h1>
+                <IconButton icon={Search} label={t.search} onClick={() => uiActions.setShowSearchBar(true)} />
+                <IconButton icon={Share2} label={t.share} onClick={onShare} />
+                <IconButton icon={MoreVertical} label={t.more} onClick={() => openSheet('more')} />
+              </div>
+            )}
+          </header>
         )}
-        <div className="flex-1 min-w-0 relative flex flex-col">
-          <main
-            ref={area as React.RefObject<HTMLElement>}
-            tabIndex={0}
-            aria-label={t.viewport}
-            dir="ltr"
-            data-testid="reading-area"
-            className="flex-1 min-h-0 overflow-auto relative bg-stone-200/75 dark:bg-[#0B0C0F] focus:outline-none"
-            style={{ touchAction: drawing ? 'none' : 'pan-x pan-y' }}
-          >
-            {/* As wide as the widest page, so that a zoomed page can be reached to both of its edges. */}
-            <div className="w-max min-w-full min-h-full flex flex-col">
-              <PdfPageWorkspace
-                pdfDoc={pdfDoc}
-                scrollContainerRef={area}
-                currentPage={currentPage}
-                totalPages={totalPages}
-                pageViewMode={pageViewMode}
-                scrollToPageSignal={session.scrollToPageSignal}
-                onPageVisibleInScroll={session.setCurrentPage}
-                onJumpToPage={session.jumpToPage}
-                scale={session.scale}
-                nightPaperMode={nightPaperMode}
-                activeTool={tool}
-                onResetToolToSelect={() => {
-                  if (!keepsTool) uiActions.setActiveTool('select');
-                }}
-                annotations={annotations}
-                formFields={session.formFields}
-                highlightFormFields={highlightFormFields}
-                isViewOnlyLocked={isViewOnlyLocked}
-                onUpdateFormField={annotationOps.handleUpdateFormField}
-                selectedAnnotationId={editing ? selectedAnnotationId : null}
-                onSelectAnnotation={(id) => {
-                  if (editing && !(id && keepsTool)) setSelectedAnnotationId(id);
-                }}
-                onAddAnnotation={annotationOps.handleAddAnnotation}
-                onUpdateAnnotation={annotationOps.handleUpdateAnnotation}
-                onDeleteAnnotation={annotationOps.handleDeleteAnnotation}
-                onDuplicateAnnotation={annotationOps.handleDuplicateAnnotation}
-                watermark={session.watermark}
-                pageNumbers={session.pageNumbers}
-                defaultColor={DEFAULT_COLOR}
-                searchQuery={session.searchQuery}
-                activeSearchMatch={session.activeSearchMatch}
-                onPageContextMenu={(payload) => {
-                  contextMenus.openPageContextMenu(payload);
-                  if (!payload.selectedText) openSheet('context');
-                }}
-                lang={lang}
-                touch={touch}
-              />
-            </div>
-          </main>
 
-          {selected && sheetCount === 0 && (
-            <MarkBar
-              area={area}
-              mark={selected}
-              onUpdate={annotationOps.handleUpdateAnnotation}
-              onDuplicate={annotationOps.handleDuplicateAnnotation}
-              onDelete={annotationOps.handleDeleteAnnotation}
-            />
+        <div className="flex-1 min-h-0 flex relative">
+          {wide && thumbsOpen && !hidden && (sheetCount === 0 || window.innerWidth >= 900) && (
+            <PageStrip session={session} />
           )}
-
-          {!hidden && !editing && selectionItems.length === 0 && (
+          <main className="flex-1 min-w-0 relative flex flex-col">
             <div
-              className="absolute bottom-[8px] start-[8px] z-20 flex items-center gap-[8px]"
-              dir={lang === 'ar' ? 'rtl' : 'ltr'}
-            >
-              {pageViewMode !== 'continuous' && (
-                <IconButton
-                  icon={ChevronLeft}
-                  mirrored
-                  label={t.prevPage}
-                  disabled={currentPage <= 1}
-                  onClick={() => session.jumpToPage(currentPage - 1)}
-                  className="bg-stone-900/85 text-white"
-                />
-              )}
-              <button
-                type="button"
-                data-testid="page-chip"
-                aria-label={t.pageChip(currentPage, totalPages)}
-                onClick={() => openSheet('goto')}
-                className={`min-w-[64px] min-h-[48px] rounded-full bg-stone-900/85 text-white px-[14px] text-sm font-extrabold tabular-nums ${FOCUS}`}
-              >
-                <span dir="ltr">
-                  {currentPage} / {totalPages}
-                </span>
-              </button>
-              {pageViewMode !== 'continuous' && (
-                <IconButton
-                  icon={ChevronRight}
-                  mirrored
-                  label={t.nextPage}
-                  disabled={currentPage >= totalPages}
-                  onClick={() => session.jumpToPage(currentPage + 1)}
-                  className="bg-stone-900/85 text-white"
-                />
-              )}
-              {isViewOnlyLocked && (
-                <Lock role="img" aria-label={t.lock} className="w-6 h-6 text-stone-700 dark:text-stone-200" />
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {selectionItems.length > 0 && (
-        <div
-          role="toolbar"
-          aria-label={t.selectionActions}
-          onPointerDown={(e) => e.preventDefault()}
-          className="shrink-0 flex flex-wrap justify-center gap-[8px] p-[8px] pb-[max(8px,env(safe-area-inset-bottom))] border-t border-stone-200 dark:border-white/10"
-        >
-          {selectionItems.map((item) => (
-            <TileButton
-              key={item.id}
-              icon={SELECTION_ICONS[item.id] ?? Copy}
-              label={item.label}
-              onClick={() => {
-                item.onSelect();
-                window.getSelection()?.removeAllRanges();
-                setHasSelection(false);
-                contextMenus.closeContextMenu();
+              ref={area as React.RefObject<HTMLDivElement>}
+              tabIndex={0}
+              role="region"
+              aria-label={t.viewport}
+              dir="ltr"
+              data-testid="reading-area"
+              className="flex-1 min-h-0 overflow-auto relative bg-stone-200/75 dark:bg-[#0B0C0F] focus:outline-none"
+              // Page by page, a page that fits the width is not pushed sideways by the browser: that flick turns it.
+              style={{
+                touchAction: drawing
+                  ? 'none'
+                  : pageViewMode !== 'continuous' && session.zoomMode !== 'custom'
+                    ? 'pan-y'
+                    : 'pan-x pan-y',
               }}
-              className="max-w-[120px]"
-            />
-          ))}
+            >
+              {/* As wide as the widest page, so that a zoomed page can be reached to both of its edges. */}
+              <div className="w-max min-w-full min-h-full flex flex-col">
+                <PdfPageWorkspace
+                  pdfDoc={pdfDoc}
+                  scrollContainerRef={area}
+                  currentPage={currentPage}
+                  totalPages={totalPages}
+                  pageViewMode={pageViewMode}
+                  scrollToPageSignal={session.scrollToPageSignal}
+                  onPageVisibleInScroll={session.setCurrentPage}
+                  onJumpToPage={session.jumpToPage}
+                  scale={session.scale}
+                  nightPaperMode={nightPaperMode}
+                  activeTool={tool}
+                  onResetToolToSelect={() => {
+                    if (!keepsTool) uiActions.setActiveTool('select');
+                  }}
+                  annotations={annotations}
+                  formFields={session.formFields}
+                  highlightFormFields={highlightFormFields}
+                  isViewOnlyLocked={isViewOnlyLocked}
+                  onUpdateFormField={annotationOps.handleUpdateFormField}
+                  selectedAnnotationId={editing ? selectedAnnotationId : null}
+                  onSelectAnnotation={(id) => {
+                    if (editing && !(id && keepsTool)) setSelectedAnnotationId(id);
+                  }}
+                  onAddAnnotation={annotationOps.handleAddAnnotation}
+                  onUpdateAnnotation={annotationOps.handleUpdateAnnotation}
+                  onDeleteAnnotation={annotationOps.handleDeleteAnnotation}
+                  onDuplicateAnnotation={annotationOps.handleDuplicateAnnotation}
+                  watermark={session.watermark}
+                  pageNumbers={session.pageNumbers}
+                  defaultColor={DEFAULT_COLOR}
+                  searchQuery={session.searchQuery}
+                  activeSearchMatch={session.activeSearchMatch}
+                  onPageContextMenu={(payload) => {
+                    contextMenus.openPageContextMenu(payload);
+                    if (!payload.selectedText) openSheet('context');
+                  }}
+                  lang={lang}
+                  touch={touch}
+                />
+              </div>
+            </div>
+
+            {selected && sheetCount === 0 && (
+              <MarkBar
+                area={area}
+                mark={selected}
+                onUpdate={annotationOps.handleUpdateAnnotation}
+                onDuplicate={annotationOps.handleDuplicateAnnotation}
+                onDelete={annotationOps.handleDeleteAnnotation}
+              />
+            )}
+
+            {!hidden && !editing && selectionItems.length === 0 && (
+              <div
+                className="absolute bottom-[8px] start-[8px] z-20 flex items-center gap-[8px]"
+                dir={lang === 'ar' ? 'rtl' : 'ltr'}
+              >
+                {pageViewMode !== 'continuous' && (
+                  <IconButton
+                    icon={ChevronLeft}
+                    mirrored
+                    label={t.prevPage}
+                    disabled={currentPage <= 1}
+                    onClick={() => session.jumpToPage(currentPage - 1)}
+                    className="bg-stone-900/85 text-white"
+                  />
+                )}
+                <button
+                  type="button"
+                  data-testid="page-chip"
+                  aria-label={t.pageChip(currentPage, totalPages)}
+                  onClick={() => openSheet('goto')}
+                  className={`min-w-[64px] min-h-[48px] rounded-full bg-stone-900/85 text-white px-[14px] text-sm font-extrabold tabular-nums transition-opacity duration-300 ${
+                    chipFaded ? 'opacity-0 pointer-events-none focus-visible:opacity-100' : ''
+                  } ${FOCUS}`}
+                >
+                  <span dir="ltr">
+                    {currentPage} / {totalPages}
+                  </span>
+                </button>
+                {pageViewMode !== 'continuous' && (
+                  <IconButton
+                    icon={ChevronRight}
+                    mirrored
+                    label={t.nextPage}
+                    disabled={currentPage >= totalPages}
+                    onClick={() => session.jumpToPage(currentPage + 1)}
+                    className="bg-stone-900/85 text-white"
+                  />
+                )}
+                {isViewOnlyLocked && (
+                  <Lock
+                    role="img"
+                    aria-label={t.lock}
+                    className="w-6 h-6 text-stone-700 dark:text-stone-200"
+                  />
+                )}
+              </div>
+            )}
+          </main>
         </div>
-      )}
+
+        {selectionItems.length > 0 && (
+          <section aria-label={t.selectionActions} className="contents">
+            <div
+              role="toolbar"
+              aria-label={t.selectionActions}
+              onPointerDown={(e) => e.preventDefault()}
+              className="shrink-0 flex flex-wrap justify-center gap-[8px] p-[8px] pb-[max(8px,env(safe-area-inset-bottom))] border-t border-stone-200 dark:border-white/10"
+            >
+              {selectionItems.map((item) => (
+                <TileButton
+                  key={item.id}
+                  icon={SELECTION_ICONS[item.id] ?? Copy}
+                  label={item.label}
+                  onClick={() => {
+                    item.onSelect();
+                    window.getSelection()?.removeAllRanges();
+                    setHasSelection(false);
+                    contextMenus.closeContextMenu();
+                  }}
+                  className="max-w-[120px]"
+                />
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
 
       {editing ? (
         <EditBars
+          side={short}
           strip={strip}
           activeTool={activeTool}
           onTool={chooseTool}
@@ -470,7 +510,11 @@ export function ReaderScreen({
         selectionItems.length === 0 && (
           <nav
             aria-label={t.toolStrip}
-            className="shrink-0 flex flex-wrap gap-[8px] border-t border-stone-200 dark:border-white/10 bg-[#FAF9F6] dark:bg-[#14161D] px-[8px] pt-[4px] pb-[max(4px,env(safe-area-inset-bottom))] ps-[max(8px,env(safe-area-inset-left))] pe-[max(8px,env(safe-area-inset-right))] justify-center"
+            className={`shrink-0 flex gap-[8px] justify-center bg-[#FAF9F6] dark:bg-[#14161D] border-stone-200 dark:border-white/10 pe-[max(8px,env(safe-area-inset-right))] pb-[max(4px,env(safe-area-inset-bottom))] ${
+              short
+                ? 'flex-col items-stretch w-[96px] box-content border-s ps-[8px] pt-[max(4px,env(safe-area-inset-top))] overflow-y-auto [&>button]:flex-none [&>button]:basis-auto [&>button]:max-w-none'
+                : 'flex-wrap border-t ps-[max(8px,env(safe-area-inset-left))] pt-[4px]'
+            }`}
           >
             <TileButton
               icon={MessageSquare}
@@ -481,7 +525,8 @@ export function ReaderScreen({
             />
             <TileButton
               icon={PenTool}
-              label={t.fillSign}
+              label={t.signShort}
+              full={t.fillSign}
               disabled={isViewOnlyLocked}
               onClick={() => startEditing('fill')}
               className="max-w-[120px]"
@@ -499,13 +544,15 @@ export function ReaderScreen({
               onClick={() => openSheet('tools')}
               className="max-w-[120px]"
             />
+            {/* Filled while there is something to save. */}
             <TileButton
               icon={Save}
               label={t.save}
+              data-unsaved={unsaved}
               badge={unsaved}
               badgeLabel={t.unsaved}
               onClick={onSave}
-              className="max-w-[120px]"
+              className={`max-w-[120px] ${unsaved ? '!bg-rose-700 !text-white' : 'text-stone-600 dark:text-stone-400'}`}
             />
           </nav>
         )

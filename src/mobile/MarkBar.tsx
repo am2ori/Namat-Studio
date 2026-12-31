@@ -1,6 +1,6 @@
 /** What can be done with the chosen mark, shown beside it. */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { Copy, Edit3, Minus, Palette, Plus, Trash2 } from 'lucide-react';
+import { AArrowDown, AArrowUp, Copy, Edit3, Maximize2, Minimize2, Palette, Trash2 } from 'lucide-react';
 import type { PdfAnnotation } from '../types/pdf';
 import { resizeAnnotationPatch } from '../services/annotationGeometry';
 import { openSheet } from './mobileStore';
@@ -20,6 +20,7 @@ export function MarkBar({ area, mark, onUpdate, onDuplicate, onDelete }: MarkBar
   const t = useStrings();
   const ref = useRef<HTMLDivElement | null>(null);
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
+  const placed = useRef<{ left: number; top: number } | null>(null);
   const words = mark.type === 'text' || mark.type === 'note';
   const coloured = ['text', 'rect', 'circle', 'arrow', 'pen', 'highlight'].includes(mark.type);
 
@@ -40,9 +41,11 @@ export function MarkBar({ area, mark, onUpdate, onDuplicate, onDelete }: MarkBar
     let top = m.top - height - 12;
     if (top < v.top + 4) top = m.bottom + 32;
     top = Math.max(v.top + 4, Math.min(v.bottom - height - 4, top)) - f.top;
-    setPlace((old) =>
-      old && Math.abs(old.left - left) < 1 && Math.abs(old.top - top) < 1 ? old : { left, top }
-    );
+    // Set only when it really moves: a call on every render, even with the same value, can go on forever.
+    const old = placed.current;
+    if (old && Math.abs(old.left - left) < 1 && Math.abs(old.top - top) < 1) return;
+    placed.current = { left, top };
+    setPlace(placed.current);
   };
 
   useLayoutEffect(follow);
@@ -93,8 +96,16 @@ export function MarkBar({ area, mark, onUpdate, onDuplicate, onDelete }: MarkBar
     >
       {words && <IconButton icon={Edit3} label={t.editText} onClick={() => openSheet('text', mark.id)} />}
       {coloured && <IconButton icon={Palette} label={t.changeColor} onClick={nextColor} />}
-      <IconButton icon={Plus} label={t.bigger} onClick={() => resize(1.15)} />
-      <IconButton icon={Minus} label={t.smaller} onClick={() => resize(0.87)} />
+      <IconButton
+        icon={words ? AArrowUp : Maximize2}
+        label={words ? t.biggerText : t.bigger}
+        onClick={() => resize(1.15)}
+      />
+      <IconButton
+        icon={words ? AArrowDown : Minimize2}
+        label={words ? t.smallerText : t.smaller}
+        onClick={() => resize(0.87)}
+      />
       <IconButton icon={Copy} label={t.duplicate} onClick={() => onDuplicate(mark.id)} />
       <IconButton
         icon={Trash2}
