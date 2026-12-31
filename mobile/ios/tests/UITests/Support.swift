@@ -127,12 +127,22 @@ class NamatTestCase: XCTestCase {
             device.tap()
         }
         guard folder.waitForExistence(timeout: 10) else { return }
-        folder.tap()
-        // A tap while the list of the picker still moves is lost: until the folder is open, it is tapped again.
+        // On iOS 27 a tap in the middle of the folder, where its name is, does not open it in the picker; on iOS 17 it
+        // does. The ways are tried one after the other, and the log says which one opened it.
         let title = app.otherElements.matching(NSPredicate(format: "identifier ENDSWITH %@", "Title: FileOwner")).firstMatch
-        for _ in 0..<3 {
-            if opening ? target.waitForExistence(timeout: 8) : title.waitForExistence(timeout: 8) { return }
-            if folder.exists && folder.isHittable { folder.tap() }
+        let ways: [(String, () -> Void)] = [
+            ("a tap on the icon", { folder.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap() }),
+            ("a tap in the middle", { folder.tap() }),
+            ("a double tap on the icon", { folder.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).doubleTap() }),
+            ("a short press on the icon", { folder.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).press(forDuration: 0.15) })
+        ]
+        for (way, open) in ways where folder.exists {
+            open()
+            if opening ? target.waitForExistence(timeout: 8) : title.waitForExistence(timeout: 8) {
+                print("NAMAT-RESULT the picker opened the folder with \(way)")
+                return
+            }
         }
+        keep("folder-not-opened")
     }
 }
