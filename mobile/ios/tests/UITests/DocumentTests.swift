@@ -80,14 +80,17 @@ final class DocumentTests: NamatTestCase {
         resetFiles(["-large", "\(megabytes)"])
         let before = ownerState("large.pdf")
         startApp()
-        print("NAMAT-RESULT large opening \(Date().timeIntervalSince1970)")
+        mark("open")
         pickFromOwner("large.pdf")
         let picked = waitFor("picked ", timeout: 300)
         XCTAssertEqual("size=\(value("size", in: picked)) hash=\(value("hash", in: picked))", before)
         print("NAMAT-RESULT large \(picked)")
+        // The page lets go of the copy before the save begins.
+        mark("save")
         press("save into")
         let saving = waitFor("saving ", timeout: 300)
         waitFor("overwrite saved", timeout: 600)
+        mark("saved")
         XCTAssertEqual(value("hash", in: ownerState("large.pdf")), value("hash", in: saving))
         resetFiles()
     }
@@ -112,6 +115,11 @@ final class DocumentTests: NamatTestCase {
         waitFor("waiting name=fixture.pdf", timeout: 60)
         killThePageAndWaitForANewOne()
         XCTAssertFalse(line("waiting ").exists)
+    }
+
+    /// A moment the memory notes of the machine are cut at.
+    private func mark(_ phase: String) {
+        print("NAMAT-MARK \(phase) \(Int(Date().timeIntervalSince1970))")
     }
 
     private func shareFromOwner(_ name: String) {

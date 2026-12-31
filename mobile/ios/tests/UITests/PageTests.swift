@@ -48,7 +48,7 @@ final class PageTests: NamatTestCase {
         startApp()
         press("pick picture")
         // The thumbnails of the grid, and not the icon of the note about privacy above them.
-        let photo = app.images.matching(identifier: "PXGGridLayout-Info").firstMatch
+        let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo,'")).firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 30), "The picture picker does not show a photo")
         XCTAssertFalse(XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch.exists,
                        "The system asked for a permission")
