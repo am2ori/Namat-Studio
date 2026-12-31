@@ -52,6 +52,21 @@ class MainActivity : BridgeActivity() {
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return
         if (intent.getBooleanExtra("namat.test.crashPage", false)) bridge?.webView?.loadUrl("chrome://crash")
         intent.getStringExtra("namat.test.probe")?.let { runProbe(it) }
+        if (intent.getBooleanExtra("namat.test.crashOnResult", false)) crashOnResult = true
+    }
+
+    private var crashOnResult = false
+
+    // For the tests only (set above, in debug builds): the page's process ends just as a picker's answer comes back,
+    // which the system can do when it is short of memory.
+    @Deprecated("Deprecated in the system's Activity")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (crashOnResult) {
+            crashOnResult = false
+            bridge?.webView?.loadUrl("chrome://crash")
+        }
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
     /**

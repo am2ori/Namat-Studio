@@ -350,7 +350,17 @@ class Phone {
     fun pressContaining(text: String) = tapLabel(containing(text), "“$text”")
 
     /** The button of the reader's bar; its name grows by a word while there is something to save. */
-    fun save() = tapLabel(Pattern.compile(Pattern.quote(Words.SAVE) + "(?!d).*", Pattern.DOTALL), "the save button")
+    fun save() = tapLabel(saveButton, "the save button")
+
+    private val saveButton get() = Pattern.compile(Pattern.quote(Words.SAVE) + "(?!d).*", Pattern.DOTALL)
+
+    /** Null while the page is being drawn anew. */
+    fun whereSaveIs(): Rect? =
+        try {
+            waitLabel(saveButton, 0)?.visibleBounds
+        } catch (redrawn: StaleObjectException) {
+            null
+        }
 
     fun assertThere(label: String, what: String) {
         if (waitLabel(startingWith(label)) == null) fail("$what is not on the screen:\n${describe()}")

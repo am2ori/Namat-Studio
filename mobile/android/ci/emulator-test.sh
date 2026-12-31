@@ -30,6 +30,7 @@ if [ "$status" -eq 0 ] && [ -f app/build/outputs/apk/release/app-release.apk ]; 
   debug_only="$debug_only,studio.namat.e2e.DocumentsTest#bringsUnsavedEditsBackAfterTheProcessThatDrawsThePageWasEnded"
   debug_only="$debug_only,studio.namat.e2e.DocumentsTest#keepsASignatureInTheAppsOwnFiles"
   debug_only="$debug_only,studio.namat.e2e.DocumentsTest#bringsATurnedPageBackAfterTheWebViewStorageWasEmptied"
+  debug_only="$debug_only,studio.namat.e2e.DocumentsTest#opensTheChosenDocumentThoughThePageWasEndedAsThePickerAnswered"
   adb shell am instrument -w -e namatLanguage "$language" -e notClass "$debug_only" \
     studio.namat.e2e/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$out/release.txt"
   grep -q '^OK (' "$out/release.txt" || status=1

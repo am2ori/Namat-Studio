@@ -282,6 +282,24 @@ class DocumentsTest {
         assertNotEquals(before, phone.processOf(APP))
     }
 
+    /** Debug builds only: the app is told to lose the process that draws the page when the picker answers. */
+    @Test
+    fun opensTheChosenDocumentThoughThePageWasEndedAsThePickerAnswered() {
+        val name = name("answer")
+        phone.download(name)
+        phone.start()
+        val drawing = phone.drawingProcesses()
+        phone.shell("am start -W -n $APP/.MainActivity --ez namat.test.crashOnResult true")
+
+        phone.openPicker()
+        phone.choose(name)
+
+        phone.until("another process draws the page") {
+            phone.drawingProcesses().let { it.isNotEmpty() && it != drawing }
+        }
+        phone.assertOpen(name)
+    }
+
     @Test
     fun printsToAPdfThroughTheSystemDialog() {
         val name = name("print")
@@ -310,10 +328,13 @@ class DocumentsTest {
         phone.start()
         phone.openFromDownloads(name)
         phone.turnThePage()
+        val bar = phone.whereSaveIs()
 
         device.setOrientationLeft()
         phone.assertSees(name)
         device.setOrientationNatural()
+        // The screen turns before the page is laid out anew: a tap read from the old layout would miss.
+        phone.until("the page is upright again") { phone.whereSaveIs() == bar }
 
         phone.assertSees(Words.UNSAVED)
         save()
