@@ -46,6 +46,14 @@ class NamatDocumentPlugin : Plugin() {
 
     private val work = Executors.newSingleThreadExecutor()
 
+    /** The process drawing the page ended: nobody hears events any more, until a new page asks. */
+    @Volatile
+    private var pageGone = false
+
+    fun pageGone() {
+        pageGone = true
+    }
+
     private lateinit var own: File
     private lateinit var copies: File
     private lateinit var shares: File
@@ -165,7 +173,7 @@ class NamatDocumentPlugin : Plugin() {
     /** Gives the documents to the page, or keeps them until it asks. */
     private fun deliver(documents: List<JSONObject>, failed: List<String>) {
         if (documents.isEmpty() && failed.isEmpty()) return
-        if (hasListeners(ARRIVED)) {
+        if (!pageGone && hasListeners(ARRIVED)) {
             notifyListeners(ARRIVED, arrival(documents, failed))
         } else {
             waiting.add(documents, failed)

@@ -90,8 +90,9 @@ class Phone {
         shell("am start -W -n $SENDER/.SendActivity --es how $how --es names $names --ez lasting $lasting")
     }
 
+    /** In the app itself: the same name also stands in the system's picker. */
     fun sees(text: String, timeout: Long = LONG): Boolean =
-        device.wait(Until.hasObject(By.textContains(text)), timeout)
+        device.wait(Until.hasObject(By.pkg(APP).textContains(text)), timeout)
 
     fun assertSees(text: String) {
         if (!sees(text)) fail("“$text” is not on the screen:\n${describe()}")
@@ -118,14 +119,15 @@ class Phone {
 
     private fun pickerWindow() = By.pkg(Pattern.compile("com\\.(google\\.)?android\\.documentsui"))
 
-    /** Chooses a file of Downloads in the system's picker. */
-    fun choose(name: String) {
-        val file = device.wait(Until.findObject(pickerWindow().hasDescendant(By.text(name))), 5_000)
-        if (file == null) {
-            find(By.desc("Show roots"), "the picker's menu").click()
-            find(pickerWindow().text("Downloads"), "Downloads in the picker's menu").click()
-        }
-        find(pickerWindow().text(name), "$name in the picker").click()
+    /**
+     * Chooses a file in the system's picker, in one of the places of its menu: "Downloads", or "Recent", whose files
+     * come from another provider.
+     */
+    fun choose(name: String, place: String = "Downloads") {
+        // A wide screen shows the menu all the time.
+        device.wait(Until.findObject(By.desc("Show roots")), 5_000)?.click()
+        find(pickerWindow().text(place), "$place in the picker's menu").click()
+        find(pickerWindow().text(name), "$name in $place").click()
     }
 
     /** Accepts the system's "save here" dialog, under another name when one is given. */
@@ -135,9 +137,9 @@ class Phone {
         find(pickerWindow().text(Pattern.compile("(?i)save")), "the Save button").click()
     }
 
-    fun openFromDownloads(name: String) {
+    fun openFromDownloads(name: String, place: String = "Downloads") {
         openPicker()
-        choose(name)
+        choose(name, place)
         assertSees(name)
     }
 
@@ -151,6 +153,12 @@ class Phone {
     }
 
     fun processOf(name: String): String = shell("pidof $name").trim()
+
+    /** The processes that draw web pages. */
+    fun drawingProcesses(): List<String> =
+        shell("ps -A -o PID,NAME").lines()
+            .filter { it.contains("webview") && it.contains("sandboxed_process") }
+            .map { it.trim().substringBefore(' ') }
 }
 
 /** A whole PDF: begins as one and ends as one. */

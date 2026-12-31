@@ -60,6 +60,8 @@ class MainActivity : BridgeActivity() {
             // closed with it; a new activity loads the page again.
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 stops.add(SystemClock.elapsedRealtime())
+                // What arrives from now on waits for the new page.
+                (bridge.getPlugin("NamatDocument")?.instance as? NamatDocumentPlugin)?.pageGone()
                 (view.parent as? ViewGroup)?.removeView(view)
                 view.destroy()
                 recreate()

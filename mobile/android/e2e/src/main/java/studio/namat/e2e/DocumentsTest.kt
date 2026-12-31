@@ -57,6 +57,22 @@ class DocumentsTest {
         assertTrue("no second file next to it", phone.shell("ls /sdcard/Download").lines().count { it.contains(name.removeSuffix(".pdf")) } == 1)
     }
 
+    /** The picker's "Recent" hands out the media provider's documents, which it says cannot be written. */
+    @Test
+    fun asksForAPlaceForADocumentPickedFromRecent() {
+        val name = name("recent")
+        val copy = name("recent-copy")
+        phone.download(name)
+        phone.start()
+        phone.openFromDownloads(name, place = "Recent")
+
+        save()
+        phone.savePicker(copy)
+
+        waitForSave(copy)
+        assertArrayEquals(phone.sample, phone.inDownloads(name))
+    }
+
     @Test
     fun savesAsAnotherFileAndLeavesTheFirstAlone() {
         val name = name("from")
@@ -175,7 +191,11 @@ class DocumentsTest {
 
         phone.ctrl(KeyEvent.KEYCODE_P)
 
-        // "Save as PDF" is the printer the system always has.
+        // "Save as PDF" is the printer the system always has; the dialog may not start with it.
+        device.wait(Until.findObject(By.text("Select a printer")), 5_000)?.let {
+            it.click()
+            phone.find(By.text("Save as PDF"), "the printer that writes a PDF").click()
+        }
         phone.find(By.desc(Pattern.compile("(?i)save to pdf")), "the print dialog's PDF button").click()
         phone.savePicker(printed)
         phone.until("the printout is a PDF") { phone.inDownloads(printed).isWholePdf() }
@@ -204,11 +224,16 @@ class DocumentsTest {
     fun comesBackWhenTheProcessThatDrawsThePageIsEnded() {
         phone.start()
         val app = phone.processOf(APP)
+        val drawing = phone.drawingProcesses()
 
         phone.shell("am start -W -n $APP/.MainActivity --ez namat.test.crashPage true")
-
-        phone.waitForPage()
+        // sent at once, before the new page is there: it must wait for it
         phone.send("view", "writable.pdf")
+
+        phone.until("another process draws the page") {
+            phone.drawingProcesses().let { it.isNotEmpty() && it != drawing }
+        }
+        phone.waitForPage()
         phone.assertSees("writable.pdf")
         assertTrue("the app itself was ended", phone.processOf(APP) == app)
     }

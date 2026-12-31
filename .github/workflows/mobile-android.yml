@@ -155,3 +155,65 @@ jobs:
             mobile/android/ci-results/
             mobile/android/e2e/build/outputs/androidTest-results/
           retention-days: 7
+
+  measure:
+    # Large files and memory. Takes long, so only when asked for: "[measure]" in the commit message, or by hand.
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[measure]')
+    name: measure with ${{ matrix.ram }} MB
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ github.ref != 'refs/heads/main' }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        ram: [2048, 3072, 4096]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Interface
+        run: |
+          npm ci
+          npm run build:mobile
+          cd mobile && npm ci && npx cap sync android
+      - name: Hardware acceleration for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Build what is tested
+        working-directory: mobile/android
+        run: ./gradlew :app:assembleDebug :e2e:assembleDebug --console=plain
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SIZES: '50 150 300 500'
+        with:
+          api-level: '35'
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: ${{ matrix.ram }}M
+          disk-size: 8G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: mobile/android/ci/measure.sh
+      - name: Measurements
+        if: success() || failure()
+        run: |
+          { echo "### ${{ matrix.ram }} MB"; echo '```'; cat mobile/android/ci-results/measure.txt || echo 'nothing measured'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: android-measure-${{ matrix.ram }}
+          path: mobile/android/ci-results/
+          retention-days: 7

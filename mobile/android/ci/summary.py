@@ -12,7 +12,10 @@ for path in glob.glob(sys.argv[1], recursive=True):
         problem = case.find('failure')
         if problem is None:
             problem = case.find('error')
-        if problem is not None:
+        if problem is not None and 'AssumptionViolatedException' in (problem.get('message') or problem.text or ''):
+            skipped += 1
+            lines.append(f'- skipped {name} (not meant for this device)')
+        elif problem is not None:
             failed += 1
             lines.append(f'- FAILED {name}: {(problem.get("message") or problem.text or "").strip().splitlines()[0][:300]}')
         elif case.find('skipped') is not None:

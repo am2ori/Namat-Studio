@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Process
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.util.Log
 import java.io.FileNotFoundException
 import java.io.FilterOutputStream
 import java.io.InputStream
@@ -78,14 +79,21 @@ object Content {
         val granted = context.checkUriPermission(
             uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         ) == PackageManager.PERMISSION_GRANTED
-        if (!granted) return false
-        if (!DocumentsContract.isDocumentUri(context, uri)) return true
-        return runCatching {
-            context.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_FLAGS), null, null, null)?.use {
-                it.moveToFirst() && it.getInt(0) and DocumentsContract.Document.FLAG_SUPPORTS_WRITE != 0
-            } ?: false
-        }.getOrDefault(false)
+        val flags = if (granted && DocumentsContract.isDocumentUri(context, uri)) documentFlags(context, uri) else null
+        val writable = granted && (flags == null || flags and DocumentsContract.Document.FLAG_SUPPORTS_WRITE != 0)
+        // Which provider allows what; no name of any file.
+        Log.i("NamatDocument", "write access ${uri.authority}: granted=$granted flags=$flags writable=$writable")
+        return writable
     }
+
+    /** 0, nothing supported, when the provider does not answer. */
+    private fun documentFlags(context: Context, uri: Uri): Int = runCatching {
+        val column = DocumentsContract.Document.COLUMN_FLAGS
+        context.contentResolver.query(uri, arrayOf(column), null, null, null)?.use {
+            // by name: a provider may answer with more columns than asked for
+            if (it.moveToFirst()) it.getInt(it.getColumnIndexOrThrow(column)) else 0
+        } ?: 0
+    }.getOrDefault(0)
 
     /** 0 when the provider does not say or the document is new. */
     fun size(context: Context, uri: Uri): Long = runCatching {
