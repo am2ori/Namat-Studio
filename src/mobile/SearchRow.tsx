@@ -10,6 +10,8 @@ export function SearchRow({ session, onClose }: { session: DocumentSession; onCl
   const t = useStrings();
   const input = useRef<HTMLInputElement | null>(null);
   const { searchQuery, searchMatches, activeMatchIndex, searchFocusRequest } = session;
+  const { readTextNow } = session;
+  useEffect(() => readTextNow(), [readTextNow]);
   useEffect(() => {
     input.current?.focus();
     input.current?.select();

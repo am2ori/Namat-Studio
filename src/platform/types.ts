@@ -1,3 +1,4 @@
+import type { PdfContent } from '../services/pdfContent';
 /**
  * Everything the app needs from the operating system / browser, behind one interface.
  *
@@ -26,7 +27,8 @@ export interface FileSource {
 }
 
 export interface OpenedFile {
-  bytes: Uint8Array;
+  /** Phones hand over the native copy, which is read in parts; the others the bytes. */
+  bytes: PdfContent;
   name: string;
   /** Full path on disk (Tauri desktop app or legacy desktop host). */
   fullPath?: string;
@@ -102,6 +104,8 @@ export interface KnownFiles {
   reopenFile(fullPath: string): Promise<OpenedFile | 'missing' | 'unknown'>;
   /** What a file of this session holds now. Rejects when it cannot be read. */
   readAgain(fullPath: string): Promise<Uint8Array>;
+  /** The fingerprint of what a file holds now, where it can be told without reading it. */
+  fingerprintOf?(fullPath: string): Promise<string>;
   /** The user removed files from "Recent files" (`null`: all of them). */
   forgetFiles(fullPaths: string[] | null): Promise<void>;
 }

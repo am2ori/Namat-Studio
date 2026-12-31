@@ -2,6 +2,7 @@ import { useCallback, useRef, type ChangeEvent } from 'react';
 import { flushSync } from 'react-dom';
 import type { AppLanguage, DocSnapshot, KeptSnapshot, PdfAnnotation } from '../types/pdf';
 import { readContent, versionOf, type PdfContent } from '../services/pdfContent';
+import { isNativeContent } from '../services/nativeCopy';
 import { moveAnnotationPatch } from '../services/annotationGeometry';
 import { boxOfShape, pageInView, placeInView } from '../services/markPlacement';
 import { recordChange, redoHistory, undoHistory } from '../state/history';
@@ -151,9 +152,13 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
       const { state } = next;
       // A page operation replaced the PDF itself, so the old one is loaded again first; if that fails nothing changes.
       if (versionOf(state.pdfBytes) !== versionOf(current.pdfBytes)) {
-        let bytes: Uint8Array;
+        let bytes: PdfContent;
         try {
-          bytes = await readContent(state.pdfBytes);
+          // A phone's native copy is read in parts as it is; a blob becomes an array again.
+          bytes =
+            __MOBILE__ && isNativeContent(state.pdfBytes)
+              ? state.pdfBytes
+              : await readContent(state.pdfBytes);
         } catch (err) {
           console.error('Could not read the earlier version:', err);
           showToast(

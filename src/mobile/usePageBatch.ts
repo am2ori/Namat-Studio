@@ -2,6 +2,7 @@
  * Turning, copying and deleting several chosen pages: one change and one undo step, however many pages. The pages are
  * changed by the same means as one page at a time, and the file is written once.
  */
+import { readContent } from '../services/pdfContent';
 import { flushSync } from 'react-dom';
 import type { DocSnapshot } from '../types/pdf';
 import type { DocumentSession } from '../hooks/useDocumentSession';
@@ -31,7 +32,7 @@ export function usePageBatch(session: DocumentSession, recordHistory: (before: D
         const batch = make(open.totalPages);
         if (!batch) return;
         const { openUnlocked, saveWithoutLeftovers } = await loadPdfWriter();
-        const doc = await openUnlocked(open.pdfBytes, open.password);
+        const doc = await openUnlocked(await readContent(open.pdfBytes), open.password);
         await batch.apply(doc);
         const bytes = await saveWithoutLeftovers(doc);
         let before: DocSnapshot | null = null;

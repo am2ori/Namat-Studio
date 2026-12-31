@@ -126,7 +126,8 @@ export interface SearchMatch {
 
 /** What undo can restore: the PDF itself (page operations replace it) and the edits drawn on it. */
 export interface DocSnapshot {
-  pdfBytes: Uint8Array;
+  /** An array, or on phones the native copy the document is read from. Never a blob: see `KeptSnapshot`. */
+  pdfBytes: PdfContent;
   annotations: PdfAnnotation[];
   formFields: PdfFormField[];
 }
@@ -147,7 +148,7 @@ export interface OpenPdfDocumentTab {
   fileName: string;
   desktopFilePath?: string;
   fileHandle?: WritableFileHandle;
-  pdfBytes: Uint8Array;
+  pdfBytes: PdfContent;
   currentPage: number;
   totalPages: number;
   annotations: PdfAnnotation[];
