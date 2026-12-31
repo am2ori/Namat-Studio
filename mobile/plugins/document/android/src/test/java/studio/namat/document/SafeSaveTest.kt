@@ -112,6 +112,35 @@ class SafeSaveTest {
 
     private fun content(bytes: ByteArray = new): File = folder.newFile().also { it.writeBytes(bytes) }
 
+    /**
+     * The page's process is ended during a save: the app's next plugin looks for interrupted saves while the save it
+     * finds is still being written. It must leave that one alone.
+     */
+    @Test
+    fun aSaveStillBeingWrittenIsNotTakenForAnInterruptedOne() {
+        val writing = java.util.concurrent.CountDownLatch(1)
+        val goOn = java.util.concurrent.CountDownLatch(1)
+        val document = FakeDocument(old)
+        val slow = object : Target by document {
+            override fun openWrite(): OutputStream {
+                writing.countDown()
+                goOn.await()
+                return document.openWrite()
+            }
+        }
+        val content = folder.newFile().apply { writeBytes(new) }
+        val saving = kotlin.concurrent.thread { saves().replace("ref", "{}", slow, content) }
+        writing.await()
+
+        val found = saves().pending()
+        goOn.countDown()
+        saving.join()
+
+        assertTrue("taken for interrupted: $found", found.isEmpty())
+        assertArrayEquals(new, document.content)
+        assertTrue(saves().pending().isEmpty())
+    }
+
     private fun saves() = SafeSave(File(folder.root, "journals"), patienceMillis = 200, firstPauseMillis = 1)
 
     /** A save that was cut off after `after` bytes by the end of the process. */

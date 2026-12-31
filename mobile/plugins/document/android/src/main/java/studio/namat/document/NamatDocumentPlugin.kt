@@ -534,6 +534,7 @@ class NamatDocumentPlugin : Plugin() {
         val way = stages.way(stage)
         val since = System.currentTimeMillis()
         val content = stages.complete(stage)
+        Log.i(TAG, "saving: ${content.length()} bytes")
         val known = registry.byRef(required(call, "ref"))
         val uri = known?.let { Uri.parse(it.uri) }
         if (known == null || uri == null || !Content.canWrite(context, uri)) {

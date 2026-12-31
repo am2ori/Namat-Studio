@@ -5,6 +5,7 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * A file that can only be read and written over as a whole, as a `content://` document. `openWrite` empties it; the
@@ -60,7 +61,20 @@ class SafeSave(
      * again.
      */
     fun replace(id: String, describe: String, target: Target, content: File) {
-        val journal = File(journals, id).made()
+        val journal = File(journals, id)
+        // One save of a document at a time, and none of them is an interrupted one while it runs: the page may be ended
+        // meanwhile, and the next one comes with a new plugin that looks for what was left behind.
+        synchronized(inUse.computeIfAbsent(journal.absolutePath) { Any() }) {
+            running.add(journal.absolutePath)
+            try {
+                replaceAlone(journal.made(), describe, target, content)
+            } finally {
+                running.remove(journal.absolutePath)
+            }
+        }
+    }
+
+    private fun replaceAlone(journal: File, describe: String, target: Target, content: File) {
         // The journal goes only while the document is known to hold the old or the new content as a whole.
         var documentIsWhole = true
         try {
@@ -187,7 +201,7 @@ class SafeSave(
     /** The journals of saves that did not end. Each has the text given to `replace`. */
     fun pending(): List<Pair<File, String?>> =
         (journals.listFiles() ?: emptyArray())
-            .filter { it.isDirectory }
+            .filter { it.isDirectory && it.absolutePath !in running }
             .map { it to File(it, STATE).takeIf(File::isFile)?.readText() }
 
     /** Ends the save of one journal. `target` is null when the document cannot be found any more. */
@@ -260,6 +274,10 @@ class SafeSave(
     }
 
     private companion object {
+        /** For the whole process: a lock for each journal, and the journals whose save is at work. */
+        val inUse = ConcurrentHashMap<String, Any>()
+        val running: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
         const val LONGEST_PAUSE_MILLIS = 8_000L
         const val BEFORE = "before"
         const val WANTED = "wanted"
