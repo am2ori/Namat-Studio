@@ -1,7 +1,7 @@
 /** Every screen at every size, in both languages, holds what `check.ts` asks. */
 import type { Page } from '@playwright/test';
 import { checkScreen } from './check';
-import { button, inArea, LANGS, openSample, start, test, type Lang } from './helpers';
+import { button, expect, inArea, LANGS, openSample, start, test, type Lang } from './helpers';
 
 const SIZES = [
   { name: '360x640', viewport: { width: 360, height: 640 }, scale: 1 },
@@ -17,13 +17,20 @@ type Words = [string, string];
 async function screens(page: Page, lang: Lang, check: (state: string) => Promise<void>) {
   const press = (w: Words) => button(page, w[0], w[1], lang).click();
   const back = () => page.keyboard.press('Escape');
+  // A sheet used for the first time is loaded first; the one under it is hidden until then.
+  const shown = () => page.locator('[data-sheet]:visible').last().waitFor();
+  const sheet = async (state: string) => {
+    await shown();
+    await check(state);
+  };
   const close = async () => {
+    await shown();
     while ((await page.getByRole('dialog').count()) > 0) await back();
   };
 
   await check('reader');
   await press(['المزيد', 'More']);
-  await check('more');
+  await sheet('more');
   for (const [state, row] of [
     ['outline', ['الفهرس', 'Outline']],
     ['fields', ['حقول النموذج', 'Form fields']],
@@ -32,7 +39,7 @@ async function screens(page: Page, lang: Lang, check: (state: string) => Promise
     ['settings', ['الإعدادات', 'Settings']],
   ] as [string, Words][]) {
     await press(row);
-    await check(state);
+    await sheet(state);
     await back();
   }
   await press(['الإعدادات', 'Settings']);
@@ -42,13 +49,13 @@ async function screens(page: Page, lang: Lang, check: (state: string) => Promise
     ['support', ['الدعم', 'Support']],
   ] as [string, Words][]) {
     await press(row);
-    await check(state);
+    await sheet(state);
     await back();
   }
   await close();
 
   await press(['أدوات', 'Tools']);
-  await check('tools');
+  await sheet('tools');
   for (const [state, row] of [
     ['watermark', ['علامة مائية', 'Watermark']],
     ['page numbers', ['ترقيم الصفحات', 'Page numbers']],
@@ -58,17 +65,17 @@ async function screens(page: Page, lang: Lang, check: (state: string) => Promise
     ['export', ['تصدير', 'Export']],
   ] as [string, Words][]) {
     await press(row);
-    await check(state);
+    await sheet(state);
     await back();
   }
   await close();
 
   await page.getByTestId('page-chip').focus(); // faded while nothing scrolls, there for a keyboard
   await page.keyboard.press('Enter');
-  await check('go to page');
+  await sheet('go to page');
   await close();
   await page.getByRole('heading', { level: 1 }).getByRole('button').click();
-  await check('documents');
+  await sheet('documents');
   await close();
 
   await press(['بحث', 'Search']);
@@ -76,7 +83,7 @@ async function screens(page: Page, lang: Lang, check: (state: string) => Promise
   await page.getByTestId('search-counter').waitFor();
   await check('search');
   await press(['كل النتائج', 'All results']);
-  await check('results');
+  await sheet('results');
   await close();
   await back();
 
@@ -98,10 +105,10 @@ async function screens(page: Page, lang: Lang, check: (state: string) => Promise
   await press(['توقيع وتعبئة', 'Fill & sign']);
   await check('fill tools');
   await press(['توقيع', 'Signature']);
-  await check('signature');
+  await sheet('signature');
   await close();
   await press(['ختم', 'Stamp']);
-  await check('stamps');
+  await sheet('stamps');
   await close();
   await press(['تم', 'Done']);
 
@@ -131,14 +138,65 @@ async function screens(page: Page, lang: Lang, check: (state: string) => Promise
   await page.locator('li img').first().waitFor();
   await check('files with a recent file');
   await page.getByRole('button', { name: lang === 'ar' ? /^خيارات الملف/ : /^Options for/ }).click();
-  await check('recent file');
+  await sheet('recent file');
   await close();
 }
 
 // Without motion nothing is caught half faded in the middle of a check.
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
+/** What can be pressed and lies, whole or in part, under a system's bar of `room` pixels on that side of the screen. */
+const underTheBar = (page: Page, side: 'left' | 'right', room: number) =>
+  page.evaluate(
+    ([side, room]) =>
+      [
+        ...document.querySelectorAll(
+          'button, input, select, textarea, a[href], [role="button"], [data-testid="reading-area"]'
+        ),
+      ]
+        .filter((element) => {
+          // the document moves inside its area: the area itself has to be clear
+          if (element.parentElement?.closest('[data-testid="reading-area"]')) return false;
+          const { left, right, top, bottom, width } = element.getBoundingClientRect();
+          if (width === 0 || !(side === 'left' ? left < room : right > innerWidth - room)) return false;
+          // what is covered by a sheet, or scrolled away, cannot be pressed anyway
+          const on = document.elementFromPoint(
+            Math.min(Math.max((left + right) / 2, 0), innerWidth - 1),
+            Math.min(Math.max((top + bottom) / 2, 0), innerHeight - 1)
+          );
+          return on !== null && (element.contains(on) || on.contains(element));
+        })
+        .map((element) => element.getAttribute('aria-label') ?? element.textContent),
+    [side, room] as const
+  );
+
 for (const lang of LANGS) {
+  for (const side of ['left', 'right'] as const) {
+    test(`on its side, nothing lies under the system's bar on the ${side} (${lang})`, async ({
+      page,
+      samples,
+    }) => {
+      test.setTimeout(150_000);
+      await page.setViewportSize({ width: 844, height: 390 });
+      await start(page, lang);
+      const room = 48;
+      await page.evaluate(
+        ([side, room]) =>
+          document.documentElement.style.setProperty(`--safe-area-inset-${side}`, `${room}px`),
+        [side, room] as const
+      );
+      // asked again for a moment: a sheet comes in, and its own part of the app may have to be loaded first
+      const clear = (state: string) =>
+        expect
+          .configure({ soft: true })
+          .poll(() => underTheBar(page, side, room), { message: `${state}: under the bar`, timeout: 3000 })
+          .toEqual([]);
+      await clear('files, empty');
+      await openSample(page, lang, samples);
+      await screens(page, lang, clear);
+    });
+  }
+
   for (const size of SIZES) {
     test(`every screen holds at ${size.name} (${lang})`, async ({ page, samples }) => {
       test.setTimeout(150_000);

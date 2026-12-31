@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.graphics.Color
 import android.graphics.Point
 import android.graphics.Rect
+import android.graphics.pdf.PdfRenderer
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -76,9 +77,6 @@ class Phone {
         return red.bottom <= blue.top + 12 && height > width * 3 / 2
     }
 
-    /** Any part of the test photo's upper half is on the screen. */
-    fun redIsSeen(): Boolean = photoColours()?.first?.found == true
-
     /** Where the two colours of the test photo are on the screen. */
     private fun photoColours(): Pair<Spot, Spot>? {
         val screen = instrumentation.uiAutomation.takeScreenshot() ?: return null
@@ -105,7 +103,17 @@ class Phone {
         val photo = By.descStartsWith("Photo taken")
         until("a picker for pictures is open") { device.hasObject(photo) || device.hasObject(pickerWindow()) }
         if (device.hasObject(pickerWindow())) {
-            choose(name, "Recent")
+            // a list read a moment too early stays as it was: then the picker is closed and opened once more
+            if (!openPlace(name, "Recent")) {
+                // "back" may first return to the place shown before
+                until("the picker is closed") {
+                    device.pressBack()
+                    device.wait(Until.gone(pickerWindow()), 3_000)
+                }
+                press(Words.PICTURE)
+                openPlace(name, "Recent")
+            }
+            pickShown(name, "Recent")
         } else {
             tap(photo, "the photo in the system's picker")
         }
@@ -118,13 +126,6 @@ class Phone {
             device.findObject(By.text("Done"))?.click()
             waitLabel(exactly(Words.DELETE), 1_000) != null
         }
-    }
-
-    /** A slow drag upwards near the edge of the window, where no mark lies: the page moves a part of its height. */
-    fun scrollPageBesideMarks() {
-        val x = device.displayWidth / 20
-        device.swipe(x, device.displayHeight * 6 / 10, x, device.displayHeight * 4 / 10, 40)
-        device.waitForIdle()
     }
 
     /** The screen without the strip of the system's buttons or gesture handle. */
@@ -210,11 +211,38 @@ class Phone {
         }
         val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
         context.contentResolver.update(uri, done, null, null)
+        // the picker reads the media store once when it opens: the photo has to be there in full before that
+        until("the media store knows the photo, its kind and its size") {
+            val columns = arrayOf(MediaStore.Images.Media.MIME_TYPE, MediaStore.Images.Media.SIZE)
+            context.contentResolver.query(uri, columns, null, null, null)!!.use {
+                it.moveToFirst() && !it.isNull(0) && it.getLong(1) > 0
+            }
+        }
     }
 
     /** A document of the test sender, as it is on disk. */
     // Read as the sender itself: from Android 11 on the shell is shown nothing of another app's folders.
     fun ofSender(name: String): ByteArray = output("run-as $SENDER cat files/$name")
+
+    /** The files of the app's drafts. Debug builds only: the shell acts as the app. */
+    fun draftsOfApp(): String = shell("run-as $APP ls files/namat/drafts")
+
+    /** Where the web view keeps what the page stores: "Recent files" among it. Debug builds only. */
+    fun emptyWebStorage() {
+        shell("run-as $APP rm -rf app_webview")
+        assertTrue("the web view's storage is still there", shell("run-as $APP ls").lines().none { it == "app_webview" })
+    }
+
+    /** Width and height of each page as the system draws it, turned pages turned. */
+    fun pageSizes(document: ByteArray): List<Pair<Int, Int>> {
+        val file = java.io.File(context.cacheDir, "pages.pdf")
+        file.writeBytes(document)
+        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { handle ->
+            PdfRenderer(handle).use { pdf ->
+                return (0 until pdf.pageCount).map { at -> pdf.openPage(at).use { it.width to it.height } }
+            }
+        }
+    }
 
     fun freshApp() {
         shell("am force-stop $APP")
@@ -319,11 +347,10 @@ class Phone {
         if (waitLabel(containing(Words.PAGE_CHIP)) == null) fail("no page counter for $name:\n${describe()}")
     }
 
-    /** The "More" sheet stays open after this one of its rows, so it is closed as a person would, with "back". */
+    /** The "More" sheet closes by itself after this one of its rows. */
     fun turnThePage() {
         press(Words.MORE)
         press(Words.TURN_PAGE)
-        device.pressBack() // the sheet stays open after turning, and hides what is behind it from being read
         assertGone(Words.TURN_PAGE, "the sheet")
         assertSees(Words.UNSAVED)
     }
@@ -393,6 +420,12 @@ class Phone {
      * come from another provider.
      */
     fun choose(name: String, place: String = "Downloads") {
+        openPlace(name, place)
+        pickShown(name, place)
+    }
+
+    /** Goes to a place of the picker's menu. True when `name` is listed there. */
+    private fun openPlace(name: String, place: String): Boolean {
         // Where the screen is wide enough the menu shows all the time and there is nothing to open.
         val drawer = device.wait(Until.hasObject(By.desc("Show roots")), 5_000)
         if (drawer) tap(By.desc("Show roots"), "the picker's menu")
@@ -420,6 +453,10 @@ class Phone {
         if (!device.wait(Until.hasObject(pickerWindow().text(name)), 5_000)) {
             device.findObject(pickerWindow().desc("List view"))?.click()
         }
+        return device.wait(Until.hasObject(pickerWindow().text(name)), 5_000)
+    }
+
+    private fun pickShown(name: String, place: String) {
         // A tap while the list still moves does nothing: tap again until the picker is gone.
         until("the picker closes with $name") {
             tap(pickerWindow().text(name), "$name in $place")
