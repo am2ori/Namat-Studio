@@ -72,6 +72,16 @@ Mac); the one test of another app's folder runs on iOS 17 only.
 | Content security policy | No change needed; reading a document works | same run, the share test reads the document through `fetch` |
 | Pencil and palm | A finger arrives as `pointerType=touch`, `pressure=0`, width 65 (iPad simulator). A simulator has no Pencil and no palm | same run, `testPointerEventsOfAFinger` |
 
+## Memory with a 300 MB file, before reading in parts
+
+Simulator, resident memory, sampled by the machine. iOS 17.5 (iPhone SE), run 52984861703 (644fd40), test page, which
+draws no PDF. This is the state **before** the page reads large files in parts (memory parts A, B and E), to compare with.
+
+| Process | Opening | From "save" on |
+| --- | --- | --- |
+| App | 289 MB | 151 MB, 291 MB after the save |
+| Web content (page) | 261 MB | 838 MB (857 MB after) |
+
 ## For a person with a real device
 
 iCloud (a simulator has no account):
