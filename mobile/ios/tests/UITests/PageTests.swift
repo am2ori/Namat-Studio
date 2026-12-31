@@ -43,6 +43,20 @@ final class PageTests: NamatTestCase {
         print("NAMAT-RESULT \(down)")
     }
 
+    /// The system's picture picker: the picture arrives and nothing ever asks for a permission.
+    func testAPictureFromTheSystemsPickerWithoutAnyPermission() {
+        startApp()
+        press("pick picture")
+        let photo = app.scrollViews.images.firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 30), "The picture picker does not show a photo")
+        XCTAssertFalse(XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch.exists,
+                       "The system asked for a permission")
+        keep("picture-picker")
+        photo.tap()
+        let picture = waitFor("picture ", timeout: 60)
+        XCTAssertNotEqual(value("width", in: picture), "0", picture)
+    }
+
     /// The system ends the web view's process when memory is short. The page must come back.
     func testThePageComesBackWhenItsProcessIsKilled() throws {
         startApp()

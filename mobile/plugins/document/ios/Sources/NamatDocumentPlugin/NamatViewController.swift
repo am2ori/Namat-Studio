@@ -1,6 +1,7 @@
 import Capacitor
 import NamatDocumentCore
 import UIKit
+import UniformTypeIdentifiers
 import WebKit
 
 /// The one screen of the app: Capacitor's web view, which also serves the app's documents to the page.
@@ -66,7 +67,7 @@ private final class DocumentServer {
                 let handle = try FileHandle(forReadingFrom: file)
                 defer { try? handle.close() }
                 let size = try AppFiles.size(of: file)
-                let type = file.pathExtension.lowercased() == "pdf" ? "application/pdf" : "application/octet-stream"
+                let type = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
                 let headers = ["Content-Type": type, "Content-Length": String(size), "Cache-Control": "no-store",
                                "X-Content-Type-Options": "nosniff"]
                 guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",

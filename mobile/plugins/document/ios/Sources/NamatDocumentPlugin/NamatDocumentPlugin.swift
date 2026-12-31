@@ -1,5 +1,6 @@
 import Capacitor
 import NamatDocumentCore
+import PhotosUI
 import UIKit
 import UniformTypeIdentifiers
 
@@ -9,13 +10,14 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "NamatDocumentPlugin"
     public let jsName = "NamatDocument"
     public let pluginMethods: [CAPPluginMethod] = [
-        "pick", "takeWaiting", "reopen", "forget", "release", "beginStage", "appendStage", "dropStage",
+        "pick", "pickImage", "takeWaiting", "reopen", "forget", "release", "beginStage", "appendStage", "dropStage",
         "overwrite", "saveAs", "share", "print", "keepDraft", "drafts", "dropDrafts", "openExternal"
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private var documents: NamatDocuments { NamatDocuments.shared }
     /// The dialog of the system that is open, if any. Main thread.
     private var dialog: Dialog?
+    private var pictureDialog: PictureDialog?
 
     override public func load() {
         DispatchQueue.main.async { self.documents.plugin = self }
@@ -49,6 +51,45 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
                     DispatchQueue.main.async {
                         call.resolve(["documents": opened.map(self.json), "failed": failed])
                     }
+                }
+            }
+        }
+    }
+
+    /// The system's picture picker runs in a process of its own and hands over what was chosen: no permission.
+    @objc func pickImage(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let presenter = self.presenter() else { return call.reject(.busy) }
+            var configuration = PHPickerConfiguration()
+            configuration.filter = .images
+            configuration.preferredAssetRepresentationMode = .compatible
+            let picker = PHPickerViewController(configuration: configuration)
+            let dialog = PictureDialog { [weak self] result in
+                self?.pictureDialog = nil
+                guard let provider = result?.itemProvider else { return call.resolve(["status": "cancelled"]) }
+                self?.hand(over: provider, to: call)
+            }
+            self.pictureDialog = dialog
+            picker.delegate = dialog
+            presenter.present(picker, animated: true)
+            picker.presentationController?.delegate = dialog
+        }
+    }
+
+    private func hand(over provider: NSItemProvider, to call: CAPPluginCall) {
+        provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { url, error in
+            guard let url = url else {
+                return call.reject(DocumentError(.unreadable, error?.localizedDescription ?? "The picture cannot be read"))
+            }
+            // The file is gone when this block ends, so the queue is waited for.
+            self.documents.queue.sync {
+                do {
+                    let picture = try self.documents.store.holdPicture(url)
+                    call.resolve(["status": "chosen", "picture": [
+                        "ref": picture.ref, "name": picture.name, "url": self.address(.open, picture.folder, picture.name)
+                    ]])
+                } catch {
+                    call.reject(DocumentError.from(error))
                 }
             }
         }
@@ -272,7 +313,7 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private func presenter() -> UIViewController? {
-        guard dialog == nil, let root = bridge?.viewController, root.presentedViewController == nil else { return nil }
+        guard dialog == nil, pictureDialog == nil, let root = bridge?.viewController, root.presentedViewController == nil else { return nil }
         return root
     }
 
@@ -324,6 +365,29 @@ private final class Dialog: NSObject, UIDocumentPickerDelegate, UIAdaptivePresen
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
         finish(nil)
+    }
+
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        finish(nil)
+    }
+}
+
+/// The same for the picture picker.
+private final class PictureDialog: NSObject, PHPickerViewControllerDelegate, UIAdaptivePresentationControllerDelegate {
+    private var answer: ((PHPickerResult?) -> Void)?
+
+    init(_ answer: @escaping (PHPickerResult?) -> Void) {
+        self.answer = answer
+    }
+
+    private func finish(_ result: PHPickerResult?) {
+        let answer = self.answer
+        self.answer = nil
+        answer?(result)
+    }
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true) { self.finish(results.first) }
     }
 
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {

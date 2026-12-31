@@ -70,6 +70,16 @@ const actions = {
     if (!documents.length && !failed.length) log('pick cancelled');
     await arrived('picked', { documents, failed });
   },
+  'pick picture': async () => {
+    const result = await native.pickImage();
+    if (result.status !== 'chosen') return log('picture cancelled');
+    const image = new Image();
+    image.src = result.picture.url;
+    await image.decode();
+    const bytes = await read(result.picture.url);
+    log(`picture name=${result.picture.name} size=${bytes.length} width=${image.naturalWidth}`);
+    await native.release({ ref: result.picture.ref });
+  },
   reopen: async () => {
     const result = await native.reopen({ ref: state.ref });
     if (result.status === 'missing') log('reopen missing');

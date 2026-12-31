@@ -79,6 +79,21 @@ public final class DocumentStore {
         }
     }
 
+    /// A picture for the page. It is the app's own copy and is not found again later.
+    public func holdPicture(_ source: URL) throws -> (ref: String, name: String, folder: String) {
+        let ref = UUID().uuidString
+        let folder = UUID().uuidString
+        let directory = files.open.appendingPathComponent(folder, isDirectory: true)
+        do {
+            let file = try Pictures.forPage(source, in: directory)
+            copies[ref] = [folder]
+            return (ref, file.lastPathComponent, folder)
+        } catch {
+            try? FileManager.default.removeItem(at: directory)
+            throw error
+        }
+    }
+
     // MARK: - Saving
 
     /// nil: this document cannot be written. The old content is untouched whenever this does not return a document.
