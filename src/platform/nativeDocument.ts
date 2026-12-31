@@ -92,6 +92,16 @@ export interface NativeDocumentPlugin {
     listener: (arrived: { documents: NativeDocument[]; failed: string[] }) => void
   ): Promise<{ remove(): Promise<void> }>;
 
+  /**
+   * The app begins to take in a document that was chosen or sent: said before the first byte is read, because one from a
+   * cloud may have to be downloaded, and a large one takes seconds. For each document, in the order in which `pick` or
+   * `documentsArrived` gives them. Not said for `takeWaiting` and `reopen`: there the page is waiting for the answer.
+   */
+  addListener(
+    event: 'documentComing',
+    listener: (coming: { name: string }) => void
+  ): Promise<{ remove(): Promise<void> }>;
+
   /** Opens a document of an earlier session. */
   reopen(options: {
     ref: string;
@@ -127,7 +137,12 @@ export interface NativeDocumentPlugin {
   /** Every stage ends with this, whatever was done with it. */
   dropStage(options: { stage: string }): Promise<void>;
 
-  /** Puts the stage in place of a document. `not-writable`: ask the user for another place. */
+  /**
+   * Puts the stage in place of a document. `not-writable`: ask the user for another place. A save that has begun goes on to
+   * its end when the page is ended or loaded anew. Until then nothing else touches the document: `reopen` of it waits, and
+   * what puts interrupted saves right at a start leaves it alone, because it is not interrupted. The page writes down what
+   * it hands over before it calls this, so that the next page knows its own save by its content.
+   */
   overwrite(options: {
     stage: string;
     ref: string;
