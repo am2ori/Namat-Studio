@@ -4,6 +4,7 @@
  * where a worker would only make saving slower, the writer runs in the page.
  */
 import type * as Writer from './pdfWriter';
+import type { CompressionLevel, CompressResult, Rasterizer } from './compressPdf';
 import { InvalidPdfOutputError } from './pdfOutputError';
 
 export type Job =
@@ -18,21 +19,36 @@ export type Job =
   | 'movePageBytes'
   | 'insertBlankPageBytes'
   | 'mergePdfFilesBytes'
-  | 'editPages';
+  | 'editPages'
+  | 'compressPdfBytes';
+
+/** What a job asks of the page while it runs, beside the drawing of edits. */
+export interface PageHelp {
+  rasterize: Rasterizer;
+  onProgress?: (done: number, total: number) => void;
+}
 
 export type ToWriter =
   { type: 'run'; name: Job; args: unknown[] } | { type: 'drawn'; id: number; png: Uint8Array | null };
+// `drawn` answers both `draw` and `raster`: a picture for a number.
 
 export type FromWriter =
   | { type: 'ready' }
   | { type: 'draw'; id: number; args: Parameters<Writer.DrawOverlay> }
-  | { type: 'done'; result: Uint8Array }
+  | { type: 'raster'; id: number; args: Parameters<Rasterizer> }
+  | { type: 'progress'; done: number; total: number }
+  | { type: 'done'; result: Uint8Array | CompressResult }
   | { type: 'failed'; name: string; message: string };
 
 /** For a verify, the result is what was checked; for every other job, what it made. */
 type Result = Uint8Array;
 
-async function inPage(name: Job, args: unknown[]): Promise<Result> {
+async function inPage(name: Job, args: unknown[], help?: PageHelp): Promise<Result> {
+  if (name === 'compressPdfBytes') {
+    const { compressPdfBytes } = await import('./compressPdf');
+    const [bytes, level] = args as [Uint8Array, CompressionLevel];
+    return compressPdfBytes(bytes, level, help!.rasterize, help!.onProgress) as unknown as Promise<Result>;
+  }
   const writer = await import('./pdfWriter');
   const answer = await (writer[name] as (...a: unknown[]) => Promise<unknown>)(...args);
   return (name === 'verifyPdfOutput' ? args[0] : answer) as Result;
@@ -70,9 +86,14 @@ const sizeOf = (value: unknown): number =>
  * `give`: arrays the caller has no further use for. They move to the worker instead of being copied, and are empty
  * afterwards. A verify moves its array there and back, so the caller goes on with what is returned.
  */
-export function runWriter(name: Job, args: unknown[], give: Uint8Array[] = []): Promise<Result> {
+export function runWriter(
+  name: Job,
+  args: unknown[],
+  give: Uint8Array[] = [],
+  help?: PageHelp
+): Promise<Result> {
   const worker = sizeOf(args) < WORKER_FROM ? null : startWorker();
-  if (!worker) return inPage(name, args);
+  if (!worker) return inPage(name, args, help);
   return new Promise<Result>((resolve, reject) => {
     /** The job was handed over: arrays may have moved, and doing it a second time here could end the page. */
     let running = false;
@@ -90,7 +111,7 @@ export function runWriter(name: Job, args: unknown[], give: Uint8Array[] = []): 
       if (running) reject(why instanceof Error ? why : new Error(String(why)));
       else {
         console.warn('No worker for the PDF writer:', why);
-        inPage(name, args).then(resolve, reject);
+        inPage(name, args, help).then(resolve, reject);
       }
     };
     const timer = setTimeout(() => giveUp('it did not start'), READY_WITHIN_MS);
@@ -107,9 +128,14 @@ export function runWriter(name: Job, args: unknown[], give: Uint8Array[] = []): 
             moved.map((bytes) => bytes.buffer as ArrayBuffer)
           );
           running = true;
-        } else if (data.type === 'draw') {
-          const { drawOverlayOnPage } = await import('./pdfWriter');
-          const png = await drawOverlayOnPage(...data.args);
+        } else if (data.type === 'progress') {
+          help?.onProgress?.(data.done, data.total);
+        } else if (data.type === 'draw' || data.type === 'raster') {
+          const png =
+            data.type === 'draw'
+              ? await (await import('./pdfWriter')).drawOverlayOnPage(...data.args)
+              : // A picture that cannot be handled keeps its original data.
+                await help!.rasterize(...data.args).catch(() => null);
           if (over) return;
           worker.postMessage(
             { type: 'drawn', id: data.id, png } satisfies ToWriter,
@@ -117,7 +143,7 @@ export function runWriter(name: Job, args: unknown[], give: Uint8Array[] = []): 
           );
         } else {
           end();
-          if (data.type === 'done') resolve(data.result);
+          if (data.type === 'done') resolve(data.result as Result);
           else if (data.name === 'InvalidPdfOutputError') reject(new InvalidPdfOutputError(data.message));
           else reject(Object.assign(new Error(data.message), { name: data.name }));
         }
@@ -152,3 +178,11 @@ export function writerFor(give: Uint8Array[]) {
     (typeof names)[number]
   >;
 }
+
+/** A lighter copy (`compressPdf.ts`), made like any other job; the page draws the pictures anew. */
+export const compressInWriter = async (
+  pdfBytes: Uint8Array,
+  level: CompressionLevel,
+  help: PageHelp
+): Promise<CompressResult> =>
+  (await runWriter('compressPdfBytes', [pdfBytes, level], [pdfBytes], help)) as unknown as CompressResult;

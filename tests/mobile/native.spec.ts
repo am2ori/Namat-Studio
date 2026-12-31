@@ -276,6 +276,21 @@ const unsavedEntry = (page: Page) =>
         };
       })
   );
+/** Whether the entry with a save on its way says that nothing was changed since. */
+const untouchedSave = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<boolean | undefined>((resolve) => {
+        const open = indexedDB.open('uts_pdf_studio_db');
+        open.onsuccess = () => {
+          const all = open.result.transaction('recent_meta').objectStore('recent_meta').getAll();
+          all.onsuccess = () => {
+            open.result.close();
+            resolve(all.result.find((entry) => entry.unconfirmedSave)?.unconfirmedSave.untouched);
+          };
+        };
+      })
+  );
 const listed = (page: Page) => expect(page.locator('main li img')).toBeVisible();
 
 test('no copy of a file is kept that can be opened again from where it is', async ({ page, samples }) => {
@@ -686,4 +701,72 @@ test('where the content cannot be written back, the draft stays', async ({ page,
   await opensFromTheList(page);
   expect(phone.drafts.size).toBe(1);
   errors.length = 0; // the app writes the refusal to the console
+});
+
+/** The page is ended while the app writes the file; `written`: the app had finished when that happened. */
+async function endedWhileSaving(page: Page, samples: Record<'ar' | 'en', Buffer>, written: boolean) {
+  await start(page, 'en');
+  const phone = phoneOf(page);
+  await openSample(page, 'en', samples, 'cloud.pdf');
+  await change(page);
+  await expect.poll(() => unsavedEntry(page)).toBe(true);
+  // The answer never comes: the page is gone before it.
+  const never = new Promise<void>(() => {});
+  if (written) phone.answers.overwrite = never;
+  else phone.holds.overwrite = never;
+  await save(page);
+  await expect
+    .poll(() => (written ? phone.saved.length : phone.calls.filter((c) => c === 'overwrite').length))
+    .toBe(1);
+  return phone;
+}
+const openFirst = async (page: Page) => {
+  await page.locator('main li > button').first().click();
+  await expect(marks(page).first()).toBeVisible();
+};
+
+test('a save the app finished after the page was ended is our own', async ({ page, samples }) => {
+  const phone = await endedWhileSaving(page, samples, true);
+  await phone.newPage();
+  await openFirst(page);
+  await expect(toast(page)).toHaveText('The save is confirmed');
+  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(marks(page)).toHaveCount(1);
+  await expect.poll(() => unsavedEntry(page)).toBe(false);
+  delete phone.answers.overwrite;
+  await change(page);
+  await save(page);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(state(page)).toHaveText('Nothing to save');
+});
+
+test('a save that had not arrived when the page was ended: the edits come back unsaved', async ({
+  page,
+  samples,
+}) => {
+  const phone = await endedWhileSaving(page, samples, false);
+  delete phone.holds.overwrite;
+  await phone.newPage();
+  await openFirst(page);
+  await expect(toast(page)).toContainText('were not saved');
+  await expect(state(page)).toHaveText('Unsaved changes');
+  await expect(marks(page)).toHaveCount(1);
+});
+
+test('changed again while the save was written: the newer edits are on the saved file, unsaved', async ({
+  page,
+  samples,
+}) => {
+  const phone = await endedWhileSaving(page, samples, true);
+  await change(page);
+  await expect.poll(() => untouchedSave(page)).toBe(false);
+  await phone.newPage();
+  await openFirst(page);
+  await expect(marks(page)).toHaveCount(2);
+  await expect(state(page)).toHaveText('Unsaved changes');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('cloud');
+  delete phone.answers.overwrite;
+  await save(page);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(toast(page)).toContainText('Saved into the file you opened');
 });

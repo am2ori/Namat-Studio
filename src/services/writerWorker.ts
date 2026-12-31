@@ -3,6 +3,7 @@
  * to change or write a large file goes back to the system at once. Drawing the edits needs the page (canvas, fonts), so
  * that is asked of the page.
  */
+import { compressPdfBytes, type CompressionLevel, type Rasterizer } from './compressPdf';
 import * as writer from './pdfWriter';
 import type { FromWriter, ToWriter } from './writerHost';
 
@@ -12,12 +13,22 @@ const post = (message: FromWriter, give: ArrayBufferLike[] = []) =>
 const waiting = new Map<number, (png: Uint8Array | null) => void>();
 let asked = 0;
 
-const drawOverlay: writer.DrawOverlay = (...args) =>
-  new Promise((resolve) => {
+/** Asks the page for a picture and waits for it. */
+const ask = (message: (id: number) => FromWriter, give: ArrayBufferLike[] = []) =>
+  new Promise<Uint8Array | null>((resolve) => {
     const id = ++asked;
     waiting.set(id, resolve);
-    post({ type: 'draw', id, args });
+    post(message(id), give);
   });
+
+const drawOverlay: writer.DrawOverlay = (...args) => ask((id) => ({ type: 'draw', id, args }));
+
+const rasterize: Rasterizer = (source, target, quality) => {
+  // A copy of the picture alone: what it lies in is the whole document.
+  const own = (source.kind === 'jpeg' ? source.bytes : source.samples).slice();
+  const picture = source.kind === 'jpeg' ? { ...source, bytes: own } : { ...source, samples: own };
+  return ask((id) => ({ type: 'raster', id, args: [picture, target, quality] }), [own.buffer]);
+};
 
 self.onmessage = async ({ data }: MessageEvent<ToWriter>) => {
   if (data.type === 'drawn') {
@@ -26,6 +37,14 @@ self.onmessage = async ({ data }: MessageEvent<ToWriter>) => {
     return;
   }
   try {
+    if (data.name === 'compressPdfBytes') {
+      const [bytes, level] = data.args as [Uint8Array, CompressionLevel];
+      const result = await compressPdfBytes(bytes, level, rasterize, (done, total) =>
+        post({ type: 'progress', done, total })
+      );
+      post({ type: 'done', result }, [result.bytes.buffer]);
+      return;
+    }
     const args = [...data.args];
     if (data.name === 'exportPdfBytes') args[6] = { ...(args[6] as object), drawOverlay };
     const run = writer[data.name] as (...a: unknown[]) => Promise<unknown>;

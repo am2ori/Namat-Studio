@@ -144,3 +144,33 @@ test('the worker saves a locked file that stays locked, and a file with a mark o
   await expect(PDFDocument.load(saved)).rejects.toThrow('encrypted');
   expect((await PDFDocument.load(saved, { password: 'namat123' })).getPageCount()).toBe(2);
 });
+
+test('a lighter copy is made in the worker, its pictures drawn by the page', async ({ page }) => {
+  await start(page, 'en');
+  const phone = phoneOf(page);
+  // A large picture of noise that is shown on the page: it is made smaller.
+  const doc = await PDFDocument.load(await plain(2));
+  const side = Math.ceil(Math.sqrt(WORKER_FROM + 1024));
+  const picture = doc.context.register(
+    doc.context.flateStream(randomBytes(side * side), {
+      Type: 'XObject',
+      Subtype: 'Image',
+      Width: side,
+      Height: side,
+      ColorSpace: 'DeviceGray',
+      BitsPerComponent: 8,
+    })
+  );
+  doc.getPage(0).node.setXObject(PDFName.of('Noise'), picture);
+  const bytes = Buffer.from(await doc.save());
+  await openFiles(page, 'en', [{ name: 'document.pdf', bytes }]);
+  await drawn(page);
+  await press(page, 'Tools');
+  await press(page, 'Smaller file');
+  const worker = page.waitForEvent('worker', (w) => w.url().includes('writerWorker'));
+  await press(page, 'Compress and save');
+  await worker;
+  await expect.poll(() => phone.saved.length, { timeout: 60_000 }).toBe(1);
+  expect(phone.saved[0].bytes.length).toBeLessThan(bytes.length / 2);
+  expect((await PDFDocument.load(phone.saved[0].bytes)).getPageCount()).toBe(2);
+});

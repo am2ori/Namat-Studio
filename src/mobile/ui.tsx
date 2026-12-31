@@ -51,10 +51,11 @@ export function TileButton({
   badge?: boolean;
   badgeLabel?: string;
 }) {
+  const t = useStrings();
   return (
     <button
       type="button"
-      aria-label={full && (badge && badgeLabel ? `${full}، ${badgeLabel}` : full)}
+      aria-label={full && (badge && badgeLabel ? `${full}${t.comma}${badgeLabel}` : full)}
       className={`relative flex-1 basis-[3.5rem] min-w-[56px] min-h-[56px] rounded-xl px-[2px] py-[4px] flex flex-col items-center justify-center gap-[2px] text-xs font-bold leading-tight text-center active:bg-black/10 dark:active:bg-white/15 disabled:opacity-35 aria-pressed:bg-rose-100 aria-pressed:text-rose-800 dark:aria-pressed:bg-rose-950 dark:aria-pressed:text-rose-200 ${FOCUS} ${className}`}
       {...rest}
     >
