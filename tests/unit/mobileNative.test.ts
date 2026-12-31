@@ -226,6 +226,15 @@ describe('opening', () => {
     expect(fake.copies.size).toBe(0);
   });
 
+  it('confirms each picked document, so that it is not offered to a later page', async () => {
+    fake.add('a', 'a.pdf', bytesOf(10));
+    fake.add('b', 'b.pdf', bytesOf(10));
+
+    await platform.openFiles();
+
+    expect(fake.log.filter((c) => c === 'received')).toHaveLength(2);
+  });
+
   it('goes on with the others when one copy cannot be read, and says which', async () => {
     fake.add('a', 'a.pdf', bytesOf(10));
     fake.add('b', 'b.pdf', bytesOf(10));

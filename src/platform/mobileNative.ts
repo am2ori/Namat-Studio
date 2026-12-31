@@ -180,6 +180,8 @@ export class MobileNativePlatform implements PlatformAdapter {
         console.warn('Could not read a file:', err);
         this.receiver?.onError?.(document.name);
       }
+      // Until then the app offers it again, should the page be ended before it has it.
+      await this.acknowledge(document.url);
     }
     return opened;
   }
@@ -286,6 +288,12 @@ export class MobileNativePlatform implements PlatformAdapter {
     }
   }
 
+  private async acknowledge(url: string): Promise<void> {
+    await this.native
+      .received({ url })
+      .catch((err: unknown) => console.warn('Could not confirm a document:', err));
+  }
+
   private accept({ documents, failed }: Arrival): void {
     this.arrived.push(...documents);
     this.unreadable.push(...failed);
@@ -308,9 +316,7 @@ export class MobileNativePlatform implements PlatformAdapter {
         this.receiver?.onError?.(document.name);
       }
       // Shown, or the person was told that it cannot be.
-      await this.native
-        .received({ url: document.url })
-        .catch((err: unknown) => console.warn('Could not confirm a document:', err));
+      await this.acknowledge(document.url);
     }
     this.delivering = false;
   }

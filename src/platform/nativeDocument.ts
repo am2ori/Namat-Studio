@@ -66,7 +66,8 @@ export type NativeDocumentErrorCode =
 export interface NativeDocumentPlugin {
   /**
    * The system's own picker, PDF files only. Empty when the user went back. `failed` has the names of chosen files that
-   * cannot be read; when that is all of them, the promise is rejected with `UNREADABLE`.
+   * cannot be read; when that is all of them, the promise is rejected with `UNREADABLE`. Where the page may be ended
+   * while the answer is on its way (Android), these documents wait for `received` like those that arrive by themselves.
    */
   pick(options: { multiple: boolean }): Promise<{ documents: NativeDocument[]; failed: string[] }>;
 
@@ -100,10 +101,10 @@ export interface NativeDocumentPlugin {
   forget(options: { refs: string[] | null }): Promise<void>;
 
   /**
-   * The page shows the document: the receipt for one that arrived by itself. Until then the native side gives it to
+   * The page has the document: the receipt for one that arrived by itself or was picked. Until then the native side gives it to
    * `takeWaiting` again when the page starts anew, because the system may end the page (and only the page) while it is
    * reading. It does so once more at most: the document may be what ends the page. After that its name is in `failed`,
-   * so that the person is told. Without effect on documents that did not arrive by themselves.
+   * so that the person is told. Without effect on documents that nothing holds back for it.
    */
   received(options: { url: string }): Promise<void>;
 
