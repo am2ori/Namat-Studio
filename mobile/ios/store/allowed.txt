@@ -1,6 +1,7 @@
 # What the app may ask of the system, one per line. A new one is a decision, not a side effect.
 #   usage NSCameraUsageDescription      background audio      url-scheme example      query-scheme example
 #   ats NSAllowsArbitraryLoads          entitlement com.apple.developer.example
+#   word <the whole text>               a name of another system inside the program that no person sees; say why above it
 # The app asks for nothing today. These entitlements are what signing itself adds:
 entitlement application-identifier
 entitlement com.apple.developer.team-identifier

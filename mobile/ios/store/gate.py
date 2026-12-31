@@ -37,6 +37,8 @@ CAMERA = ('AVCaptureDevice', 'AVCaptureSession', 'PHPhotoLibrary', 'UIImagePicke
 # Of Apple's list of SDKs that need their own privacy manifest, those an app of this kind can hold.
 LISTED_SDKS = ('Capacitor', 'Cordova')
 ENCRYPTION = 'ITSAppUsesNonExemptEncryption'
+# A quick look at a program's bytes before the closer one.
+WORD_BYTES = re.compile('|'.join(('Android', 'Google Play', 'Windows', 'macOS', 'Linux', 'أندرويد', 'ويندوز')).encode())
 TITLES = {'privacy': ('Privacy policy', 'سياسة الخصوصية'), 'support': ('Support', 'الدعم')}
 MH_64, FAT, ARM64 = b'\xcf\xfa\xed\xfe', b'\xca\xfe\xba\xbe', 0x0100000C
 
@@ -163,10 +165,30 @@ def check_info(info, allowed):
 
 
 def check_encryption(info):
-    """(faults, open points). The plan has not decided the key, so its absence stops a release only."""
+    """The key stays out (docs/mobile-plan.md): Apple then asks at every upload, and the owner answers."""
     if ENCRYPTION not in info:
-        return [], [f'Info.plist: {ENCRYPTION} is not set; docs/mobile-plan.md does not say which value']
-    return [f'Info.plist: {ENCRYPTION} is {info[ENCRYPTION]} and docs/mobile-plan.md does not say so'], []
+        return []
+    return [f'Info.plist: {ENCRYPTION} is there; docs/mobile-plan.md says that it stays out']
+
+
+def check_native_words(names, read, allowed):
+    """What a person can be shown outside the page: the .strings files and the texts inside the programs."""
+    found = []
+    for name in names:
+        if name.startswith('public/'):
+            continue
+        content = read(name)
+        if name.endswith('.strings'):
+            faults = []
+            texts = [str(value) for value in plist(read, name, faults).values()]
+            found += [(name, text) for text in texts if OTHER_SYSTEMS.search(text)]
+            found += [(fault, '') for fault in faults]
+        elif architectures(content):
+            # Texts in a program end with a zero byte.
+            found += [(name, text) for chunk in content.split(b'\0') if WORD_BYTES.search(chunk)
+                      for text in [chunk.decode('utf-8', 'replace')] if OTHER_SYSTEMS.search(text)]
+    return [f'{name}: a word about another system: {text[:200]!r}' if text else name
+            for name, text in found if f'word {text}' not in allowed]
 
 
 def check_languages(names, read, info):
@@ -335,19 +357,17 @@ def listed(name):
 
 
 def check_app(app, catalogue, allowed):
-    """(faults, open points) of the app in the folder `app`."""
+    """The faults of the app in the folder `app`."""
     names, read = set(files_of(app)), reader(app)
     faults = []
     info = plist(read, 'Info.plist', faults) if 'Info.plist' in names else {}
     if not info:
-        return faults + ['no Info.plist: this is not an app'], []
+        return faults + ['no Info.plist: this is not an app']
     names = sorted(names)
-    faults += check_info(info, allowed)
-    encryption, open_points = check_encryption(info)
-    faults += encryption
+    faults += check_info(info, allowed) + check_encryption(info) + check_native_words(names, read, allowed)
     faults += check_languages(names, read, info) + check_privacy(names, read)
     faults += check_binaries(names, read, allowed) + check_page(names, read) + check_icon(catalogue)
-    return faults, open_points
+    return faults
 
 
 def main(arguments):
@@ -365,7 +385,7 @@ def main(arguments):
                 package.extractall(folder)
             apps = os.listdir(os.path.join(folder, 'Payload'))
             app = os.path.join(folder, 'Payload', next(a for a in apps if a.endswith('.app')))
-        faults, open_points = check_app(app, catalogue, listed('allowed.txt'))
+        faults, open_points = check_app(app, catalogue, listed('allowed.txt')), []
         names, read = files_of(app), reader(app)
         info = plistlib.loads(read('Info.plist')) if 'Info.plist' in names else {}
         executable = info.get('CFBundleExecutable', 'App')
@@ -381,6 +401,8 @@ def main(arguments):
           f'{"signed" if signed else "UNSIGNED"}\n')
     print('\n'.join(f'- {fault}' for fault in faults))
     print('\n'.join(f'- open, stops a release: {point}' for point in open_points))
+    if info and ENCRYPTION not in info:
+        print("- reminder: the owner answers Apple's questions about encryption at the upload")
     return 1 if faults else 0
 
 

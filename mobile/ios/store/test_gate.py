@@ -72,7 +72,7 @@ class GateTest(unittest.TestCase):
                 os.makedirs(os.path.dirname(os.path.join(app, name)), exist_ok=True)
                 with open(os.path.join(app, name), 'wb') as file:
                     file.write(data)
-            return gate.check_app(app, catalogue, ALLOWED)[0]
+            return gate.check_app(app, catalogue, ALLOWED)
 
     def one(self, faults, words):
         self.assertTrue(any(words in fault for fault in faults), faults)
@@ -109,10 +109,20 @@ class GateTest(unittest.TestCase):
         self.one(self.faults({'CFBundleDocumentTypes': [{'LSItemContentTypes': ['public.data']}]}), 'document types')
         self.one(self.faults({'UTImportedTypeDeclarations': [{}]}), 'UTImportedTypeDeclarations')
 
-    def test_encryption_is_not_decided_here(self):
-        self.assertTrue(gate.check_encryption(INFO)[1])
-        self.assertFalse(gate.check_encryption(INFO)[0])
-        self.one(self.faults({gate.ENCRYPTION: False}), 'does not say so')
+    def test_the_encryption_key_stays_out(self):
+        self.assertEqual(gate.check_encryption(INFO), [])
+        for value in (False, True):
+            self.one(self.faults({gate.ENCRYPTION: value}), 'stays out')
+
+    def test_other_systems_outside_the_page(self):
+        texts = plistlib.dumps({**NAMES, 'NSExample': 'Also for Android'}, fmt=plistlib.FMT_BINARY)
+        self.one(self.faults(files={'en.lproj/InfoPlist.strings': texts}), 'another system')
+        for text in (b'\0Open this on Windows\0', '\0متوفر على أندرويد\0'.encode()):
+            self.one(self.faults(files={'App': program(text)}), 'another system')
+        self.assertEqual(self.faults(files={'App': program(b'\0_$sWindowsSomething\0')}), [])
+        hidden = {'App': program(b'\0Linux\0')}
+        self.one(self.faults(files=hidden), "another system: 'Linux'")
+        self.assertEqual(gate.check_native_words(['App'], hidden.__getitem__, ['word Linux']), [])
 
     def test_one_language_only(self):
         only = plistlib.dumps({**NAMES, 'NSExample': 'x'})

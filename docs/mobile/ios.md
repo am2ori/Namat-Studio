@@ -17,7 +17,7 @@ machine: `.github/workflows/mobile-ios.yml`.
 | `Library/WebKit` is left out of the backup, as are the app's own folders | The page keeps signatures in the web view's storage until it moves them to `keep` |
 | `CFBundleVersion` = MAJOR·1000000 + MINOR·1000 + PATCH, plus `.N` from `NAMAT_BUILD` | Grows with every version of `package.json` (`scripts/version.mjs`, tested) |
 | One required-reason API, declared: the free space (E174.1), asked before anything is written (200 MB stay free) | `scripts/check-privacy.mjs` fails on an undeclared and on an unused kind, in the app's and Capacitor's sources |
-| No `UIFileSharingEnabled`, no usage text, no `ITSAppUsesNonExemptEncryption` | Nothing needs them; the last one is the lead's to decide |
+| No `UIFileSharingEnabled`, no usage text, no `ITSAppUsesNonExemptEncryption` | Nothing needs the first two. The last one stays out (`docs/mobile-plan.md`): the owner answers Apple's questions at each upload |
 
 ## When Capacitor is updated
 
