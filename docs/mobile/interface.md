@@ -76,6 +76,10 @@ runs, `e4f358d` against the state before reading in parts):
 | 150   | 554 → 300          | 582 → 478    | 1121 → 898  | 1321 → 903          | 2.4 → 1.3       |
 | 300   | 863 → 337          | 907 → 687    | 1864 → 1646 | 2621 → 1967         | 4.2 → 1.9       |
 
+With the PDF writer in a worker of its own (phones only, `services/writerHost.ts`), ended after each job, the peaks fall
+again (medians, same files): saving 626 → 497, 922 → 771 and 1639 → 1259 MB; turning a page 675 → 609, 1297 → 1015 and
+2267 → 1661 MB. The time to save is as before; a page turn in a small file takes about half a second longer.
+
 Saving takes a little longer (300 MB: 18.8 → 19.9 s), because the file is read for it. On a phone each part goes through
 the app, so the time to open has to be measured there.
 

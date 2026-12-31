@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppLanguage, DocEdits, OpenPdfDocumentTab } from '../types/pdf';
-import { loadPdfWriter, remapAnnotationsOnPagesExtract } from '../services/pdfEngine';
+import { loadWriterHost, remapAnnotationsOnPagesExtract } from '../services/pdfEngine';
 import { InvalidPdfOutputError } from '../services/pdfOutputError';
 import { parsePageRange } from '../services/pageRange';
 import type { CompressionLevel, CompressionSummary } from '../services/compressPdf';
@@ -9,29 +9,40 @@ import { askQuestion } from '../platform/confirmHost';
 import { editSignature, editsOf, hasUnsavedChanges } from '../services/dirtyState';
 import { useLatest } from './useLatest';
 import { fingerprintBytes } from '../services/fileFingerprint';
-import { readContent, versionOf } from '../services/pdfContent';
+import { readContent, versionOf, type PdfContent } from '../services/pdfContent';
 import { getPlatform, type SaveResult } from '../platform';
 import { showToast, uiActions } from '../state/uiStore';
 import type { DocumentSession } from './useDocumentSession';
 
 type Saved = Extract<SaveResult, { status: 'saved' }>;
 
+/** The array of a content for a job of the writer, and whether the job may keep it (it was read for this alone). */
+async function forWriter(content: PdfContent): Promise<[Uint8Array, Uint8Array[]]> {
+  const bytes = await readContent(content);
+  return [bytes, bytes === content ? [] : [bytes]];
+}
+
 const buildPdfBytes = async (
   { pdfBytes, annotations, formFields, watermark, pageNumbers, metadata }: DocEdits,
   mode: 'editable' | 'flattened',
   password?: string
 ): Promise<Uint8Array> => {
-  const { exportEditablePdfBytes, exportFlattenedPdfBytes } = await loadPdfWriter();
-  return (mode === 'editable' ? exportEditablePdfBytes : exportFlattenedPdfBytes)(
-    await readContent(pdfBytes),
-    annotations,
-    formFields,
-    watermark,
-    pageNumbers,
-    metadata,
-    password
+  const { runWriter } = await loadWriterHost();
+  const [given, give] = await forWriter(pdfBytes);
+  return runWriter(
+    'exportPdfBytes',
+    [given, annotations, formFields, watermark, pageNumbers, metadata, { mode, password }],
+    give
   );
 };
+
+/** Re-opens what was built, and gives it back: it moved to the worker and returns. */
+const verified = async (bytes: Uint8Array, pages: number, password?: string): Promise<Uint8Array> =>
+  (await loadWriterHost()).runWriter('verifyPdfOutput', [bytes, pages, password]);
+
+/** A locked copy of bytes that nothing else needs. */
+const locked = async (bytes: Uint8Array, password: string): Promise<Uint8Array> =>
+  (await loadWriterHost()).runWriter('protectPdfBytes', [bytes, password], [bytes]);
 
 // Builds the final bytes and re-opens them before anything is written: if the result is not a
 // complete PDF with the same page count, we stop here and the original file is never touched.
@@ -39,20 +50,14 @@ async function buildVerifiedPdfBytes(
   tab: OpenPdfDocumentTab,
   mode: 'editable' | 'flattened'
 ): Promise<Uint8Array> {
-  const bytes = await buildPdfBytes(tab, mode, tab.password);
-  const { verifyPdfOutput } = await loadPdfWriter();
-  await verifyPdfOutput(bytes, tab.totalPages);
-  return bytes;
+  return verified(await buildPdfBytes(tab, mode, tab.password), tab.totalPages);
 }
 
 /** The document itself, for its own file. One that asks for its password keeps asking for it. */
 async function buildDocumentFile(tab: OpenPdfDocumentTab): Promise<Uint8Array> {
   const bytes = await buildVerifiedPdfBytes(tab, 'editable');
   if (!tab.password) return bytes;
-  const { protectPdfBytes, verifyPdfOutput } = await loadPdfWriter();
-  const locked = await protectPdfBytes(bytes, tab.password);
-  await verifyPdfOutput(locked, tab.totalPages, tab.password);
-  return locked;
+  return verified(await locked(bytes, tab.password), tab.totalPages, tab.password);
 }
 
 const baseName = (tab: OpenPdfDocumentTab): string => (tab.fileName || 'Document').replace(/\.pdf$/i, '');
@@ -365,20 +370,22 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
       async (tab) => {
         const valid = pageNums.filter((n) => n >= 1 && n <= tab.totalPages);
         if (valid.length === 0) return;
-        const { extractPagesBytes, verifyPdfOutput } = await loadPdfWriter();
+        const { runWriter } = await loadWriterHost();
+        const [given, give] = await forWriter(tab.pdfBytes);
+        const pages = await runWriter('extractPagesBytes', [given, valid, tab.password], give);
         const extracted = await buildPdfBytes(
           {
             ...tab,
-            pdfBytes: await extractPagesBytes(await readContent(tab.pdfBytes), valid, tab.password),
+            pdfBytes: pages,
             annotations: remapAnnotationsOnPagesExtract(tab.annotations, valid),
             formFields: remapAnnotationsOnPagesExtract(tab.formFields, valid),
           },
           'flattened'
         );
-        await verifyPdfOutput(extracted, valid.length);
+        const checked = await verified(extracted, valid.length);
         await handOver(
           tab,
-          extracted,
+          checked,
           `${baseName(tab)}-extracted.pdf`,
           lang === 'ar'
             ? 'تم استخراج وتحميل الصفحات المحددة بنجاح!'
@@ -413,10 +420,8 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
       { log: 'Protect export', ar: 'تعذّر إنشاء النسخة المحمية', en: 'Could not create the protected copy' },
       async (tab) => {
         const finalBytes = await buildVerifiedPdfBytes(tab, 'flattened');
-        const { protectPdfBytes } = await loadPdfWriter();
-        const locked = await protectPdfBytes(finalBytes, secret);
         const result = await platform.saveAs(
-          locked,
+          await locked(finalBytes, secret),
           `${baseName(tab)}${lang === 'ar' ? '-محمي.pdf' : '-protected.pdf'}`,
           sourceOf(tab)
         );
@@ -461,10 +466,9 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
         );
         return summary;
       }
-      const { verifyPdfOutput } = await loadPdfWriter();
-      await verifyPdfOutput(result.bytes, tab.totalPages);
+      const checked = await verified(result.bytes, tab.totalPages);
       const saved = await platform.saveAs(
-        result.bytes,
+        checked,
         `${baseName(tab)}${lang === 'ar' ? '-مضغوط.pdf' : '-compressed.pdf'}`,
         sourceOf(tab)
       );
