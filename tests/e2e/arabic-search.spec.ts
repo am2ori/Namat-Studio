@@ -157,14 +157,27 @@ test.describe('selecting with one quick movement of the mouse', () => {
         return box ? box.height > box.width : false;
       })
       .toBe(true);
-    await expect(layer(page).locator('span').first()).toBeAttached();
-    const box = (await layer(page).boundingBox())!;
     const word = placeOf(LINES[0], 0, 'إيجار وحدة');
-    const turned = (x: number): [number, number] => [
-      box.x + (1 - (word.baseLine - 5) / PAGE.height) * box.width,
-      box.y + (x / PAGE.width) * box.height,
-    ];
-    expect(await dragAndCopy(page, turned(word.right - 1), turned(word.left + 1))).toBe('إيجار وحدة');
+    const turned = async (x: number): Promise<[number, number]> => {
+      const box = (await layer(page).boundingBox())!;
+      return [
+        box.x + (1 - (word.baseLine - 5) / PAGE.height) * box.width,
+        box.y + (x / PAGE.width) * box.height,
+      ];
+    };
+    // the text is turned a moment after the picture of the page
+    await expect(layer(page)).toHaveAttribute('data-main-rotation', '90');
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          ([x, y]) => document.elementFromPoint(x, y)?.tagName,
+          await turned((word.left + word.right) / 2)
+        )
+      )
+      .toBe('SPAN');
+    expect(await dragAndCopy(page, await turned(word.right - 1), await turned(word.left + 1))).toBe(
+      'إيجار وحدة'
+    );
   });
 
   test('the selection goes on when the page moves under a mouse that rests', async ({ page }) => {
