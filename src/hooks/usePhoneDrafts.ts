@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { OpenPdfDocumentTab, RecentPdfFileMeta } from '../types/pdf';
 import { getPlatform } from '../platform';
 import { hasUnsavedChanges } from '../services/dirtyState';
+import { isNativeContent } from '../services/nativeCopy';
 import { readContent, versionOf, type PdfContent } from '../services/pdfContent';
 import { getRecentFileBytes } from '../services/recentFilesDb';
 import type { DraftSync } from '../services/draftSync';
@@ -82,6 +83,7 @@ export function usePhoneDrafts({ activeDoc, isTooLargeToEdit, writeNow, onKept }
             meta: entry,
             version: versionOf(content),
             read: () => readContent(content),
+            copy: isNativeContent(content) ? content : undefined,
           })
         )
         .catch(warn);

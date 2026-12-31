@@ -177,3 +177,16 @@ describe('the draft of an entry', () => {
     expect(noRoom.mock.calls).toEqual([['a.pdf'], ['a.pdf']]);
   });
 });
+
+describe('the draft of an unchanged native copy', () => {
+  const copy = { url: 'u', byteLength: 3, sha256: 'ab'.repeat(32), release: async () => {} };
+
+  it('hands the copy over and reads nothing, also for the fingerprint', async () => {
+    const keep = vi.spyOn(fake.store, 'keep');
+    await mirror.write(entry({ copy }));
+
+    expect(keep).toHaveBeenCalledWith('a', expect.any(String), copy);
+    expect(read).not.toHaveBeenCalled();
+    expect(JSON.parse(keep.mock.calls[0][1]).draftContent).toBe(`3-${'ab'.repeat(6)}`);
+  });
+});

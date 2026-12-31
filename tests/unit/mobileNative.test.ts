@@ -144,6 +144,14 @@ function fakeNative() {
       content(stage);
       return { status: 'printed' };
     },
+    stageCopy: async ({ url }) => {
+      call('stageCopy');
+      const copy = copies.get(url);
+      if (!copy) throw fault('NO_COPY');
+      const stage = `stage-${++next}`;
+      stages.set(stage, { size: copy.content.length, pieces: [copy.content] });
+      return { stage };
+    },
     keepDraft: async () => call('keepDraft'),
     drafts: async () => ({ drafts: [] }),
     dropDrafts: async () => call('dropDrafts'),
@@ -425,6 +433,43 @@ describe('files of earlier sessions', () => {
     await platform.files.forgetFiles(['a']);
     expect(await platform.files.reopenFile('a')).toBe('missing');
     await expect(platform.files.readAgain('a')).rejects.toThrow();
+  });
+});
+
+describe('a draft of a copy', () => {
+  const draft = async () => {
+    fake.add('a', 'a.pdf', bytesOf(10));
+    const [file] = (await platform.openFiles()) as OpenedFile[];
+    fake.log.length = 0;
+    return file.bytes as NativeContent;
+  };
+
+  it('is made by the native side, without a piece through the page', async () => {
+    await platform.mobile.drafts.keep('id', '{}', await draft());
+
+    expect(fake.log).toEqual(['stageCopy', 'keepDraft', 'dropStage']);
+    expect(fake.stages.size).toBe(0);
+  });
+
+  it.each(['UNIMPLEMENTED', 'NO_COPY'])(
+    'goes through the page where that is refused with %s',
+    async (code) => {
+      const copy = await draft();
+      fake.fail.set('stageCopy', fault(code));
+
+      await platform.mobile.drafts.keep('id', '{}', copy);
+
+      expect(fake.log).toEqual(['stageCopy', 'beginStage', 'appendStage', 'keepDraft', 'dropStage']);
+      expect(fake.stages.size).toBe(0);
+    }
+  );
+
+  it('keeps any other refusal a refusal', async () => {
+    const copy = await draft();
+    fake.fail.set('stageCopy', fault('NO_SPACE'));
+
+    await expect(platform.mobile.drafts.keep('id', '{}', copy)).rejects.toMatchObject({ code: 'NO_SPACE' });
+    expect(fake.log).toEqual(['stageCopy']);
   });
 });
 

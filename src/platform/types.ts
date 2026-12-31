@@ -1,3 +1,4 @@
+import type { NativeContent } from '../services/nativeCopy';
 import type { PdfContent } from '../services/pdfContent';
 /**
  * Everything the app needs from the operating system / browser, behind one interface.
@@ -151,8 +152,11 @@ export interface MobileShell {
 
 /** Phones: copies of unsaved work in the app's own files, one for each entry of "Recent files" that needs one. */
 export interface DraftStore {
-  /** `bytes` null: the content stays and only `meta` is replaced; rejects with `NO_CONTENT` when there is none yet. */
-  keep(id: string, meta: string, bytes: Uint8Array | null): Promise<void>;
+  /**
+   * `content` null: it stays and only `meta` is replaced; rejects with `NO_CONTENT` when there is none yet. A native
+   * copy is taken over by the native side, without passing through the page.
+   */
+  keep(id: string, meta: string, content: Uint8Array | NativeContent | null): Promise<void>;
   drop(ids: string[]): Promise<void>;
   list(): Promise<{ id: string; meta: string }[]>;
   /** The content of one draft; undefined when there is none. */

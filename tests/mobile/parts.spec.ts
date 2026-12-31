@@ -241,3 +241,45 @@ test('pictures of pages and a part of the pages are exported from a document rea
   await expect.poll(() => phone.saved.length).toBe(2);
   expect(await pageCount(phone.saved[1].bytes)).toBe(2);
 });
+
+const mark = async (page: Page) => {
+  await press(page, 'Fill & sign');
+  await press(page, 'Check mark');
+  await press(page, 'Done');
+};
+
+test('the draft of a mark on a document read in parts is made by the app, and opens without the copy', async ({
+  page,
+}) => {
+  await start(page, 'en');
+  const phone = phoneOf(page);
+  await openScan(page, await scan());
+  await mark(page);
+  await expect.poll(() => phone.drafts.size).toBe(1);
+  expect(phone.reads.whole).toBe(0);
+  expect(phone.appended).toBe(0);
+  expect([...phone.drafts.values()][0].bytes.length).toBeGreaterThan(2_000_000);
+
+  // The copy is released, and the file itself cannot be reached any more: the draft has all of it.
+  await press(page, 'Back to files');
+  await expect(page.locator('main li')).toHaveCount(1);
+  phone.faults.reopen = 'UNREADABLE';
+  await phone.newPage();
+  await page.locator('main li > button').first().click();
+  await drawn(page);
+  await expect(page.getByTestId('page-chip')).toContainText('1 / 12');
+  await expect(page.locator('[data-testid="reading-area"] [data-annotation-id]')).toHaveCount(1);
+});
+
+for (const code of ['UNIMPLEMENTED', 'NO_COPY']) {
+  test(`where the app answers ${code}, the draft goes through the page`, async ({ page }) => {
+    await start(page, 'en');
+    const phone = phoneOf(page);
+    phone.faults.stageCopy = code;
+    await openScan(page, await scan());
+    await mark(page);
+    await expect.poll(() => phone.drafts.size).toBe(1);
+    expect(phone.reads.whole).toBe(1);
+    expect(phone.appended).toBeGreaterThan(0);
+  });
+}
