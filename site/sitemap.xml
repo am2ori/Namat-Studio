@@ -12,4 +12,28 @@
     <xhtml:link rel="alternate" hreflang="en" href="__SITE_URL__/en/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="__SITE_URL__/"/>
   </url>
+  <url>
+    <loc>__SITE_URL__/privacy/</loc>
+    <xhtml:link rel="alternate" hreflang="ar" href="__SITE_URL__/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="__SITE_URL__/en/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="__SITE_URL__/privacy/"/>
+  </url>
+  <url>
+    <loc>__SITE_URL__/en/privacy/</loc>
+    <xhtml:link rel="alternate" hreflang="ar" href="__SITE_URL__/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="__SITE_URL__/en/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="__SITE_URL__/privacy/"/>
+  </url>
+  <url>
+    <loc>__SITE_URL__/support/</loc>
+    <xhtml:link rel="alternate" hreflang="ar" href="__SITE_URL__/support/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="__SITE_URL__/en/support/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="__SITE_URL__/support/"/>
+  </url>
+  <url>
+    <loc>__SITE_URL__/en/support/</loc>
+    <xhtml:link rel="alternate" hreflang="ar" href="__SITE_URL__/support/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="__SITE_URL__/en/support/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="__SITE_URL__/support/"/>
+  </url>
 </urlset>

@@ -13,6 +13,8 @@
 ## Pages
 - [Arabic home page](__SITE_URL__/)
 - [English home page](__SITE_URL__/en/)
+- [Privacy](__SITE_URL__/en/privacy/) ([Arabic](__SITE_URL__/privacy/))
+- [Support](__SITE_URL__/en/support/) ([Arabic](__SITE_URL__/support/))
 
 ## Facts
 - Price: free, no paid version

@@ -1,11 +1,13 @@
 # Hosting the product page
 
-The `site/` folder is a small static site (Arabic at `/`, English at `/en/`) with no JavaScript. It is separate from the app
+The `site/` folder is a small static site (Arabic at `/`, English at `/en/`, with a privacy and a support page in each
+language) with no JavaScript. It is separate from the app
 itself (see [hosting-cloudflare.md](hosting-cloudflare.md)), so it gets its own Cloudflare Pages project.
 
 The pages carry search and sharing tags (canonical link, language alternates, Open Graph, structured data, sitemap,
-`robots.txt`, `llms.txt`) that need the real address of the site. The address is not stored in the repository: the build
-step `scripts/build-site.mjs` copies `site/` to `dist-site/` and fills it in from the `SITE_URL` variable.
+`robots.txt`, `llms.txt`) that need the real address of the site, and the privacy and support pages name an address to
+write to and a publisher. None of the three is stored in the repository: the build step `scripts/build-site.mjs` copies
+`site/` to `dist-site/` and fills them in from the variables `SITE_URL`, `SUPPORT_EMAIL` and `PUBLISHER`.
 
 ## Create the project
 
@@ -17,10 +19,17 @@ step `scripts/build-site.mjs` copies `site/` to `dist-site/` and fills it in fro
    - Build output directory: `dist-site`
    - Root directory: leave empty
 4. Under **Settings → Variables and Secrets** add `SITE_URL` with the final address, for example
-   `https://namat.example.com` (https, no path, no trailing slash). The build fails with a clear message if it is missing.
+   `https://namat.example.com` (https, no path, no trailing slash), `SUPPORT_EMAIL` with the address people write to and
+   `PUBLISHER` with the name of who publishes the apps. The build fails and names each one that is missing. **A project
+   that already exists needs the two new variables before the next deployment**, otherwise that deployment fails and the
+   site stays as it was.
 5. Save and deploy. `site/_headers` is picked up automatically (strict CSP, no scripts allowed).
 
-To try it on your own machine: `SITE_URL=https://namat.example.com node scripts/build-site.mjs`, then serve `dist-site/`.
+To try it on your own machine, then serve `dist-site/`:
+
+```
+SITE_URL=https://namat.example.com SUPPORT_EMAIL=help@example.com PUBLISHER=Example node scripts/build-site.mjs
+```
 
 ## Put it on a subdomain
 
