@@ -23,9 +23,9 @@ concurrency:
 
 jobs:
   build:
-    name: With Xcode 27, unit tests, build, archive, use on iPhone and iPad
+    name: With Xcode 27, unit tests, build, archive
     runs-on: xcode-27
-    timeout-minutes: 170
+    timeout-minutes: 45
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v4
@@ -109,7 +109,7 @@ jobs:
           echo "No permission text and no camera or photo library class."
           node scripts/check-mobile-page.mjs
 
-      # One machine of Xcode 27 does everything that needs it, one thing after the other: they are scarce.
+      # The apps go to the jobs that use them, so that they are built once.
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
@@ -117,40 +117,64 @@ jobs:
           path: ${{ runner.temp }}/apps.tar
           retention-days: 3
 
-      - name: Prepare the user interface tests
-        id: tests
-        if: ${{ !cancelled() }}
-        run: |
-          brew install --quiet xcodegen
-          cd mobile/ios/tests && xcodegen generate
-
-      - name: Use it on an iPhone (iOS 27)
-        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
-        run: mobile/ios/tests/run-ui.sh "iPhone 17 Pro Max" 27 "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out/iphone"
-
-      - name: Use it on an iPad (iOS 27)
-        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
-        run: mobile/ios/tests/run-ui.sh "iPad Pro 11-inch (M4)" 27 "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out/ipad"
-
       - name: Result
         if: always()
         run: |
           {
-            echo "### Xcode 27: ${{ job.status }}"
+            echo "### Build with Xcode 27: ${{ job.status }}"
             grep -hE "Executed .* tests" "$RUNNER_TEMP/unit.log" | tail -1 || echo "Unit tests did not run"
-            for device in iphone ipad; do
-              echo "#### $device"
-              grep -hE "Test Case .*(passed|failed)|NAMAT-RESULT" "$RUNNER_TEMP/out/$device/ui.log" || echo "The tests did not run"
-            done
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ios-build-and-ios27
-          path: |
-            ${{ runner.temp }}/out
-            ${{ runner.temp }}/*.log
+          name: ios-build-logs
+          path: ${{ runner.temp }}/*.log
+
+  ios27:
+    name: Use it on ${{ matrix.device }} (iOS 27)
+    needs: build
+    # Also after a fault in a later step of the build, as long as there is an app.
+    if: ${{ !cancelled() }}
+    runs-on: xcode-27
+    timeout-minutes: 100
+    continue-on-error: ${{ github.ref != 'refs/heads/main' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { device: 'iPhone 17 Pro Max', short: iphone }
+          - { device: 'iPad Pro 11-inch (M4)', short: ipad }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios-apps
+          path: ${{ runner.temp }}
+
+      - name: Prepare the tests
+        run: |
+          set -euo pipefail
+          tar -C "$RUNNER_TEMP" -xf "$RUNNER_TEMP/apps.tar"
+          brew install --quiet xcodegen
+          cd mobile/ios/tests && xcodegen generate
+
+      - name: Use it
+        run: mobile/ios/tests/run-ui.sh "${{ matrix.device }}" 27 "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out"
+
+      - name: Result
+        if: always()
+        run: |
+          {
+            echo "### ${{ matrix.device }}, iOS 27: ${{ job.status }}"
+            grep -hE "Test Case .*(passed|failed)|NAMAT-RESULT" "$RUNNER_TEMP"/out/ui*.log || echo "The tests did not run"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-27-${{ matrix.short }}
+          path: ${{ runner.temp }}/out
 
   ios17:
     name: Use it on the oldest system (iPhone SE, iOS 17)
@@ -187,7 +211,7 @@ jobs:
         run: |
           {
             echo "### iPhone SE, iOS 17: ${{ job.status }}"
-            grep -hE "Test Case .*(passed|failed)|NAMAT-RESULT" "$RUNNER_TEMP/out/ui.log" || echo "The tests did not run"
+            grep -hE "Test Case .*(passed|failed)|NAMAT-RESULT" "$RUNNER_TEMP"/out/ui*.log || echo "The tests did not run"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4

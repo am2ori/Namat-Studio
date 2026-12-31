@@ -40,9 +40,9 @@ whose files they open, save into and compare byte for byte.
 
 ## Machines
 
-- `xcode-27`, one job for everything that needs it: unit tests, build, unsigned archive, then the user interface tests on
-  an iPhone 17 Pro Max and an iPad Pro 11" (iOS 27). The machines are scarce: in run 52966748191 the second job never got
-  one ("not acquired by Runner of type hosted").
+- `xcode-27`: one job for unit tests, build and unsigned archive; then iPhone 17 Pro Max and iPad Pro 11" (iOS 27) in two
+  jobs side by side, with the apps the first job built. Each uploads its results when it ends. The machines are scarce: a
+  job may wait, or not get one ("not acquired by Runner of type hosted", run 52966748191).
 - The first start of a fresh simulator takes about six minutes (boot included): that is the step before the tests, not
   the app.
 - `macos-15`: iOS 17 on an iPhone SE, with the app that Xcode 27 built. Xcode 27 offers no iOS 17 simulator
