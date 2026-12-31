@@ -180,9 +180,18 @@ jobs:
           (cd mobile/ios/tests && xcodegen generate)
           xcrun simctl uninstall "$UDID" studio.namat.pdf
           xcrun simctl install "$UDID" "$RUNNER_TEMP/apps/test/App.app"
+          # The most memory the app and the web view's page process hold during the tests, in kilobytes, once a second.
+          ( while true; do ps -axo rss=,command= | awk '/App\.app\/App( |$)/ {print "app", $1} /com\.apple\.WebKit\.WebContent/ {print "page", $1}'; sleep 1; done ) > "$RUNNER_TEMP/memory.log" &
+          sampler=$!
+          trap 'kill $sampler; awk "{ if (\$2 > max[\$1]) max[\$1] = \$2 } END { for (k in max) print \"NAMAT-RESULT peak memory of the \" k \": \" int(max[k] / 1024) \" MB\" }" "$RUNNER_TEMP/memory.log" | tee -a "$RUNNER_TEMP/ui.log"' EXIT
           xcodebuild test -project mobile/ios/tests/NamatTests.xcodeproj -scheme NamatUITests -destination "id=$UDID" \
             -derivedDataPath "$RUNNER_TEMP/dd-tests" -resultBundlePath "$RUNNER_TEMP/ui.xcresult" \
             2>&1 | tee "$RUNNER_TEMP/ui.log" | grep -E "error:|Test Case .*(passed|failed|skipped)|Executed|NAMAT-RESULT|\*\* TEST"
+
+      - name: Which tests failed and why
+        if: ${{ failure() }}
+        run: |
+          grep -hE "Test Case .* failed|error: |Failing tests:|^\s+\S+Tests\.test|TEST (EXECUTE )?FAILED" "$RUNNER_TEMP/ui.log" || tail -60 "$RUNNER_TEMP/ui.log" || echo "The tests did not start"
 
       - name: Result
         if: always()

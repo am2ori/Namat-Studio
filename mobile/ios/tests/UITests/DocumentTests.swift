@@ -74,6 +74,24 @@ final class DocumentTests: NamatTestCase {
         }
     }
 
+    /// A large document goes to the page and back byte for byte. The machine notes the memory beside it.
+    func testALargeFileOpensAndSaves() {
+        let megabytes = 300
+        resetFiles(["-large", "\(megabytes)"])
+        let before = ownerState("large.pdf")
+        startApp()
+        print("NAMAT-RESULT large opening \(Date().timeIntervalSince1970)")
+        pickFromOwner("large.pdf")
+        let picked = waitFor("picked ", timeout: 300)
+        XCTAssertEqual("size=\(value("size", in: picked)) hash=\(value("hash", in: picked))", before)
+        print("NAMAT-RESULT large \(picked)")
+        press("save into")
+        let saving = waitFor("saving ", timeout: 300)
+        waitFor("overwrite saved", timeout: 600)
+        XCTAssertEqual(value("hash", in: ownerState("large.pdf")), value("hash", in: saving))
+        resetFiles()
+    }
+
     private func shareFromOwner(_ name: String) {
         owner.activate()
         let button = owner.buttons["share \(name)"].firstMatch
