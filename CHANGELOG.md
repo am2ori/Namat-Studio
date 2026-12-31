@@ -18,6 +18,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
   be read gives a message.
 - Signatures made from large photos could silently fail to be kept for next time. They are now kept at a smaller size,
   and if there is no room a message says so.
+- A file with unsaved edits stays in "Recent files". It left the list, with its edits, after 16 other files were opened.
+- Undo works in files larger than 200 MB. There it was never offered, neither for marks nor for a deleted page.
 - Searching just after a long document was opened could find nothing until another letter was typed, although the word
   was there.
 

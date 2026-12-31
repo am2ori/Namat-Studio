@@ -3,11 +3,12 @@ package studio.namat.document
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** Documents the page hands over in pieces. A stage is a file of the app's cache. */
 class Stages(private val folder: File) {
 
-    private val sizes = HashMap<String, Long>()
+    private val sizes = ConcurrentHashMap<String, Long>()
 
     fun begin(size: Long): String {
         folder.made()

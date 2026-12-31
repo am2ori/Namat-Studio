@@ -5,12 +5,32 @@
 
 import { requestConfirm } from './confirmHost';
 import type { NativeDocument, NativeDocumentPlugin } from './nativeDocument';
-import type { FileSource, KnownFiles, OpenedFile, PlatformAdapter, SaveResult, ShareResult } from './types';
+import type {
+  FileSource,
+  KnownFiles,
+  MobileShell,
+  OpenedFile,
+  PlatformAdapter,
+  SaveResult,
+  ShareResult,
+} from './types';
+
+/** The part of Capacitor's App plugin that the phones' "back" needs (only Android has it). */
+interface AppBackPlugin {
+  addListener(
+    event: 'backButton',
+    listener: () => void
+  ): Promise<{ remove(): Promise<void> }> | { remove(): void };
+  toggleBackButtonHandler(options: { enabled: boolean }): Promise<void>;
+}
 
 /** What the native bridge puts into the page. Present only inside the Android and iPhone/iPad apps. */
 interface CapacitorWindow {
-  Capacitor?: { Plugins?: { NamatDocument?: NativeDocumentPlugin } };
+  Capacitor?: { Plugins?: { NamatDocument?: NativeDocumentPlugin; App?: AppBackPlugin } };
 }
+
+const appPlugin = (): AppBackPlugin | undefined =>
+  typeof window === 'undefined' ? undefined : (window as unknown as CapacitorWindow).Capacitor?.Plugins?.App;
 
 export const nativeDocumentPlugin = (): NativeDocumentPlugin | undefined =>
   typeof window === 'undefined'
@@ -58,7 +78,38 @@ export class MobileNativePlatform implements PlatformAdapter {
 
   constructor(private readonly native: NativeDocumentPlugin) {
     this.openLinksOutside();
+    // Until the interface says there is something to close, "back" is the system's: it leaves the app.
+    this.setCanGoBack(false);
   }
+
+  private setCanGoBack(can: boolean): void {
+    appPlugin()
+      ?.toggleBackButtonHandler({ enabled: can })
+      .catch((err: unknown) => console.warn('Could not switch "back":', err));
+  }
+
+  readonly mobile: MobileShell = {
+    onBack: (callback) => {
+      const listening = appPlugin()?.addListener('backButton', () => callback());
+      return () => void Promise.resolve(listening).then((handle) => handle?.remove());
+    },
+    setCanGoBack: (can) => this.setCanGoBack(can),
+    openExternal: (url) => this.native.openExternal({ url }),
+    pickImage: async () => {
+      const answer = await this.native.pickImage();
+      if (answer.status === 'cancelled') return null;
+      const { ref, name, url } = answer.picture;
+      try {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`Could not read “${name}” (${response.status})`);
+        return { bytes: new Uint8Array(await response.arrayBuffer()), name };
+      } finally {
+        await this.release(ref);
+      }
+    },
+    keep: (key, value) => this.native.keep({ key, value }),
+    kept: async (key) => (await this.native.kept({ key })).value,
+  };
 
   readonly files: KnownFiles = {
     reopenFile: async (ref) => {
@@ -113,7 +164,8 @@ export class MobileNativePlatform implements PlatformAdapter {
   }
 
   async openFiles(): Promise<OpenedFile[] | 'unsupported'> {
-    const { documents } = await this.native.pick({ multiple: true });
+    const { documents, failed } = await this.native.pick({ multiple: true });
+    failed.forEach((name) => this.receiver?.onError?.(name));
     const opened: OpenedFile[] = [];
     documents.forEach((document) => this.hold(document));
     for (const document of documents) {

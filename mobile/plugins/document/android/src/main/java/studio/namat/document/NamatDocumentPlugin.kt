@@ -20,6 +20,8 @@ import android.print.PrintManager
 import android.provider.DocumentsContract
 import android.util.Base64
 import androidx.activity.result.ActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import com.getcapacitor.Bridge
 import com.getcapacitor.JSArray
@@ -33,18 +35,22 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONObject
 
 /**
- * What the Android app does with files; the agreement is `src/platform/nativeDocument.ts`. All file work runs on one
- * thread of its own, one call after the other.
+ * What the Android app does with files; the agreement is `src/platform/nativeDocument.ts`. No file work runs on the
+ * main thread. Writing into the user's documents has a thread of its own: a slow provider makes a save wait, and
+ * opening another document must not wait with it.
  */
 @CapacitorPlugin(name = "NamatDocument")
 class NamatDocumentPlugin : Plugin() {
 
     private val work = Executors.newSingleThreadExecutor()
+    private val saver = Executors.newSingleThreadExecutor()
 
     private lateinit var own: File
     private lateinit var copies: File
@@ -55,6 +61,7 @@ class NamatDocumentPlugin : Plugin() {
     private lateinit var waiting: Waiting
     private lateinit var saves: SafeSave
     private lateinit var pendingFile: File
+    private lateinit var kept: Kept
 
     override fun load() {
         own = File(context.filesDir, "namat")
@@ -66,8 +73,17 @@ class NamatDocumentPlugin : Plugin() {
         waiting = Waiting(File(own, "waiting.json"))
         saves = SafeSave(File(own, "journals"))
         pendingFile = File(own, "pending.json")
-        // First in the queue: whatever the last run left unfinished is ended before anything new begins.
-        work.execute { startUp() }
+        kept = Kept(File(own, "kept"))
+        // First in both queues: whatever the last run left unfinished is ended before anything new begins.
+        val started = CountDownLatch(1)
+        saver.execute {
+            try {
+                startUp()
+            } finally {
+                started.countDown()
+            }
+        }
+        work.execute { started.await() }
     }
 
     private fun startUp() {
@@ -243,8 +259,8 @@ class NamatDocumentPlugin : Plugin() {
 
     // ---- calls of the page ---------------------------------------------------------------------------------------
 
-    private fun background(call: PluginCall, job: () -> Unit) {
-        work.execute {
+    private fun background(call: PluginCall, on: ExecutorService = work, job: () -> Unit) {
+        on.execute {
             try {
                 job()
             } catch (error: Exception) {
@@ -294,14 +310,51 @@ class NamatDocumentPlugin : Plugin() {
                 if (documents.isEmpty() && failed.isNotEmpty()) {
                     throw NamatException(Codes.UNREADABLE, "Could not read ${failed.joinToString()}")
                 }
-                val list = JSArray()
-                documents.forEach { list.put(forPage(it)) }
-                call!!.resolve(JSObject().put("documents", list))
-                if (failed.isNotEmpty()) deliver(emptyList(), failed)
+                call!!.resolve(arrival(documents, failed))
             } catch (error: Exception) {
                 if (isLive(call)) reject(call!!, error, Codes.UNREADABLE)
             }
         }
+    }
+
+    @PluginMethod
+    fun pickImage(call: PluginCall) {
+        val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        // Android's photo picker, or the file picker where a device has none; neither needs a permission.
+        launch(call, ActivityResultContracts.PickVisualMedia().createIntent(context, request), "imagePicked")
+    }
+
+    @ActivityCallback
+    private fun imagePicked(call: PluginCall?, result: ActivityResult) {
+        // Nobody can be told when the system ended the app under the picker: the person picks again.
+        if (!isLive(call)) return
+        val uri = result.data?.data.takeIf { result.resultCode == Activity.RESULT_OK }
+        if (uri == null || !isForeign(uri)) {
+            call!!.resolve(JSObject().put("status", "cancelled"))
+            return
+        }
+        background(call!!) {
+            val ref = UUID.randomUUID().toString()
+            val copy = File(copies.made(), "${ref}_picture")
+            Pictures.copy(context, uri, copy)
+            val url = bridge.localUrl + Bridge.CAPACITOR_FILE_START + Uri.encode(copy.absolutePath, "/")
+            val picture = JSObject().put("ref", ref).put("name", Content.name(context, uri)).put("url", url)
+            call.resolve(JSObject().put("status", "chosen").put("picture", picture))
+        }
+    }
+
+    // ---- small things that must outlive the web view's storage ----------------------------------------------------
+
+    @PluginMethod
+    fun keep(call: PluginCall) = background(call) {
+        val value = if (call.data.isNull("value")) null else required(call, "value")
+        kept.put(required(call, "key"), value)
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun kept(call: PluginCall) = background(call) {
+        call.resolve(JSObject().put("value", kept.get(required(call, "key")) ?: JSONObject.NULL))
     }
 
     private fun isLive(call: PluginCall?): Boolean = call != null && call.callbackId != PluginCall.CALLBACK_ID_DANGLING
@@ -391,7 +444,7 @@ class NamatDocumentPlugin : Plugin() {
     // ---- saving --------------------------------------------------------------------------------------------------
 
     @PluginMethod
-    fun overwrite(call: PluginCall) = background(call) {
+    fun overwrite(call: PluginCall) = background(call, saver) {
         val content = stages.complete(required(call, "stage"))
         val known = registry.byRef(required(call, "ref"))
         val uri = known?.let { Uri.parse(it.uri) }
@@ -435,7 +488,7 @@ class NamatDocumentPlugin : Plugin() {
     private fun placeChosen(call: PluginCall?, result: ActivityResult) {
         val uri = result.data?.data.takeIf { result.resultCode == Activity.RESULT_OK }
         val flags = result.data?.flags ?: 0
-        work.execute {
+        saver.execute {
             val stage = pending()?.optString("stage")
             pendingFile.delete()
             try {

@@ -242,10 +242,10 @@ test('fill and sign: signature, stamps, picture, marks, form fields', async ({ p
   await press(page, 'Signature');
   await press(page, 'Delete saved signature 1');
   await expect(page.getByRole('list', { name: 'Saved signatures' }).getByRole('listitem')).toHaveCount(1);
-  // Pictures come from the native part's picker, which is not here: neither way to a picture is offered.
-  await expect(button(page, '', 'Picture', lang)).toHaveCount(0);
+  // Pictures come from the native part's picker: both ways to a picture are offered (tried in native.spec.ts).
+  await expect(button(page, '', 'Picture', lang)).toHaveCount(1);
   await press(page, 'Close');
-  await expect(button(page, '', 'Image', lang)).toHaveCount(0);
+  await expect(button(page, '', 'Image', lang)).toHaveCount(1);
 
   await press(page, 'Stamp');
   await page.getByRole('button', { name: /APPROVED/ }).click();

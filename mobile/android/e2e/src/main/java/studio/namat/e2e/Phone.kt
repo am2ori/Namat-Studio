@@ -63,6 +63,18 @@ class Phone {
 
     fun inDownloads(name: String): ByteArray = output("cat /sdcard/Download/$name")
 
+    /** A HEIC photo among the pictures, as a camera would leave it. */
+    fun takePhoto(name: String) {
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, name)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/heic")
+        }
+        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)!!
+        context.assets.open("photo.heic").use { source ->
+            context.contentResolver.openOutputStream(uri)!!.use { source.copyTo(it) }
+        }
+    }
+
     /** A document of the test sender, as it is on disk. */
     fun ofSender(name: String): ByteArray = output("cat /sdcard/Android/data/$SENDER/files/$name")
 
@@ -82,21 +94,39 @@ class Phone {
         waitForPage()
     }
 
-    /** The page is drawn: the web view has content a screen reader can read. */
+    /** The start screen is drawn: its button to open a file is there. */
     fun waitForPage() {
-        assertTrue(
-            "the page stayed empty",
-            device.wait(Until.hasObject(By.pkg(APP).textContains("PDF")), LONG)
-        )
+        assertTrue("the start screen did not come", device.wait(Until.hasObject(appButton(Words.OPEN_FILE)), LONG))
+    }
+
+    fun appButton(label: String) = By.pkg(APP).text(label)
+
+    fun press(label: String) = tap(appButton(label), "“$label”")
+
+    /** The button of the reader's bar; its name grows by a word while there is something to save. */
+    fun save() = tap(By.pkg(APP).textStartsWith(Words.SAVE), "the save button")
+
+    /** The document is on the screen, its pages counted. */
+    fun assertOpen(name: String) {
+        assertSees(name)
+        find(By.pkg(APP).textContains(Words.PAGE_CHIP), "the page counter of $name")
+    }
+
+    fun turnThePage() {
+        press(Words.MORE)
+        press(Words.TURN_PAGE)
     }
 
     fun send(how: String, names: String, lasting: Boolean = false) {
         shell("am start -W -n $SENDER/.SendActivity --es how $how --es names $names --ez lasting $lasting")
     }
 
-    /** In the app itself: the same name also stands in the system's picker. */
+    /**
+     * In the app itself: the same name also stands in the system's picker. The app names a document without its
+     * ".pdf".
+     */
     fun sees(text: String, timeout: Long = LONG): Boolean =
-        device.wait(Until.hasObject(By.pkg(APP).textContains(text)), timeout)
+        device.wait(Until.hasObject(By.pkg(APP).textContains(text.removeSuffix(".pdf"))), timeout)
 
     fun assertSees(text: String) {
         if (!sees(text)) fail("“$text” is not on the screen:\n${describe()}")
@@ -117,7 +147,7 @@ class Phone {
     }
 
     fun openPicker() {
-        ctrl(KeyEvent.KEYCODE_O)
+        press(Words.OPEN_FILE)
         assertTrue("the system's picker did not open", device.wait(Until.hasObject(pickerWindow()), LONG))
     }
 
@@ -128,8 +158,9 @@ class Phone {
      * come from another provider.
      */
     fun choose(name: String, place: String = "Downloads") {
-        // A wide screen shows the menu all the time.
-        if (device.wait(Until.hasObject(By.desc("Show roots")), 5_000)) tap(By.desc("Show roots"), "the picker's menu")
+        // Where the screen is wide enough the menu shows all the time and there is nothing to open.
+        val drawer = device.wait(Until.hasObject(By.desc("Show roots")), 5_000)
+        if (drawer) tap(By.desc("Show roots"), "the picker's menu")
         // The same word also heads the list behind the menu: only the menu's own entry is meant.
         val menu = By.res(Pattern.compile(".*:id/roots_list"))
         until("$place is chosen in the picker's menu") {
@@ -140,6 +171,8 @@ class Phone {
                 false
             }
         }
+        // Opened, the menu lies over the files and normally closes by itself; a place already shown may leave it up.
+        if (drawer && !device.wait(Until.gone(menu), 5_000)) device.pressBack()
         // The heading changes before the list does: a tap then would choose from the place just left.
         device.waitForIdle()
         // A tap while the list still moves does nothing: tap again until the picker is gone.
@@ -172,7 +205,7 @@ class Phone {
     fun openFromDownloads(name: String, place: String = "Downloads") {
         openPicker()
         choose(name, place)
-        assertSees(name)
+        assertOpen(name)
     }
 
     /** Waits until `condition` holds, asking again and again. */

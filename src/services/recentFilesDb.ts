@@ -153,7 +153,7 @@ export async function getRecentFileBytes(id: string): Promise<Uint8Array | undef
   }
 }
 
-/** Stores a file with its bytes (when it is opened, or when its bytes change) and prunes the oldest. */
+/** Stores a file with its bytes (when it is opened, or when its bytes change) and prunes the oldest saved ones. */
 export async function saveRecentFileRecord(record: RecentPdfFileRecord): Promise<void> {
   try {
     const db = await openRecentDb();
@@ -168,8 +168,10 @@ export async function saveRecentFileRecord(record: RecentPdfFileRecord): Promise
     all.onsuccess = () => {
       const others = (all.result as RecentPdfFileMeta[])
         .filter((item) => item.id !== record.id)
-        .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
-      for (const old of others.slice(MAX_RECENT_FILES - 1)) {
+        .sort((a, b) => a.lastOpenedAt - b.lastOpenedAt);
+      // This may be the only place that still has edits which were not saved: those stay, however many there are.
+      const saved = others.filter((item) => !item.hasUnsavedEdits);
+      for (const old of saved.slice(0, Math.max(0, others.length + 1 - MAX_RECENT_FILES))) {
         meta.delete(old.id);
         blobs.delete(old.id);
       }

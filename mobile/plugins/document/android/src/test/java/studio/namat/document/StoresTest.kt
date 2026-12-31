@@ -90,7 +90,7 @@ class StoresTest {
         assertEquals("gone", releasable(held.take(112) + "gone", known, limit = 128).first())
     }
 
-    private fun document(ref: String) = JSONObject().put("ref", ref).put("copy", "${ref}_1")
+    private fun document(ref: String) = JSONObject().put("ref", ref).put("copy", "${ref}_1").put("name", "$ref.pdf")
 
     @Test
     fun whatWaitsIsGivenOnceToAPageAndAgainToTheNextUntilItWasRead() {
@@ -108,9 +108,12 @@ class StoresTest {
         assertEquals(setOf("b_1"), page.copies())
         // the page died before it read "b": the next one gets it
         assertEquals(listOf("b"), Waiting(file).take().first.map { it.getString("ref") })
-        // and one that ended two pages is not offered a third time
-        assertTrue(Waiting(file).take().first.isEmpty())
+        // and one that ended two pages is not offered a third time: the person is told its name
+        val (none, told) = Waiting(file).take()
+        assertTrue(none.isEmpty())
+        assertEquals(listOf("b.pdf"), told)
         assertTrue(Waiting(file).copies().isEmpty())
+        assertTrue(Waiting(file).take().second.isEmpty())
     }
 
     @Test
@@ -121,6 +124,31 @@ class StoresTest {
 
         assertTrue(waiting.take().first.isEmpty())
         assertEquals(setOf("a_1"), waiting.copies())
+    }
+
+    @Test
+    fun whatWentToThePageAtOnceAndWasNotReadIsGivenOnceMore() {
+        val file = File(folder.root, "waiting.json")
+        val first = Waiting(file)
+        first.add(listOf(document("a")))
+        first.gave(listOf(document("a")))
+
+        assertEquals(1, Waiting(file).take().first.size)
+        assertEquals(listOf("a.pdf"), Waiting(file).take().second)
+    }
+
+    @Test
+    fun keptTextsAreReplacedRemovedAndLimited() {
+        val kept = Kept(File(folder.root, "kept"))
+        assertNull(kept.get("signature/1"))
+        kept.put("signature/1", "one")
+        kept.put("signature/1", "توقيع")
+        assertEquals("توقيع", Kept(File(folder.root, "kept")).get("signature/1"))
+        assertThrows(NamatException::class.java) { kept.put("big", "x".repeat(1024 * 1024 + 1)) }
+
+        kept.put("signature/1", null)
+        kept.put("never there", null)
+        assertNull(kept.get("signature/1"))
     }
 
     @Test

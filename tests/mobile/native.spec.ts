@@ -137,3 +137,68 @@ test('a photo in a document saved before is gone from the next save', async ({ p
   expect(picture.includes(SECRET)).toBe(false);
   expect(phone.saved[0].bytes.includes(SECRET)).toBe(false);
 });
+
+test('"back" is the system\'s on the start, and closes a sheet, then the document', async ({
+  page,
+  samples,
+}) => {
+  await start(page, 'en');
+  const phone = phoneOf(page);
+  await expect.poll(() => phone.canGoBack).toBe(false);
+  await openSample(page, 'en', samples);
+  await expect.poll(() => phone.canGoBack).toBe(true);
+  await press(page, 'Fill & sign');
+  await press(page, 'Signature');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await phone.back();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  for (let i = 0; i < 3 && phone.canGoBack; i++) {
+    await phone.back();
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+  }
+  await expect.poll(() => phone.canGoBack).toBe(false);
+  await expect(button(page, '', 'Open a file', 'en')).toBeVisible();
+});
+
+test("a picture from the system's picker is put on the page, and going back adds nothing", async ({
+  page,
+  samples,
+}) => {
+  await start(page, 'en');
+  const phone = phoneOf(page);
+  await openSample(page, 'en', samples);
+  await press(page, 'Fill & sign');
+  await press(page, 'Image');
+  await expect(marks(page)).toHaveCount(0);
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 40;
+    canvas.height = 20;
+    canvas.getContext('2d')!.fillRect(0, 0, 40, 20);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  phone.picture = { name: 'photo.png', bytes: Buffer.from(png, 'base64') };
+  await press(page, 'Image');
+  await expect(marks(page)).toHaveCount(1);
+});
+
+test('signatures are kept by the app, not only by the web view', async ({ page, samples }) => {
+  await start(page, 'en');
+  const phone = phoneOf(page);
+  await openSample(page, 'en', samples);
+  await press(page, 'Fill & sign');
+  await press(page, 'Signature');
+  await press(page, 'Type name');
+  await page.getByLabel('Your name').fill('Nora Hale');
+  await press(page, 'Place signature on the page');
+  await expect.poll(() => [...phone.kept.values()].join()).toContain('data:image/png');
+});
+
+test('a chosen file that cannot be read is named, and the others open', async ({ page, samples }) => {
+  await start(page, 'en');
+  const phone = phoneOf(page);
+  phone.nextFailed = ['torn.pdf'];
+  await openFiles(page, 'en', [{ name: 'whole.pdf', bytes: samples.en }]);
+  await expect(toast(page)).toContainText('torn.pdf');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('whole');
+});

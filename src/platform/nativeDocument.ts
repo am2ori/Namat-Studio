@@ -41,11 +41,13 @@ export interface NativeDraft {
 /**
  * Codes of rejected promises:
  * `NO_SPACE` storage is full; `NO_ACCESS` the system refuses the file; `UNREADABLE` it cannot be read (offline cloud
- * file, broken transfer); `UNKNOWN_STAGE` there is no such stage; `NO_PRINTER` this device cannot print; `FAILED`
- * everything else, with the reason in the message.
+ * file, broken transfer); `UNKNOWN_STAGE` there is no such stage; `NO_PRINTER` this device cannot print;
+ * `UNCONFIRMED` (saving) the app that keeps the document took everything but has not confirmed it in 90 s: it may still
+ * arrive, so this is no failure and nothing is written again, and the document stays unsaved; `FAILED` everything else,
+ * with the reason in the message.
  */
 export type NativeDocumentErrorCode =
-  'NO_SPACE' | 'NO_ACCESS' | 'UNREADABLE' | 'UNKNOWN_STAGE' | 'NO_PRINTER' | 'FAILED';
+  'NO_SPACE' | 'NO_ACCESS' | 'UNREADABLE' | 'UNKNOWN_STAGE' | 'NO_PRINTER' | 'UNCONFIRMED' | 'FAILED';
 
 export interface NativeDocumentPlugin {
   /**
@@ -56,8 +58,8 @@ export interface NativeDocumentPlugin {
 
   /**
    * One picture, from the picture picker of the system: no permission, and never `<input type="file">`, which offers the
-   * camera on an iPhone and loses its answer on Android when the system ended the app. JPEG, PNG or WebP; other kinds
-   * (HEIC) are handed over as JPEG. The copy behind `url` goes with `release`.
+   * camera on an iPhone. JPEG, PNG or WebP; other kinds (HEIC) are handed over as JPEG. The copy behind `url` goes with
+   * `release`. When the system ended the app under the picker, the person picks again: nothing was on the page yet.
    */
   pickImage(): Promise<
     { status: 'chosen'; picture: { ref: string; name: string; url: string } } | { status: 'cancelled' }
@@ -86,7 +88,8 @@ export interface NativeDocumentPlugin {
   /**
    * The page has read the document: deletes the copy behind its `url`. For a document that arrived by itself this is also
    * the receipt. Until then the native side keeps it and gives it to `takeWaiting` again when the page starts anew, because
-   * the system may end the page (and only the page) while it is reading.
+   * the system may end the page (and only the page) while it is reading. It does so once more at most: the document may be
+   * what ends the page. After that its name is in `failed`, so that the person is told.
    */
   release(options: { ref: string }): Promise<void>;
 
@@ -119,8 +122,12 @@ export interface NativeDocumentPlugin {
   /** The stage is a PDF. Resolves when the dialog of the system is closed. */
   print(options: { stage: string; jobName: string }): Promise<{ status: 'printed' | 'cancelled' }>;
 
-  /** Replaces the draft of this id. It is left out of the device's backup. */
-  keepDraft(options: { stage: string; id: string; meta: string }): Promise<void>;
+  /**
+   * Replaces the draft of this id. Without `stage` only `meta` is replaced and the content stays; that is a fault when
+   * there is no content yet. Left out of the device's backup. Nothing is ever dropped to make room: rejected with
+   * `NO_SPACE` when all drafts together would take more than 500 MB, or leave less than 200 MB free on the device.
+   */
+  keepDraft(options: { stage?: string; id: string; meta: string }): Promise<void>;
   drafts(): Promise<{ drafts: NativeDraft[] }>;
   dropDrafts(options: { ids: string[] }): Promise<void>;
 
