@@ -147,7 +147,8 @@ class MeasureTest {
             var said = 0L
             var looked = 0L
             peakSave = measuring {
-                phone.ctrl(KeyEvent.KEYCODE_S)
+                // As a person saves, by the button: its message is the phone's. (Ctrl+S answers in other words.)
+                phone.save()
                 // The app's own sign on the screen. Nothing reads the file meanwhile: that would load the disk it is
                 // being written to, and what a command hands over of a file still growing can be all of it.
                 phone.until("$name is saved", 420_000) {
@@ -163,7 +164,8 @@ class MeasureTest {
                         looked = SystemClock.uptimeMillis()
                         if (said == 0L && "saved: " in phone.pluginLog()) said = looked
                         if (said != 0L && looked - said > 30_000) {
-                            outcome = "saved by the log, THE SIGN ON THE SCREEN WAS NOT SEEN"
+                            outcome = "saved by the log, THE SIGN ON THE SCREEN WAS NOT SEEN, the page said: ${phone.saveState()}"
+                            phone.keepEvidence("sign-not-seen-$name")
                             seen = true
                         }
                     }

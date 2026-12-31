@@ -273,7 +273,9 @@ jobs:
       - name: Build what is tested
         working-directory: mobile/android
         run: ./gradlew :app:assembleDebug :e2e:assembleDebug --console=plain
+      # ends before the job's own limit, so that what was measured is always uploaded
       - uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 150
         env:
           SIZES: ${{ contains(github.event.head_commit.message, '[drafts]') && '50 150' || '50 150 300 500' }}
           DRAFTS_ONLY: ${{ contains(github.event.head_commit.message, '[drafts]') && 'yes' || '' }}

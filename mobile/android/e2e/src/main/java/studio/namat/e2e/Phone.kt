@@ -464,6 +464,14 @@ class Phone {
         device.swipe(x, device.displayHeight * 7 / 10, x, device.displayHeight * 3 / 10, 10)
     }
 
+    /** What the document's bar says about saving, and the message on the screen if there is one. */
+    fun saveState(): String =
+        describe().lines()
+            .filter { line ->
+                listOf(Words.UNSAVED, Words.NOTHING_TO_SAVE, Words.SAVING, Words.SAVED_IN_PLACE).any { it in line }
+            }
+            .distinct().joinToString(" / ").ifEmpty { "nothing about saving" }
+
     /** A message of the app that something could not be done. */
     fun saysItFailed(): Boolean =
         listOf("تعذر", "Could not", "Error saving").any { device.hasObject(By.pkg(APP).textContains(it)) }
