@@ -347,7 +347,13 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Build what is tested
         working-directory: mobile/android
-        run: ./gradlew :app:assembleDebug :testsender:assembleDebug :e2e:assembleDebug --console=plain
+        run: |
+          # a key for this run only, so that the shrunk release build can be installed and used
+          keytool -genkeypair -keystore "$RUNNER_TEMP/throwaway.jks" -storepass throwaway -keypass throwaway \
+            -alias ci -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=CI throwaway'
+          export NAMAT_KEYSTORE="$RUNNER_TEMP/throwaway.jks" NAMAT_KEYSTORE_PASSWORD=throwaway
+          export NAMAT_KEY_ALIAS=ci NAMAT_KEY_PASSWORD=throwaway
+          ./gradlew :app:assembleDebug :app:assembleRelease :testsender:assembleDebug :e2e:assembleDebug --console=plain
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
@@ -362,7 +368,7 @@ jobs:
       - name: What it showed
         if: success() || failure()
         run: |
-          { echo '```'; cat mobile/android/ci-results/webview.txt; tail -20 mobile/android/ci-results/instrument.txt; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          { echo '```'; cat mobile/android/ci-results/webview.txt; tail -20 mobile/android/ci-results/instrument.txt; echo "Release build: $(grep -E '^(OK \(|Tests run)' mobile/android/ci-results/release.txt || echo 'NOT TESTED')"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: success() || failure()
         with:
