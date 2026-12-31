@@ -1,5 +1,7 @@
 /** What only a phone can do or get wrong, through the stand-in for the native part. */
 import { PDFDocument } from 'pdf-lib';
+import { attachEditableMetadataToPdf, extractEditablePdfState } from '../../src/services/editablePdf';
+import { SECRET, withGps } from '../gpsPicture';
 import { button, expect, marks, openFiles, openSample, phoneOf, start, test } from './helpers';
 import type { Page } from '@playwright/test';
 
@@ -86,4 +88,52 @@ test('a recent file is opened again from where it is', async ({ page, samples })
   await change(page);
   await save(page);
   await expect.poll(() => phone.saved.map((s) => s.how)).toEqual(['overwrite']);
+});
+
+test('a photo in a document saved before is gone from the next save', async ({ page }) => {
+  // Adding a picture needs the native picker, which the app does not offer yet: this is the other way in.
+  await start(page, 'en');
+  const phone = phoneOf(page);
+  const jpeg = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 40;
+    canvas.height = 20;
+    canvas.getContext('2d')!.fillRect(0, 0, 40, 20);
+    return canvas.toDataURL('image/jpeg').split(',')[1];
+  });
+  const doc = await PDFDocument.create();
+  doc.addPage([400, 500]);
+  await attachEditableMetadataToPdf(
+    doc,
+    [
+      {
+        id: 'old',
+        pageNumber: 1,
+        type: 'image',
+        x: 0.2,
+        y: 0.2,
+        width: 0.3,
+        height: 0.3,
+        color: '#000000',
+        opacity: 1,
+        strokeWidth: 1,
+        fontSize: 16,
+        imageDataUrl: `data:image/jpeg;base64,${withGps(Buffer.from(jpeg, 'base64')).toString('base64')}`,
+        createdAt: 1,
+      },
+    ],
+    [],
+    { enabled: false, text: '', color: '#000000', opacity: 0.2, fontSize: 40, diagonal: true },
+    { enabled: false, position: 'bottom-center', format: 'numeric' },
+    { title: 't', author: '', subject: '', keywords: '' }
+  );
+  phone.next = [{ name: 'old.pdf', bytes: Buffer.from(await doc.save()) }];
+  await button(page, '', 'Open a file', 'en').click();
+  await expect(marks(page)).toHaveCount(1);
+  await save(page);
+  await expect.poll(() => phone.saved.length).toBe(1);
+  const state = (await extractEditablePdfState(new Uint8Array(phone.saved[0].bytes)))!;
+  const picture = Buffer.from(state.envelope.annotations[0].imageDataUrl!.split(',')[1], 'base64');
+  expect(picture.includes(SECRET)).toBe(false);
+  expect(phone.saved[0].bytes.includes(SECRET)).toBe(false);
 });

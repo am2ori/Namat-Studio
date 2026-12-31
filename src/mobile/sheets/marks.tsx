@@ -5,7 +5,6 @@ import { useSignature } from '../../hooks/useSignature';
 import { customStampDataUrl, presetStampDataUrl, STAMP_PRESETS } from '../../services/stamps';
 import { getPlatform } from '../../platform';
 import { showToast, useUiStore } from '../../state/uiStore';
-import { asDataUrl } from '../pictures';
 import { closeAllSheets, closeSheet } from '../mobileStore';
 import { Choices, FIELD, IconButton, PRIMARY, Row, Sheet, Toggle } from '../ui';
 import { useStrings } from '../strings';
@@ -124,7 +123,7 @@ export function SignatureSheet({ annotationOps }: SheetContext) {
   const choose = async () => {
     try {
       const picture = await shell?.pickImage();
-      if (picture) s.keepAndInsert(await asDataUrl(picture));
+      if (picture) await s.placePicture(new Blob([picture.bytes]));
     } catch (err) {
       console.error('Picture picker:', err);
       showToast(w('تعذرت قراءة الصورة', 'Could not read the picture'), 'problem');
