@@ -1,0 +1,157 @@
+name: Android app
+
+# Builds the Android app (debug and release), runs its unit tests and lint, and uses it on emulators through the
+# system's own screens (mobile/android/e2e). Publishes nothing. On any branch but main a failure does not fail the run
+# (a red run sends mail): read the job summaries and logs.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'claude/**']
+    paths:
+      - '.github/workflows/mobile-android.yml'
+      - 'mobile/android/**'
+      - 'mobile/plugins/document/android/**'
+      - 'mobile/package.json'
+      - 'mobile/package-lock.json'
+      - 'mobile/capacitor.config.json'
+      - 'mobile/web/**'
+      - 'vite.mobile.config.ts'
+      - 'src/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ github.ref != 'refs/heads/main' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Interface
+        run: |
+          npm ci
+          npm run build:mobile
+          cd mobile && npm ci && npx cap sync android
+      - name: Debug and release, unit tests, lint
+        working-directory: mobile/android
+        run: ./gradlew assembleDebug :app:bundleRelease :app:assembleRelease testDebugUnitTest :app:lintDebug :app:lintRelease :namat-document:lintDebug --console=plain
+      - name: What the release holds
+        if: success() || failure()
+        working-directory: mobile/android
+        run: |
+          {
+            echo "### Release build"
+            echo '```'
+            apk=$(ls app/build/outputs/apk/release/*.apk)
+            aapt2="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/aapt2"
+            "$aapt2" dump badging "$apk" | grep -E "^(package|sdkVersion|targetSdkVersion|uses-permission|native-code)"
+            "$aapt2" dump permissions "$apk"
+            echo "files: $(ls app/build/outputs/bundle/release/*.aab "$apk" | xargs ls -l | awk '{print $5, $9}')"
+            echo "native libraries in the bundle: $(unzip -l app/build/outputs/bundle/release/*.aab | grep -c '\.so$')"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Unit test summary
+        if: success() || failure()
+        run: python3 mobile/android/ci/summary.py 'mobile/plugins/document/android/build/test-results/**/*.xml' 'Unit tests' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: android-build
+          path: |
+            mobile/android/app/build/outputs/apk/debug/*.apk
+            mobile/android/app/build/outputs/bundle/release/*.aab
+            mobile/android/app/build/outputs/mapping/release/mapping.txt
+            mobile/android/app/build/reports/*.html
+            mobile/plugins/document/android/build/reports/*.html
+          retention-days: 7
+
+  emulator:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ github.ref != 'refs/heads/main' }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Android 10 as it comes: its web view is too old, so this is the test of that message.
+          - { name: 'Android 10, phone', api: '29', target: google_apis, device: pixel_4 }
+          - { name: 'Android 15, phone', api: '35', target: google_apis, device: pixel_6 }
+          - { name: 'Android 15, tablet', api: '35', target: google_apis, device: pixel_tablet }
+          - { name: 'Android 17, phone, 16 KB pages', api: '37.0', target: google_apis_ps16k, device: pixel_8 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Interface
+        run: |
+          npm ci
+          npm run build:mobile
+          cd mobile && npm ci && npx cap sync android
+      - name: Hardware acceleration for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Build what is tested
+        working-directory: mobile/android
+        run: |
+          # a key for this run only, so that the shrunk release build can be installed and used
+          keytool -genkeypair -keystore "$RUNNER_TEMP/throwaway.jks" -storepass throwaway -keypass throwaway \
+            -alias ci -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=CI throwaway'
+          export NAMAT_KEYSTORE="$RUNNER_TEMP/throwaway.jks" NAMAT_KEYSTORE_PASSWORD=throwaway
+          export NAMAT_KEY_ALIAS=ci NAMAT_KEY_PASSWORD=throwaway
+          ./gradlew :app:assembleDebug :app:assembleRelease :testsender:assembleDebug :e2e:assembleDebug --console=plain
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: ${{ matrix.device }}
+          ram-size: 3072M
+          disk-size: 6G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: mobile/android/ci/emulator-test.sh
+      - name: Test summary
+        if: success() || failure()
+        run: |
+          python3 mobile/android/ci/summary.py 'mobile/android/e2e/build/outputs/androidTest-results/**/*.xml' "${{ matrix.name }}" >> "$GITHUB_STEP_SUMMARY"
+          cat mobile/android/ci-results/device.txt >> "$GITHUB_STEP_SUMMARY" || true
+          echo "Release build: $(grep -E '^(OK \(|Tests run)' mobile/android/ci-results/release.txt || echo 'NOT TESTED')" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: android-${{ matrix.api }}-${{ matrix.device }}
+          path: |
+            mobile/android/ci-results/
+            mobile/android/e2e/build/outputs/androidTest-results/
+          retention-days: 7
