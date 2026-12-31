@@ -26,13 +26,17 @@ class MainActivity : BridgeActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         enableEdgeToEdge()
+        // Looked at before the intent is replaced below. A screen built again is given the one it was first started with.
+        val fromTheIcon = intent?.action == Intent.ACTION_MAIN && intent?.hasCategory(Intent.CATEGORY_LAUNCHER) == true
         // An activity that is built again still holds the intent it was started with: its documents were handed out.
         if (savedInstanceState?.getBoolean(INTENT_TAKEN) == true) {
             intent = Intent(this, javaClass).setAction(Intent.ACTION_MAIN)
         }
-        // Added before the app's own, so that one (on while the page has something to close) comes first. Android 12 and
-        // later already only put the app away when it is left by "back" from where it was started.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        // Added before the app's own, so that one (on while the page has something to close) comes first. Left by "back"
+        // from where it was started, the app is only put away, and what is open stays. Android 12 and later do that by
+        // themselves for a screen started from the icon, with their own animation; one started by "Open with" or "Share"
+        // they would end, and the document with it.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !fromTheIcon) {
             onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
                     moveTaskToBack(true)

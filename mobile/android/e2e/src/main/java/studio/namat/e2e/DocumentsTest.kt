@@ -483,6 +483,7 @@ class DocumentsTest {
         phone.turnThePage()
         phone.press(Words.MORE)
         phone.assertSees(Words.TURN_PAGE)
+        val drawing = phone.drawingProcesses()
 
         device.pressBack() // the sheet
         phone.assertGone(Words.TURN_PAGE, "the sheet")
@@ -492,10 +493,37 @@ class DocumentsTest {
         device.pressBack() // nothing left: the system leaves the app
         assertTrue("the app did not leave", device.wait(Until.gone(By.pkg(APP).depth(0)), LONG))
 
-        phone.shell("am start -W -n $APP/.MainActivity")
+        phone.fromIcon()
         phone.pressEntry(name)
         phone.assertSees(Words.UNSAVED)
+        assertEquals("the page is drawn by a new process: it was not the same screen", drawing, phone.drawingProcesses())
         assertArrayEquals("nothing was written without asking", phone.sample, phone.inDownloads(name))
+    }
+
+    /**
+     * Opened from another app: "back" leads there again and the app is only put away. From its icon it is as it was left,
+     * the same screen with the same document, its unsaved edit and a page that can be read out.
+     */
+    @Test
+    fun goesBackToTheAppItWasOpenedFromAndKeepsTheDocument() {
+        phone.shell("am start -W -n $SENDER/.FromActivity --es how view --es names writable.pdf")
+        phone.assertOpen("writable.pdf")
+        phone.turnThePage()
+        val drawing = phone.drawingProcesses()
+
+        device.pressBack() // the document: the files are shown
+        phone.assertSees(Words.RECENT)
+        device.pressBack()
+        assertTrue(
+            "it did not lead back to the app the person came from",
+            device.wait(Until.hasObject(By.pkg(SENDER).text("The app the person came from")), LONG)
+        )
+
+        phone.fromIcon()
+        phone.pressEntry("writable.pdf")
+        phone.assertOpen("writable.pdf")
+        phone.assertSees(Words.UNSAVED)
+        assertEquals("the page is drawn by a new process: the screen was ended", drawing, phone.drawingProcesses())
     }
 
     @Test

@@ -304,8 +304,13 @@ class Phone {
         shell("cmd locale set-app-locales $APP" + if (tag == null) "" else " --locales $tag")
     }
 
+    /** As the launcher's icon starts it, or brings it back. */
+    fun fromIcon() {
+        shell("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $APP/.MainActivity")
+    }
+
     fun start() {
-        shell("am start -W -n $APP/.MainActivity")
+        fromIcon()
         until("the app comes to the screen") {
             device.wait(Until.hasObject(By.pkg(APP)), 1_000) || run {
                 putAwayNotResponding()
