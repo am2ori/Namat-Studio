@@ -1,10 +1,11 @@
 /** The start: open a file, a blank document, and the files used lately. */
-import { FilePlus2, FolderOpen, MoreVertical, Settings, FileText } from 'lucide-react';
+import { FilePlus2, FolderOpen, LoaderCircle, MoreVertical, Settings, FileText } from 'lucide-react';
 import type { RecentPdfFileMeta } from '../types/pdf';
 import { useUiStore } from '../state/uiStore';
 import { openSheet } from './mobileStore';
 import { FOCUS, IconButton, PRIMARY } from './ui';
 import { useStrings } from './strings';
+import { useOpening } from './useOpening';
 
 export interface FilesScreenProps {
   recentFiles: RecentPdfFileMeta[];
@@ -18,6 +19,7 @@ export interface FilesScreenProps {
 export function FilesScreen({ recentFiles, unsavedIds, onOpen, onNew, onOpenRecent }: FilesScreenProps) {
   const t = useStrings();
   const lang = useUiStore((s) => s.lang);
+  const opening = useOpening();
   const when = (at: number) =>
     new Intl.DateTimeFormat(lang === 'ar' ? 'ar' : 'en', { dateStyle: 'medium' }).format(at);
 
@@ -40,12 +42,30 @@ export function FilesScreen({ recentFiles, unsavedIds, onOpen, onNew, onOpenRece
         >
           {t.recent}
         </h2>
-        {recentFiles.length === 0 ? (
-          <div className="m-auto max-w-sm px-[8px] py-[24px] flex flex-col items-center gap-[8px] text-center text-stone-600 dark:text-stone-400">
-            <FileText aria-hidden="true" className="w-[48px] h-[48px]" />
-            <p className="text-lg font-extrabold">{t.noRecent}</p>
-            <p>{t.noRecentHow}</p>
+        {opening !== null && (
+          <div
+            data-testid="opening-card"
+            className="shrink-0 min-h-[80px] mb-[8px] rounded-2xl flex items-center gap-[12px] p-[8px] bg-white dark:bg-[#14161D] border border-stone-200 dark:border-white/10"
+          >
+            <span className="shrink-0 w-[52px] flex justify-center">
+              <LoaderCircle aria-hidden="true" className="w-8 h-8 animate-spin" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span dir="auto" className="block w-fit max-w-full font-bold break-words line-clamp-2">
+                {opening}
+              </span>
+              <span className="block text-sm text-stone-600 dark:text-stone-400">{t.opening}</span>
+            </span>
           </div>
+        )}
+        {recentFiles.length === 0 ? (
+          opening !== null ? null : (
+            <div className="m-auto max-w-sm px-[8px] py-[24px] flex flex-col items-center gap-[8px] text-center text-stone-600 dark:text-stone-400">
+              <FileText aria-hidden="true" className="w-[48px] h-[48px]" />
+              <p className="text-lg font-extrabold">{t.noRecent}</p>
+              <p>{t.noRecentHow}</p>
+            </div>
+          )
         ) : (
           <ul className="grid gap-[8px] pb-[16px] grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))]">
             {recentFiles.map((file) => {
