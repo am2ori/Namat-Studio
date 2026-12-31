@@ -27,6 +27,7 @@ adb shell am instrument -w -e class studio.namat.e2e.DocumentsTest studio.namat.
 status=0
 grep -q '^OK (' "$out/instrument.txt" || status=1
 language=en
+newer_web_view=yes
 . ci/release-test.sh
 kill "$logcat"
 # said in the job's log, not only in the device's
