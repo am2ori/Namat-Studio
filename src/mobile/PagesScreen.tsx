@@ -36,6 +36,7 @@ export interface PagesScreenProps {
   onExtract: (pages: number[]) => void;
   onView: (page: number) => void;
   onDone: () => void;
+  saving: boolean;
 }
 
 export function PagesScreen({
@@ -45,6 +46,7 @@ export function PagesScreen({
   onExtract,
   onView,
   onDone,
+  saving,
 }: PagesScreenProps) {
   const t = useStrings();
   const batch = usePageBatch(session, annotationOps.recordHistory);
@@ -143,7 +145,7 @@ export function PagesScreen({
           <IconButton icon={ArrowLeft} mirrored label={t.done} onClick={onDone} />
         )}
         <h1 className="flex-1 min-w-0 text-lg font-extrabold truncate">
-          {selecting ? t.selected(chosen.length) : t.pagesTitle}
+          {saving ? t.saving : selecting ? t.selected(chosen.length) : t.pagesTitle}
         </h1>
         <IconButton
           icon={Undo2}

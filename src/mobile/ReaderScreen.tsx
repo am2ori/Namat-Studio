@@ -48,6 +48,8 @@ export interface ReaderProps {
   pageOps: ReturnType<typeof usePageOperations>;
   contextMenus: ReturnType<typeof useContextMenus>;
   onBack: () => void;
+  /** A save or export is going on; into a cloud it can take a minute and more. */
+  saving: boolean;
   onSave: () => void;
   onShare: () => void;
   /** Left out where the system gives no pictures. */
@@ -66,6 +68,7 @@ export function ReaderScreen({
   annotationOps,
   contextMenus,
   onBack,
+  saving,
   onSave,
   onShare,
   onPickImage,
@@ -282,7 +285,9 @@ export function ReaderScreen({
                     {t.done}
                   </span>
                 </button>
-                <h1 className="flex-1 min-w-0 text-center font-bold truncate">{t.editing}</h1>
+                <h1 className="flex-1 min-w-0 text-center font-bold truncate">
+                  {saving ? t.saving : t.editing}
+                </h1>
                 <IconButton
                   icon={Undo2}
                   label={t.undo}
@@ -315,7 +320,7 @@ export function ReaderScreen({
                         data-testid="save-state"
                         className={`block text-xs font-bold ${unsaved ? 'text-rose-700 dark:text-rose-300' : 'text-stone-600 dark:text-stone-400'}`}
                       >
-                        {unsaved ? t.unsaved : t.saved}
+                        {saving ? t.saving : unsaved ? t.unsaved : t.saved}
                       </span>
                       <span className="sr-only">
                         {documents > 1 ? t.documents(documents) : t.documentMenu}
