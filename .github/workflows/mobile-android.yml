@@ -29,6 +29,8 @@ concurrency:
 
 jobs:
   build:
+    # "[android11]" in the commit message repeats only the trial on Android 11.
+    if: ${{ !contains(github.event.head_commit.message, '[android11]') }}
     runs-on: ubuntu-latest
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
     timeout-minutes: 30
@@ -151,6 +153,7 @@ jobs:
           retention-days: 90
 
   emulator:
+    if: ${{ !contains(github.event.head_commit.message, '[android11]') }}
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
@@ -287,8 +290,11 @@ jobs:
           retention-days: 7
 
   newer-webview:
-    # Android 11's own web view is too old for the app. A trial with a current one; asked for like the measurements.
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[measure]')
+    # Android 11's own web view is too old for the app. A trial with a current one; asked for like the measurements,
+    # or alone.
+    if: >-
+      github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[measure]') ||
+      contains(github.event.head_commit.message, '[android11]')
     name: Android 11 with a newer web view
     runs-on: ubuntu-latest
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
