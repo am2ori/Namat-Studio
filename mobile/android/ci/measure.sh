@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Puts sample files on the emulator and runs MeasureTest; prints its report. Never fails the run by itself.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+out="$PWD/ci-results"
+mkdir -p "$out"
+python3 -I ci/make-samples.py "$RUNNER_TEMP/samples" $SIZES
+adb shell mkdir -p /sdcard/Download
+for f in "$RUNNER_TEMP"/samples/*.pdf; do adb push "$f" /sdcard/Download/ >/dev/null; done
+rm -r "$RUNNER_TEMP/samples"
+files="pages-300.pdf"
+for size in $SIZES; do files="$files,scan-${size}mb.pdf"; done
+
+adb logcat -c
+adb logcat -v threadtime > "$out/logcat.txt" &
+logcat=$!
+./gradlew :e2e:installDebug :app:installDebug --console=plain
+adb shell am instrument -w -e class studio.namat.e2e.MeasureTest -e measure "$files" \
+  studio.namat.e2e/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$out/instrument.txt"
+kill "$logcat"
+adb pull /sdcard/namat-e2e "$out/evidence" >/dev/null 2>&1 || true
+grep NAMAT-MEASURE "$out/logcat.txt" | sed 's/^.*NAMAT-MEASURE *: //' | tee "$out/measure.txt"

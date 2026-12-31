@@ -1,0 +1,279 @@
+/**
+ * The Android and iPhone/iPad apps: `PlatformAdapter` on top of the native document plugin (`nativeDocument.ts`).
+ * One implementation for both systems.
+ */
+
+import { requestConfirm } from './confirmHost';
+import type { NativeDocument, NativeDocumentPlugin } from './nativeDocument';
+import type { FileSource, KnownFiles, OpenedFile, PlatformAdapter, SaveResult, ShareResult } from './types';
+
+/** What the native bridge puts into the page. Present only inside the Android and iPhone/iPad apps. */
+interface CapacitorWindow {
+  Capacitor?: { Plugins?: { NamatDocument?: NativeDocumentPlugin } };
+}
+
+export const nativeDocumentPlugin = (): NativeDocumentPlugin | undefined =>
+  typeof window === 'undefined'
+    ? undefined
+    : (window as unknown as CapacitorWindow).Capacitor?.Plugins?.NamatDocument;
+
+/** Less than the 1 MB that one piece may be. */
+const PIECE = 768 * 1024;
+const LEAVES_THE_APP = /^(?:https?|mailto|tel):/i;
+
+const MIME_TYPES = {
+  pdf: 'application/pdf',
+  png: 'image/png',
+  txt: 'text/plain',
+} as const;
+
+const mimeTypeOf = (fileName: string) =>
+  MIME_TYPES[fileName.split('.').pop()?.toLowerCase() as keyof typeof MIME_TYPES] ?? MIME_TYPES.pdf;
+
+function toBase64(bytes: Uint8Array): string {
+  let text = '';
+  // `fromCharCode` takes only so many arguments at once.
+  for (let at = 0; at < bytes.length; at += 0x8000) {
+    text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  }
+  return btoa(text);
+}
+
+type Arrival = { documents: NativeDocument[]; failed: string[] };
+
+export class MobileNativePlatform implements PlatformAdapter {
+  readonly kind: PlatformAdapter['kind'] = 'mobile-native';
+
+  /** Documents whose copy is being read: `release` deletes all copies of a `ref`, so the last reader calls it. */
+  private readonly reading = new Map<string, number>();
+
+  private readonly arrived: NativeDocument[] = [];
+  private readonly unreadable: string[] = [];
+  private receiver: {
+    onFile: (file: OpenedFile) => void | Promise<void>;
+    onError?: (fileName: string) => void;
+  } | null = null;
+  private listening: Promise<void> | null = null;
+  private delivering = false;
+
+  constructor(private readonly native: NativeDocumentPlugin) {
+    this.openLinksOutside();
+  }
+
+  readonly files: KnownFiles = {
+    reopenFile: async (ref) => {
+      const answer = await this.native.reopen({ ref });
+      if (answer.status === 'missing') return 'missing';
+      this.hold(answer.document);
+      return this.read(answer.document);
+    },
+    readAgain: async (ref) => {
+      const answer = await this.native.reopen({ ref });
+      if (answer.status === 'missing') throw new Error('The file cannot be reached any more');
+      this.hold(answer.document);
+      return (await this.read(answer.document)).bytes;
+    },
+    forgetFiles: (refs) => this.native.forget({ refs }),
+  };
+
+  /** A copy of `ref` will be read: it must not be released before that. */
+  private hold({ ref }: NativeDocument): void {
+    this.reading.set(ref, (this.reading.get(ref) ?? 0) + 1);
+  }
+
+  /** Reads the copy the app made of a document (held before with `hold`), then lets the app delete it. */
+  private async read(document: NativeDocument): Promise<OpenedFile> {
+    const { ref, name, size, url } = document;
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`Could not read “${name}” (${response.status})`);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (bytes.length !== size) throw new Error(`“${name}” arrived with ${bytes.length} of ${size} bytes`);
+      return { bytes, name, fullPath: ref };
+    } finally {
+      const left = this.reading.get(ref)! - 1;
+      if (left > 0) this.reading.set(ref, left);
+      else {
+        this.reading.delete(ref);
+        await this.release(ref);
+      }
+    }
+  }
+
+  /** A save made a copy the page does not read. */
+  private async releaseUnused(ref: string): Promise<void> {
+    if (!this.reading.has(ref)) await this.release(ref);
+  }
+
+  /** A copy that stays behind is deleted at the next start, so a failure here loses nothing. */
+  private async release(ref: string): Promise<void> {
+    await this.native
+      .release({ ref })
+      .catch((err: unknown) => console.warn('Could not release a copy:', err));
+  }
+
+  async openFiles(): Promise<OpenedFile[] | 'unsupported'> {
+    const { documents } = await this.native.pick({ multiple: true });
+    const opened: OpenedFile[] = [];
+    documents.forEach((document) => this.hold(document));
+    for (const document of documents) {
+      try {
+        opened.push(await this.read(document));
+      } catch (err) {
+        console.warn('Could not read a file:', err);
+        this.receiver?.onError?.(document.name);
+      }
+    }
+    return opened;
+  }
+
+  /** Hands the bytes to the native side as a stage, and drops the stage whatever happens. */
+  private async withStage<T>(bytes: Uint8Array, job: (stage: string) => Promise<T>): Promise<T> {
+    const { stage } = await this.native.beginStage({ size: bytes.length });
+    try {
+      for (let at = 0; at < bytes.length; at += PIECE) {
+        await this.native.appendStage({ stage, base64: toBase64(bytes.subarray(at, at + PIECE)) });
+      }
+      return await job(stage);
+    } finally {
+      await this.native
+        .dropStage({ stage })
+        .catch((err: unknown) => console.warn('Could not drop a stage:', err));
+    }
+  }
+
+  async saveOverwrite(bytes: Uint8Array, source: FileSource, fileName: string): Promise<SaveResult> {
+    const ref = source.desktopFilePath;
+    if (!ref) return this.saveAs(bytes, fileName);
+    return this.withStage(bytes, async (stage): Promise<SaveResult> => {
+      const answer = await this.native.overwrite({ stage, ref });
+      if (answer.status === 'not-writable') return { status: 'not-writable' };
+      await this.releaseUnused(answer.document.ref);
+      return { status: 'saved', how: 'overwrite' };
+    });
+  }
+
+  async saveAs(bytes: Uint8Array, fileName: string): Promise<SaveResult> {
+    const name = fileName || 'document.pdf';
+    const mimeType = mimeTypeOf(name);
+    return this.withStage(bytes, async (stage): Promise<SaveResult> => {
+      const answer = await this.native.saveAs({ stage, name, mimeType });
+      if (answer.status === 'cancelled') return { status: 'cancelled' };
+      const { document } = answer;
+      await this.releaseUnused(document.ref);
+      return {
+        status: 'saved',
+        how: 'picker',
+        name: document.name,
+        // Only a PDF is a place the open document can be saved into again.
+        fullPath: mimeType === MIME_TYPES.pdf ? document.ref : undefined,
+      };
+    });
+  }
+
+  /** There is no download folder to drop files into unseen: the user says where to put them. */
+  download(content: Uint8Array, fileName: string): Promise<SaveResult> {
+    return this.saveAs(content, fileName);
+  }
+
+  canShareFiles(): boolean {
+    return true;
+  }
+
+  async shareFile(bytes: Uint8Array, fileName: string): Promise<ShareResult> {
+    const name = fileName.toLowerCase().endsWith('.pdf') ? fileName : `${fileName}.pdf`;
+    return this.withStage(bytes, async (stage) => {
+      return (await this.native.share({ stage, name, mimeType: MIME_TYPES.pdf })).status;
+    });
+  }
+
+  /** The system prints the PDF itself. */
+  async print(bytes: Uint8Array): Promise<'done'> {
+    await this.withStage(bytes, (stage) => this.native.print({ stage, jobName: 'Namat PDF' }));
+    return 'done';
+  }
+
+  /** Never asked for: `print` prints the PDF itself. */
+  printWindow(): Promise<void> {
+    return Promise.reject(new Error('This app prints the document itself'));
+  }
+
+  /**
+   * Documents sent with "open with" or "share", and those chosen in a picker the system ended the app under. Those
+   * that arrived before anybody listened wait on the native side; each comes once.
+   */
+  onExternalFileOpen(
+    callback: (file: OpenedFile) => void | Promise<void>,
+    onError?: (fileName: string) => void
+  ): () => void {
+    const receiver = { onFile: callback, onError };
+    this.receiver = receiver;
+    this.listening ??= this.listen();
+    void this.listening.then(() => this.deliver());
+    return () => {
+      if (this.receiver === receiver) this.receiver = null;
+    };
+  }
+
+  private async listen(): Promise<void> {
+    try {
+      // The listener first: what arrives after this comes as an event, what came before is waiting.
+      await this.native.addListener('documentsArrived', (arrival) => {
+        this.accept(arrival);
+        void this.deliver();
+      });
+      this.accept(await this.native.takeWaiting());
+    } catch (err) {
+      console.warn('Could not ask for waiting documents:', err);
+    }
+  }
+
+  private accept({ documents, failed }: Arrival): void {
+    documents.forEach((document) => this.hold(document));
+    this.arrived.push(...documents);
+    this.unreadable.push(...failed);
+  }
+
+  private async deliver(): Promise<void> {
+    if (this.delivering) return; // the loop below also takes what arrives meanwhile
+    this.delivering = true;
+    while (this.receiver && (this.arrived.length > 0 || this.unreadable.length > 0)) {
+      const name = this.unreadable.shift();
+      if (name !== undefined) {
+        this.receiver.onError?.(name);
+        continue;
+      }
+      const document = this.arrived.shift()!;
+      try {
+        await this.receiver.onFile(await this.read(document));
+      } catch (err) {
+        console.warn('Could not read a file:', err);
+        this.receiver?.onError?.(document.name);
+      }
+    }
+    this.delivering = false;
+  }
+
+  /** Links of the app and of documents open in the user's browser, never inside the app. */
+  private openLinksOutside(): void {
+    if (typeof document === 'undefined') return;
+    const open = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+      if (!(link instanceof HTMLAnchorElement) || !LEAVES_THE_APP.test(link.href)) return;
+      event.preventDefault();
+      this.native.openExternal({ url: link.href }).catch(async () => {
+        // Loaded only now: the store reads the browser's storage as soon as it is imported.
+        const { showToast, useUiStore } = await import('../state/uiStore');
+        const ar = useUiStore.getState().lang === 'ar';
+        showToast(ar ? `تعذر فتح الرابط ${link.href}` : `Could not open ${link.href}`, 'problem');
+      });
+    };
+    // In the capture phase: dialogs keep clicks to themselves.
+    document.addEventListener('click', open, true);
+    document.addEventListener('auxclick', open, true);
+  }
+
+  async confirm(message: string): Promise<boolean> {
+    return requestConfirm(message);
+  }
+}

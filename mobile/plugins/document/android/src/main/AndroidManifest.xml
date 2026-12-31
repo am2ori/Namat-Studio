@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Which apps can show a web page or take a mail address (Android 11 hides other apps by default). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
+
+    <application>
+        <!-- Hands a copy of a document to the app the user shares it with, and only that. -->
+        <provider
+            android:name=".ShareProvider"
+            android:authorities="${applicationId}.namatshare"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/namat_share_paths" />
+        </provider>
+
+        <receiver
+            android:name=".ShareChosenReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

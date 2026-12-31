@@ -1,3 +1,6 @@
 include ':app'
+// Tests only: another app that sends documents, and the tests that use the system's screens.
+include ':testsender'
+include ':e2e'
 
 apply from: 'capacitor.settings.gradle'

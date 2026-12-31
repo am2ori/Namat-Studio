@@ -87,10 +87,26 @@ export type FileDragState =
   | 'left';
 
 /**
+ * Files that the app can reach again by name, without the user choosing them again: paths on a desktop, the native
+ * side's own references on phones. Such a name is what `OpenedFile.fullPath` holds.
+ */
+export interface KnownFiles {
+  /**
+   * Opens a file again that the user opened in an earlier session, from where it is. `'missing'` when it is no longer
+   * there; `'unknown'` when the app was never given that file.
+   */
+  reopenFile(fullPath: string): Promise<OpenedFile | 'missing' | 'unknown'>;
+  /** What a file of this session holds now. Rejects when it cannot be read. */
+  readAgain(fullPath: string): Promise<Uint8Array>;
+  /** The user removed files from "Recent files" (`null`: all of them). */
+  forgetFiles(fullPaths: string[] | null): Promise<void>;
+}
+
+/**
  * Things only an app with its own window has to do itself, because there is no browser around it that does them.
  * Present in the Tauri desktop app.
  */
-export interface DesktopShell {
+export interface DesktopShell extends KnownFiles {
   /** Tells the window whether closing it would lose work. */
   setUnsavedChanges(unsaved: boolean): void;
   /** Called when the user closes the window while there are unsaved changes. The window stays until `closeWindow`. */
@@ -103,15 +119,6 @@ export interface DesktopShell {
   readonly setFullscreen?: (full: boolean) => Promise<void>;
   /** Opens a web page or mail address in the user's own browser or mail program. */
   openExternal(url: string): Promise<void>;
-  /**
-   * Opens a file again that the user opened in an earlier session, from where it is on disk. `'missing'` when it is no
-   * longer there; `'unknown'` when the app was never given that file.
-   */
-  reopenFile(fullPath: string): Promise<OpenedFile | 'missing' | 'unknown'>;
-  /** What a file of this session holds on disk now. Rejects when it cannot be read. */
-  readAgain(fullPath: string): Promise<Uint8Array>;
-  /** The user removed files from "Recent files" (`null`: all of them). */
-  forgetFiles(fullPaths: string[] | null): Promise<void>;
 }
 
 /** Things only the Android and iPhone/iPad apps have. */
@@ -139,7 +146,7 @@ export interface PlatformAdapter {
    * - `browser`: web tab or installed mobile/desktop PWA
    * - `desktop-host`: legacy Windows local C# host
    * - `tauri`: Tauri v2 native desktop shell
-   * - `mobile-native`: reserved for future App Store / Google Play native wrapper (Capacitor / Tauri Mobile)
+   * - `mobile-native`: the Android and iPhone/iPad apps (`mobileNative.ts`)
    */
   readonly kind: 'browser' | 'desktop-host' | 'tauri' | 'mobile-native';
 
@@ -151,6 +158,9 @@ export interface PlatformAdapter {
 
   /** Present only in the Android and iPhone/iPad apps. */
   readonly mobile?: MobileShell;
+
+  /** Present where the app can reach files again by name (the desktop app and the phone apps). */
+  readonly files?: KnownFiles;
 
   /**
    * Shows the native "open" dialog. Resolves to the chosen files (empty when the user cancelled), or

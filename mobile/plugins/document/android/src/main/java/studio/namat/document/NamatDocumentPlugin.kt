@@ -1,0 +1,653 @@
+package studio.namat.document
+
+import android.app.Activity
+import android.app.PendingIntent
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.CancellationSignal
+import android.os.ParcelFileDescriptor
+import android.print.PageRange
+import android.print.PrintAttributes
+import android.print.PrintDocumentAdapter
+import android.print.PrintDocumentInfo
+import android.print.PrintJob
+import android.print.PrintManager
+import android.provider.DocumentsContract
+import android.util.Base64
+import androidx.activity.result.ActivityResult
+import androidx.core.content.FileProvider
+import com.getcapacitor.Bridge
+import com.getcapacitor.JSArray
+import com.getcapacitor.JSObject
+import com.getcapacitor.Plugin
+import com.getcapacitor.PluginCall
+import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.ActivityCallback
+import com.getcapacitor.annotation.CapacitorPlugin
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+import org.json.JSONObject
+
+/**
+ * What the Android app does with files; the agreement is `src/platform/nativeDocument.ts`. All file work runs on one
+ * thread of its own, one call after the other.
+ */
+@CapacitorPlugin(name = "NamatDocument")
+class NamatDocumentPlugin : Plugin() {
+
+    private val work = Executors.newSingleThreadExecutor()
+
+    private lateinit var own: File
+    private lateinit var copies: File
+    private lateinit var shares: File
+    private lateinit var stages: Stages
+    private lateinit var drafts: Drafts
+    private lateinit var registry: Registry
+    private lateinit var waiting: Waiting
+    private lateinit var saves: SafeSave
+    private lateinit var pendingFile: File
+
+    override fun load() {
+        own = File(context.filesDir, "namat")
+        copies = File(own, "copies")
+        shares = File(context.cacheDir, "namat/share")
+        stages = Stages(File(context.cacheDir, "namat/stages"))
+        drafts = Drafts(File(own, "drafts"))
+        registry = Registry(File(own, "documents.json"))
+        waiting = Waiting(File(own, "waiting.json"))
+        saves = SafeSave(File(own, "journals"))
+        pendingFile = File(own, "pending.json")
+        // First in the queue: whatever the last run left unfinished is ended before anything new begins.
+        work.execute { startUp() }
+    }
+
+    private fun startUp() {
+        try {
+            recoverSaves()
+        } catch (error: Exception) {
+            android.util.Log.e(TAG, "Could not finish an interrupted save", error)
+        }
+        // Copies of the last run that nobody will read; those still waiting for the page stay.
+        val wanted = waiting.copies()
+        copies.listFiles()?.forEach { if (it.name !in wanted) it.delete() }
+        stages.clearLeftOvers(setOfNotNull(pending()?.optString("stage")), DAY)
+        shares.listFiles()?.forEach {
+            if (System.currentTimeMillis() - it.lastModified() > DAY) it.deleteRecursively()
+        }
+    }
+
+    private fun recoverSaves() {
+        for ((journal, described) in saves.pending()) {
+            val info = runCatching { JSONObject(described ?: "") }.getOrNull()
+            val uri = info?.optString("uri")?.let(Uri::parse)
+            val name = info?.optString("name")?.takeIf { it.isNotEmpty() } ?: "document.pdf"
+            val result = saves.recover(journal, uri?.let { UriTarget(context, it) })
+            if (result is Recovery.NeedsUser) {
+                val stem = name.removeSuffix(".pdf")
+                val documents = listOf(
+                    result.before to context.getString(R.string.namat_recovered_before, stem),
+                    result.wanted to context.getString(R.string.namat_recovered_saved, stem)
+                ).map { (file, shownName) ->
+                    file.inputStream().use { copyIn(it, UUID.randomUUID().toString(), shownName, false, false) }
+                }
+                waiting.add(documents, emptyList())
+                saves.discard(result.journal)
+            }
+        }
+    }
+
+    // ---- documents ----------------------------------------------------------------------------------------------
+
+    /** Copies a content into the app and describes it for the page. */
+    private fun copyIn(
+        source: java.io.InputStream,
+        ref: String,
+        name: String,
+        canOverwrite: Boolean,
+        lasting: Boolean
+    ): JSONObject {
+        val copy = File(copies.made(), "${ref}_${UUID.randomUUID()}")
+        var size = 0L
+        copy.writeWhole { size = source.copyHashed(it).size }
+        val url = bridge.localUrl + Bridge.CAPACITOR_FILE_START + Uri.encode(copy.absolutePath, "/")
+        return JSONObject()
+            .put("ref", ref)
+            .put("name", name)
+            .put("size", size)
+            .put("url", url)
+            .put("canOverwrite", canOverwrite)
+            .put("isLasting", lasting)
+            .put("copy", copy.name)
+    }
+
+    /** The document at `uri`, copied into the app. */
+    private fun open(uri: Uri, lasting: Boolean): JSONObject {
+        val name = Content.name(context, uri)
+        val canWrite = Content.canWrite(context, uri)
+        val known = registry.remember(uri.toString(), name, lasting)
+        val stream = context.contentResolver.openInputStream(uri)
+            ?: throw NamatException(Codes.UNREADABLE, "The provider gave no content")
+        return stream.use { copyIn(it, known.ref, name, canWrite, known.lasting) }
+    }
+
+    /** Asks the system to keep letting us in after the app is closed, giving back old permissions when it is full. */
+    private fun keepAccess(uri: Uri, grantFlags: Int): Boolean {
+        val resolver = context.contentResolver
+        val held = resolver.persistedUriPermissions
+        val limit = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) 512 else 128
+        for (old in releasable(held.map { it.uri.toString() }, registry.all(), limit)) {
+            val permission = held.first { it.uri.toString() == old }
+            val flags = (if (permission.isReadPermission) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
+                (if (permission.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+            runCatching { resolver.releasePersistableUriPermission(permission.uri, flags) }
+        }
+        val both = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val wanted = grantFlags and both
+        if (wanted == 0) return false
+        return try {
+            resolver.takePersistableUriPermission(uri, wanted)
+            true
+        } catch (refused: SecurityException) {
+            false // the sender does not offer lasting access
+        }
+    }
+
+    /**
+     * Gives the documents to the page, or keeps them until it asks. Either way they are written down first: the page
+     * may be dying at this very moment, and then the next one asks for them.
+     */
+    private fun deliver(documents: List<JSONObject>, failed: List<String>) {
+        if (documents.isEmpty() && failed.isEmpty()) return
+        val listening = hasListeners(ARRIVED)
+        waiting.add(documents, if (listening) emptyList() else failed)
+        if (listening) {
+            waiting.gave(documents)
+            notifyListeners(ARRIVED, arrival(documents, failed))
+        }
+    }
+
+    private fun arrival(documents: List<JSONObject>, failed: List<String>): JSObject {
+        val list = JSArray()
+        documents.forEach { list.put(forPage(it)) }
+        val names = JSArray()
+        failed.forEach { names.put(it) }
+        return JSObject().put("documents", list).put("failed", names)
+    }
+
+    private fun forPage(document: JSONObject): JSObject {
+        val result = JSObject()
+        for (key in listOf("ref", "name", "size", "url", "canOverwrite", "isLasting")) result.put(key, document.get(key))
+        return result
+    }
+
+    /** Opens each, and names those that cannot be read. */
+    private fun openAll(uris: List<Uri>, lasting: (Uri) -> Boolean): Pair<List<JSONObject>, List<String>> {
+        val documents = mutableListOf<JSONObject>()
+        val failed = mutableListOf<String>()
+        for (uri in uris) {
+            try {
+                documents.add(open(uri, lasting(uri)))
+            } catch (error: Exception) {
+                android.util.Log.w(TAG, "Could not read a document", error)
+                failed.add(runCatching { Content.name(context, uri) }.getOrDefault("?"))
+            }
+        }
+        return documents to failed
+    }
+
+    /** Only another app's `content://` documents: never our own files, whoever names them. */
+    private fun isForeign(uri: Uri): Boolean =
+        uri.scheme == "content" && uri.authority?.startsWith(context.packageName + ".") != true
+
+    // ---- "open with" and "share" ---------------------------------------------------------------------------------
+
+    override fun handleOnNewIntent(intent: Intent) {
+        // Started again from the list of recent apps: the intent is the old one, already handled.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val uris = sharedUris(intent)
+        if (uris.isEmpty()) return
+        importing.incrementAndGet()
+        work.execute {
+            try {
+                val (foreign, refused) = uris.partition(::isForeign)
+                val (documents, failed) = openAll(foreign) { keepAccess(it, intent.flags) }
+                deliver(documents, failed + refused.map { it.lastPathSegment ?: "?" })
+            } finally {
+                importing.decrementAndGet()
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun sharedUris(intent: Intent): List<Uri> {
+        val found: List<Uri?> = when (intent.action) {
+            Intent.ACTION_VIEW -> listOf(intent.data)
+            Intent.ACTION_SEND -> listOf(intent.getParcelableExtra(Intent.EXTRA_STREAM))
+            Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+            else -> return emptyList()
+        }
+        val named = found.filterNotNull()
+        if (named.isNotEmpty()) return named
+        val clip: ClipData = intent.clipData ?: return emptyList()
+        return (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+    }
+
+    // ---- calls of the page ---------------------------------------------------------------------------------------
+
+    private fun background(call: PluginCall, job: () -> Unit) {
+        work.execute {
+            try {
+                job()
+            } catch (error: Exception) {
+                reject(call, error)
+            }
+        }
+    }
+
+    private fun reject(call: PluginCall, error: Throwable, otherwise: String = Codes.FAILED) {
+        val fault = faultOf(error, otherwise)
+        android.util.Log.w(TAG, "${call.methodName} failed: ${fault.code}", error)
+        call.reject(fault.message, fault.code)
+    }
+
+    private fun required(call: PluginCall, key: String): String =
+        call.getString(key) ?: throw NamatException(Codes.FAILED, "Missing $key")
+
+    @PluginMethod
+    fun pick(call: PluginCall) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/pdf")
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, call.getBoolean("multiple", false) == true)
+        writePending(JSONObject().put("kind", "pick"))
+        launch(call, intent, "picked")
+    }
+
+    @ActivityCallback
+    private fun picked(call: PluginCall?, result: ActivityResult) {
+        val data = result.data
+        val uris = if (result.resultCode == Activity.RESULT_OK && data != null) {
+            val clip = data.clipData
+            if (clip != null) (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri } else listOfNotNull(data.data)
+        } else {
+            emptyList()
+        }
+        val flags = data?.flags ?: 0
+        work.execute {
+            pendingFile.delete()
+            try {
+                val (documents, failed) = openAll(uris.filter(::isForeign)) { keepAccess(it, flags) }
+                // The system ended the app while the picker was open: nobody waits for the answer any more.
+                if (!isLive(call)) {
+                    deliver(documents, failed)
+                    return@execute
+                }
+                if (documents.isEmpty() && failed.isNotEmpty()) {
+                    throw NamatException(Codes.UNREADABLE, "Could not read ${failed.joinToString()}")
+                }
+                val list = JSArray()
+                documents.forEach { list.put(forPage(it)) }
+                call!!.resolve(JSObject().put("documents", list))
+                if (failed.isNotEmpty()) deliver(emptyList(), failed)
+            } catch (error: Exception) {
+                if (isLive(call)) reject(call!!, error, Codes.UNREADABLE)
+            }
+        }
+    }
+
+    private fun isLive(call: PluginCall?): Boolean = call != null && call.callbackId != PluginCall.CALLBACK_ID_DANGLING
+
+    private fun launch(call: PluginCall, intent: Intent, callback: String) {
+        try {
+            startActivityForResult(call, intent, callback)
+        } catch (error: ActivityNotFoundException) {
+            call.reject("This device has no app for this", Codes.FAILED)
+        }
+    }
+
+    @PluginMethod
+    fun takeWaiting(call: PluginCall) = background(call) {
+        val (documents, failed) = waiting.take()
+        call.resolve(arrival(documents.filter { File(copies, it.getString("copy")).isFile }, failed))
+    }
+
+    @PluginMethod
+    fun reopen(call: PluginCall) = background(call) {
+        val known = registry.byRef(required(call, "ref"))
+        val document = known?.let {
+            try {
+                open(Uri.parse(it.uri), false)
+            } catch (gone: SecurityException) {
+                null
+            } catch (gone: java.io.FileNotFoundException) {
+                null
+            } catch (gone: IllegalArgumentException) {
+                null // the provider no longer knows this document
+            }
+        }
+        call.resolve(
+            if (document == null) {
+                JSObject().put("status", "missing")
+            } else {
+                JSObject().put("status", "opened").put("document", forPage(document))
+            }
+        )
+    }
+
+    @PluginMethod
+    fun forget(call: PluginCall) = background(call) {
+        val refs = call.data.optJSONArray("refs")?.let { list -> (0 until list.length()).map { list.getString(it) } }
+        val gone = registry.all().filter { refs == null || it.ref in refs }
+        for (known in gone) {
+            val uri = Uri.parse(known.uri)
+            for (permission in context.contentResolver.persistedUriPermissions.filter { it.uri == uri }) {
+                val flags = (if (permission.isReadPermission) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
+                    (if (permission.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+                runCatching { context.contentResolver.releasePersistableUriPermission(uri, flags) }
+            }
+            registry.remove(known.ref)
+        }
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun release(call: PluginCall) = background(call) {
+        val ref = required(call, "ref")
+        waiting.taken(ref)
+        val prefix = ref + "_"
+        copies.listFiles()?.filter { it.name.startsWith(prefix) }?.forEach { it.delete() }
+        call.resolve()
+    }
+
+    // ---- stages --------------------------------------------------------------------------------------------------
+
+    @PluginMethod
+    fun beginStage(call: PluginCall) = background(call) {
+        val size = call.data.getLong("size")
+        call.resolve(JSObject().put("stage", stages.begin(size)))
+    }
+
+    @PluginMethod
+    fun appendStage(call: PluginCall) = background(call) {
+        stages.append(required(call, "stage"), Base64.decode(required(call, "base64"), Base64.DEFAULT))
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun dropStage(call: PluginCall) = background(call) {
+        stages.drop(required(call, "stage"))
+        call.resolve()
+    }
+
+    // ---- saving --------------------------------------------------------------------------------------------------
+
+    @PluginMethod
+    fun overwrite(call: PluginCall) = background(call) {
+        val content = stages.complete(required(call, "stage"))
+        val known = registry.byRef(required(call, "ref"))
+        val uri = known?.let { Uri.parse(it.uri) }
+        if (known == null || uri == null || !Content.canWrite(context, uri)) {
+            call.resolve(JSObject().put("status", "not-writable"))
+            return@background
+        }
+        try {
+            val describe = JSONObject().put("uri", known.uri).put("name", known.name).toString()
+            saves.replace(known.ref, describe, UriTarget(context, uri), content)
+        } catch (refused: SafeSave.NotWritable) {
+            call.resolve(JSObject().put("status", "not-writable"))
+            return@background
+        }
+        call.resolve(JSObject().put("status", "saved").put("document", forPage(saved(known, content))))
+    }
+
+    /** The document as it is after a save: its content is the stage that was written. */
+    private fun saved(known: Known, content: File): JSONObject {
+        val uri = Uri.parse(known.uri)
+        registry.remember(known.uri, known.name, known.lasting)
+        return content.inputStream().use {
+            copyIn(it, known.ref, known.name, Content.canWrite(context, uri), known.lasting)
+        }
+    }
+
+    @PluginMethod
+    fun saveAs(call: PluginCall) = background(call) {
+        val stage = required(call, "stage")
+        stages.complete(stage)
+        val name = required(call, "name")
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(required(call, "mimeType"))
+            .putExtra(Intent.EXTRA_TITLE, name)
+        writePending(JSONObject().put("kind", "saveAs").put("stage", stage))
+        launch(call, intent, "placeChosen")
+    }
+
+    @ActivityCallback
+    private fun placeChosen(call: PluginCall?, result: ActivityResult) {
+        val uri = result.data?.data.takeIf { result.resultCode == Activity.RESULT_OK }
+        val flags = result.data?.flags ?: 0
+        work.execute {
+            val stage = pending()?.optString("stage")
+            pendingFile.delete()
+            try {
+                if (uri == null || !isForeign(uri)) {
+                    if (isLive(call)) call!!.resolve(JSObject().put("status", "cancelled"))
+                    return@execute
+                }
+                val content = stages.complete(stage ?: "")
+                val lasting = keepAccess(uri, flags)
+                writeToNewPlace(uri, content)
+                val known = registry.remember(uri.toString(), Content.name(context, uri), lasting)
+                val document = saved(known, content)
+                if (isLive(call)) {
+                    call!!.resolve(JSObject().put("status", "saved").put("document", forPage(document)))
+                } else {
+                    // The page that asked is gone: show what was saved.
+                    stages.drop(stage ?: "")
+                    deliver(listOf(document), emptyList())
+                }
+            } catch (error: Exception) {
+                if (isLive(call)) reject(call!!, error) else android.util.Log.e(TAG, "Could not save", error)
+            }
+        }
+    }
+
+    /** The place may be a new, empty document or one the user chose to replace. */
+    private fun writeToNewPlace(uri: Uri, content: File) {
+        val target = UriTarget(context, uri)
+        if (Content.size(context, uri) > 0) {
+            val describe = JSONObject().put("uri", uri.toString()).put("name", Content.name(context, uri)).toString()
+            saves.replace(UUID.randomUUID().toString(), describe, target, content)
+            return
+        }
+        try {
+            target.openWrite().use { out -> content.inputStream().use { it.copyHashed(out) } }
+            val written = target.openRead().use { it.copyHashed(null) }
+            if (written != content.fingerprint()) {
+                throw NamatException(Codes.FAILED, "The new file holds ${written.size} bytes")
+            }
+        } catch (error: Exception) {
+            // no half written file under the user's name
+            runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
+            throw error
+        }
+    }
+
+    private fun writePending(json: JSONObject) {
+        own.made()
+        pendingFile.writeTextWhole(json.toString())
+    }
+
+    private fun pending(): JSONObject? =
+        if (pendingFile.isFile) runCatching { JSONObject(pendingFile.readText()) }.getOrNull() else null
+
+    // ---- sharing, printing, links --------------------------------------------------------------------------------
+
+    @PluginMethod
+    fun share(call: PluginCall) = background(call) {
+        val content = stages.complete(required(call, "stage"))
+        val folder = File(shares, UUID.randomUUID().toString()).made()
+        val file = File(folder, safeName(required(call, "name")))
+        content.inputStream().use { source -> file.writeWhole { source.copyHashed(it) } }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.namatshare", file)
+        val send = Intent(Intent.ACTION_SEND)
+            .setType(required(call, "mimeType"))
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri(file.name, uri)
+        ShareChosenReceiver.chosen = false
+        val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+        val chosen = PendingIntent.getBroadcast(
+            context, 0, Intent(context, ShareChosenReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or mutable
+        )
+        val chooser = Intent.createChooser(send, null, chosen.intentSender)
+            .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(activity.componentName))
+        launch(call, chooser, "shareClosed")
+    }
+
+    @ActivityCallback
+    private fun shareClosed(call: PluginCall?, result: ActivityResult) {
+        if (!isLive(call)) return
+        call!!.resolve(JSObject().put("status", if (ShareChosenReceiver.chosen) "shared" else "cancelled"))
+    }
+
+    @PluginMethod
+    fun print(call: PluginCall) = background(call) {
+        if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_PRINTING)) {
+            throw NamatException(Codes.NO_PRINTER, "This device cannot print")
+        }
+        val content = stages.complete(required(call, "stage"))
+        val copy = File(shares.parentFile!!.made(), "print.pdf")
+        content.inputStream().use { source -> copy.writeWhole { source.copyHashed(it) } }
+        val jobName = required(call, "jobName")
+        activity.runOnUiThread {
+            try {
+                val manager = activity.getSystemService(PrintManager::class.java)
+                var job: PrintJob? = null
+                job = manager.print(
+                    jobName,
+                    PdfPrintAdapter(copy, jobName) {
+                        copy.delete()
+                        val cancelled = job?.isCancelled == true
+                        call.resolve(JSObject().put("status", if (cancelled) "cancelled" else "printed"))
+                    },
+                    null
+                )
+            } catch (error: Exception) {
+                reject(call, error, Codes.NO_PRINTER)
+            }
+        }
+    }
+
+    /** Hands the PDF as it is to the print system; `closed` is called when its dialog is done. */
+    private inner class PdfPrintAdapter(
+        private val file: File,
+        private val name: String,
+        private val closed: () -> Unit
+    ) : PrintDocumentAdapter() {
+
+        override fun onLayout(
+            oldAttributes: PrintAttributes?,
+            newAttributes: PrintAttributes,
+            cancellationSignal: CancellationSignal,
+            callback: LayoutResultCallback,
+            extras: Bundle?
+        ) {
+            if (cancellationSignal.isCanceled) {
+                callback.onLayoutCancelled()
+                return
+            }
+            val info = PrintDocumentInfo.Builder(name)
+                .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
+                .build()
+            callback.onLayoutFinished(info, oldAttributes != newAttributes)
+        }
+
+        override fun onWrite(
+            pages: Array<out PageRange>,
+            destination: ParcelFileDescriptor,
+            cancellationSignal: CancellationSignal,
+            callback: WriteResultCallback
+        ) {
+            work.execute {
+                try {
+                    FileInputStream(file).use { source ->
+                        FileOutputStream(destination.fileDescriptor).use { source.copyHashed(it) }
+                    }
+                    callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
+                } catch (error: Exception) {
+                    android.util.Log.w(TAG, "Could not hand the document to the printer", error)
+                    callback.onWriteFailed(error.message)
+                }
+            }
+        }
+
+        override fun onFinish() {
+            closed()
+        }
+    }
+
+    @PluginMethod
+    fun openExternal(call: PluginCall) = background(call) {
+        val uri = Uri.parse(required(call, "url"))
+        if (uri.scheme?.lowercase() !in listOf("http", "https", "mailto", "tel")) {
+            throw NamatException(Codes.FAILED, "Only web pages, mail and phone addresses are opened")
+        }
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (error: ActivityNotFoundException) {
+            throw NamatException(Codes.FAILED, "No app opens this address", error)
+        }
+        call.resolve()
+    }
+
+    // ---- drafts --------------------------------------------------------------------------------------------------
+
+    @PluginMethod
+    fun keepDraft(call: PluginCall) = background(call) {
+        drafts.keep(required(call, "id"), required(call, "meta"), stages.complete(required(call, "stage")))
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun drafts(call: PluginCall) = background(call) {
+        val list = JSArray()
+        for (draft in drafts.all()) {
+            list.put(
+                JSObject()
+                    .put("id", draft.id)
+                    .put("meta", draft.meta)
+                    .put("url", bridge.localUrl + Bridge.CAPACITOR_FILE_START + Uri.encode(draft.data.absolutePath, "/"))
+                    .put("size", draft.data.length())
+                    .put("changedAt", draft.changedAt)
+            )
+        }
+        call.resolve(JSObject().put("drafts", list))
+    }
+
+    @PluginMethod
+    fun dropDrafts(call: PluginCall) = background(call) {
+        val ids = call.data.getJSONArray("ids")
+        drafts.drop((0 until ids.length()).map { ids.getString(it) })
+        call.resolve()
+    }
+
+    companion object {
+        private const val TAG = "NamatDocument"
+        private const val ARRIVED = "documentsArrived"
+        private const val DAY = 24L * 60 * 60 * 1000
+
+        /** Intents still being read. The activity must not call its intent handled while this is not zero. */
+        val importing = AtomicInteger(0)
+    }
+}
