@@ -298,8 +298,9 @@ class DocumentsTest {
         phone.press(Words.PICTURE)
         phone.tap(By.descStartsWith("Photo taken"), "the photo in the system's picker")
 
-        phone.assertSees(Words.UNSAVED)
+        phone.find(By.pkg(APP).textStartsWith(Words.DELETE), "the picture's own actions: it is on the page")
         phone.press(Words.DONE)
+        phone.assertSees(Words.UNSAVED)
         save()
         waitForSave(name)
         val saved = String(phone.inDownloads(name), Charsets.ISO_8859_1)
@@ -336,7 +337,7 @@ class DocumentsTest {
         phone.openFromDownloads(name)
 
         phone.press(Words.SHARE)
-        phone.tap(By.text("Namat test receiver"), "the receiving app in the share sheet")
+        phone.chooseInShareSheet("Namat test receiver")
 
         phone.until("the receiver has the document") { phone.ofSender("received.pdf").savedByNamat() }
         phone.assertSees(name)

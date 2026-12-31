@@ -1,0 +1,2 @@
+# Every permission the app may ask for. A new one is a decision, not a side effect.
+studio.namat.pdf.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
