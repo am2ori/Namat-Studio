@@ -1,0 +1,108 @@
+/** The start: open a file, a blank document, and the files used lately. */
+import { FilePlus2, FolderOpen, MoreVertical, Settings, FileText } from 'lucide-react';
+import type { RecentPdfFileMeta } from '../types/pdf';
+import { useUiStore } from '../state/uiStore';
+import { openSheet } from './mobileStore';
+import { FOCUS, IconButton, PRIMARY } from './ui';
+import { useStrings } from './strings';
+
+export interface FilesScreenProps {
+  recentFiles: RecentPdfFileMeta[];
+  /** Keys of the recent files whose document is open with changes that are not saved. */
+  unsavedNames: ReadonlySet<string>;
+  onOpen: () => void;
+  onNew: () => void;
+  onOpenRecent: (file: RecentPdfFileMeta) => void;
+}
+
+export function FilesScreen({ recentFiles, unsavedNames, onOpen, onNew, onOpenRecent }: FilesScreenProps) {
+  const t = useStrings();
+  const lang = useUiStore((s) => s.lang);
+  const when = (at: number) =>
+    new Intl.DateTimeFormat(lang === 'ar' ? 'ar' : 'en', { dateStyle: 'medium' }).format(at);
+
+  return (
+    <main className="h-full flex flex-col ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)]">
+      <header className="flex items-center gap-[8px] ps-[20px] pe-[8px] pt-[max(8px,env(safe-area-inset-top))] pb-[8px] shrink-0">
+        <h1 className="flex-1 min-w-0 text-2xl font-extrabold break-words">{t.appName}</h1>
+        <IconButton icon={Settings} label={t.settings} onClick={() => openSheet('settings')} />
+      </header>
+
+      <section aria-labelledby="recent-title" className="flex-1 min-h-0 overflow-y-auto px-[12px]">
+        <h2
+          id="recent-title"
+          className="px-[8px] pb-[8px] text-sm font-bold text-stone-600 dark:text-stone-400"
+        >
+          {t.recent}
+        </h2>
+        {recentFiles.length === 0 ? (
+          <p className="px-[8px] py-[24px] text-stone-600 dark:text-stone-400">{t.noRecent}</p>
+        ) : (
+          <ul className="grid gap-[8px] pb-[16px] grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))]">
+            {recentFiles.map((file) => {
+              const unsaved = file.hasUnsavedEdits || unsavedNames.has(file.id);
+              return (
+                <li
+                  key={file.id}
+                  className="flex items-center gap-[8px] rounded-2xl bg-white dark:bg-[#14161D] border border-stone-200 dark:border-white/10"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onOpenRecent(file)}
+                    className={`flex-1 min-w-0 min-h-[80px] rounded-2xl flex items-center gap-[12px] p-[8px] text-start active:bg-black/5 dark:active:bg-white/10 ${FOCUS}`}
+                  >
+                    <span className="shrink-0 w-[52px] h-[68px] rounded-md overflow-hidden border border-stone-300 dark:border-white/15 bg-white flex items-center justify-center">
+                      {file.thumbnailDataUrl ? (
+                        <img
+                          src={file.thumbnailDataUrl}
+                          alt=""
+                          className="w-full h-full object-cover object-top"
+                        />
+                      ) : (
+                        <FileText aria-hidden="true" className="w-6 h-6 text-stone-500" />
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span dir="auto" className="block font-bold break-words line-clamp-2 text-start">
+                        {file.fileName}
+                      </span>
+                      <span className="block text-sm text-stone-600 dark:text-stone-400">
+                        {when(file.lastOpenedAt)} · {t.pages(file.totalPages)}
+                      </span>
+                      {unsaved && (
+                        <span className="block text-sm font-bold text-rose-700 dark:text-rose-300">
+                          {t.unsaved}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                  <IconButton
+                    icon={MoreVertical}
+                    label={t.fileActions(file.fileName)}
+                    onClick={() => openSheet('recent', file.id)}
+                    className="me-[4px]"
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <div className="shrink-0 flex flex-wrap gap-[8px] p-[12px] pb-[max(12px,env(safe-area-inset-bottom))] border-t border-stone-200 dark:border-white/10 md:justify-center">
+        <button type="button" onClick={onOpen} className={`${PRIMARY} !w-auto flex-[2_1_10rem] max-w-md`}>
+          <FolderOpen aria-hidden="true" className="w-6 h-6" />
+          {t.openFile}
+        </button>
+        <button
+          type="button"
+          onClick={onNew}
+          className={`flex-[1_1_8rem] max-w-md min-h-[52px] rounded-xl border-2 border-stone-300 dark:border-white/20 font-extrabold px-[12px] py-[8px] flex items-center justify-center gap-[8px] ${FOCUS}`}
+        >
+          <FilePlus2 aria-hidden="true" className="w-6 h-6" />
+          {t.newDoc}
+        </button>
+      </div>
+    </main>
+  );
+}

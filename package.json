@@ -38,7 +38,8 @@
     "test:coverage": "vitest run --coverage",
     "dev:lan": "vite --host",
     "preview:lan": "vite preview --host",
-    "check:bundle": "node scripts/check-bundle-size.mjs"
+    "check:bundle": "node scripts/check-bundle-size.mjs",
+    "mobile:pictures": "npm run build:mobile && node scripts/mobile-pictures.mjs"
   },
   "dependencies": {
     "@fontsource-variable/cairo": "^5.3.1",
