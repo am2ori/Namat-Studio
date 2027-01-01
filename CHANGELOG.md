@@ -12,6 +12,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Large pages can be saved with marks, and no picture comes out empty on iPhone and Safari: no drawing surface is
+  larger than they allow. Only the parts of a page that have something on them are drawn, which also makes saved files
+  smaller and saving faster.
 - Marks, page numbers, the watermark and form answers are saved where they are seen on the screen also when a page's
   crop box or media box does not begin at its corner. Before, they could land in the wrong place or off the page.
 - A filled form keeps its answers in its fields. Before, they were only a picture on the page and the app's own data:

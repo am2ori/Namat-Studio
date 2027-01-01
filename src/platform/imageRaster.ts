@@ -1,3 +1,4 @@
+import { MAX_CANVAS_PIXELS } from '../services/canvasLimit';
 import type { ImageSource, Rasterizer } from '../services/compressPdf';
 
 /** Draws the picture on a canvas of its own size (from raw samples) or decodes the JPEG into a bitmap. */
@@ -53,6 +54,10 @@ function newCanvas(width: number, height: number): HTMLCanvasElement {
  * and text in scanned pages readable) and saves it as a JPEG.
  */
 export const browserRasterizer: Rasterizer = async (source, target, quality) => {
+  // A picture that no canvas can hold stays as it is: an empty one must never take its place.
+  const tooLarge = (width: number, height: number) => width * height > MAX_CANVAS_PIXELS;
+  if (tooLarge(target.width, target.height)) return null;
+  if (source.kind !== 'jpeg' && tooLarge(source.width, source.height)) return null;
   const drawable = await toDrawable(source);
   const scratch: HTMLCanvasElement[] = [];
   try {
@@ -60,7 +65,11 @@ export const browserRasterizer: Rasterizer = async (source, target, quality) => 
     let currentWidth = drawable.width;
     let currentHeight = drawable.height;
     // halve while the next step would still be at least the target size
-    while (currentWidth / 2 >= target.width && currentHeight / 2 >= target.height) {
+    while (
+      currentWidth / 2 >= target.width &&
+      currentHeight / 2 >= target.height &&
+      !tooLarge(currentWidth / 2, currentHeight / 2)
+    ) {
       const half = newCanvas(Math.round(currentWidth / 2), Math.round(currentHeight / 2));
       scratch.push(half);
       const ctx = half.getContext('2d')!;

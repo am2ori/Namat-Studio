@@ -8,7 +8,7 @@ const PNG = Uint8Array.from(
   atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='),
   (c) => c.charCodeAt(0)
 );
-const draw = async () => PNG;
+const draw = async () => [{ x: 0, y: 0, width: 10, height: 10, png: PNG }];
 
 const field = (patch: Partial<PdfFormField>): PdfFormField => ({
   id: 'f',

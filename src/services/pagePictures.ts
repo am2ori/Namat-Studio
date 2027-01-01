@@ -4,6 +4,7 @@
  */
 import * as pdfjsLib from 'pdfjs-dist';
 import type { PagePicture } from '../platform/types';
+import { scaleWithin } from './canvasLimit';
 import { destroyPdfDocument, loadPdfJsDocument } from './pdfEngine';
 
 const POINTS_PER_INCH = 72;
@@ -13,7 +14,8 @@ async function drawPage(
   scale: number,
   intent: 'display' | 'print'
 ): Promise<HTMLCanvasElement> {
-  const viewport = page.getViewport({ scale });
+  const own = page.getViewport({ scale: 1 });
+  const viewport = page.getViewport({ scale: scaleWithin(own.width, own.height, scale) });
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(viewport.width));
   canvas.height = Math.max(1, Math.round(viewport.height));
