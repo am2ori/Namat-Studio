@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fitFieldText, layoutTextBox } from '../../src/services/markLayout';
+import { visualOrderRtl } from '../../src/services/textLayout';
 
 /** Every letter half as wide as the font is high. */
 const measure = (text: string, font: string) => (text.length * Number(/([\d.]+)px/.exec(font)![1])) / 2;
@@ -39,5 +40,11 @@ describe('the letters of a form field', () => {
     expect(smaller.cut).toBe(false);
     expect(fit('x'.repeat(100))).toMatchObject({ fontSize: 6, cut: true, lines: ['x'.repeat(100)] });
     expect(fit('word '.repeat(60), true)).toMatchObject({ fontSize: 6, cut: true });
+  });
+});
+
+describe('one character to a box, right to left', () => {
+  it('keeps the digits of a number in their order', () => {
+    expect(visualOrderRtl('أ١٢ب').join('')).toBe('ب١٢أ');
   });
 });

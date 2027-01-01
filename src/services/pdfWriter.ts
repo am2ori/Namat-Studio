@@ -28,6 +28,8 @@ import {
   textFont,
   type TextBoxLayout,
 } from './markLayout';
+import { stampWidgets, writeFormAnswers } from './formAnswers';
+import { visualOrderRtl } from './textLayout';
 import { NAMAT_OVERLAY_KEY } from './editsMarker';
 import { InvalidPdfOutputError } from './pdfOutputError';
 
@@ -173,10 +175,12 @@ async function renderAnnotationsOverlayToPng(
           const cellW = fw / field.maxLen;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          const chars = Array.from(textVal).slice(0, field.maxLen);
+          const typed = Array.from(textVal).slice(0, field.maxLen);
+          // Right to left the cells fill from the right, and a number still reads from its left.
+          const chars = isRtl ? visualOrderRtl(typed.join('')) : typed;
+          const first = isRtl ? field.maxLen - chars.length : 0;
           chars.forEach((ch, idx) => {
-            const cellIndex = isRtl ? field.maxLen! - 1 - idx : idx;
-            ctx.fillText(ch, fx + cellIndex * cellW + cellW / 2, fy + fh / 2);
+            ctx.fillText(ch, fx + (first + idx) * cellW + cellW / 2, fy + fh / 2);
           });
         } else if (!field.multiline) {
           const align = field.textAlignment || (isRtl ? 'right' : 'left');
@@ -440,9 +444,13 @@ export async function exportPdfBytes(
   const pages = pdfDoc.getPages();
   const totalPages = pages.length;
 
+  // The answers go into the fields themselves, with appearances of their own, before anything else is drawn.
+  const answers = formFields.length > 0 ? await writeFormAnswers(pdfDoc, formFields, drawOverlay) : undefined;
+
   // In flattened mode, strip `/Widget` annotations and `/AcroForm` so old/garbled widget appearance
   // streams never conflict with the crisp Arabic/English rendered form values.
   if (mode === 'flattened' && formFields.length > 0) {
+    await stampWidgets(pdfDoc); // what each box shows stays on the page
     for (const page of pages) {
       try {
         const annotsRef = page.node.get(PDFName.of('Annots'));
@@ -485,7 +493,8 @@ export async function exportPdfBytes(
     const visualHeight = isSideways ? width : height;
 
     const pageAnns = annotations.filter((a) => a.pageNumber === pageNumber);
-    const pageFields = formFields.filter((f) => f.pageNumber === pageNumber);
+    // A field with no box that could be written is drawn with the page, as before.
+    const pageFields = formFields.filter((f) => f.pageNumber === pageNumber && !answers?.written.has(f.id));
 
     const overlayPngBytes = await drawOverlay(
       visualWidth,
@@ -563,7 +572,15 @@ export async function exportPdfBytes(
       context.lookup(ref, PDFStream).dict.set(PDFName.of(NAMAT_OVERLAY_KEY), PDFBool.True);
     }
     const { attachEditableMetadataToPdf } = await loadEditablePdf();
-    await attachEditableMetadataToPdf(pdfDoc, annotations, formFields, watermark, pageNumbers, metadata);
+    await attachEditableMetadataToPdf(
+      pdfDoc,
+      annotations,
+      answers?.fields ?? formFields,
+      watermark,
+      pageNumbers,
+      metadata,
+      answers?.written
+    );
     return await saveWithoutLeftovers(pdfDoc, { useObjectStreams: false });
   }
 

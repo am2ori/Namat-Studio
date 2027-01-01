@@ -12,6 +12,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A filled form keeps its answers in its fields. Before, they were only a picture on the page and the app's own data:
+  programs that read forms got nothing, and a box with a background looked empty in other viewers. Arabic reads back
+  letter for letter, the frames and backgrounds of the boxes stay in final, printed and shared copies, and an answer
+  changed in another program is shown when the file comes back. Numbers in one-letter boxes of a right-to-left value
+  are no longer reversed. A file signed with a certificate says that saving a change breaks the signature.
 - Typed text is no longer cut off. A text box or note grows to hold what is typed, and moves up at the lower edge of the
   page; in a form field the letters get smaller until the text fits. The screen and the saved, printed or shared file
   break the lines at the same words at every zoom. When a text is longer than a page, or than its field even in small

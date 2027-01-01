@@ -683,6 +683,18 @@ export function useDocumentSession() {
         );
       }
 
+      // Said before anything is changed: a saved copy of a signed file no longer carries a signature that holds.
+      const info = (await openedDoc.getMetadata().catch(() => null))?.info as
+        { IsSignaturesPresent?: boolean } | undefined;
+      if (info?.IsSignaturesPresent) {
+        showToast(
+          lang === 'ar'
+            ? 'هذا الملف موقّع بشهادة رقمية. حفظ أي تعديل عليه يبطل التوقيع'
+            : 'This file is signed with a certificate. Saving any change to it breaks the signature',
+          'problem'
+        );
+      }
+
       // The entry in "Recent files" is written in the background: the document is already on the screen.
       void (async () => {
         // The entry keeps its own copy unless the file itself can be opened again.

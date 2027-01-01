@@ -16,7 +16,18 @@ import {
 
 export const NAMAT_EDITS_SCHEMA_VERSION = 1 as const;
 export const NAMAT_ANNOT_PREFIX = 'namat-annot-';
+/** A value of a form field as it is compared with what the file holds: as the app reads it. */
+export function comparableAnswer(value: string | boolean | undefined): string | boolean {
+  return typeof value === 'boolean'
+    ? value
+    : String(value ?? '')
+        .normalize('NFKC')
+        .replace(/\r\n?/g, '\n');
+}
+
 export interface SavedFormFieldValue {
+  /** What was written into the field itself; left out by versions that wrote nothing there. */
+  written?: string | boolean;
   id: string;
   fieldName: string;
   pageNumber: number;
@@ -132,7 +143,9 @@ export function buildEditsEnvelope(
   formFields: PdfFormField[],
   watermark: WatermarkSettings,
   pageNumbers: PageNumberSettings,
-  metadata: PdfDocumentMetadata
+  metadata: PdfDocumentMetadata,
+  /** Ids of the form fields whose value is also in the field itself. */
+  inFields?: ReadonlySet<string>
 ): NamatEditsEnvelope {
   return {
     schemaVersion: NAMAT_EDITS_SCHEMA_VERSION,
@@ -144,6 +157,7 @@ export function buildEditsEnvelope(
       fieldName: f.fieldName,
       pageNumber: f.pageNumber,
       value: f.value,
+      ...(inFields?.has(f.id) ? { written: comparableAnswer(f.value) } : {}),
     })),
     watermark,
     pageNumbers,
@@ -189,6 +203,18 @@ export function parseEditsEnvelope(raw: string): NamatEditsEnvelope | null {
  * of the fields with that name on the page it is (the buttons of one choice share a name). Its id does not tell: it is
  * the number of an object in the file, and another field can have it once the pages were changed.
  */
+/**
+ * Whether the value in the field was put there by someone else since this app saved the file. Where the file records
+ * what was written into the field, anything else there is newer. Files of older versions have nothing written into
+ * their fields: a text there that is not the form's own default was typed elsewhere. Their tick boxes and lists are
+ * often set by the form's maker, so there what was saved counts.
+ */
+function fileGoesFirst(field: PdfFormField, saved: SavedFormFieldValue): boolean {
+  const inFile = comparableAnswer(field.value);
+  if (saved.written !== undefined) return inFile !== comparableAnswer(saved.written);
+  return field.fieldType === 'text' && inFile !== '' && inFile !== comparableAnswer(field.defaultValue);
+}
+
 export function mergeRestoredFormFields(
   extracted: PdfFormField[],
   saved: SavedFormFieldValue[]
@@ -204,11 +230,12 @@ export function mergeRestoredFormFields(
     };
   };
   const placeOfSaved = placeInDocument();
-  const answers = new Map(saved.map((s) => [placeOfSaved(s), s.value]));
+  const answers = new Map(saved.map((s) => [placeOfSaved(s), s]));
   const placeOf = placeInDocument();
   return extracted.map((field) => {
-    const value = answers.get(placeOf(field));
-    return value !== undefined ? { ...field, value } : field;
+    const answer = answers.get(placeOf(field));
+    if (!answer || fileGoesFirst(field, answer)) return field;
+    return { ...field, value: answer.value };
   });
 }
 
@@ -224,7 +251,8 @@ export async function attachEditableMetadataToPdf(
   formFields: PdfFormField[],
   watermark: WatermarkSettings,
   pageNumbers: PageNumberSettings,
-  metadata: PdfDocumentMetadata
+  metadata: PdfDocumentMetadata,
+  inFields?: ReadonlySet<string>
 ): Promise<void> {
   const { PDFArray, PDFDict, PDFHexString, PDFName, PDFNumber, PDFString } = await import('pdf-lib');
 
@@ -307,7 +335,7 @@ export async function attachEditableMetadataToPdf(
     page.node.set(PDFName.of('Annots'), pdfDoc.context.obj(annotsList));
   }
 
-  const envelope = buildEditsEnvelope(annotations, formFields, watermark, pageNumbers, metadata);
+  const envelope = buildEditsEnvelope(annotations, formFields, watermark, pageNumbers, metadata, inFields);
   const jsonBytes = new TextEncoder().encode(JSON.stringify(envelope));
   await pdfDoc.attach(jsonBytes, NAMAT_EDITS_FILENAME, {
     mimeType: 'application/json',
