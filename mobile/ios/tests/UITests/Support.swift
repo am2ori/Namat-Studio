@@ -116,10 +116,29 @@ class NamatTestCase: XCTestCase {
 
     func resetOwnerFiles() {
         owner.launchArguments = ["-reset"]
-        owner.launch()
+        launchOwner()
         XCTAssertTrue(ownerLine("fixture.pdf").waitForExistence(timeout: 120))
         owner.terminate()
         owner.launchArguments = []
+    }
+
+    /// The helper app gets a second try where the simulator did not start it in time, and that is said in the log. Only
+    /// the helper and only this fault: the app under test is never started twice.
+    private func launchOwner() {
+        var timedOut = false
+        let options = XCTExpectedFailure.Options()
+        options.isStrict = false
+        options.issueMatcher = { issue in
+            let matches = issue.compactDescription.contains("Timed out while launching")
+            if matches { timedOut = true }
+            return matches
+        }
+        XCTExpectFailure("The helper app was not started in time", options: options) { owner.launch() }
+        if timedOut {
+            print("NAMAT-RESULT the helper app was not started in time: it is started a second time")
+            owner.terminate()
+            owner.launch()
+        }
     }
 
     private func ownerLine(_ name: String) -> XCUIElement {
