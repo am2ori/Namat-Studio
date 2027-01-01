@@ -261,7 +261,8 @@ jobs:
   # "[pictures]" in the message of the pushed commit: the pictures of the store page, and no other tests.
   pictures:
     name: Store pictures
-    needs: build
+    # After the iPad's tests where both are asked for, so that fewer Macs are wanted at once.
+    needs: [build, ios27]
     if: ${{ !cancelled() && contains(github.event.head_commit.message, '[pictures]') }}
     runs-on: xcode-27
     timeout-minutes: 100

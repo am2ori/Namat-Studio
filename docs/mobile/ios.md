@@ -138,5 +138,9 @@ Apple Pencil (needs the interface's drawing screen):
   run 53097774968, `ShareProbeTests`; each file with a name of its own, first on a fresh installation). That settles
   neither where it comes from nor that it is gone. The test shares a second time only when the notes show that nothing
   was handed over, and the run says how often (`NAMAT-MISS`, a warning on the run's page).
+- **The app cannot tell such a start from any other.** On the iPad (run 53111862874) the launch that brought nothing was
+  noted like a tap on the icon: no launch options, a scene with 0 addresses and no activity, and nothing asked
+  afterwards. A share that arrives connects the scene with 1 address. So no sentence is shown to the person, who finds
+  the app on its start screen. The system's own log of that moment was not kept by the run.
 - Once, on the iPad simulator, the app could not be ended after a save (run 53076991485). It did not happen again.
 - "Open in" from the Files app, signing with a real team, a real device, iCloud, a Pencil: not tried.
