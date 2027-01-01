@@ -55,7 +55,11 @@ function pagesWithMark(file: string) {
     const head = /^P6\s+\d+\s+\d+\s+255\s/.exec(ppm.subarray(0, 32).toString('latin1'))!;
     for (let i = head[0].length; i < ppm.length; i += 3) {
       if (ppm[i + 1] > ppm[i] + 50 && ppm[i + 1] > ppm[i + 2] + 20) {
-        found.push(execFileSync('pdftotext', [...only, file, '-'], { encoding: 'utf8' }).trim());
+        found.push(
+          execFileSync('pdftotext', [...only, file, '-'], { encoding: 'utf8' })
+            .trim()
+            .split('\n')[0]
+        );
         break;
       }
     }
@@ -89,3 +93,35 @@ test('two files saved here and merged by another program: every mark stays', asy
   expect(pagesWithMark(`${first}.merged`)).toHaveLength(2);
   expect(pagesWithMark(await again(browser, `${first}.merged`))).toHaveLength(2);
 });
+
+// form-of-2.2.6.pdf: made by the build of 2.2.6, two text fields answered ("shared-A", "own-A") and a signature. That
+// version drew the answers on the page, under the empty boxes, and kept them in the attached data: other programs never
+// showed them, so the app is where they are read.
+for (const [what, args] of [
+  ['put a page in front', (file: string, blank: string) => ['--empty', '--pages', blank, file]],
+  [
+    'added a file saved here behind it',
+    (file: string, _: string, ours: string) => [file, '--pages', file, ours],
+  ],
+] as const) {
+  test(`another program ${what}: the answers of a 2.2.6 form stay`, async ({ page, browser }) => {
+    const other = await ours(page);
+    const doc = await PDFDocument.create();
+    doc.addPage([595, 842]);
+    const blank = onDisk(Buffer.from(await doc.save()), 'blank.pdf');
+    const changed = `${other}.changed`;
+    execFileSync('qpdf', [...args('tests/mobile/try/form-of-2.2.6.pdf', blank, other), '--', changed]);
+    const again = await browser.newPage({
+      baseURL: 'http://127.0.0.1:4183',
+      viewport: { width: 800, height: 1400 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    await start(again, 'en', 1, { waiting: [{ name: 'doc.pdf', bytes: readFileSync(changed) }] });
+    await drawn(again);
+    const boxes = again.locator('[data-testid="reading-area"] input[type=text]');
+    await expect(boxes.first()).toHaveValue('shared-A');
+    await expect(boxes.nth(1)).toHaveValue('own-A');
+    await again.close();
+  });
+}
