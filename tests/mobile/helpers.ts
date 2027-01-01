@@ -39,9 +39,15 @@ const phones = new WeakMap<Page, Phone>();
 export const phoneOf = (page: Page): Phone => phones.get(page)!;
 
 /** Opens the app as it runs on a phone: with the native part, which is stood in for. */
-export async function start(page: Page, lang: Lang, fontScale = 1, begin: { waiting?: File[] } = {}) {
+export async function start(
+  page: Page,
+  lang: Lang,
+  fontScale = 1,
+  begin: { waiting?: File[]; holds?: Record<string, Promise<void>> } = {}
+) {
   const phone = await installNative(page);
   phone.waiting = begin.waiting ?? [];
+  Object.assign(phone.holds, begin.holds);
   phones.set(page, phone);
   await page.addInitScript(
     ([l, scale]) => {

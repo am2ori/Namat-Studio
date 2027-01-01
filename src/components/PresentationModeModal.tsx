@@ -1,3 +1,13 @@
+import { useFontsReady } from '../hooks/useFontsReady';
+import {
+  FIELD_LINE_HEIGHT,
+  fitFieldText,
+  layoutTextBox,
+  measureOnCanvas,
+  NOTE_HEADER,
+  shownFieldText,
+} from '../services/markLayout';
+import { MarkLines } from './MarkLines';
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import {
@@ -106,6 +116,12 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
     height: 680,
   });
   const [slideScale, setSlideScale] = useState<number>(1.2);
+  /** The page's size in points: typed text is laid out in it, as in the file. */
+  const [pagePoints, setPagePoints] = useState<{ width: number; height: number }>({
+    width: 595,
+    height: 842,
+  });
+  const fontsReady = useFontsReady();
   const [zoomOffset, setZoomOffset] = useState<number>(0);
 
   // Presenter Tools
@@ -208,6 +224,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
       const scaleH = availH / Math.max(1, vp.height);
       const bestBaseScale = Math.min(scaleW, scaleH);
       const finalScale = Math.max(0.4, Math.min(3.2, bestBaseScale + zoomOffset));
+      setPagePoints({ width: vp.width, height: vp.height });
       setSlideScale(finalScale);
     } catch {
       // ignore
@@ -451,8 +468,15 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                 </div>
               );
             }
-            const val = String(field.value ?? '').trim();
-            if (!val) return null;
+            const val = shownFieldText(field);
+            if (!val.trim() || !fontsReady) return null;
+            const fit = fitFieldText(
+              field,
+              val,
+              field.width * pagePoints.width,
+              field.height * pagePoints.height,
+              measureOnCanvas
+            );
             return (
               <div
                 key={field.id}
@@ -462,9 +486,15 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                   top: `${field.y * 100}%`,
                   width: `${field.width * 100}%`,
                   height: `${field.height * 100}%`,
-                  fontSize: `${Math.max(10, (field.fontSize || 12) * slideScale)}px`,
+                  fontSize: `${fit.fontSize * slideScale}px`,
+                  lineHeight: FIELD_LINE_HEIGHT,
+                  paddingInline: `${4 * slideScale}px`,
                 }}
-                className="pointer-events-none absolute px-1 flex items-center text-slate-900 font-bold overflow-hidden"
+                className={`pointer-events-none absolute flex text-slate-900 font-bold overflow-hidden ${
+                  field.multiline
+                    ? 'items-start whitespace-pre-wrap break-words'
+                    : 'items-center whitespace-pre'
+                }`}
               >
                 {val}
               </div>
@@ -568,92 +598,88 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
           </svg>
 
           {/* Saved Annotations on Slide */}
-          {slideAnns.map((ann) => (
-            <div
-              key={ann.id}
-              data-testid={`slide-ann-${ann.type}`}
-              style={{
-                left: `${ann.x * 100}%`,
-                top: `${ann.y * 100}%`,
-                width: `${ann.width * 100}%`,
-                height: `${ann.height * 100}%`,
-              }}
-              className="pointer-events-none absolute"
-            >
-              {ann.type === 'whiteout' && (
-                <div
-                  className="w-full h-full"
-                  style={{ backgroundColor: ann.backgroundColor || '#ffffff' }}
-                />
-              )}
-              {ann.type === 'highlight' && !ann.markStyle && (!ann.points || ann.points.length <= 1) && (
-                <div
-                  className="w-full h-full mix-blend-multiply rounded-sm"
-                  style={{ backgroundColor: ann.color || '#facc15', opacity: ann.opacity ?? 0.38 }}
-                />
-              )}
-              {ann.type === 'highlight' && ann.markStyle && (
-                <div
-                  className="absolute inset-x-0"
-                  style={{
-                    top: ann.markStyle === 'strikeout' ? '50%' : undefined,
-                    bottom: ann.markStyle === 'underline' ? 0 : undefined,
-                    height: Math.max(1.5, 1.4 * slideScale),
-                    backgroundColor: ann.color || '#dc2626',
-                  }}
-                />
-              )}
-              {ann.type === 'rect' && (
-                <div
-                  className="w-full h-full rounded-sm"
-                  style={{
-                    border: `${Math.max(2, (ann.strokeWidth || 3) * slideScale)}px solid ${ann.color}`,
-                    backgroundColor: ann.backgroundColor || 'transparent',
-                  }}
-                />
-              )}
-              {ann.type === 'circle' && (
-                <div
-                  className="w-full h-full rounded-full"
-                  style={{
-                    border: `${Math.max(2, (ann.strokeWidth || 3) * slideScale)}px solid ${ann.color}`,
-                    backgroundColor: ann.backgroundColor || 'transparent',
-                  }}
-                />
-              )}
-              {ann.type === 'text' && (
-                <div
-                  dir="auto"
-                  style={{
-                    color: ann.color || '#0f172a',
-                    fontSize: `${Math.max(10, (ann.fontSize || 16) * slideScale)}px`,
-                  }}
-                  className="w-full h-full p-1 font-bold whitespace-pre-wrap"
-                >
-                  {ann.text}
-                </div>
-              )}
-              {ann.type === 'note' && (
-                <div className="w-full h-full bg-yellow-200 border-2 border-yellow-400 rounded-xl shadow-md flex flex-col overflow-hidden">
-                  <div className="bg-yellow-300 px-2 py-0.5 flex items-center gap-1 text-yellow-900 text-[10px] font-extrabold">
-                    <MessageSquare className="w-3 h-3" />
-                    <span>{ann.noteTitle || (lang === 'ar' ? 'ملاحظة' : 'Note')}</span>
-                  </div>
+          {slideAnns.map((ann) => {
+            const box =
+              (ann.type === 'text' || ann.type === 'note') && fontsReady
+                ? layoutTextBox(ann, pagePoints.width, pagePoints.height, measureOnCanvas)
+                : null;
+            return (
+              <div
+                key={ann.id}
+                data-testid={`slide-ann-${ann.type}`}
+                style={{
+                  left: `${ann.x * 100}%`,
+                  top: `${(box ? box.y / pagePoints.height : ann.y) * 100}%`,
+                  width: `${ann.width * 100}%`,
+                  height: `${(box ? box.height / pagePoints.height : ann.height) * 100}%`,
+                }}
+                className="pointer-events-none absolute"
+              >
+                {ann.type === 'whiteout' && (
                   <div
-                    dir="auto"
-                    className="flex-1 p-1.5 text-slate-900 font-bold whitespace-pre-wrap overflow-hidden"
-                    style={{ fontSize: `${Math.max(9, (ann.fontSize || 13) * slideScale)}px` }}
-                  >
-                    {ann.text}
-                  </div>
-                </div>
-              )}
-              {(ann.type === 'signature' || ann.type === 'stamp' || ann.type === 'image') &&
-                ann.imageDataUrl && (
-                  <img src={ann.imageDataUrl} alt="" className="w-full h-full object-contain" />
+                    className="w-full h-full"
+                    style={{ backgroundColor: ann.backgroundColor || '#ffffff' }}
+                  />
                 )}
-            </div>
-          ))}
+                {ann.type === 'highlight' && !ann.markStyle && (!ann.points || ann.points.length <= 1) && (
+                  <div
+                    className="w-full h-full mix-blend-multiply rounded-sm"
+                    style={{ backgroundColor: ann.color || '#facc15', opacity: ann.opacity ?? 0.38 }}
+                  />
+                )}
+                {ann.type === 'highlight' && ann.markStyle && (
+                  <div
+                    className="absolute inset-x-0"
+                    style={{
+                      top: ann.markStyle === 'strikeout' ? '50%' : undefined,
+                      bottom: ann.markStyle === 'underline' ? 0 : undefined,
+                      height: Math.max(1.5, 1.4 * slideScale),
+                      backgroundColor: ann.color || '#dc2626',
+                    }}
+                  />
+                )}
+                {ann.type === 'rect' && (
+                  <div
+                    className="w-full h-full rounded-sm"
+                    style={{
+                      border: `${Math.max(2, (ann.strokeWidth || 3) * slideScale)}px solid ${ann.color}`,
+                      backgroundColor: ann.backgroundColor || 'transparent',
+                    }}
+                  />
+                )}
+                {ann.type === 'circle' && (
+                  <div
+                    className="w-full h-full rounded-full"
+                    style={{
+                      border: `${Math.max(2, (ann.strokeWidth || 3) * slideScale)}px solid ${ann.color}`,
+                      backgroundColor: ann.backgroundColor || 'transparent',
+                    }}
+                  />
+                )}
+                {box && ann.type === 'text' && (
+                  <div className="w-full h-full overflow-hidden">
+                    <MarkLines box={box} scale={slideScale} color={ann.color || '#0f172a'} />
+                  </div>
+                )}
+                {box && ann.type === 'note' && (
+                  <div className="w-full h-full bg-yellow-200 outline outline-2 -outline-offset-2 outline-yellow-400 rounded-xl shadow-md flex flex-col overflow-hidden">
+                    <div
+                      className="bg-yellow-300 shrink-0 overflow-hidden px-2 flex items-center gap-1 text-yellow-900 font-extrabold"
+                      style={{ height: `${NOTE_HEADER * slideScale}px`, fontSize: `${11 * slideScale}px` }}
+                    >
+                      <MessageSquare className="w-3 h-3" />
+                      <span>{ann.noteTitle || (lang === 'ar' ? 'ملاحظة' : 'Note')}</span>
+                    </div>
+                    <MarkLines box={box} scale={slideScale} color="#1e293b" />
+                  </div>
+                )}
+                {(ann.type === 'signature' || ann.type === 'stamp' || ann.type === 'image') &&
+                  ann.imageDataUrl && (
+                    <img src={ann.imageDataUrl} alt="" className="w-full h-full object-contain" />
+                  )}
+              </div>
+            );
+          })}
 
           {/* Live Presentation Pen Strokes */}
           <svg
@@ -721,6 +747,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             return (
               <button
                 key={pNum}
+                aria-current={active ? 'page' : undefined}
                 type="button"
                 onClick={() => {
                   onChangePage(pNum);

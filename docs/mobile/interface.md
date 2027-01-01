@@ -51,6 +51,10 @@ npm run check:mobile-page   # after build:mobile: no file input and none of the 
 - PDF.js has a file input in a tool the app does not use; `vite.mobile.config.ts` makes it a hidden field and fails the
   build if PDF.js changes there.
 - A sheet ignores a click whose press did not begin on it: the tap that opens it would otherwise press something in it.
+- While a document is on its way (`services/opening.ts`) the start shows a card with its name and the reader says
+  "Opening…" under the title: from `documentComing`, a pending `takeWaiting` or `reopen`, and the page's own opening.
+  Only after 300 ms (1000 while there is no name, as at every start), read out once, without a percentage. A save
+  that is running is said before it.
 - Saving says where the file went from the `SaveResult` of the platform (`overwrite`, `picker` with its name,
   `download`). The Android and iPhone adapters should return the same.
 - Appearance follows the system until chosen, and is kept in `localStorage` (`namat_mobile_theme`).
@@ -84,6 +88,10 @@ again (medians, same files): saving 626 → 497, 922 → 771 and 1639 → 1259 M
 does one whose worker says nothing for 10 seconds (`READY_WITHIN_MS`). All these figures are desktop Chromium with the
 stand-in: they say nothing about Android's answers to a `Range` request, whether a module worker starts in the system web
 views, or WebKit.
+
+"Smaller file" on the 50 MB scan (to 20 MB, medians of three runs), with its pictures shrunk in the page (`e87b652`)
+and in the worker: peak 459 → 484 MB, 4.4 s both times. The worker does not lower the peak of this job at this size;
+what it does is keep the job out of the page. Larger files were not measured.
 
 Saving takes a little longer (300 MB: 18.8 → 19.9 s), because the file is read for it. On a phone each part goes through
 the app, so the time to open has to be measured there. These figures did not show the fault with

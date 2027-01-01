@@ -5,19 +5,19 @@ machine: `.github/workflows/mobile-ios.yml`.
 
 ## Decided, and why
 
-| Decision | Why |
-| --- | --- |
-| The app starts with UIKit (`AppDelegate`, `SceneDelegate`), not with Capacitor's SwiftUI template | With the new SDK that template links SwiftUICore, which iOS 17 does not have ([Capacitor 8844](https://github.com/ionic-team/capacitor/issues/8844), open). The machine fails when SwiftUICore is linked. Scene life cycle stays; the launch screen is `UILaunchScreen` in `Info.plist` |
-| Documents are served on the page's own origin, `capacitor://localhost/_namat_doc/…` | The content security policy stays as it is |
-| `NamatViewController` gives Capacitor's file handler a subclass of itself (`object_setClass`) | Capacitor's handler reads a whole file into memory on the main thread; documents are streamed in 1 MB pieces instead |
-| The app is 17.4, the Swift packages say 17 | Capacitor's generated `CapApp-SPM` can only name a whole iOS version |
-| Every copy is let go of by itself (`release({url})`), an arrived one only after `received({url})` | A page that ends between the two does not lose the document |
-| A picture is written anew, only its pixels, turned upright | The page needs no place, camera or date (the picker says "Location Included") |
-| An arrived document stays until `release` and is given again to a new page | The system may end the page while it reads |
-| `Library/WebKit` is left out of the backup, as are the app's own folders | The page keeps signatures in the web view's storage until it moves them to `keep` |
-| `CFBundleVersion` = MAJOR·1000000 + MINOR·1000 + PATCH, plus `.N` from `NAMAT_BUILD` | Grows with every version of `package.json` (`scripts/version.mjs`, tested) |
-| One required-reason API, declared: the free space (E174.1), asked before anything is written (200 MB stay free) | `scripts/check-privacy.mjs` fails on an undeclared and on an unused kind, in the app's and Capacitor's sources |
-| No `UIFileSharingEnabled`, no usage text, no `ITSAppUsesNonExemptEncryption` | Nothing needs the first two. The last one stays out (`docs/mobile-plan.md`): the owner answers Apple's questions at each upload |
+| Decision                                                                                                        | Why                                                                                                                                                                                                                                                                                     |
+| --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The app starts with UIKit (`AppDelegate`, `SceneDelegate`), not with Capacitor's SwiftUI template               | With the new SDK that template links SwiftUICore, which iOS 17 does not have ([Capacitor 8844](https://github.com/ionic-team/capacitor/issues/8844), open). The machine fails when SwiftUICore is linked. Scene life cycle stays; the launch screen is `UILaunchScreen` in `Info.plist` |
+| Documents are served on the page's own origin, `capacitor://localhost/_namat_doc/…`                             | The content security policy stays as it is                                                                                                                                                                                                                                              |
+| `NamatViewController` gives Capacitor's file handler a subclass of itself (`object_setClass`)                   | Capacitor's handler reads a whole file into memory on the main thread; documents are streamed in 1 MB pieces instead                                                                                                                                                                    |
+| The app is 17.4, the Swift packages say 17                                                                      | Capacitor's generated `CapApp-SPM` can only name a whole iOS version                                                                                                                                                                                                                    |
+| Every copy is let go of by itself (`release({url})`), an arrived one only after `received({url})`               | A page that ends between the two does not lose the document                                                                                                                                                                                                                             |
+| A picture is written anew, only its pixels, turned upright                                                      | The page needs no place, camera or date (the picker says "Location Included")                                                                                                                                                                                                           |
+| An arrived document stays until `release` and is given again to a new page                                      | The system may end the page while it reads                                                                                                                                                                                                                                              |
+| `Library/WebKit` is left out of the backup, as are the app's own folders                                        | The page keeps signatures in the web view's storage until it moves them to `keep`                                                                                                                                                                                                       |
+| `CFBundleVersion` = MAJOR·1000000 + MINOR·1000 + PATCH, plus `.N` from `NAMAT_BUILD`                            | Grows with every version of `package.json` (`scripts/version.mjs`, tested)                                                                                                                                                                                                              |
+| One required-reason API, declared: the free space (E174.1), asked before anything is written (200 MB stay free) | `scripts/check-privacy.mjs` fails on an undeclared and on an unused kind, in the app's and Capacitor's sources                                                                                                                                                                          |
+| No `UIFileSharingEnabled`, no usage text, no `ITSAppUsesNonExemptEncryption`                                    | Nothing needs the first two. The last one stays out (`docs/mobile-plan.md`): the owner answers Apple's questions at each upload                                                                                                                                                         |
 
 ## When Capacitor is updated
 
@@ -60,30 +60,46 @@ Mac); the one test of another app's folder runs on iOS 17 only.
 
 ## Answers to the questions of the plan
 
-| Question | Answer | Proof |
-| --- | --- | --- |
-| Start on iOS 17 | Starts, with the UIKit start (iOS 17.5 simulator) | run 52972567546, job "iPhone SE" |
-| Open in place from "On My …", save into the same file, after the app was ended reopen and save again | Works, through the system's picker, on iOS 27.2 (iPhone and iPad, test page) and 17.5 | run 53010769422; run 52972567546 |
-| The same from another app's folder | Works on iOS 17.5. Not tried on iOS 27: see above | run 52972567546 |
-| The same on the app's own interface (open, turn, save, reopen from recent) | Passed once on iPhone (iOS 27), tap lost on iPad | run 53010769422, `RealPageTests` |
-| "Share to" from another app, cold and warm, saved into it | Works; 10 cold starts of 10 delivered on each of iPhone and iPad | run 53010769422, `testSentFromAnotherAppTenColdStarts` |
-| Largest file | 300 MB opens and saves byte for byte on iOS 17.5 (3.6 s to open). Beyond: not tried; a simulator has the Mac's memory | run 52984861703 |
-| App ended in the middle of a save | The old document stays | run 52972567546, `testTheAppEndedInTheMiddleOfASaveLeavesTheOldDocument` |
-| Web view process killed | The page comes back | run 52984861703, `testThePageComesBackWhenItsProcessIsKilled` |
-| Keyboard at the bottom of a page | The field stays above the keyboard | same run, `testAFieldAtTheBottomStaysAboveTheKeyboard` |
-| Printing | The system's print dialog opens and can be cancelled (test page). Nothing was printed | run 52972567546, `testShareAndPrintDialogsAndSaveAs` |
-| Content security policy | No change needed; reading a document works | run 52966748191 |
-| Pencil and palm | A finger arrives as `pointerType=touch`, `pressure=0` (simulator). A simulator has no Pencil and no palm | run 52984861703, `testPointerEventsOfAFinger` |
+<<<<<<< HEAD
+
+| Question                                                                                             | Answer                                                                                                                                                  | Proof                                                                    |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Start on iOS 17                                                                                      | Starts, with the UIKit start (iOS 17.5 simulator)                                                                                                       | run 52972567546, job "iPhone SE"                                         |
+| Open in place from "On My …", save into the same file, after the app was ended reopen and save again | Works, through the system's picker, on iOS 27.2 (iPhone and iPad, test page) and 17.5                                                                   | run 53010769422; run 52972567546                                         |
+| The same from another app's folder                                                                   | Works on iOS 17.5. Not tried on iOS 27: see above                                                                                                       | run 52972567546                                                          |
+| The same on the app's own interface (open, turn, save, reopen from recent)                           | Passed once on iPhone (iOS 27), tap lost on iPad                                                                                                        | run 53010769422, `RealPageTests`                                         |
+| "Share to" from another app, cold and warm, saved into it                                            | Works; 10 cold starts of 10 delivered on each of iPhone and iPad                                                                                        | run 53010769422, `testSentFromAnotherAppTenColdStarts`                   |
+| Largest file                                                                                         | 300 MB opens and saves byte for byte on iOS 17.5 (3.6 s to open). Beyond: not tried; a simulator has the Mac's memory                                   | run 52984861703                                                          |
+| App ended in the middle of a save                                                                    | The old document stays                                                                                                                                  | run 52972567546, `testTheAppEndedInTheMiddleOfASaveLeavesTheOldDocument` |
+| Web view process killed                                                                              | The page comes back                                                                                                                                     | run 52984861703, `testThePageComesBackWhenItsProcessIsKilled`            |
+| Keyboard at the bottom of a page                                                                     | The field stays above the keyboard                                                                                                                      | same run, `testAFieldAtTheBottomStaysAboveTheKeyboard`                   |
+| Printing                                                                                             | The system's print dialog opens and can be cancelled (test page). Nothing was printed                                                                   | run 52972567546, `testShareAndPrintDialogsAndSaveAs`                     |
+| Content security policy                                                                              | No change needed; reading a document works                                                                                                              | run 52966748191                                                          |
+| Pencil and palm                                                                                      | A finger arrives as `pointerType=touch`, `pressure=0` (simulator). A simulator has no Pencil and no palm                                                | run 52984861703, `testPointerEventsOfAFinger`                            |
+| =======                                                                                              |
+| Question                                                                                             | Answer                                                                                                                                                  | Proof                                                                    |
+| ------------------------------------------------------------                                         | ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------     |
+| Start on iOS 17                                                                                      | Starts, with the UIKit start (iOS 17.5 simulator)                                                                                                       | run 52972567546, job "iPhone SE"                                         |
+| Opening in place from another app, saving into the same file                                         | Works for "share to" on iPad, iOS 27.2                                                                                                                  | run 52966748191, `testSentFromAnotherAppAtAColdStartAndWhileRunning`     |
+| The same through the picker, and again after a restart                                               | Works on iOS 17.5. **Opening through the picker on iOS 27: not proven**: a tap on another app's folder in the picker does not open it (iPhone and iPad) | run 52972567546                                                          |
+| Largest file                                                                                         | open                                                                                                                                                    |                                                                          |
+| Web view process killed                                                                              | The page comes back                                                                                                                                     | run 52966748191, `testThePageComesBackWhenItsProcessIsKilled`            |
+| Keyboard at the bottom of a page                                                                     | The field stays above the keyboard (iPad)                                                                                                               | same run, `testAFieldAtTheBottomStaysAboveTheKeyboard`                   |
+| Printing                                                                                             | open                                                                                                                                                    |                                                                          |
+| Content security policy                                                                              | No change needed; reading a document works                                                                                                              | same run, the share test reads the document through `fetch`              |
+| Pencil and palm                                                                                      | A finger arrives as `pointerType=touch`, `pressure=0`, width 65 (iPad simulator). A simulator has no Pencil and no palm                                 | same run, `testPointerEventsOfAFinger`                                   |
+
+> > > > > > > origin/claude/busy-bell-kwfqwb
 
 ## Memory with a 300 MB file, before reading in parts
 
 Simulator, resident memory, sampled by the machine. iOS 17.5 (iPhone SE), run 52984861703 (644fd40), test page, which
 draws no PDF. This is the state **before** the page reads large files in parts (memory parts A, B and E), to compare with.
 
-| Process | Opening | From "save" on |
-| --- | --- | --- |
-| App | 289 MB | 151 MB, 291 MB after the save |
-| Web content (page) | 261 MB | 838 MB (857 MB after) |
+| Process            | Opening | From "save" on                |
+| ------------------ | ------- | ----------------------------- |
+| App                | 289 MB  | 151 MB, 291 MB after the save |
+| Web content (page) | 261 MB  | 838 MB (857 MB after)         |
 
 ## For a person with a real device
 

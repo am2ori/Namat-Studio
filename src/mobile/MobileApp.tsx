@@ -21,6 +21,7 @@ import { FilesScreen } from './FilesScreen';
 import { ReaderScreen } from './ReaderScreen';
 import { SheetsHost } from './SheetsHost';
 import { ConfirmHost, PasswordDialog, PrintDialog, Toast } from './Dialogs';
+import { OpeningAnnouncement } from './OpeningAnnouncement';
 import { useStrings } from './strings';
 
 const PagesScreen = lazy(() => import('./PagesScreen'));
@@ -105,8 +106,10 @@ export function MobileApp() {
       hasSelectedAnnotation: !!session.selectedAnnotationId,
     },
     paused: presenting,
-    zoomByWheel: (delta) => {
-      if (reading) session.zoomBy(delta);
+    zoomByWheel: (delta, about) => {
+      if (!reading) return;
+      session.zoomAbout.current = about;
+      session.zoomBy(delta);
     },
     run: runShortcut,
   });
@@ -241,6 +244,7 @@ export function MobileApp() {
       <p role="status" data-testid="saving-announcement" className="sr-only">
         {busy ?? ''}
       </p>
+      <OpeningAnnouncement />
 
       <SheetsHost
         session={session}
