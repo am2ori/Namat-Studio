@@ -22,19 +22,19 @@ alone), 12 (pages for the phone apps alone, `site/app/`), 13 (the backup is said
 | #   | What is left                                                                                                                                                                                                       | Rule                                                                  | What closes it                                                                                            |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | 1   | **The privacy policy and support pages are still not there.** Every address under `https://namat.umarali.cc/` that is not there answers "200" with the home page (tried again). A check of the status code passes. | Apple 5.1.1(i), 1.5, 2.1, 2.3.10; Google User Data, Developer contact | Publish the `site/` of this branch, with `SUPPORT_EMAIL` and `PUBLISHER` set first (`../hosting-site.md`) |
-| 2   | No pictures for the store page yet                                                                                                                                                                                 | Apple 2.3.3; Google Store listing                                     | Phase 6                                                                                                   |
+| 2   | The pictures for the store page are drafts: Android's 28 and ten of fourteen each for iPhone and iPad have been looked at, the last ones are taken after the last change of the interface                          | Apple 2.3.3; Google Store listing                                     | The last run with pictures                                                                                |
 
 ### Still likely to be asked about
 
-| #   | What is left                                                                       | Rule                             | Suggestion                                              |
-| --- | ---------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------- |
-| 8   | "Share > Namat PDF" on iPhone is still not seen on a device                        | Apple 2.1, 2.3.1                 | Try on an iPhone and an iPad                            |
-| 11  | "About" shows the publisher, the year and the address once the build is given them | Apple 1.5; section 4 of the plan | The owner gives the two values (`android.md`, `ios.md`) |
+| #   | What is left                                                                                                 | Rule                             | Suggestion                                              |
+| --- | ------------------------------------------------------------------------------------------------------------ | -------------------------------- | ------------------------------------------------------- |
+| 8   | "Share > Namat PDF" works on the simulators of iPhone and iPad (`ios.md`), and is still not seen on a device | Apple 2.1, 2.3.1                 | Try on an iPhone and an iPad                            |
+| 11  | "About" shows the publisher, the year and the address once the build is given them                           | Apple 1.5; section 4 of the plan | The owner gives the two values (`android.md`, `ios.md`) |
 
 ### Unchanged, for the owner or for a device
 
-17 (encryption and France), 18 (EU trader), 19 (Google's closed test), 20 (memory, measured on emulators only), 21
-("Tried on" in the notes), 22 (icon variants). 23 (`BROWSABLE`) is closed: it stays, because a mail app that sends it
+17 (encryption and France), 18 (EU trader), 19 (Google's closed test), 20 (memory, measured on emulators only and within Google's limits, `android.md`), 21
+("Tried on" in the notes). 22 is closed: both systems have their icon variants. 23 (`BROWSABLE`) is closed: it stays, because a mail app that sends it
 would silently stop offering the app without it, and keeping it costs nothing (`android.md`, "Decided").
 
 ## The first look

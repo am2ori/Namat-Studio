@@ -77,7 +77,7 @@ only reached by pushing a row sideways. So this is a design of its own, on the s
 | Apple 5.1.1, Google [User data](https://support.google.com/googleplay/android-developer/answer/10144311): privacy policy in the store **and** in the app, also when nothing is collected | Missing; the text about the update server would be wrong on phones | Own page in both languages, linked in About. Gate opens the address |
 | Apple 1.5: a support page with a real way to write to us | Missing | Support page with an address |
 | Apple 2.1, Google pre-launch report and vitals: crashes, dead buttons, blank window | Unknown for large files | Phases 1 and 5; message on an old web view |
-| Google [memory limits](https://support.google.com/googleplay/android-developer/answer/19029379) from 2027-02-15 | The whole file is held several times | Phase 1 measures, phase 3 fixes, phase 5 repeats |
+| Google [memory limits](https://support.google.com/googleplay/android-developer/answer/19029379) from 2027-02-15 | The whole file is held several times | Phase 1 measures, phase 3 fixes, phase 5 repeats. Within the limits, see `mobile/android.md`, "Large files" |
 | Google [all-files access](https://support.google.com/googleplay/android-developer/answer/10467955): not allowed for choosing files | – | Only the system's own pickers. Gate: list of permissions is empty except those agreed here |
 | Apple 2.5.15: Files and iCloud when choosing | – | System document picker |
 | Apple 2.4.1, Android 16: tablets, any orientation, resizable | – | Phase 4 |
@@ -110,7 +110,7 @@ with packages that hold each fault on purpose.
 | --- | --- |
 | 2027-01-12 | Apple: new answers on age rating |
 | 2027-02-01 | Google: trader or not, for every account; 16 KB pages for every update |
-| 2027-02-15 | Google: memory limits |
+| 2027-02-15 | Google: memory limits; DEX code of more than 10 MB must be shrunk (ours: 0.9 MB) |
 | 2027, day not announced | Android: developers verified worldwide, also for files installed outside the store |
 | 2027-04 | Apple: iOS 27 SDK; pictures for iPhone Duo |
 | Every year | Apple membership; Google raises the target API in August |
