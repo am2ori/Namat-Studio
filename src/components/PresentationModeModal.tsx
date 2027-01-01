@@ -160,13 +160,17 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
     }
   }, [currentPage, onChangePage]);
 
-  // Fill the screen when opened (only if the user wasn't already in fullscreen).
-  useEffect(() => {
+  // Begun anew before the first slide is painted: done later, it would undo a key pressed at once.
+  useLayoutEffect(() => {
     if (!isOpen) return;
     setElapsedSeconds(0);
     setZoomOffset(0);
     setIsBlackScreen(false);
+  }, [isOpen]);
 
+  // Fill the screen when opened (only if the user wasn't already in fullscreen).
+  useEffect(() => {
+    if (!isOpen) return;
     const wasAlreadyFullscreen = isFullscreenNow();
     enteredFullscreenRef.current = !wasAlreadyFullscreen;
     if (!wasAlreadyFullscreen) {
@@ -684,8 +688,8 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                       className="bg-yellow-300 shrink-0 overflow-hidden px-2 flex items-center gap-1 text-yellow-900 font-extrabold"
                       style={{ height: `${NOTE_HEADER * slideScale}px`, fontSize: `${11 * slideScale}px` }}
                     >
-                      <MessageSquare className="w-3 h-3" />
-                      <span>{ann.noteTitle || (lang === 'ar' ? 'ملاحظة' : 'Note')}</span>
+                      <MessageSquare className="w-3 h-3 shrink-0" />
+                      <span className="truncate">{ann.noteTitle || (lang === 'ar' ? 'ملاحظة' : 'Note')}</span>
                     </div>
                     <MarkLines box={box} scale={slideScale} color="#1e293b" />
                   </div>

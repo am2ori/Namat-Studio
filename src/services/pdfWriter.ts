@@ -45,7 +45,7 @@ import { tilesFor, type Area } from './overlayTiles';
 import { detectTextDirection, visualOrderRtl } from './textLayout';
 import { NAMAT_OVERLAY_KEY } from './editsMarker';
 import { pageNumberDir, pageNumberText } from './pageNumberText';
-import { WATERMARK_TURN, watermarkFont, watermarkSize } from './fitText';
+import { fitText, WATERMARK_TURN, watermarkFont, watermarkSize } from './fitText';
 import { InvalidPdfOutputError } from './pdfOutputError';
 
 export const loadPdfLib = () => import('pdf-lib');
@@ -141,6 +141,16 @@ function inkedAreas(
   }
   return areas;
 }
+
+/** The title of a note, in smaller letters where the note is narrower than it. */
+const noteTitle = (ann: PdfAnnotation, width: number) => {
+  const text = ann.noteTitle || 'ملاحظة';
+  return {
+    text,
+    size: fitText(text, { width: Math.max(width - 16, width / 2), height: NOTE_HEADER, size: 11 }, noteFont)
+      .size,
+  };
+};
 
 const isBlank = (pixels: Uint8ClampedArray) => {
   for (let i = 3; i < pixels.length; i += 4) if (pixels[i] !== 0) return false;
@@ -424,10 +434,11 @@ async function renderOverlay(
 
         ctx.direction = 'rtl';
         ctx.fillStyle = '#854d0e';
-        ctx.font = `700 11px "Tajawal", sans-serif`;
+        const title = noteTitle(ann, w);
+        ctx.font = noteFont(title.size);
         ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
-        ctx.fillText(ann.noteTitle || 'ملاحظة', x + w - 8, box.y + NOTE_HEADER / 2);
+        ctx.fillText(title.text, x + w - 8, box.y + NOTE_HEADER / 2);
 
         ctx.fillStyle = '#1e293b';
         ctx.font = noteFont(box.fontSize);
@@ -543,11 +554,11 @@ function wordsOf(
     if (ann.type === 'text' || ann.type === 'note') {
       const box = layoutTextBox(ann, width, height, measureOnCanvas);
       if (ann.type === 'note') {
-        const title = ann.noteTitle || 'ملاحظة';
+        const title = noteTitle(ann, w);
         add(
-          title,
-          `700 11px "Tajawal", sans-serif`,
-          11,
+          title.text,
+          noteFont(title.size),
+          title.size,
           box.y + NOTE_HEADER / 2 + 4,
           (m) => box.x + w - 8 - m
         );

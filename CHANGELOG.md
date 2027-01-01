@@ -53,6 +53,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
   palm of the hand is not drawn along. Before, a tap drew nothing and still let an empty signature be placed.
 - A long typed signature, a long text on one's own stamp and a long watermark are whole: their letters get smaller, or they
   take two lines. Before, both ends were cut off. The typed signature is shown as it will be placed.
+- The title of a narrow note stays on its one line, inside the note.
+- A key pressed the moment the slideshow appears is not undone.
 - A look at "Type name" or the picture leaves what was drawn as a signature.
 - Removing a file with unsaved changes from the recent files asks first.
 - Extracted pages get a name in the language of the interface.

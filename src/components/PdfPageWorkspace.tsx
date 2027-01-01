@@ -1554,11 +1554,11 @@ const SinglePageSheet = memo(function SinglePageSheet({
                     // As tall as in the file.
                     style={{ height: `${NOTE_HEADER * scale}px`, fontSize: `${11 * scale}px` }}
                   >
-                    <span className="flex items-center gap-1">
-                      <MessageSquare className="w-3 h-3" />
-                      {ann.noteTitle || tx.noteHeader}
+                    <span className="flex items-center gap-1 min-w-0">
+                      <MessageSquare className="w-3 h-3 shrink-0" />
+                      <span className="truncate">{ann.noteTitle || tx.noteHeader}</span>
                     </span>
-                    <Move className="w-3 h-3 opacity-60" />
+                    <Move className="w-3 h-3 shrink-0 opacity-60" />
                   </div>
                   {isSelected && !touch ? (
                     <textarea
