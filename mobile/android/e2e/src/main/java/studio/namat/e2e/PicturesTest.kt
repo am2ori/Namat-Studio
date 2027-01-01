@@ -65,6 +65,7 @@ class PicturesTest {
         assumeTrue(size != null)
         phone.shell("rm -rf $PICTURES/$size/$language")
         phone.shell("mkdir -p $PICTURES/$size/$language")
+        cleanBar()
         val scenes = file.getJSONArray("scenes")
         val failures = mutableListOf<String>()
         for (number in 0 until scenes.length()) {
@@ -377,7 +378,50 @@ class PicturesTest {
         Log.w("namat-e2e", "the screen did not stand still")
     }
 
+    /** What the system's status bar says it shows: one line for each of its icons and for the clock. */
+    private fun bar(): List<String> {
+        phone.freshen()
+        val lowest = device.displayHeight / 15
+        return device.findObjects(By.pkg("com.android.systemui"))
+            .mapNotNull {
+                runCatching {
+                    if (it.visibleBounds.top > lowest) null else (it.contentDescription ?: it.text)?.trim()
+                }.getOrNull()
+            }
+            .filter { it.isNotEmpty() }
+    }
+
+    /** As a store wants it: ten o'clock, a full battery that is not charging, Wi-Fi at most, and nothing else. */
+    private fun wanted(lines: List<String>) =
+        lines.any { it.startsWith("10:00") } &&
+            lines.count { it.startsWith("Wifi") } <= 1 &&
+            lines.all { it.startsWith("10:00") || it == "Wifi signal full." || Regex("Battery.*100.*").matches(it) } &&
+            lines.none { "charging" in it }
+
+    /**
+     * Asks the system for its demonstration bar until the bar is that: asked once, just after the device has started,
+     * it has been seen not to come at all.
+     */
+    private fun cleanBar() {
+        val end = SystemClock.uptimeMillis() + 90_000
+        var lines = bar()
+        while (!wanted(lines)) {
+            check(SystemClock.uptimeMillis() < end) { "the status bar is not clean: $lines" }
+            for (command in listOf(
+                "enter", "clock -e hhmm 1000", "battery -e level 100 -e plugged false",
+                "network -e wifi show -e level 4 -e fully true", "network -e mobile hide", "network -e airplane hide",
+                "network -e nosim hide", "notifications -e visible false",
+            )) {
+                phone.shell("am broadcast -a com.android.systemui.demo -e command $command")
+            }
+            SystemClock.sleep(2_000)
+            lines = bar()
+        }
+        Log.i("namat-e2e", "the status bar: $lines")
+    }
+
     private fun take(name: String) {
+        cleanBar()
         val screen = automation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, true)
         screen.setHasAlpha(false) // written without a channel for it
         val own = File(instrumentation.targetContext.getExternalFilesDir(null), "picture.png")

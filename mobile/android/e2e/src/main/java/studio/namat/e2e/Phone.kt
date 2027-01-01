@@ -414,7 +414,7 @@ class Phone {
      * seen to stay as it was for half a minute after the app and the web view had changed: `uiautomator` only hears of
      * changes through events, and not every change of a web view reaches it.
      */
-    private fun freshen() {
+    fun freshen() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             automation.clearCache()
         } else {

@@ -19,25 +19,11 @@ adb install -r testsender/build/outputs/apk/debug/testsender-debug.apk
 adb shell wm size "${width}x${height}"
 adb shell wm density $((scale * 160))
 
-# A status bar as a store wants it: one time, full battery and signal, no notifications.
-demo() { adb shell am broadcast -a com.android.systemui.demo -e command "$@" >/dev/null; }
-clean_bar() {
-  # the emulator's own Wi-Fi and mobile signs would stand beside the ones asked for
-  adb shell svc data disable
-  adb shell svc wifi disable
-  # Android 15 says with a satellite that it has no network here
-  adb shell settings put secure icon_blacklist satellite
-  adb shell settings put global sysui_demo_allowed 1
-  demo enter
-  demo clock -e hhmm 1000
-  demo battery -e level 100 -e plugged false
-  # no wireless sign at all: asked for, it came out twice
-  demo network -e wifi hide
-  demo network -e mobile hide
-  demo network -e airplane hide
-  demo network -e nosim hide
-  demo notifications -e visible false
-}
+# A status bar as a store wants it is asked for by the test itself, which looks whether it came (PicturesTest). Here
+# only what lets it: demonstrations allowed, and no mobile network, whose sign would stand beside the Wi-Fi. The Wi-Fi
+# stays on: Android 15 says with a satellite that it has no network.
+adb shell settings put global sysui_demo_allowed 1
+adb shell svc data disable
 
 adb shell mkdir -p /data/local/tmp/store-pictures
 adb push ../store-pictures/scenes.json ../store-pictures/documents /data/local/tmp/store-pictures/ >/dev/null
@@ -48,7 +34,6 @@ adb logcat -v threadtime > "$out/logcat.txt" &
 logcat=$!
 status=0
 for language in ar en; do
-  clean_bar
   adb shell am instrument -w -e pictures "$size" -e namatLanguage "$language" -e class studio.namat.e2e.PicturesTest \
     studio.namat.e2e/androidx.test.runner.AndroidJUnitRunner | tee "$out/$language.txt"
   grep -q '^OK (1 test)' "$out/$language.txt" || status=1
