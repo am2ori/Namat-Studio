@@ -77,7 +77,7 @@ export async function installNative(page) {
       const address = page.url();
       await page.route('**/__away', (route) => route.fulfill({ contentType: 'text/html', body: '<p></p>' }));
       await page.goto('/__away');
-      copies.clear();
+      for (const id of copies.keys()) if (!owed.has(`/__native/${id}`)) copies.delete(id);
       await page.goto(address);
     },
     /** The native side begins to take a document in. */
@@ -86,7 +86,7 @@ export async function installNative(page) {
     },
     /** A document sent to the app while it runs. */
     async send(files, failed = []) {
-      const arrived = { documents: files.map((f) => handOver(keep(f))), failed };
+      const arrived = { documents: files.map(given), failed };
       await page.evaluate((a) => window.__arrive(a), arrived);
     },
   };
@@ -106,6 +106,14 @@ export async function installNative(page) {
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     return { ref, name, size: bytes.length, sha256, url: `/__native/${id}`, canOverwrite, isLasting };
   };
+  /** Documents the page has given no receipt for (`received`): url -> document. A page that starts anew gets them again. */
+  const owed = new Map();
+  const released = new Set();
+  const given = (file) => {
+    const document = handOver(keep(file));
+    owed.set(document.url, document);
+    return document;
+  };
   const bytesOf = (stage) => Buffer.concat(stages.get(stage));
 
   const methods = {
@@ -114,7 +122,7 @@ export async function installNative(page) {
       const failed = phone.nextFailed;
       phone.next = [];
       phone.nextFailed = [];
-      return { documents: files.map((f) => handOver(keep(f))), failed };
+      return { documents: files.map(given), failed };
     },
     pickImage: () => {
       if (!phone.picture) return { status: 'cancelled' };
@@ -128,7 +136,9 @@ export async function installNative(page) {
     takeWaiting: () => {
       const files = phone.waiting;
       phone.waiting = [];
-      return { documents: files.map((f) => handOver(keep(f))), failed: [] };
+      const again = [...owed.values()];
+      owed.clear(); // once more at most
+      return { documents: [...again, ...files.map(given)], failed: [] };
     },
     reopen: ({ ref }) =>
       !documents.get(ref)?.isLasting || phone.missing.has(ref)
@@ -136,8 +146,11 @@ export async function installNative(page) {
         : { status: 'opened', document: handOver(ref) },
     forget: () => undefined,
     deviceMemory: () => ({ bytes: phone.memory }),
-    received: () => undefined,
-    release: ({ url }) => void copies.delete(url.split('/').pop()),
+    received: ({ url }) => {
+      owed.delete(url);
+      if (released.delete(url)) copies.delete(url.split('/').pop());
+    },
+    release: ({ url }) => void (owed.has(url) ? released.add(url) : copies.delete(url.split('/').pop())),
     beginStage: () => {
       const stage = `stage:${++count}`;
       stages.set(stage, []);

@@ -213,12 +213,18 @@ export class MobileNativePlatform implements PlatformAdapter {
     for (const { document, done } of chosen) {
       try {
         const file = await this.read(document);
-        opening.handOn(file, done);
+        // The receipt is given for a chosen document too, once it is on the screen: without it, it would be sent again
+        // after any later end of the page, as it was when it was chosen.
+        opening.handOn(file, () => {
+          done();
+          void this.giveReceipt(document.url);
+        });
         opened.push(file);
       } catch (err) {
         done();
         console.warn('Could not read a file:', err);
         this.receiver?.onError?.(document.name);
+        void this.giveReceipt(document.url);
       }
     }
     return opened;
@@ -385,11 +391,15 @@ export class MobileNativePlatform implements PlatformAdapter {
         this.receiver?.onError?.(document.name);
       }
       // Shown, or the person was told that it cannot be.
-      await this.native
-        .received({ url: document.url })
-        .catch((err: unknown) => console.warn('Could not confirm a document:', err));
+      await this.giveReceipt(document.url);
     }
     this.delivering = false;
+  }
+
+  private async giveReceipt(url: string): Promise<void> {
+    await this.native
+      .received({ url })
+      .catch((err: unknown) => console.warn('Could not confirm a document:', err));
   }
 
   /** Links of the app and of documents open in the user's browser, never inside the app. */
