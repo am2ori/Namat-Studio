@@ -697,6 +697,14 @@ export function useDocumentSession() {
           'problem'
         );
       }
+      if (extractedEditable?.othersKept) {
+        showToast(
+          lang === 'ar'
+            ? 'في هذا الملف صفحات من ملف آخر. العلامات التي جاءت معها تُرى ولا يمكن تعديلها'
+            : 'Some pages came from another file. The marks on them can be seen but not changed',
+          'problem'
+        );
+      }
       // Said before anything is changed: a saved copy of a signed file no longer carries a signature that holds.
       if (signed) {
         showToast(

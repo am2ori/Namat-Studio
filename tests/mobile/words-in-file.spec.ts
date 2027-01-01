@@ -20,6 +20,6 @@ for (const lang of LANGS) {
     await expect.poll(() => phoneOf(page).saved.length).toBe(1);
     const words = await textOf(page, phoneOf(page).saved[0].bytes);
     expect(words).toContain('APPROVED');
-    expect(words).toContain(lang === 'ar' ? 'مُـعـتـمَـد ✓' : 'APPROVED ✓');
+    expect(words).toContain(lang === 'ar' ? 'معتمد ✓' : 'APPROVED ✓');
   });
 }

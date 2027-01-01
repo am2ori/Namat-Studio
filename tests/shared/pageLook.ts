@@ -2,46 +2,49 @@
 import type { Page } from '@playwright/test';
 
 /**
- * Where the pure green of a mark is on the first page, as parts of its width and height, with the part of the page it
+ * Where the pure green of a mark is on a page (the first), as parts of its width and height, with the part of the page it
  * covers. `null`: there is none.
  */
-export async function greenOn(page: Page, bytes: Uint8Array) {
+export async function greenOn(page: Page, bytes: Uint8Array, pageNumber = 1) {
   await page.route('**/__pdfjs/*', (route) =>
     route.fulfill({
       path: `node_modules/pdfjs-dist/build/${route.request().url().split('/').pop()}`,
       contentType: 'text/javascript',
     })
   );
-  return page.evaluate(async (data) => {
-    const url = '/__pdfjs/pdf.min.mjs';
-    const pdfjs = await import(/* @vite-ignore */ url);
-    pdfjs.GlobalWorkerOptions.workerSrc = '/__pdfjs/pdf.worker.min.mjs';
-    const task = pdfjs.getDocument({ data: new Uint8Array(data) });
-    const first = await (await task.promise).getPage(1);
-    const own = first.getViewport({ scale: 1 });
-    const viewport = first.getViewport({ scale: 600 / Math.max(own.width, own.height) });
-    const canvas = document.createElement('canvas');
-    [canvas.width, canvas.height] = [viewport.width, viewport.height];
-    const context = canvas.getContext('2d')!;
-    await first.render({ canvasContext: context, viewport }).promise;
-    const { data: pixels } = context.getImageData(0, 0, canvas.width, canvas.height);
-    let [count, sumX, sumY] = [0, 0, 0];
-    for (let i = 0; i < pixels.length; i += 4) {
-      if (pixels[i + 1] > pixels[i] + 50 && pixels[i + 1] > pixels[i + 2] + 20) {
-        count++;
-        sumX += (i / 4) % canvas.width;
-        sumY += Math.floor(i / 4 / canvas.width);
-      }
-    }
-    await task.destroy();
-    return count
-      ? {
-          x: sumX / count / canvas.width,
-          y: sumY / count / canvas.height,
-          share: count / (pixels.length / 4),
+  return page.evaluate(
+    async ([data, number]) => {
+      const url = '/__pdfjs/pdf.min.mjs';
+      const pdfjs = await import(/* @vite-ignore */ url);
+      pdfjs.GlobalWorkerOptions.workerSrc = '/__pdfjs/pdf.worker.min.mjs';
+      const task = pdfjs.getDocument({ data: new Uint8Array(data) });
+      const first = await (await task.promise).getPage(number);
+      const own = first.getViewport({ scale: 1 });
+      const viewport = first.getViewport({ scale: 600 / Math.max(own.width, own.height) });
+      const canvas = document.createElement('canvas');
+      [canvas.width, canvas.height] = [viewport.width, viewport.height];
+      const context = canvas.getContext('2d')!;
+      await first.render({ canvasContext: context, viewport }).promise;
+      const { data: pixels } = context.getImageData(0, 0, canvas.width, canvas.height);
+      let [count, sumX, sumY] = [0, 0, 0];
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i + 1] > pixels[i] + 50 && pixels[i + 1] > pixels[i + 2] + 20) {
+          count++;
+          sumX += (i / 4) % canvas.width;
+          sumY += Math.floor(i / 4 / canvas.width);
         }
-      : null;
-  }, Array.from(bytes));
+      }
+      await task.destroy();
+      return count
+        ? {
+            x: sumX / count / canvas.width,
+            y: sumY / count / canvas.height,
+            share: count / (pixels.length / 4),
+          }
+        : null;
+    },
+    [Array.from(bytes), pageNumber] as const
+  );
 }
 
 /** The middle of the first annotation of the first page, as parts of the page as PDF.js shows it. */

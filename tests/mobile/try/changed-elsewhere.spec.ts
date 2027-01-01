@@ -74,3 +74,18 @@ for (const [what, pages] of [
     expect(pagesWithMark(await again(browser, `${file}.changed`))).toEqual(['Leaf 2']);
   });
 }
+
+test('two files saved here and merged by another program: every mark stays', async ({ page, browser }) => {
+  const first = await ours(page);
+  const other = await browser.newPage({
+    baseURL: 'http://127.0.0.1:4183',
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const second = await ours(other);
+  await other.close();
+  execFileSync('qpdf', [first, '--pages', first, second, '--', `${first}.merged`]);
+  expect(pagesWithMark(`${first}.merged`)).toHaveLength(2);
+  expect(pagesWithMark(await again(browser, `${first}.merged`))).toHaveLength(2);
+});
