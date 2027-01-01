@@ -171,7 +171,7 @@ export function PrintDialog() {
   );
 }
 
-/** The message at the top of the window. Its region is always there, so that screen readers hear it. */
+/** The message at the top of the screen. Its region is always there, so that screen readers hear it. */
 export function Toast() {
   useStrings();
   const message = useUiStore((s) => s.toastMessage);
@@ -179,7 +179,7 @@ export function Toast() {
   return (
     <div
       role={tone === 'problem' ? 'alert' : 'status'}
-      className="pointer-events-none fixed inset-x-[12px] top-[calc(var(--safe-top)+64px)] z-[60] flex justify-center"
+      className="pointer-events-none absolute inset-x-[12px] top-[calc(var(--safe-top)+64px)] z-[60] flex justify-center"
     >
       {message && (
         <p
