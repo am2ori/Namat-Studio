@@ -49,6 +49,37 @@ import { useLiveState } from '../hooks/useLiveState';
 const EMPTY_ANNOTATIONS: PdfAnnotation[] = [];
 // Loaded when a page first has a mark: the start of the app does not carry it.
 const MarkButton = lazy(() => import('./MarkButton'));
+
+/** Letters smaller than this are not read. */
+const SMALLEST_HINT = 7;
+
+/** How wide `text` is per pixel of letter size, in the fields' letters; 0 until they are there to measure with. */
+function useHintWidth(text: string): number {
+  const [wide, setWide] = useState(0);
+  useEffect(() => {
+    let current = true;
+    const font = `700 100px ${getComputedStyle(document.body).fontFamily}`;
+    // The face for these letters may not have been asked for yet: measured before it came, the words are narrower.
+    void document.fonts
+      .load(font, text)
+      .catch(() => [])
+      .then(() => {
+        if (current) setWide(measureOnCanvas(text, font) / 100);
+      });
+    return () => {
+      current = false;
+    };
+  }, [text]);
+  return wide;
+}
+
+/** The size at which a text this wide per pixel stands whole on one line of the box, at most `largest`; else null. */
+function sizeOfHint(wide: number, width: number, height: number, largest: number): number | null {
+  if (wide <= 0) return null;
+  // A little less than measured: a box rounds its width down.
+  const size = Math.min(largest, (0.96 * width) / wide, height / FIELD_LINE_HEIGHT);
+  return size >= SMALLEST_HINT ? size : null;
+}
 const EMPTY_FORM_FIELDS: PdfFormField[] = [];
 
 export interface PageContextMenuPayload {
@@ -303,6 +334,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
   // Only the phone apps have it: in the desktop's build everything that depends on it falls away.
   const touch = __MOBILE__ ? touchOptions : undefined;
   const tx = TEXT[lang];
+  const hintWidth = useHintWidth(tx.typeHerePlaceholder);
   // An empty box stands as its hint is read: "auto" goes by what is typed, and would put an Arabic hint on the left.
   const emptyDir = lang === 'ar' ? 'rtl' : 'ltr';
   const sheetContainerRef = useRef<HTMLDivElement | null>(null);
@@ -1004,6 +1036,18 @@ const SinglePageSheet = memo(function SinglePageSheet({
               : fieldStartSize(field, pixelHeight / scale));
           // The border of the box takes one of the pixels of each side.
           const sidePadding = `${Math.max(0, 4 * scale - 1)}px`;
+          // The hint of an empty box is there whole, in letters that fit one line of it, or not at all.
+          const above = field.multiline ? Math.max(0, FIELD_TOP * scale - 1) : 0;
+          const hintSize =
+            !value && field.fieldType === 'text' && highlightFormFields && !isDisabled
+              ? sizeOfHint(
+                  hintWidth,
+                  pixelWidth - 2 * Math.max(0, 4 * scale - 1) - 2,
+                  pixelHeight - above - 2,
+                  computedFontSize
+                )
+              : null;
+          const hint = hintSize === null ? '' : tx.typeHerePlaceholder;
 
           const baseHighlightClasses = highlightFormFields
             ? 'bg-blue-500/[0.11] hover:bg-blue-500/[0.18] focus:bg-white/95 border border-blue-600/45 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/35'
@@ -1050,9 +1094,9 @@ const SinglePageSheet = memo(function SinglePageSheet({
                     readOnly={isDisabled}
                     maxLength={field.maxLen}
                     onChange={(e) => onUpdateFormField(field.id, e.target.value)}
-                    placeholder={highlightFormFields && !isDisabled ? tx.typeHerePlaceholder : ''}
+                    placeholder={hint}
                     style={{
-                      fontSize: `${computedFontSize}px`,
+                      fontSize: `${hintSize ?? computedFontSize}px`,
                       lineHeight: FIELD_LINE_HEIGHT,
                       paddingInline: sidePadding,
                       paddingTop: `${Math.max(0, FIELD_TOP * scale - 1)}px`,
@@ -1069,11 +1113,9 @@ const SinglePageSheet = memo(function SinglePageSheet({
                     readOnly={isDisabled}
                     maxLength={field.maxLen}
                     onChange={(e) => onUpdateFormField(field.id, e.target.value)}
-                    placeholder={
-                      highlightFormFields && !isDisabled && pixelWidth > 55 ? tx.typeHerePlaceholder : ''
-                    }
+                    placeholder={hint}
                     style={{
-                      fontSize: `${computedFontSize}px`,
+                      fontSize: `${hintSize ?? computedFontSize}px`,
                       letterSpacing:
                         field.comb && field.maxLen && field.maxLen > 1
                           ? `${Math.max(1, pixelWidth / field.maxLen - computedFontSize * 0.62)}px`

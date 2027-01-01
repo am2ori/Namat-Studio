@@ -51,12 +51,8 @@ file with our marks keeps everything visible in its "Smaller file" copy, where m
 
 Both built and served (the tag in a folder of its own), used with mouse and keyboard, mostly in English: forms and their
 Tab order, a text box, page buttons pressed quickly, merge with undo and redo, document properties, passwords, a signed
-file, search, two files of one name, 600 pages. Worse than 2.2.6:
-
-| How bad     | Steps → came                                                                                                                                                                                                                                                                                                                                | Where                                                           |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Wrong file  | Open a file saved here with marks; stay in "Read & Fill". Click an empty part of the page, press Tab once, then Down twice, then Delete. **The first mark moves, then is gone.** In 2.2.6 Tab went to the page controls and the keys changed nothing (the mouse could drag marks there in both). Every mark is also a Tab stop before them. | `MarkButton.tsx`: arrows and Delete act as soon as it has focus |
-| Looks wrong | An empty multi-line field that is tall: the hint reads "Type" alone; 2.2.6 showed "Type here...".                                                                                                                                                                                                                                           | `PdfPageWorkspace.tsx`, the textarea                            |
+file, search, two files of one name, 600 pages. Two things were worse and are mended: keys after Tab moved and removed a mark while reading, and the hint of a tall empty
+field read "Type" alone.
 
 Not tried: printing what comes out, typing in notes, placing stamps and pictures by hand, copy text, the slideshow,
 extract. The Arabic interface was only looked over.
