@@ -34,6 +34,7 @@ import { DRAWING_TOOLS, useGestures } from './useGestures';
 import { useLayer } from './back';
 import { useKeyboardUp, useShortLayout, useWideLayout } from './useLayout';
 import { EditBars } from './EditBars';
+import { FitTitle } from './FitTitle';
 import { MarkBar } from './MarkBar';
 import { SearchRow } from './SearchRow';
 import { PageStrip } from './PageStrip';
@@ -285,7 +286,7 @@ export function ReaderScreen({
                     {t.done}
                   </span>
                 </button>
-                <h1 className="flex-1 min-w-0 text-center font-bold truncate">{busy ?? t.editing}</h1>
+                <FitTitle className="text-center font-bold" text={busy ?? t.editing} />
                 <IconButton
                   icon={Undo2}
                   label={t.undo}
@@ -411,8 +412,9 @@ export function ReaderScreen({
                     watermark={session.watermark}
                     pageNumbers={session.pageNumbers}
                     defaultColor={DEFAULT_COLOR}
-                    searchQuery={session.searchQuery}
-                    activeSearchMatch={session.activeSearchMatch}
+                    // Closing the search ends it on the page; what was typed is there when it is opened again.
+                    searchQuery={showSearchBar ? session.searchQuery : ''}
+                    activeSearchMatch={showSearchBar ? session.activeSearchMatch : null}
                     onPageContextMenu={(payload) => {
                       contextMenus.openPageContextMenu(payload);
                       if (!payload.selectedText) openSheet('context');

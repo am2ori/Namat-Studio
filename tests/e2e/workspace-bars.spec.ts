@@ -97,3 +97,18 @@ test('form banner: appears only for forms, highlight toggle, clear fields, lock 
   await expect(page.getByText('نموذج تفاعلي')).toBeVisible();
   await expect(page.getByRole('button', { name: 'تفريغ الحقول' })).toHaveCount(0);
 });
+
+test('a found word is not marked any more once the search is closed', async ({ page }) => {
+  await openPdf(page, await makeSamplePdf(2), 'two.pdf', 2);
+  await page.keyboard.press('Control+f');
+  const bar = page
+    .getByRole('searchbox')
+    .or(page.getByPlaceholder(/بحث|ابحث/))
+    .first();
+  await bar.fill('Sample');
+  const marked = page.locator('main mark');
+  await expect(marked.first()).toBeAttached();
+  await page.keyboard.press('Escape');
+  await expect(bar).toHaveCount(0);
+  await expect(marked).toHaveCount(0);
+});

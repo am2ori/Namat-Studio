@@ -29,6 +29,7 @@ import { opening } from '../services/opening';
 import { getPlatform } from '../platform';
 import { showToast } from '../state/uiStore';
 import { useLayer } from './back';
+import { FitTitle } from './FitTitle';
 import { FOCUS, IconButton, TileButton } from './ui';
 import { usePageBatch } from './usePageBatch';
 import { useStrings } from './strings';
@@ -154,9 +155,12 @@ export function PagesScreen({
         ) : (
           <IconButton icon={ArrowLeft} mirrored label={t.done} onClick={onDone} />
         )}
-        <h1 className="flex-1 min-w-0 text-lg font-extrabold truncate">
-          {busy ?? (selecting ? t.selected(chosen.length) : t.pagesTitle)}
-        </h1>
+        <FitTitle
+          className="text-lg font-extrabold"
+          text={busy ?? (selecting ? t.selected(chosen.length) : t.pagesTitle)}
+          // How many are chosen is what one needs.
+          short={!busy && selecting ? String(chosen.length) : ''}
+        />
         <IconButton
           icon={Undo2}
           mirrored
