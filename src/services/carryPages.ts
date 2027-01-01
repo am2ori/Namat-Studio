@@ -402,7 +402,7 @@ export function carryPages(
   if (attachments) carryAttachments();
   return { renamed };
 
-  // --- What a page does not name does not come: pictures and fonts are often listed once for all pages. -----------
+  // --- What is not named does not come: pictures and fonts are often listed once for all pages, or for all forms. ---
   function leaveOutResources() {
     const KINDS = ['XObject', 'Font', 'Pattern', 'Shading', 'Properties', 'ExtGState'];
     /** The names a content stream uses; undefined if it cannot be read. */
@@ -413,75 +413,110 @@ export function carryPages(
       // A name in a string counts too: too much is kept rather than too little.
       return [...text.matchAll(/\/([^\0\t\n\f\r ()<>[\]{}/%]*)/g)].map((m) => N(m[1]).decodeText());
     };
+    /** A list of resources and the names taken from it. */
+    interface List {
+      all: PDFDict;
+      used: Set<string>;
+      readable: boolean;
+      seen: Set<PDFObject>;
+    }
+    const listOf = (all: PDFDict): List => ({ all, used: new Set(), readable: true, seen: new Set() });
+    /** What the form, pattern or font listed before it was cut down. */
+    const listed = new Map<PDFDict, PDFDict>();
+
+    /** The list cut down to what is used; a new dictionary, so that a shared one stays as it is for the others. */
+    const cut = ({ all, used }: List): PDFDict => {
+      const mine = from.obj({}) as PDFDict;
+      for (const [key, value] of all.entries()) mine.set(key, value);
+      for (const kind of KINDS) {
+        const every = dictOf(all.get(N(kind)));
+        if (!every) continue;
+        const some = from.obj({}) as PDFDict;
+        for (const [key, value] of every.entries()) if (used.has(key.decodeText())) some.set(key, value);
+        mine.set(N(kind), some);
+      }
+      return mine;
+    };
 
     for (const index of new Set(indices)) {
       const node = srcPages[index].node;
       const resources = dictOf(node.getInheritableAttribute(N('Resources')));
-      if (!resources) continue;
-      const used = new Set<string>();
-      let readable = true;
-      const seen = new Set<PDFObject>();
-      /** Forms, appearances and letters that use the resources of the page. */
-      const borrowers: PDFDict[] = [];
+      const page = listOf(resources ?? (from.obj({}) as PDFDict));
+      /** Forms, patterns and fonts with a list of their own that were gone through for this page. */
+      const holders = new Set<PDFDict>();
 
-      const scan = (content: PDFObject | undefined, depth: number) => {
+      // `lists`: where the names of this content are looked up, the nearest last: a name is taken from the nearest list
+      // that has it. Content without a list of its own looks in those of what draws it, and of the page.
+      const scan = (content: PDFObject | undefined, lists: List[], depth: number, ownList = false) => {
         const names = namesIn(content);
         if (!names) {
-          readable = false;
+          // What it may take cannot be told: a list of its own stays whole, otherwise all it could look in.
+          for (const list of ownList ? lists.slice(-1) : lists) list.readable = false;
           return;
         }
         for (const name of names) {
-          if (used.has(name)) continue;
-          used.add(name);
-          for (const kind of ['XObject', 'Pattern', 'Font'])
-            follow(dictOf(resources.get(N(kind)))?.get(N(name)), depth + 1);
+          for (const kind of KINDS) {
+            for (let i = lists.length - 1; i >= 0; i--) {
+              const entry = dictOf(lists[i].all.get(N(kind)))?.get(N(name));
+              if (!entry) continue;
+              lists[i].used.add(name);
+              follow(entry, lists, depth + 1);
+              break;
+            }
+          }
         }
       };
-      const follow = (object: PDFObject | undefined, depth: number) => {
+      const follow = (object: PDFObject | undefined, lists: List[], depth: number) => {
         const value = from.lookup(object);
-        if (!value || seen.has(value) || depth > MAX_DEPTH) return;
-        seen.add(value);
+        const nearest = lists[lists.length - 1];
+        if (!value || nearest.seen.has(value) || depth > MAX_DEPTH) return;
+        nearest.seen.add(value);
         const stream = value instanceof lib.PDFStream ? value : undefined;
         const dict = stream?.dict ?? (value instanceof PDFDict ? value : undefined);
         if (!dict) return;
-        const own = dict.get(N('Resources'));
-        if (own !== undefined && dictOf(own) !== resources) return;
+        // A soft mask is drawn by a form of its own.
+        const mask = dictOf(dict.get(N('SMask')));
+        if (mask && !stream) follow(mask.get(N('G')), lists, depth + 1);
+        // So can be a graphics state inside a shading pattern.
+        const state = dictOf(dict.get(N('ExtGState')));
+        if (state && dict.get(N('PatternType'))) follow(state, lists, depth + 1);
+
+        let contents: PDFObject[];
         if (dict.get(N('Subtype')) === N('Type3')) {
           const letters = dictOf(dict.get(N('CharProcs')));
-          for (const key of letters?.keys() ?? []) scan(from.lookup(letters!.get(key)), depth + 1);
-          borrowers.push(dict);
+          contents = (letters?.keys() ?? []).map((key) => from.lookup(letters!.get(key))!);
         } else if (stream && dict.get(N('Subtype')) !== N('Image')) {
-          borrowers.push(dict);
-          scan(stream, depth);
+          contents = [stream];
+        } else {
+          return;
         }
+
+        const held = listed.get(dict) ?? dictOf(dict.get(N('Resources')));
+        if (!held) {
+          for (const content of contents) scan(content, lists, depth);
+          return;
+        }
+        if (holders.has(dict)) return;
+        holders.add(dict);
+        listed.set(dict, held);
+        const own = listOf(held);
+        for (const content of contents) scan(content, [page, own], depth, true);
+        // An unreadable stream keeps its whole list.
+        dict.set(N('Resources'), own.readable ? cut(own) : held);
       };
 
       const contents = from.lookup(node.get(N('Contents')));
       for (const part of contents instanceof PDFArray ? contents.asArray() : [contents])
-        if (part) scan(from.lookup(part), 0);
+        if (part) scan(from.lookup(part), [page], 0);
       for (const ref of annotsOf(index)) {
         const looks = dictOf(dictOf(ref)?.get(N('AP')));
         for (const key of looks?.keys() ?? []) {
           const look = from.lookup(looks!.get(key));
-          if (look instanceof lib.PDFStream) follow(look, 0);
-          else if (look instanceof PDFDict) for (const state of look.keys()) follow(look.get(state), 0);
+          if (look instanceof lib.PDFStream) follow(look, [page], 0);
+          else if (look instanceof PDFDict) for (const name of look.keys()) follow(look.get(name), [page], 0);
         }
       }
-      if (!readable) continue;
-
-      // A dictionary of its own: the shared one stays as it is for the other pages.
-      const mine = from.obj({}) as PDFDict;
-      for (const [key, value] of resources.entries()) mine.set(key, value);
-      for (const kind of KINDS) {
-        const all = dictOf(resources.get(N(kind)));
-        if (!all) continue;
-        const some = from.obj({}) as PDFDict;
-        for (const [key, value] of all.entries()) if (used.has(key.decodeText())) some.set(key, value);
-        mine.set(N(kind), some);
-      }
-      node.set(N('Resources'), mine);
-      // What pointed at the shared dictionary points at this one, which has all it names.
-      for (const dict of borrowers) if (dict.has(N('Resources'))) dict.set(N('Resources'), mine);
+      if (resources && page.readable) node.set(N('Resources'), cut(page));
     }
   }
 
