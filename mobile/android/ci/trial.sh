@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A few tests alone, on the devices where they failed. To be removed once they are green.
+# The listening test alone, on the web view where it was last to fail. To be removed once it is green.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 out="$PWD/ci-results"
