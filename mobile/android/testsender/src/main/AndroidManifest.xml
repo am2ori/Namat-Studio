@@ -10,6 +10,8 @@
         <activity android:name=".FromActivity" android:exported="true" />
         <activity android:name=".DarkActivity" android:exported="true"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity android:name=".LightActivity" android:exported="true"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
 
         <!-- Takes a shared PDF and keeps it, so a test can read what arrived. -->
         <activity

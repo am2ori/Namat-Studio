@@ -12,6 +12,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import org.junit.After
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -104,6 +105,7 @@ class AppearanceTest {
     @Test
     fun saysHowTheButtonsAreDrawn() {
         navigation("threebutton")
+        val wrong = mutableListOf<String>()
         fun look(what: String) {
             SystemClock.sleep(3_000)
             val screen = instrumentation.uiAutomation.takeScreenshot()
@@ -116,6 +118,12 @@ class AppearanceTest {
                 .filter { "ppearance" in it || it.startsWith("apr=") || "mCurrentFocus" in it }.distinct().take(12)
                 .forEach { Log.i("namat-e2e", "FINDING: buttons $what: $it") }
             phone.keepEvidence("buttons-" + what.replace(Regex("[^a-z]+"), "-"))
+            // the page under a record of the app must be in the look the record names
+            if ("of the app" in what) {
+                val middle = (0 until screen.width step 5).map { lightness(screen.getPixel(it, screen.height / 2)) }.sorted()
+                val isDark = middle[middle.size / 2] < 90
+                if (isDark != what.endsWith("app dark")) wrong += "$what: the page is ${look(isDark)}"
+            }
         }
         phone.shell("cmd uimode night yes")
         phone.homeScreenAnswers()
@@ -141,6 +149,7 @@ class AppearanceTest {
         phone.home()
         phone.start()
         look("of the app, device light, app dark")
+        assertTrue(wrong.joinToString("; "), wrong.isEmpty())
     }
 
     private fun look(dark: Boolean) = if (dark) "dark" else "light"
@@ -177,8 +186,29 @@ class AppearanceTest {
      */
     private fun bands(state: String, dark: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return bandsOfAndroid10(state, dark)
-        val wanted = { screen: Bitmap -> faults(screen, insets().top, insets().bottom, dark) }
-        judge(state, wanted)
+        // From 15 on the system draws three buttons by the device's look, whatever a window asks. Where the app's look is
+        // not the device's, ours are held to what another app of the same look gets.
+        val theSystems = threeButtons && dark != deviceIsDark &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && insets().bottom > 0
+        val others = if (theSystems) buttonsOfAnotherApp(dark) else null
+        judge(state) { faults(it, insets().top, insets().bottom, dark, others) }
+    }
+
+    /** How far the buttons of a band stand out from it: its colour against the lightest, or darkest, point in it. */
+    private fun standingOut(screen: Bitmap, bottom: Int, dark: Boolean): Int {
+        val seen = (screen.height - bottom until screen.height)
+            .flatMap { y -> (0 until screen.width step 3).map { x -> lightness(screen.getPixel(x, y)) } }.sorted()
+        return if (dark) seen.last() - seen[seen.size / 2] else seen[seen.size / 2] - seen.first()
+    }
+
+    private fun buttonsOfAnotherApp(dark: Boolean): Int {
+        phone.shell("am start -W -n $SENDER/." + if (dark) "DarkActivity" else "LightActivity")
+        SystemClock.sleep(3_000)
+        val found = standingOut(instrumentation.uiAutomation.takeScreenshot(), insets().bottom, dark)
+        phone.keepEvidence("others-buttons-" + look(dark) + "-on-device-" + look(deviceIsDark))
+        phone.shell("am force-stop $SENDER")
+        phone.fromIcon()
+        return found
     }
 
     // Android 10 does not say the size of the bars from outside a window: their usual heights stand in. Three buttons
@@ -186,7 +216,7 @@ class AppearanceTest {
     private fun bandsOfAndroid10(state: String, dark: Boolean) {
         val unit = instrumentation.targetContext.resources.displayMetrics.density
         val below = if (threeButtons) 48 else 16
-        judge(state) { faults(it, (24 * unit).toInt(), (below * unit).toInt(), dark) }
+        judge(state) { faults(it, (24 * unit).toInt(), (below * unit).toInt(), dark, null) }
     }
 
     private fun judge(state: String, faults: (Bitmap) -> List<String>) {
@@ -200,7 +230,7 @@ class AppearanceTest {
         fail("$state: ${last.joinToString("; ")}")
     }
 
-    private fun faults(screen: Bitmap, top: Int, bottom: Int, dark: Boolean): List<String> {
+    private fun faults(screen: Bitmap, top: Int, bottom: Int, dark: Boolean, others: Int?): List<String> {
         val faults = mutableListOf<String>()
         // a turned phone has its buttons at a side: then only the band above is looked at
         val bands = mutableListOf("the status bar" to (0 until top))
@@ -220,12 +250,16 @@ class AppearanceTest {
             if (!dark && most < 180) faults += "$name is dark ($most) under the light page"
             // icons, the gesture line or buttons: something that stands out from the band
             val out = seen.count { if (dark) it > 110 else it < 150 }
-            // From 15 on the system draws three buttons by the device's look for every app: on a light device they are
-            // grey on a dark page, and no window's own wish changes it (seen over another app's dark screen too).
-            val theSystems = name == "the bar below" && threeButtons && dark && !deviceIsDark &&
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
-            if (out < 5 && theSystems) Log.i("namat-e2e", "the buttons are the system's grey: $out pixels stand out")
-            if (out < 5 && !theSystems) faults += "nothing stands out in $name ($out pixels): its icons have the band's colour"
+            if (name == "the bar below" && others != null) {
+                val ours = standingOut(screen, bottom, dark)
+                if (ours < others - 10) {
+                    faults += "the buttons stand out by $ours, those of another app of this look by $others"
+                } else if (out < 5) {
+                    Log.i("namat-e2e", "FINDING: the system's faint buttons: ours stand out by $ours, another app's by $others")
+                }
+            } else if (out < 5) {
+                faults += "nothing stands out in $name ($out pixels): its icons have the band's colour"
+            }
         }
         return faults
     }
