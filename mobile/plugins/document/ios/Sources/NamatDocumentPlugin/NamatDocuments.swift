@@ -51,8 +51,18 @@ public final class NamatDocuments {
         }
     }
 
-    /// For the notes a debug build keeps for the tests: what the system handed to the app's scene. Nothing otherwise.
-    public func note(_ message: @autoclosure () -> String) {
+    /// The light or dark the person chose in the app, as the page keeps it (src/mobile/keptChoices.ts), so that the
+    /// window has it before the page is there. Nothing chosen: the system's.
+    public func keptStyle() -> UIUserInterfaceStyle {
+        switch notes.sync(execute: { try? kept.kept("namat_mobile_theme") }) {
+        case "dark": return .dark
+        case "light": return .light
+        default: return .unspecified
+        }
+    }
+
+    /// For the notes a debug build keeps for the tests: what the system handed to the app and its scene. Nothing otherwise.
+    public static func note(_ message: @autoclosure () -> String) {
         TestHooks.trace(message())
     }
 

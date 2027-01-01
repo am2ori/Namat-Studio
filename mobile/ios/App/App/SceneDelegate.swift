@@ -8,22 +8,23 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                options connectionOptions: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
+        window.overrideUserInterfaceStyle = NamatDocuments.shared.keptStyle()
         window.rootViewController = NamatViewController()
         self.window = window
         window.makeKeyAndVisible()
-        NamatDocuments.shared.note("the scene connects with \(connectionOptions.urlContexts.count) address(es), "
+        NamatDocuments.note("the scene connects with \(connectionOptions.urlContexts.count) address(es), "
             + "activities \(connectionOptions.userActivities.map(\.activityType))")
         receive(connectionOptions.urlContexts)
     }
 
     func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
-        NamatDocuments.shared.note("the scene is asked to open \(contexts.count) address(es)")
+        NamatDocuments.note("the scene is asked to open \(contexts.count) address(es)")
         receive(contexts)
     }
 
     /// Nothing is done with one: the app declares no activity. It is noted, should a document ever come this way.
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
-        NamatDocuments.shared.note("the scene continues an activity of type \(userActivity.activityType)")
+        NamatDocuments.note("the scene continues an activity of type \(userActivity.activityType)")
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {

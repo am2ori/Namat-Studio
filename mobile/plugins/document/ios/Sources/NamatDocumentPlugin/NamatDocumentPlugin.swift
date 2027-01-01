@@ -12,7 +12,7 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "NamatDocument"
     public let pluginMethods: [CAPPluginMethod] = [
         "pick", "pickImage", "takeWaiting", "reopen", "forget", "release", "received", "beginStage", "stageCopy", "appendStage", "dropStage",
-        "overwrite", "saveAs", "share", "print", "keepDraft", "drafts", "dropDrafts", "keep", "kept", "deviceMemory", "openExternal"
+        "overwrite", "saveAs", "share", "print", "keepDraft", "drafts", "dropDrafts", "keep", "kept", "deviceMemory", "setAppearance", "openExternal"
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private var documents: NamatDocuments { NamatDocuments.shared }
@@ -411,6 +411,19 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     // MARK: - Kept texts
+
+    /// The appearance chosen in the app, which may differ from the system's. Set on the window, so that the time and
+    /// battery, the ground behind the page and the system's own sheets all follow it.
+    @objc func setAppearance(_ call: CAPPluginCall) {
+        guard let dark = call.getBool("dark") else { return call.reject(DocumentError(.failed, "dark is missing")) }
+        DispatchQueue.main.async {
+            guard let window = self.bridge?.viewController?.view.window else {
+                return call.reject(DocumentError(.failed, "There is no window"))
+            }
+            window.overrideUserInterfaceStyle = dark ? .dark : .light
+            call.resolve()
+        }
+    }
 
     /// How much memory the device has, so that the page knows what it can take on.
     @objc func deviceMemory(_ call: CAPPluginCall) {

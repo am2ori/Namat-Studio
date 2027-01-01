@@ -58,6 +58,12 @@
       "pixels": [1206, 2622],
       "for": "Apple, iPhone"
     },
+    "apple-iphone-large": {
+      "css": [440, 956],
+      "scale": 3,
+      "pixels": [1320, 2868],
+      "for": "Apple, large iPhone"
+    },
     "apple-ipad": {
       "css": [1032, 1376],
       "scale": 2,
