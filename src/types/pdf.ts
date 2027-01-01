@@ -100,6 +100,12 @@ export interface PdfFormField {
   group?: string;
   /** A list that takes several answers: `value` then holds the chosen values, one to a line. */
   multiple?: boolean;
+  /** Worked out from other fields by one of the standard calculations (`services/calculations`). */
+  calculation?: import('../services/calculations').Calculation;
+  calculationOrder?: number;
+  numberFormat?: import('../services/calculations').NumberFormat;
+  /** The form calculates it with a script of its own, which is not run: the person fills it and checks it. */
+  calculatedElsewhere?: boolean;
 }
 
 export interface WatermarkSettings {

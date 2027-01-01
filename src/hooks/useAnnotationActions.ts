@@ -1,4 +1,5 @@
 import { answerField } from '../services/formFields';
+import { recalculate } from '../services/calculations';
 import { useCallback, useRef, type ChangeEvent } from 'react';
 import { flushSync } from 'react-dom';
 import type { AppLanguage, DocSnapshot, KeptSnapshot, PdfAnnotation } from '../types/pdf';
@@ -55,11 +56,26 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
     [setHistory]
   );
 
+  /** The documents whose person was told that some fields have to be checked. */
+  const toldRef = useRef(new Set<string>());
+  const sayCalculatedElsewhere = useCallback(() => {
+    const id = session.activeDocId;
+    if (toldRef.current.has(id) || !formFields.some((f) => f.calculatedElsewhere)) return;
+    toldRef.current.add(id);
+    showToast(
+      lang === 'ar'
+        ? 'بعض حقول هذا النموذج يحسبها برنامج آخر ولا تُحسب هنا. راجعها'
+        : 'Some fields of this form are calculated by another program, and not here. Check them',
+      'problem'
+    );
+  }, [session.activeDocId, formFields, lang]);
+
   // Update interactive AcroForm field values
   const handleUpdateFormField = useCallback(
     (fieldId: string, value: string | boolean) => {
       recordHistory(liveDocRef.current, `field:${fieldId}`);
-      setFormFields((prev) => answerField(prev, fieldId, value));
+      setFormFields((prev) => recalculate(answerField(prev, fieldId, value)));
+      sayCalculatedElsewhere();
 
       try {
         pdfDoc?.annotationStorage?.setValue(fieldId, { value });
@@ -67,7 +83,7 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
         // ignore annotationStorage errors
       }
     },
-    [pdfDoc, recordHistory, setFormFields]
+    [pdfDoc, recordHistory, setFormFields, sayCalculatedElsewhere]
   );
 
   // Reset all interactive form fields to empty/unchecked

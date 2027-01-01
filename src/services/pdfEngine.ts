@@ -8,6 +8,7 @@ import pdfjsWorkerUrl from '../generated/pdf.worker.min.mjs?url';
 import type { PdfFormField, SearchMatch } from '../types/pdf';
 import type { TextItem } from 'pdfjs-dist/types/src/display/api';
 import { findInText } from './searchText';
+import { readCalculation, readNumberFormat } from './calculations';
 
 /** What changes and writes PDF files: loaded on first use, see its first comment. */
 export const loadPdfWriter = () => import('./pdfWriter');
@@ -178,11 +179,19 @@ export async function extractAllFormFields(
   const allFields: PdfFormField[] = [];
   // The boxes on the form's own list are one field when they have one name. A box that was only copied onto a page (a
   // merge, a doubled page) is not on the list: it shares its answer with those of that name on its own page alone.
+  const objects = (await pdfDoc.getFieldObjects().catch(() => null)) ?? {};
   const listed = new Set(
-    Object.values((await pdfDoc.getFieldObjects().catch(() => null)) ?? {})
+    Object.values(objects)
       .flat()
       .map((object) => (object as { id: string }).id)
   );
+  // The form's order of calculation, by the names of its fields.
+  const order = (await pdfDoc.getCalculationOrderIds?.().catch(() => null)) ?? [];
+  const calculationOrder = new Map<string, number>();
+  for (const [name, parts] of Object.entries(objects)) {
+    const at = order.findIndex((id: string) => (parts as { id: string }[]).some((part) => part.id === id));
+    if (at >= 0) calculationOrder.set(name, at);
+  }
 
   for (let pageNumber = Math.max(1, startPage); pageNumber <= pdfDoc.numPages; pageNumber++) {
     try {
@@ -323,6 +332,21 @@ export async function extractAllFormFields(
         }
         if (pageFields.length > before) {
           const made = pageFields[pageFields.length - 1];
+          const format = readNumberFormat((ann.actions?.Format ?? []).join('\n'));
+          if (format) made.numberFormat = format;
+          const script = (ann.actions?.Calculate ?? []).join('\n');
+          if (script) {
+            const calculation = readCalculation(script);
+            if (calculation) {
+              made.calculation = calculation;
+              const order = calculationOrder.get(made.fieldName);
+              if (order !== undefined) made.calculationOrder = order;
+            } else {
+              // Only the script could fill it: the person may, also where the form locked it.
+              made.calculatedElsewhere = true;
+              made.readOnly = false;
+            }
+          }
           if (turn) made.turn = turn;
           made.group = listed.has(String(ann.id)) ? made.fieldName : `${made.fieldName}@${pageNumber}`;
         }
