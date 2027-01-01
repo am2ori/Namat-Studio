@@ -58,10 +58,23 @@ tests() {
   # Once by simctl, until the page is up: the first start of a freshly installed app has outlasted the patience of a test.
   mobile/ios/scripts/launch-check.sh "$udid" "$app" "$out/start-$(basename "$log" .log)" || return 1
   xcrun simctl terminate "$udid" studio.namat.pdf 2>/dev/null
-  TEST_RUNNER_NAMAT_OUT="$out" xcodebuild test -project mobile/ios/tests/NamatTests.xcodeproj -scheme NamatUITests \
-    -destination "id=$udid" -derivedDataPath "${RUNNER_TEMP:-/tmp}/dd-tests" "$@" \
-    2>&1 | tee "$log" | grep --line-buffered -E "error:|Test Case .*(passed|failed|skipped)|Executed|NAMAT-|\*\* TEST"
-  local status=${PIPESTATUS[0]}
+  local status attempt
+  for attempt in 1 2; do
+    TEST_RUNNER_NAMAT_OUT="$out" xcodebuild test -project mobile/ios/tests/NamatTests.xcodeproj -scheme NamatUITests \
+      -destination "id=$udid" -derivedDataPath "${RUNNER_TEMP:-/tmp}/dd-tests" "$@" \
+      2>&1 | tee "$log" | grep --line-buffered -E "error:|Test Case .*(passed|failed|skipped)|Executed|NAMAT-|\*\* TEST"
+    status=${PIPESTATUS[0]}
+    # The machine's test runner now and then ends before it has started a single test. Only that is tried again; a test
+    # that began and failed stays failed.
+    [ "$attempt" = 1 ] && [ "$status" != 0 ] && grep -q "never finished bootstrapping" "$log" &&
+      ! grep -q "Test Case .* started" "$log" || break
+    echo "--- The test runner did not start:"
+    grep -A 12 "Testing failed:" "$log"
+    mv "$log" "$log.first"
+    echo "NAMAT-RESULT the test runner ended before any test began ($(basename "$log")): that group is run once more"
+  done
+  [ ! -f "$log.first" ] ||
+    echo "NAMAT-RESULT the test runner ended before any test began ($(basename "$log")): that group was run once more" >> "$log"
   # What the app noted of what it was asked and what it was handed, before the next install removes it.
   local data
   data=$(xcrun simctl get_app_container "$udid" studio.namat.pdf data 2>/dev/null) &&
@@ -69,6 +82,7 @@ tests() {
   if [ "$status" != 0 ]; then
     echo "--- What failed, and why"
     grep -E "Test Case .* failed|error: |Failing tests:|TEST (EXECUTE )?FAILED" "$log" || tail -60 "$log"
+    grep -A 12 "Testing failed:" "$log"
   fi
   return "$status"
 }
