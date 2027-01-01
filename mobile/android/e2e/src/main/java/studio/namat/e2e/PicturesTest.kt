@@ -341,13 +341,19 @@ class PicturesTest {
     private fun goToPage(number: Int) {
         settle(1_000)
         val chip = Pattern.compile(".*" + Pattern.quote(Words.PAGE_CHIP) + ".*", Pattern.DOTALL)
-        // the number at the corner shows while the pages move, and is pressed then
-        val view = view()
-        gesture(listOf(view.centerX() to view.centerY(), view.centerX() to view.centerY() - 80), 10)
-        checkNotNull(waitFor(chip)) { "no page number at the corner" }.click()
-        val field = device.wait(
-            Until.findObject(By.pkg(APP).clazz("android.widget.EditText")), 15_000
-        ) ?: error("no field for the page number")
+        // the number at the corner shows while the pages move, and is pressed then; it fades again, and a press that
+        // comes too late for it finds the page: then the pages are moved and it is pressed again
+        var found: UiObject2? = null
+        for (attempt in 1..3) {
+            val view = view()
+            val by = if (attempt % 2 == 1) -80 else 80
+            gesture(listOf(view.centerX() to view.centerY(), view.centerX() to view.centerY() + by), 10)
+            checkNotNull(waitFor(chip)) { "no page number at the corner" }.click()
+            found = device.wait(Until.findObject(By.pkg(APP).clazz("android.widget.EditText")), 5_000)
+            if (found != null) break
+            Log.w("namat-e2e", "no field after pressing the page number, try $attempt")
+        }
+        val field = found ?: error("no field for the page number")
         field.text = number.toString()
         press(if (Words.arabic) "انتقال" else "Go")
         SystemClock.sleep(1_500)
