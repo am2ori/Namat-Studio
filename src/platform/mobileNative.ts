@@ -26,12 +26,12 @@ interface AppBackPlugin {
   toggleBackButtonHandler(options: { enabled: boolean }): Promise<void>;
 }
 
-/** What the native bridge puts into the page. Present only inside the Android and iPhone/iPad apps. */
 /** Capacitor's own part for the system's bars. It styles their icons anew after each change of the configuration. */
 interface SystemBarsPlugin {
   setStyle(options: { style: 'DARK' | 'LIGHT' }): Promise<void>;
 }
 
+/** What the native bridge puts into the page. Present only inside the Android and iPhone/iPad apps. */
 interface CapacitorWindow {
   Capacitor?: {
     getPlatform?: () => string;
