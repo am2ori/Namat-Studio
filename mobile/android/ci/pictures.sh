@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The store pictures of one size, in both languages, from mobile/store-pictures/scenes.json, with the release build on a
-# throwaway emulator. "[pictures]" in a commit message asks for them. Argument: the size's name in scenes.json.
+# throwaway emulator. "[pictures]" in a commit message asks for them, beside "[emulators]" as one run. Argument: the size's name in scenes.json.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 size="$1"
