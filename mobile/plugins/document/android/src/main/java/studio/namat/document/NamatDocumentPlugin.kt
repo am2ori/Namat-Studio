@@ -89,6 +89,7 @@ class NamatDocumentPlugin : Plugin() {
         pendingFile = File(own, "pending.json")
         held = Stores.of(own, File(context.cacheDir, "namat"), ::linkCopy)
         current = WeakReference(this)
+        appearanceAsKept()
         held.startOnce(::startUp)
         work.execute { newPageCopies() }
         takeStageBytes() // before the page is loaded, so that the first one has it
@@ -444,7 +445,18 @@ class NamatDocumentPlugin : Plugin() {
     // screen among them), so the page's is said anew after it.
     override fun handleOnConfigurationChanged(newConfig: Configuration) {
         super.handleOnConfigurationChanged(newConfig)
-        dark?.let { wanted -> activity.window.decorView.post { appearance(wanted) } }
+        // Capacitor's part does its own in a message it posts here: this one is posted from a posted one, so it follows.
+        dark?.let { wanted -> activity.window.decorView.post { activity.window.decorView.post { appearance(wanted) } } }
+    }
+
+    /**
+     * The look that was chosen and kept, for the window and the web view before the page is there: a dark app on a light
+     * phone does not begin white. Nothing chosen: the device's look stays.
+     */
+    private fun appearanceAsKept() {
+        val kept = runCatching { held.kept.get("namat_mobile_theme") }.getOrNull() ?: return
+        dark = kept == "dark"
+        appearance(kept == "dark")
     }
 
     /**
@@ -462,6 +474,7 @@ class NamatDocumentPlugin : Plugin() {
         activity.theme.applyStyle(if (dark) R.style.NamatPageDark else R.style.NamatPageLight, true)
         val page = ContextCompat.getColor(activity, if (dark) R.color.namat_page_dark else R.color.namat_page_light)
         activity.window.decorView.setBackgroundColor(page)
+        bridge.webView.setBackgroundColor(page)
     }
 
     /** What the system says this device has of memory, for the page to judge how large a document it can take. */

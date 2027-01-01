@@ -64,6 +64,18 @@ class AppearanceTest {
         }
     }
 
+    /** Swiped away the moment after it was chosen, the app starts in the chosen language all the same. */
+    @Test
+    fun keepsTheChosenLanguageThoughEndedAtOnce() {
+        val other = !Words.arabic
+        phone.start()
+        phone.press(Words.SETTINGS)
+        phone.press(if (other) "العربية" else "English")
+        phone.shell("am force-stop $APP")
+        phone.start()
+        phone.assertSees(Words.openFile(other))
+    }
+
     /** Debug builds only: the page's process is ended, and a new activity stands where the old one did. */
     @Test
     fun theBarsKeepTheLookOfAnActivityMadeAnew() {

@@ -29,7 +29,8 @@ clean_bar() {
   demo enter
   demo clock -e hhmm 1000
   demo battery -e level 100 -e plugged false
-  demo network -e wifi show -e level 4 -e fully true
+  # no wireless sign at all: asked for, it came out twice
+  demo network -e wifi hide
   demo network -e mobile hide
   demo network -e airplane hide
   demo network -e nosim hide

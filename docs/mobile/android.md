@@ -91,6 +91,19 @@ however it was started, on Android 10, 11, 15 and 17, with the system's own call
 | Page process ended during a save    | The save goes on to its end; the document is whole; reopened, it says it is saved                                                                                                                                                    | 53057835217, `DocumentsTest`                                                |
 | Largest file, memory, drafts        | See "Large files" below                                                                                                                                                                                                              | 53057835217, `measure.txt`                                                  |
 
+## The look chosen in the app
+
+The page says its look (`setAppearance`), at the start and at each change. With a web view below 140 the app is kept
+clear of the system's bars, and the window behind them takes the page's colour and the icons the opposite one; with a
+newer one the page itself reaches under the bars and only the icons are set. The look, the language and the way the pages
+are shown are kept by the app too, at once: the web view writes its own storage late, and in run 53112740796 a dark look
+chosen just before the app was ended was gone at the next start, on every version with a working web view. At a start the
+window takes the kept look before the page is there. The system's own splash stays what it is for every look: the icon on
+its dark background.
+
+An emulator image now and then starts its processes with 16 MB of memory (seen in the same run: tests ended for want of
+it). Each emulator job looks first, and starts such a device again before any test (`ci/heap.sh`).
+
 ## Backup and transfer to another device
 
 The app asks Android to take nothing of it, neither into a cloud backup nor to another device, so the privacy sheet's
@@ -183,6 +196,10 @@ that does not say its size is stopped when the room runs out. What was just save
   - the app's thread held up under the finger: held 1.5 s from the touch, and already held when the touch came, the press
     still acted on every emulator (53087483778, 53092179871, `aPressMadeWhileTheAppIsBusyStillActs`);
   - the page alone, with the processor slowed: 24 saves of 24 (the lead).
+- In run 53112740796 `aPressMadeWhileTheAppIsBusyStillActs` failed once (Android 15, phone, Arabic): the press made
+  while the app was held did nothing, and the system's "Pixel Launcher isn't responding" stood over the app a moment
+  later. That is another program's window over ours; whether it is what took the press is not shown. Log and pictures
+  were kept; the three releases' presses above had no such window noted.
 - "Recent files" drops the oldest of 16 entries only among those without unsaved edits; with 16 unsaved ones it grows.
 - A picture chosen when the system ends the app is lost; the person picks again (agreed).
 - A save whose page is ended while the system's "save here" picker is open: the file is written and shown, but the old
