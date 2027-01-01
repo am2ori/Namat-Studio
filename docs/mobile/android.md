@@ -63,9 +63,10 @@ bundle cannot see what belongs to the environment `google-play`.
   no longer be offered the app without it, without a word to anyone. Keeping it costs nothing.
 - The launcher icon has a one-colour layer for themed icons (Android 13 and later): the same shapes with their own
   opacities, made by `scripts/generate-icons.mjs`, which also remakes the colour layer byte for byte.
-  **Not seen themed on any device**: on the Android 17 emulator the launcher's setting refuses the shell (53102951974),
-  and the try through the system's screens (`LookTest`, 53103719671) stopped before them, because the launcher had not
-  yet put the app on its home screen. Whether that image offers the switch is not known. Step 22 of `real-phone.md`.
+  **Not seen themed on any device.** On the Android 17 emulator the launcher's setting refuses the shell (53102951974).
+  Through the system's screens: the icon was put on the home screen from the app list (53105573162), then no "Wallpaper
+  & style" entry was found after a long press, so the switch was never reached; why is not known. The test and its job
+  were taken out again. Step 22 of `real-phone.md`.
 
 ## Answers (section 1 of the plan)
 
