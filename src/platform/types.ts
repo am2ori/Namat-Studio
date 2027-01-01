@@ -149,6 +149,8 @@ export interface MobileShell {
   kept(key: string): Promise<string | null>;
   /** The memory of the device in bytes, or `null` when the system does not say. */
   memory(): Promise<number | null>;
+  /** Whether the system may take the list of recent files into its backup. */
+  readonly recentInBackup: boolean;
   readonly drafts: DraftStore;
 }
 

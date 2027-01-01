@@ -34,7 +34,7 @@ import { opening } from '../services/opening';
 import { foundFields, openedFiles } from '../services/countedWords';
 import { loadViewPrefs, removeViewPrefs, saveViewPrefs, type FileViewPrefs } from '../services/viewPrefs';
 import { editSignature, hasUnsavedChanges } from '../services/dirtyState';
-import { DOCUMENT_AUTHOR } from '../version';
+import { detailsOf, withoutOldDefaults } from '../services/docDetails';
 import { getPlatform, type OpenedFile, type WritableFileHandle } from '../platform';
 import { emptyHistory, type History } from '../state/history';
 import {
@@ -221,9 +221,9 @@ export function useDocumentSession() {
   const [pageNumbers, setPageNumbers] = useState<PageNumberSettings>(DEFAULT_PAGE_NUMBERS);
   const [metadata, setMetadata] = useState<PdfDocumentMetadata>({
     title: '',
-    author: DOCUMENT_AUTHOR,
+    author: '',
     subject: '',
-    keywords: 'PDF, Namat Studio, ستوديو نمط',
+    keywords: '',
   });
 
   const newTabFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -589,6 +589,9 @@ export function useDocumentSession() {
           ? Object.keys((await doc.getAttachments()) ?? {}).includes(NAMAT_EDITS_FILENAME)
           : hasNamatEditsMarker(bytes as Uint8Array);
       const editable = marked ? await import('../services/editablePdf') : null;
+      const said = await doc.getMetadata().catch(() => null);
+      const info = (said?.info ?? {}) as Record<string, unknown>;
+      const details = withoutOldDefaults(detailsOf(info, String(said?.metadata?.getRaw() ?? '')));
       // Kept for "Recent files": a locked file's copy is released when the tab stands on what was taken out of it.
       const whole = marked ? await readContent(bytes) : null;
       const extractedEditable =
@@ -619,16 +622,10 @@ export function useDocumentSession() {
             : pristineFields,
         watermark: { ...(envelope?.watermark ?? DEFAULT_WATERMARK) },
         pageNumbers: { ...(envelope?.pageNumbers ?? DEFAULT_PAGE_NUMBERS) },
-        metadata: envelope?.metadata?.title
-          ? { ...envelope.metadata }
-          : {
-              title: name.replace(/\.pdf$/i, ''),
-              author: DOCUMENT_AUTHOR,
-              subject: 'PDF Document',
-              keywords: 'PDF, Namat Studio, ستوديو نمط',
-            },
+        metadata: details,
       };
       const edits: DocEdits = { ...inFile, ...options.restored };
+      edits.metadata = withoutOldDefaults(edits.metadata, details, name.replace(/\.pdf$/i, ''));
       // Pictures in documents that were saved before pictures were cleaned (see services/cleanPicture).
       if ([...inFile.annotations, ...edits.annotations].some((a) => a.imageDataUrl)) {
         const { cleanMarkPictures } = await import('../services/cleanPicture');
@@ -651,11 +648,7 @@ export function useDocumentSession() {
         options.recentId ||
         (await makeRecentFileId({ desktopFilePath: options.fullPath, fileName: name, bytes }));
       // A file this app saved before has its signature broken already, if it had one.
-      const info = marked
-        ? undefined
-        : ((await doc.getMetadata().catch(() => null))?.info as
-            { IsSignaturesPresent?: boolean } | undefined);
-      const signed = Boolean(info?.IsSignaturesPresent);
+      const signed = !marked && Boolean(info.IsSignaturesPresent);
       const newTab: OpenPdfDocumentTab = {
         signed,
         ...edits,
@@ -692,8 +685,8 @@ export function useDocumentSession() {
       if (extractedEditable?.pagesChanged) {
         showToast(
           lang === 'ar'
-            ? 'غيّر برنامج آخر صفحات هذا الملف. العلامات التي أُضيفت من قبل تُرى، ولم يعد تعديلها ممكناً'
-            : 'Another program changed the pages. The marks made before can be seen but no longer changed',
+            ? 'غيّر برنامج آخر صفحات هذا الملف. العلامات والإجابات التي أُضيفت من قبل تُرى، ولم يعد تعديلها ممكناً'
+            : 'Another program changed the pages. The marks and answers made before can be seen but no longer changed',
           'problem'
         );
       }

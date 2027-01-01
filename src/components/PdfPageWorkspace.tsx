@@ -25,6 +25,7 @@ import {
   measureOnCanvas,
   NOTE_HEADER,
   shownFieldText,
+  uprightSize,
   type TextBoxLayout,
 } from '../services/markLayout';
 import { showToast } from '../state/uiStore';
@@ -743,7 +744,8 @@ const SinglePageSheet = memo(function SinglePageSheet({
       const text = shownFieldText(field);
       if (!text) continue;
       const { width, height } = pagePoints;
-      const fit = fitFieldText(field, text, field.width * width, field.height * height, measureOnCanvas);
+      const [boxWidth, boxHeight] = uprightSize(field, field.width * width, field.height * height);
+      const fit = fitFieldText(field, text, boxWidth, boxHeight, measureOnCanvas);
       if (!fit.cut) continue;
       now.add(field.id);
       if (!cutRef.current.has(field.id)) warning = cutFieldWarning(pageNumber, lang);
@@ -972,8 +974,22 @@ const SinglePageSheet = memo(function SinglePageSheet({
         {/* ==================== NATIVE INTERACTIVE ACROFORM FIELDS LAYER ==================== */}
         {pageFormFields.map((field) => {
           const isDisabled = Boolean(field.readOnly || isViewOnlyLocked);
-          const pixelHeight = field.height * pageSize.height;
-          const pixelWidth = field.width * pageSize.width;
+          // As the words of the field see its box: they may run along a turned page.
+          const [pixelWidth, pixelHeight] = uprightSize(
+            field,
+            field.width * pageSize.width,
+            field.height * pageSize.height
+          );
+          const turned: React.CSSProperties | undefined = field.turn
+            ? {
+                position: 'absolute',
+                width: `${pixelWidth}px`,
+                height: `${pixelHeight}px`,
+                left: '50%',
+                top: '50%',
+                transform: `translate(-50%, -50%) rotate(${field.turn}deg)`,
+              }
+            : undefined;
           // The size of the letters in the file, at this zoom.
           const value = shownFieldText(field);
           const computedFontSize =
@@ -1021,114 +1037,124 @@ const SinglePageSheet = memo(function SinglePageSheet({
                     : tx.fieldClickToFill
               }
             >
-              {field.fieldType === 'text' && field.multiline && (
-                <textarea
-                  dir={field.value ? 'auto' : emptyDir}
-                  value={String(field.value ?? '')}
-                  readOnly={isDisabled}
-                  maxLength={field.maxLen}
-                  onChange={(e) => onUpdateFormField(field.id, e.target.value)}
-                  placeholder={highlightFormFields && !isDisabled ? tx.typeHerePlaceholder : ''}
-                  style={{
-                    fontSize: `${computedFontSize}px`,
-                    lineHeight: FIELD_LINE_HEIGHT,
-                    paddingInline: sidePadding,
-                    paddingTop: `${Math.max(0, FIELD_TOP * scale - 1)}px`,
-                  }}
-                  className={`w-full h-full rounded-[2px] text-slate-900 font-bold resize-none focus:outline-none transition-colors select-text ${baseHighlightClasses} ${alignClass}`}
-                />
-              )}
+              <div className={turned ? 'flex items-center justify-center' : 'contents'} style={turned}>
+                {field.fieldType === 'text' && field.multiline && (
+                  <textarea
+                    dir={field.value ? 'auto' : emptyDir}
+                    value={String(field.value ?? '')}
+                    readOnly={isDisabled}
+                    maxLength={field.maxLen}
+                    onChange={(e) => onUpdateFormField(field.id, e.target.value)}
+                    placeholder={highlightFormFields && !isDisabled ? tx.typeHerePlaceholder : ''}
+                    style={{
+                      fontSize: `${computedFontSize}px`,
+                      lineHeight: FIELD_LINE_HEIGHT,
+                      paddingInline: sidePadding,
+                      paddingTop: `${Math.max(0, FIELD_TOP * scale - 1)}px`,
+                    }}
+                    className={`w-full h-full rounded-[2px] text-slate-900 font-bold resize-none focus:outline-none transition-colors select-text ${baseHighlightClasses} ${alignClass}`}
+                  />
+                )}
 
-              {field.fieldType === 'text' && !field.multiline && (
-                <input
-                  type="text"
-                  dir={field.value ? 'auto' : emptyDir}
-                  value={String(field.value ?? '')}
-                  readOnly={isDisabled}
-                  maxLength={field.maxLen}
-                  onChange={(e) => onUpdateFormField(field.id, e.target.value)}
-                  placeholder={
-                    highlightFormFields && !isDisabled && pixelWidth > 55 ? tx.typeHerePlaceholder : ''
-                  }
-                  style={{
-                    fontSize: `${computedFontSize}px`,
-                    letterSpacing:
-                      field.comb && field.maxLen && field.maxLen > 1
-                        ? `${Math.max(1, pixelWidth / field.maxLen - computedFontSize * 0.62)}px`
-                        : undefined,
-                    paddingInline: sidePadding,
-                  }}
-                  className={`w-full h-full rounded-[2px] text-slate-900 font-bold focus:outline-none transition-colors select-text ${baseHighlightClasses} ${alignClass}`}
-                />
-              )}
-
-              {field.fieldType === 'checkbox' && (
-                <button
-                  type="button"
-                  disabled={isDisabled}
-                  onClick={() => {
-                    if (!isDisabled) {
-                      onUpdateFormField(field.id, !field.value);
+                {field.fieldType === 'text' && !field.multiline && (
+                  <input
+                    type="text"
+                    dir={field.value ? 'auto' : emptyDir}
+                    value={String(field.value ?? '')}
+                    readOnly={isDisabled}
+                    maxLength={field.maxLen}
+                    onChange={(e) => onUpdateFormField(field.id, e.target.value)}
+                    placeholder={
+                      highlightFormFields && !isDisabled && pixelWidth > 55 ? tx.typeHerePlaceholder : ''
                     }
-                  }}
-                  className={`w-full h-full flex items-center justify-center rounded-[2px] transition ${
-                    field.value
-                      ? 'bg-blue-600/15 border border-blue-600 text-slate-950 font-black'
-                      : baseHighlightClasses
-                  } ${isDisabled ? 'cursor-default' : 'cursor-pointer'}`}
-                  style={{
-                    fontSize: `${Math.max(10, Math.min(pixelWidth, pixelHeight) * 0.82)}px`,
-                    lineHeight: 1,
-                  }}
-                >
-                  {field.value ? '✓' : ''}
-                </button>
-              )}
+                    style={{
+                      fontSize: `${computedFontSize}px`,
+                      letterSpacing:
+                        field.comb && field.maxLen && field.maxLen > 1
+                          ? `${Math.max(1, pixelWidth / field.maxLen - computedFontSize * 0.62)}px`
+                          : undefined,
+                      paddingInline: sidePadding,
+                    }}
+                    className={`w-full h-full rounded-[2px] text-slate-900 font-bold focus:outline-none transition-colors select-text ${baseHighlightClasses} ${alignClass}`}
+                  />
+                )}
 
-              {field.fieldType === 'radio' && (
-                <button
-                  type="button"
-                  disabled={isDisabled}
-                  onClick={() => {
-                    if (!isDisabled) {
-                      onUpdateFormField(field.id, !field.value);
+                {field.fieldType === 'checkbox' && (
+                  <button
+                    type="button"
+                    disabled={isDisabled}
+                    onClick={() => {
+                      if (!isDisabled) {
+                        onUpdateFormField(field.id, !field.value);
+                      }
+                    }}
+                    className={`w-full h-full flex items-center justify-center rounded-[2px] transition ${
+                      field.value
+                        ? 'bg-blue-600/15 border border-blue-600 text-slate-950 font-black'
+                        : baseHighlightClasses
+                    } ${isDisabled ? 'cursor-default' : 'cursor-pointer'}`}
+                    style={{
+                      fontSize: `${Math.max(10, Math.min(pixelWidth, pixelHeight) * 0.82)}px`,
+                      lineHeight: 1,
+                    }}
+                  >
+                    {field.value ? '✓' : ''}
+                  </button>
+                )}
+
+                {field.fieldType === 'radio' && (
+                  <button
+                    type="button"
+                    disabled={isDisabled}
+                    onClick={() => {
+                      if (!isDisabled) {
+                        onUpdateFormField(field.id, !field.value);
+                      }
+                    }}
+                    className={`w-full h-full flex items-center justify-center rounded-full transition ${
+                      field.value ? 'bg-blue-600/15 border border-blue-600' : baseHighlightClasses
+                    } ${isDisabled ? 'cursor-default' : 'cursor-pointer'}`}
+                  >
+                    {field.value && (
+                      <span
+                        className="rounded-full bg-slate-900 block"
+                        style={{
+                          width: `${Math.max(5, Math.min(pixelWidth, pixelHeight) * 0.48)}px`,
+                          height: `${Math.max(5, Math.min(pixelWidth, pixelHeight) * 0.48)}px`,
+                        }}
+                      />
+                    )}
+                  </button>
+                )}
+
+                {field.fieldType === 'select' && (
+                  <select
+                    dir="auto"
+                    disabled={isDisabled}
+                    multiple={field.multiple}
+                    value={field.multiple ? String(field.value ?? '').split('\n') : String(field.value ?? '')}
+                    onChange={(e) =>
+                      onUpdateFormField(
+                        field.id,
+                        field.multiple
+                          ? Array.from(e.target.selectedOptions, (o) => o.value).join('\n')
+                          : e.target.value
+                      )
                     }
-                  }}
-                  className={`w-full h-full flex items-center justify-center rounded-full transition ${
-                    field.value ? 'bg-blue-600/15 border border-blue-600' : baseHighlightClasses
-                  } ${isDisabled ? 'cursor-default' : 'cursor-pointer'}`}
-                >
-                  {field.value && (
-                    <span
-                      className="rounded-full bg-slate-900 block"
-                      style={{
-                        width: `${Math.max(5, Math.min(pixelWidth, pixelHeight) * 0.48)}px`,
-                        height: `${Math.max(5, Math.min(pixelWidth, pixelHeight) * 0.48)}px`,
-                      }}
-                    />
-                  )}
-                </button>
-              )}
-
-              {field.fieldType === 'select' && (
-                <select
-                  dir="auto"
-                  disabled={isDisabled}
-                  value={String(field.value ?? '')}
-                  onChange={(e) => onUpdateFormField(field.id, e.target.value)}
-                  style={{
-                    fontSize: `${computedFontSize}px`,
-                  }}
-                  className={`w-full h-full px-1 rounded-[2px] text-slate-900 font-bold focus:outline-none transition-colors cursor-pointer ${baseHighlightClasses}`}
-                >
-                  <option value="">{tx.selectOptionPlaceholder}</option>
-                  {(field.options || []).map((opt, idx) => (
-                    <option key={`${opt.exportValue}_${idx}`} value={opt.exportValue}>
-                      {opt.displayValue || opt.exportValue}
-                    </option>
-                  ))}
-                </select>
-              )}
+                    style={{
+                      fontSize: `${computedFontSize}px`,
+                    }}
+                    className={`w-full h-full px-1 rounded-[2px] text-slate-900 font-bold focus:outline-none transition-colors cursor-pointer ${baseHighlightClasses}`}
+                  >
+                    {!field.multiple && <option value="">{tx.selectOptionPlaceholder}</option>}
+                    {(field.options || []).map((opt, idx) => (
+                      <option key={`${opt.exportValue}_${idx}`} value={opt.exportValue}>
+                        {opt.displayValue || opt.exportValue}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
             </div>
           );
         })}

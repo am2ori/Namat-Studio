@@ -20,10 +20,25 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A save leaves the title, author, subject, keywords and program of a document as its maker wrote them, and changes only
+  what was changed under "Document properties". Before, it wrote the file's name as the title and the author of this app
+  as the author over them, into every document. What earlier versions put there is taken out at the next save.
+- The lighter copy, the copy with a password and the modified copy of a form can still be filled in. Before, its fields
+  were turned into drawing without a word; that is now left to the final copy. A copy of a signed file shows the
+  signature and no longer carries it as a broken one.
 - The hint in an empty field, text box or note stands on the right in the Arabic interface.
+- Totals and other fields that a form calculates with the standard sum, product, average, smallest and largest are
+  worked out as the form is filled, with its decimals and separators. No script of a file is run. Where a form calculates
+  in any other way, the app says so once and lets those fields be filled by hand. Before, they kept their old values.
+- A list of a form that takes several answers shows all that are chosen and lets them be changed; they are saved, drawn
+  and printed. Before, one was shown and the others were left out of what was drawn.
+- A form field with several boxes takes one answer: what is typed in one shows in the others at once, and the list of
+  fields has it once.
+- A form field on a turned page takes its answer whole, written along the page as other programs write it. Before, it was
+  cut to a few tiny letters and the app said the text was too long.
 - Marks stay with their pages when another program removes, adds, sorts, copies or turns pages of a file saved here.
-  Before, they came back by page number, onto the wrong pages. Where a file of an older version cannot tell which page
-  was which, its marks stay as they are seen, and the app says so.
+  Before, they came back by page number, onto the wrong pages. Files of older versions are known by their marks and form
+  fields; where that cannot tell which page was which, the marks stay as they are seen, and the app says so.
 - Marks of a file saved here are no longer lost when it is added to another file. Before, they were on the pages at
   first and gone once the merged file was opened and saved again. Merged in this app, they now come along and can be
   changed, with the form answers; put together by another program, they stay on their pages as they are, and the app

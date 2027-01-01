@@ -23,16 +23,30 @@ async function forWriter(content: PdfContent): Promise<[Uint8Array, Uint8Array[]
   return [bytes, bytes === content ? [] : [bytes]];
 }
 
+/**
+ * What is made of a document: `editable` is the document itself, `copy` has the marks as part of its pages and a form
+ * that can still be filled in, `flattened` has nothing left to change.
+ */
+type Output = 'editable' | 'copy' | 'flattened';
+
 const buildPdfBytes = async (
   { pdfBytes, annotations, formFields, watermark, pageNumbers, metadata }: DocEdits,
-  mode: 'editable' | 'flattened',
+  output: Output,
   password?: string
 ): Promise<Uint8Array> => {
   const { runWriter } = await loadWriterHost();
   const [given, give] = await forWriter(pdfBytes);
   return runWriter(
     'exportPdfBytes',
-    [given, annotations, formFields, watermark, pageNumbers, metadata, { mode, password }],
+    [
+      given,
+      annotations,
+      formFields,
+      watermark,
+      pageNumbers,
+      metadata,
+      { mode: output === 'editable' ? output : 'flattened', keepForm: output === 'copy', password },
+    ],
     give
   );
 };
@@ -47,11 +61,8 @@ const locked = async (bytes: Uint8Array, password: string, allowed?: number[] | 
 
 // Builds the final bytes and re-opens them before anything is written: if the result is not a
 // complete PDF with the same page count, we stop here and the original file is never touched.
-async function buildVerifiedPdfBytes(
-  tab: OpenPdfDocumentTab,
-  mode: 'editable' | 'flattened'
-): Promise<Uint8Array> {
-  return verified(await buildPdfBytes(tab, mode, tab.password), tab.totalPages);
+async function buildVerifiedPdfBytes(tab: OpenPdfDocumentTab, output: Output): Promise<Uint8Array> {
+  return verified(await buildPdfBytes(tab, output, tab.password), tab.totalPages);
 }
 
 /** The document itself, for its own file. One that asks for its password keeps asking for it. */
@@ -370,7 +381,7 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
   // Option 3: Save Flattened Modified Copy (-معدل.pdf / -modified.pdf)
   const handleSaveAndDownloadPdf = () =>
     run({ log: 'Export', ar: 'حدث خطأ أثناء تصدير الملف', en: 'Error exporting PDF' }, async (tab) => {
-      const finalBytes = await buildVerifiedPdfBytes(tab, 'flattened');
+      const finalBytes = await buildVerifiedPdfBytes(tab, 'copy');
       await handOver(
         tab,
         finalBytes,
@@ -457,7 +468,7 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
     await run(
       { log: 'Protect export', ar: 'تعذّر إنشاء النسخة المحمية', en: 'Could not create the protected copy' },
       async (tab) => {
-        const finalBytes = await buildVerifiedPdfBytes(tab, 'flattened');
+        const finalBytes = await buildVerifiedPdfBytes(tab, 'copy');
         const result = await platform.saveAs(
           await locked(finalBytes, secret),
           `${baseName(tab)}${lang === 'ar' ? '-محمي.pdf' : '-protected.pdf'}`,
@@ -482,7 +493,7 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
     onProgress?: (done: number, total: number) => void
   ): Promise<CompressionSummary | null> =>
     run({ log: 'Compress export', ar: 'تعذّر ضغط الملف', en: 'Could not compress the file' }, async (tab) => {
-      const finalBytes = await buildVerifiedPdfBytes(tab, 'flattened');
+      const finalBytes = await buildVerifiedPdfBytes(tab, 'copy');
       const [{ compressInWriter }, { browserRasterizer }] = await Promise.all([
         loadWriterHost(),
         import('../platform/imageRaster'),
@@ -539,7 +550,7 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
       const written = editsOf(tab);
       const finalBytes = await buildDocumentFile(tab);
       const safeName = `${baseName(tab)}.pdf`;
-      const res = await platform.shareFile(finalBytes, safeName, tab.metadata.title || safeName);
+      const res = await platform.shareFile(finalBytes, safeName, safeName);
       if (res === 'cancelled') return;
       // On a phone, choosing an app in the share sheet says nothing about the file being kept: the edits stay unsaved.
       if (__MOBILE__ && res === 'shared') return;

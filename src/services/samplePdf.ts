@@ -37,7 +37,6 @@ export async function createSamplePdfBytes(lang: AppLanguage): Promise<Uint8Arra
   const rtl = lang === 'ar';
   const doc = await PDFDocument.create();
   doc.setTitle(t.title);
-  doc.setAuthor('Namat Studio');
   doc.setLanguage(lang);
 
   const scale = 2;

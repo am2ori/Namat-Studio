@@ -4,7 +4,7 @@
  * (`loadPdfWriter` in `pdfEngine.ts`), so opening and viewing a file does not pay for them (see the bundle budget in
  * `scripts/check-bundle-size.mjs`).
  */
-import type { PDFDocument, PDFObject, SaveOptions } from 'pdf-lib';
+import type { PDFDocument, SaveOptions } from 'pdf-lib';
 import type {
   PdfAnnotation,
   PdfFormField,
@@ -25,10 +25,13 @@ import {
   NOTE_HEADER,
   noteFont,
   shownFieldText,
+  takesLines,
+  uprightSize,
   textFont,
   type TextBoxLayout,
 } from './markLayout';
-import { stampWidgets, writeFormAnswers } from './formAnswers';
+import { formIntoPages, writeFormAnswers } from './formAnswers';
+import { readDetails, writeDetails } from './docDetails';
 import {
   viewBoxOf,
   visualToPdfPoint,
@@ -213,12 +216,15 @@ async function renderOverlay(
 
     // 2. Draw all filled Interactive Form Fields (AcroForm values)
     for (const field of activeFormFields.filter(reaches)) {
-      const fx = field.x * visualWidthPt;
-      const fy = field.y * visualHeightPt;
-      const fw = field.width * visualWidthPt;
-      const fh = field.height * visualHeightPt;
-
+      const [fw, fh] = uprightSize(field, field.width * visualWidthPt, field.height * visualHeightPt);
       ctx.save();
+      // Drawn upright about the middle of its box, then turned as the words of the field are.
+      ctx.translate(
+        (field.x + field.width / 2) * visualWidthPt,
+        (field.y + field.height / 2) * visualHeightPt
+      );
+      ctx.rotate(((field.turn ?? 0) * Math.PI) / 180);
+      const [fx, fy] = [-fw / 2, -fh / 2];
 
       if (field.fieldType === 'checkbox') {
         if (field.value === true) {
@@ -266,7 +272,7 @@ async function renderOverlay(
             chars.forEach((ch, idx) => {
               ctx.fillText(ch, fx + (first + idx) * cellW + cellW / 2, fy + fh / 2);
             });
-          } else if (!field.multiline) {
+          } else if (!takesLines(field)) {
             const align = field.textAlignment || (isRtl ? 'right' : 'left');
             ctx.textAlign = align;
             ctx.textBaseline = 'middle';
@@ -572,15 +578,26 @@ function wordsOf(
     if (field.fieldType !== 'text' && field.fieldType !== 'select') continue;
     const text = shownFieldText(field);
     if (!text.trim()) continue;
-    const [x, y, w, h] = [field.x * width, field.y * height, field.width * width, field.height * height];
+    const [w, h] = uprightSize(field, field.width * width, field.height * height);
+    const [x, y] = [-w / 2, -h / 2]; // from the middle of the box, before it is turned
+    const turn = ((field.turn ?? 0) * Math.PI) / 180;
+    const first = runs.length;
     const fit = fitFieldText(field, text, w, h, measureOnCanvas);
     const rtl = detectTextDirection(text) === 'rtl';
     fit.lines.forEach((line, i) => {
-      const baseline = field.multiline
+      const baseline = takesLines(field)
         ? y + FIELD_TOP + i * fit.fontSize * FIELD_LINE_HEIGHT + fit.fontSize * 0.8
         : y + h / 2 + fit.fontSize * 0.3;
       add(line, fieldFont(fit.fontSize), fit.fontSize, baseline, (m) => (rtl ? x + w - 4 - m : x + 4));
     });
+    for (const run of runs.slice(first)) {
+      const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+      [run.x, run.y] = [
+        (field.x + field.width / 2) * width + run.x * cos - run.y * sin,
+        (field.y + field.height / 2) * height + run.x * sin + run.y * cos,
+      ];
+      run.turn = field.turn;
+    }
   }
   return runs;
 }
@@ -602,6 +619,8 @@ export const drawOverlayOnPage: DrawOverlay = async (...args) => {
 
 export interface ExportPdfOptions {
   mode?: 'editable' | 'flattened';
+  /** With `flattened`: the marks become part of the page, the form stays one that can be filled in. */
+  keepForm?: boolean;
   password?: string;
   /** Where the writer runs without a page of its own (`writerWorker.ts`). */
   drawOverlay?: DrawOverlay;
@@ -625,23 +644,11 @@ export async function exportPdfBytes(
   options: ExportPdfOptions = {}
 ): Promise<Uint8Array> {
   const mode = options.mode ?? 'flattened';
-  const { PDFName, PDFDict, PDFArray, PDFBool, PDFStream, PDFRawStream, degrees } = await loadPdfLib();
+  const { PDFName, PDFArray, PDFBool, PDFStream, PDFRawStream, degrees } = await loadPdfLib();
   const drawOverlay = options.drawOverlay ?? drawOverlayOnPage;
   const pdfDoc = await openUnlocked(originalBytes, options.password);
 
-  if (metadata.title) pdfDoc.setTitle(metadata.title);
-  if (metadata.author) pdfDoc.setAuthor(metadata.author);
-  if (metadata.subject) pdfDoc.setSubject(metadata.subject);
-  if (metadata.keywords) {
-    pdfDoc.setKeywords(
-      metadata.keywords
-        .split(',')
-        .map((k) => k.trim())
-        .filter(Boolean)
-    );
-  }
-  pdfDoc.setProducer('Namat Studio');
-  pdfDoc.setCreator('Namat Studio');
+  await writeDetails(pdfDoc, metadata);
 
   const pages = pdfDoc.getPages();
   const totalPages = pages.length;
@@ -650,41 +657,9 @@ export async function exportPdfBytes(
   // The answers go into the fields themselves, with appearances of their own, before anything else is drawn.
   const answers = formFields.length > 0 ? await writeFormAnswers(pdfDoc, formFields, drawOverlay) : undefined;
 
-  // In flattened mode, strip `/Widget` annotations and `/AcroForm` so old/garbled widget appearance
-  // streams never conflict with the crisp Arabic/English rendered form values.
-  if (mode === 'flattened' && formFields.length > 0) {
-    await stampWidgets(pdfDoc); // what each box shows stays on the page
-    for (const page of pages) {
-      try {
-        const annotsRef = page.node.get(PDFName.of('Annots'));
-        const annotsArray = pdfDoc.context.lookupMaybe(annotsRef, PDFArray);
-        if (annotsArray) {
-          const kept: PDFObject[] = [];
-          for (let idx = 0; idx < annotsArray.size(); idx++) {
-            const itemRef = annotsArray.get(idx);
-            const dict = pdfDoc.context.lookupMaybe(itemRef, PDFDict);
-            const subtype = dict?.get(PDFName.of('Subtype'));
-            if (subtype && subtype.toString() === '/Widget') {
-              continue;
-            }
-            kept.push(itemRef);
-          }
-          if (kept.length === 0) {
-            page.node.delete(PDFName.of('Annots'));
-          } else {
-            page.node.set(PDFName.of('Annots'), pdfDoc.context.obj(kept));
-          }
-        }
-      } catch {
-        // Ignore non-standard Annots
-      }
-    }
-    try {
-      pdfDoc.catalog.delete(PDFName.of('AcroForm'));
-    } catch {
-      // Ignore
-    }
-  }
+  // What a copy has no fields for stays on its pages, as it looks.
+  const formStays = mode === 'editable' || options.keepForm === true;
+  if (mode === 'flattened') await formIntoPages(pdfDoc, formStays ? 'signatures' : 'all');
 
   // Pages that came from another file of ours may have a drawing of that file: it belongs to the page here, and must
   // not go with the drawing of this save when the file is opened again.
@@ -711,10 +686,9 @@ export async function exportPdfBytes(
     const pageFields = formFields.filter((f) => f.pageNumber === pageNumber && !answers?.written.has(f.id));
 
     // A final copy has no fields any more: the words of what stood in them go with the page's.
-    const stamped =
-      mode === 'flattened'
-        ? (answers?.fields ?? []).filter((f) => f.pageNumber === pageNumber && answers?.written.has(f.id))
-        : [];
+    const stamped = !formStays
+      ? (answers?.fields ?? []).filter((f) => f.pageNumber === pageNumber && answers?.written.has(f.id))
+      : [];
 
     const overlay = await drawOverlay(
       visualWidth,
@@ -1051,6 +1025,7 @@ export async function extractPagesBytes(
     validIndices.map((index) => kept.indexOf(index))
   );
   copied.forEach((p) => newDoc.addPage(p));
+  await writeDetails(newDoc, await readDetails(srcDoc));
   return await saveWithoutLeftovers(newDoc);
 }
 
