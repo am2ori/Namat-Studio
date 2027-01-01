@@ -67,3 +67,12 @@ export function wrapTextLines(text: string, maxWidth: number, measure: (s: strin
   }
   return out;
 }
+
+/**
+ * The characters of a short right-to-left value in the order they stand from left to right: reversed, but a run of
+ * digits (also Arabic ones) keeps its order. For boxes that take one character each.
+ */
+export function visualOrderRtl(text: string): string[] {
+  const runs = text.match(/[0-9\u0660-\u0669\u06F0-\u06F9]+|[^]/gu) ?? [];
+  return runs.reverse().flatMap((run) => Array.from(run));
+}

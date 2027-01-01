@@ -107,14 +107,21 @@ export interface NativeDocumentPlugin {
     ref: string;
   }): Promise<{ status: 'opened'; document: NativeDocument } | { status: 'missing' }>;
 
+  /**
+   * How much memory the device has, as its system says it (Android `ActivityManager.MemoryInfo.totalMem`, iOS
+   * `ProcessInfo.physicalMemory`). An app without this call: the page takes it as unknown.
+   */
+  deviceMemory(): Promise<{ bytes: number }>;
+
   /** The user removed documents from "Recent files" (`null`: all). Access to them is given back to the system. */
   forget(options: { refs: string[] | null }): Promise<void>;
 
   /**
-   * The page shows the document: the receipt for one that arrived by itself. Until then the native side gives it to
-   * `takeWaiting` again when the page starts anew, because the system may end the page (and only the page) while it is
-   * reading. It does so once more at most: the document may be what ends the page. After that its name is in `failed`,
-   * so that the person is told. Without effect on documents that did not arrive by themselves.
+   * The page shows the document: the receipt for one that arrived by itself or was chosen with `pick`. Until then the
+   * native side gives it to `takeWaiting` again when the page starts anew, because the system may end the page (and
+   * only the page) while it is reading. It does so once more at most: the document may be what ends the page. After
+   * that its name is in `failed`, so that the person is told. A document that was saved into since it came is never
+   * given in its older form.
    */
   received(options: { url: string }): Promise<void>;
 

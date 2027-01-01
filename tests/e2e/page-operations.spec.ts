@@ -48,7 +48,7 @@ test('merging a file with a form brings its fields along, on the right pages', a
     mimeType: 'application/pdf',
     buffer: await makeFormPdf(2, 'mergedName', 'from-the-merged-file'),
   });
-  await expect(page.getByText('تم دمج 1 ملف بنجاح!')).toBeVisible();
+  await expect(page.getByText('تم دمج ملف واحد بنجاح')).toBeVisible();
 
   await toolbarOf(page).getByRole('button', { name: 'قراءة وتعبئة' }).click();
   await expect(page.getByText('نموذج تفاعلي (1)')).toBeVisible();
@@ -68,7 +68,7 @@ test('merging two files with forms keeps every field separate', async ({ page })
     mimeType: 'application/pdf',
     buffer: await makeFormPdf(2, 'nameB', 'value-B'),
   });
-  await expect(page.getByText('تم دمج 1 ملف بنجاح!')).toBeVisible();
+  await expect(page.getByText('تم دمج ملف واحد بنجاح')).toBeVisible();
   await toolbarOf(page).getByRole('button', { name: 'قراءة وتعبئة' }).click();
   await expect(page.getByText('نموذج تفاعلي (2)')).toBeVisible();
 

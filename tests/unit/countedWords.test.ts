@@ -4,12 +4,13 @@ import {
   countedPages,
   foundFields,
   mergedFiles,
+  openedFiles,
   unsavedInFiles,
 } from '../../src/services/countedWords';
 
 const COUNTS = [1, 2, 5, 11];
 
-describe('counted words of the phone interface', () => {
+describe('counted words', () => {
   it('gives the noun the form Arabic has for the count', () => {
     expect(COUNTS.map((n) => countedPages(n, 'ar'))).toEqual(['صفحة واحدة', 'صفحتان', '5 صفحات', '11 صفحة']);
     expect(COUNTS.map((n) => countedOpenDocuments(n, 'ar'))).toEqual([
@@ -42,6 +43,9 @@ describe('counted words of the phone interface', () => {
     expect(COUNTS.map((n) => countedPages(n, 'en'))).toEqual(['1 page', '2 pages', '5 pages', '11 pages']);
     expect(countedOpenDocuments(1, 'en')).toBe('1 document open');
     expect(mergedFiles(1, 'en')).toBe('Merged 1 PDF file');
+    expect(openedFiles(2, 'ar')).toBe('تم فتح ملفين في تبويبات');
+    expect(openedFiles(11, 'ar')).toBe('تم فتح 11 ملفًا في تبويبات');
+    expect(openedFiles(2, 'en')).toBe('Opened 2 PDF files in tabs');
     expect(foundFields(1, 'en')).toBe('Found 1 form field to fill in');
   });
 });

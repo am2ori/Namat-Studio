@@ -327,7 +327,10 @@ async function press(page: Page, { key, kind }: Control): Promise<void> {
       return;
     }
     default:
-      await target.click({ timeout: 3000 });
+      // A mark is a button for the keyboard and the screen reader only: the mouse takes hold of what lies under it.
+      if (await target.evaluate((el) => 'markButton' in (el as HTMLElement).dataset))
+        await target.press('Enter');
+      else await target.click({ timeout: 3000 });
       return;
   }
 }

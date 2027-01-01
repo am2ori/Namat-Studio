@@ -116,6 +116,14 @@ export class MobileNativePlatform implements PlatformAdapter {
     },
     keep: (key, value) => this.native.keep({ key, value }),
     kept: async (key) => (await this.native.kept({ key })).value,
+    memory: async () => {
+      try {
+        return (await this.native.deviceMemory()).bytes;
+      } catch (err) {
+        console.warn('The device does not say how much memory it has:', err);
+        return null;
+      }
+    },
     drafts: {
       keep: (id, meta, content) =>
         content
@@ -174,6 +182,8 @@ export class MobileNativePlatform implements PlatformAdapter {
       await readPart(url, 0, 1);
     } catch (err) {
       await this.release(url);
+      // An empty file has no first byte: it goes on as what it is, and is said to be no PDF.
+      if (size === 0) return { bytes: new Uint8Array(), name, fullPath: ref, lasting: isLasting };
       throw err;
     }
     const bytes = { url, byteLength: size, sha256, release: () => this.release(url) };
@@ -205,12 +215,18 @@ export class MobileNativePlatform implements PlatformAdapter {
     for (const { document, done } of chosen) {
       try {
         const file = await this.read(document);
-        opening.handOn(file, done);
+        // The receipt is given for a chosen document too, once it is on the screen: without it, it would be sent again
+        // after any later end of the page, as it was when it was chosen.
+        opening.handOn(file, () => {
+          done();
+          void this.giveReceipt(document.url);
+        });
         opened.push(file);
       } catch (err) {
         done();
         console.warn('Could not read a file:', err);
         this.receiver?.onError?.(document.name);
+        void this.giveReceipt(document.url);
       }
     }
     return opened;
@@ -377,11 +393,15 @@ export class MobileNativePlatform implements PlatformAdapter {
         this.receiver?.onError?.(document.name);
       }
       // Shown, or the person was told that it cannot be.
-      await this.native
-        .received({ url: document.url })
-        .catch((err: unknown) => console.warn('Could not confirm a document:', err));
+      await this.giveReceipt(document.url);
     }
     this.delivering = false;
+  }
+
+  private async giveReceipt(url: string): Promise<void> {
+    await this.native
+      .received({ url })
+      .catch((err: unknown) => console.warn('Could not confirm a document:', err));
   }
 
   /** Links of the app and of documents open in the user's browser, never inside the app. */

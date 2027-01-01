@@ -3,6 +3,7 @@ import { X, Copy, Check, FileText } from 'lucide-react';
 import type { AppLanguage } from '../types/pdf';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { copyText } from '../services/clipboard';
+import { countedPages } from '../services/countedWords';
 import { showToast } from '../state/uiStore';
 
 interface PageTextModalProps {
@@ -22,7 +23,7 @@ const TEXT = {
     close: 'إغلاق',
     pageMarker: (i: number) => `--- [ صفحة ${i} ] ---`,
     currentPageText: (n: number) => `نص الصفحة الحالية (${n})`,
-    fullDocText: (n: number) => `نص المستند بالكامل (${n} صفحات)`,
+    fullDocText: (n: number) => `نص المستند بالكامل (${countedPages(n, 'ar')})`,
     copied: 'تم النسخ بنجاح ✓',
     copyAll: 'نسخ النص بالكامل',
     copyFailed: 'تعذر نسخ النص',
@@ -35,7 +36,7 @@ const TEXT = {
     close: 'Close',
     pageMarker: (i: number) => `--- [ Page ${i} ] ---`,
     currentPageText: (n: number) => `Current page text (${n})`,
-    fullDocText: (n: number) => `Full document text (${n} pages)`,
+    fullDocText: (n: number) => `Full document text (${countedPages(n, 'en')})`,
     copied: 'Copied successfully ✓',
     copyAll: 'Copy all text',
     copyFailed: 'Could not copy the text',

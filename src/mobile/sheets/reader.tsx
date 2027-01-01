@@ -23,6 +23,8 @@ import {
 } from 'lucide-react';
 import { OutlineList } from './OutlineList';
 import { splitSnippet } from '../../services/searchSummary';
+import { formatFileSize } from '../../services/fileSize';
+import { tellApart } from '../../services/sameName';
 import { copyText } from '../../services/clipboard';
 import { showToast, uiActions, useUiStore } from '../../state/uiStore';
 import type { SheetContext } from './context';
@@ -200,6 +202,10 @@ export function GoToSheet({ session }: SheetContext) {
 
 export function DocumentsSheet({ session, closeOps }: SheetContext) {
   const t = useStrings();
+  const apart = tellApart(session.openDocs, (doc) => doc.fileName, [
+    (doc) => formatFileSize(doc.pdfBytes.byteLength),
+    (doc) => t.pages(doc.totalPages),
+  ]);
   return (
     <Sheet name="documents" title={t.documentsTitle}>
       <ul className="flex flex-col gap-[8px]">
@@ -208,7 +214,16 @@ export function DocumentsSheet({ session, closeOps }: SheetContext) {
             <Row
               icon={FileIcon}
               label={doc.fileName}
-              detail={session.unsavedTabIds.has(doc.id) ? t.unsaved : t.pages(doc.totalPages)}
+              detail={[
+                session.unsavedTabIds.has(doc.id)
+                  ? t.unsaved
+                  : apart.has(doc.id)
+                    ? ''
+                    : t.pages(doc.totalPages),
+                apart.get(doc.id),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
               aria-current={doc.id === session.activeDocId ? 'true' : undefined}
               aria-pressed={doc.id === session.activeDocId}
               className="flex-1 min-w-0 !w-auto !mx-0"
@@ -219,7 +234,7 @@ export function DocumentsSheet({ session, closeOps }: SheetContext) {
             />
             <IconButton
               icon={X}
-              label={t.closeDoc(doc.fileName)}
+              label={t.closeDoc([doc.fileName, apart.get(doc.id)].filter(Boolean).join(' '))}
               onClick={() => void closeOps.closeTab(doc.id)}
             />
           </li>
@@ -284,7 +299,13 @@ export function FormsSheet({ session, annotationOps }: SheetContext) {
       {session.formFields.map((field) => {
         const name = field.label || field.fieldName;
         const off = locked || field.readOnly;
-        const caption = `${name} · ${t.page(field.pageNumber)}`;
+        // The buttons of one choice share the field's name: each says which of them it is.
+        const group =
+          field.fieldType === 'radio'
+            ? session.formFields.filter((f) => f.fieldType === 'radio' && f.fieldName === field.fieldName)
+            : [];
+        const which = group.length > 1 ? t.choice(name, group.indexOf(field) + 1, group.length) : name;
+        const caption = `${which} · ${t.page(field.pageNumber)}`;
         if (field.fieldType === 'checkbox' || field.fieldType === 'radio') {
           return (
             <Toggle

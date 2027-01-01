@@ -23,6 +23,7 @@ import { SheetsHost } from './SheetsHost';
 import { ConfirmHost, PasswordDialog, PrintDialog, Toast } from './Dialogs';
 import { OpeningAnnouncement } from './OpeningAnnouncement';
 import { useStrings } from './strings';
+import { useLargeFileNotice } from './useLargeFileNotice';
 
 const PagesScreen = lazy(() => import('./PagesScreen'));
 const Presentation = lazy(() => import('./Presentation'));
@@ -69,6 +70,7 @@ export function MobileApp() {
   const saveOps = useSaveActions({ session, lang });
   const pageOps = usePageOperations({ session, lang, recordHistory: annotationOps.recordHistory });
   const closeOps = useCloseActions({ session, saveTabBeforeClosing: saveOps.saveTabBeforeClosing, lang });
+  useLargeFileNotice(session);
   const contextMenus = useContextMenus({ lang, isViewOnlyLocked, session, annotationOps, pageOps, closeOps });
   const { runShortcut } = useAppActions({
     session,
@@ -78,6 +80,17 @@ export function MobileApp() {
     closeOps,
     imageUploadInputRef: imageInput,
   });
+
+  // A document that arrives from another app while one is edited is shown as it is, to be read: editing was of the
+  // other one, which keeps what was typed and drawn.
+  const shownDoc = useRef('');
+  useEffect(() => {
+    const before = shownDoc.current;
+    shownDoc.current = session.activeDocId;
+    if (!before || before === session.activeDocId) return;
+    uiActions.setActiveTab('read');
+    uiActions.setActiveTool('select');
+  }, [session.activeDocId]);
 
   const hasDocument = Boolean(session.pdfDoc);
   const reading = hasDocument && !isHomeShown;

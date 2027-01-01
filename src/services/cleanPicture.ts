@@ -4,6 +4,7 @@
  * read all of it. The picture is drawn anew: turned as it is meant to be seen, without anything but its pixels, and not
  * larger than a page needs.
  */
+import { scaleWithin } from './canvasLimit';
 import type { PdfAnnotation } from '../types/pdf';
 
 export const LONGEST_SIDE = 2400;
@@ -222,7 +223,11 @@ export async function cleanPicture(
 }
 
 function drawn(readable: Readable, longestSide: number): string {
-  const scale = Math.min(1, longestSide / Math.max(readable.width, readable.height));
+  const scale = scaleWithin(
+    readable.width,
+    readable.height,
+    Math.min(1, longestSide / Math.max(readable.width, readable.height))
+  );
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(readable.width * scale));
   canvas.height = Math.max(1, Math.round(readable.height * scale));

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type * as pdfjsLib from 'pdfjs-dist';
 import type {
@@ -31,7 +31,7 @@ import {
 } from '../services/recentFilesDb';
 import { fingerprintBytes, makeRecentFileId } from '../services/fileFingerprint';
 import { opening } from '../services/opening';
-import { foundFields } from '../services/countedWords';
+import { foundFields, openedFiles } from '../services/countedWords';
 import { loadViewPrefs, removeViewPrefs, saveViewPrefs, type FileViewPrefs } from '../services/viewPrefs';
 import { editSignature, hasUnsavedChanges } from '../services/dirtyState';
 import { DOCUMENT_AUTHOR } from '../version';
@@ -327,46 +327,47 @@ export function useDocumentSession() {
     void writeInTurnRef.current?.(async () => releaseUnused(new Set([...now, ...inUseRef.current])));
   }, [pdfBytes, history, openDocs]);
 
-  // Keep active tab synced inside openDocs array whenever active state changes
-  useEffect(() => {
-    if (!activeDocId || !pdfBytes) return;
-    setOpenDocs((prev) =>
-      prev.map((doc) =>
-        doc.id === activeDocId
-          ? {
-              ...doc,
-              fileName,
-              desktopFilePath,
-              fileHandle,
-              pdfBytes,
-              currentPage,
-              totalPages,
-              annotations,
-              formFields,
-              history,
-              watermark,
-              pageNumbers,
-              metadata,
-            }
-          : doc
-      )
+  // The active document among the open ones is what is on the screen, from the moment it is there: a save reads it
+  // here, and one that is pressed at once must not leave out the newest mark. Those who draw the list get it a moment
+  // later, so that the change itself is not held up.
+  const shown = useMemo(
+    () => ({
+      fileName,
+      desktopFilePath,
+      fileHandle,
+      pdfBytes,
+      currentPage,
+      totalPages,
+      annotations,
+      formFields,
+      history,
+      watermark,
+      pageNumbers,
+      metadata,
+    }),
+    [
+      fileName,
+      desktopFilePath,
+      fileHandle,
+      pdfBytes,
+      currentPage,
+      totalPages,
+      annotations,
+      formFields,
+      history,
+      watermark,
+      pageNumbers,
+      metadata,
+    ]
+  );
+  useLayoutEffect(() => {
+    const { pdfBytes: bytes } = shown;
+    if (!activeDocId || !bytes) return;
+    openDocsRef.current = openDocsRef.current.map((doc) =>
+      doc.id === activeDocId ? { ...doc, ...shown, pdfBytes: bytes } : doc
     );
-  }, [
-    setOpenDocs,
-    activeDocId,
-    fileName,
-    desktopFilePath,
-    fileHandle,
-    pdfBytes,
-    currentPage,
-    totalPages,
-    annotations,
-    formFields,
-    history,
-    watermark,
-    pageNumbers,
-    metadata,
-  ]);
+  }, [activeDocId, shown]);
+  useEffect(() => showOpenDocs(openDocsRef.current), [activeDocId, shown]);
 
   const {
     recentFiles,
@@ -610,7 +611,11 @@ export function useDocumentSession() {
         annotations: envelope?.annotations ?? [],
         formFields:
           editable && envelope
-            ? editable.mergeRestoredFormFields(pristineFields, envelope.formFields)
+            ? editable.mergeRestoredFormFields(
+                pristineFields,
+                envelope.formFields,
+                extractedEditable?.changedSince
+              )
             : pristineFields,
         watermark: { ...(envelope?.watermark ?? DEFAULT_WATERMARK) },
         pageNumbers: { ...(envelope?.pageNumbers ?? DEFAULT_PAGE_NUMBERS) },
@@ -645,7 +650,14 @@ export function useDocumentSession() {
       const recId =
         options.recentId ||
         (await makeRecentFileId({ desktopFilePath: options.fullPath, fileName: name, bytes }));
+      // A file this app saved before has its signature broken already, if it had one.
+      const info = marked
+        ? undefined
+        : ((await doc.getMetadata().catch(() => null))?.info as
+            { IsSignaturesPresent?: boolean } | undefined);
+      const signed = Boolean(info?.IsSignaturesPresent);
       const newTab: OpenPdfDocumentTab = {
+        signed,
         ...edits,
         id: `doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         fileName: name,
@@ -660,6 +672,7 @@ export function useDocumentSession() {
         savedSignature: options.restoredIsUnsaved ? '' : editSignature(savedState),
         diskFingerprint: options.diskFingerprint,
         password,
+        permissions: password ? await doc.getPermissions() : undefined,
         contentInFile: options.lasting && options.fullPath ? versionOf(workingBytes) : undefined,
       };
       recentIdByTabRef.current.set(newTab.id, recId);
@@ -672,12 +685,25 @@ export function useDocumentSession() {
       });
 
       if (edits.formFields.length > 0) {
+        showToast(foundFields(edits.formFields.length, lang));
+      }
+
+      // One message shows at a time: what matters more comes last.
+      if (extractedEditable?.pagesChanged) {
         showToast(
-          __MOBILE__
-            ? foundFields(edits.formFields.length, lang)
-            : lang === 'ar'
-              ? `تم اكتشاف ${edits.formFields.length} حقل تفاعلي قابل للتعبئة المباشرة`
-              : `Detected ${edits.formFields.length} interactive fillable form fields`
+          lang === 'ar'
+            ? 'غيّر برنامج آخر صفحات هذا الملف. العلامات التي أُضيفت من قبل تُرى، ولم يعد تعديلها ممكناً'
+            : 'Another program changed the pages. The marks made before can be seen but no longer changed',
+          'problem'
+        );
+      }
+      // Said before anything is changed: a saved copy of a signed file no longer carries a signature that holds.
+      if (signed) {
+        showToast(
+          lang === 'ar'
+            ? 'هذا الملف موقّع بشهادة رقمية. حفظ أي تعديل عليه يبطل التوقيع'
+            : 'This file is signed with a certificate. Saving any change to it breaks the signature',
+          'problem'
         );
       }
 
@@ -1243,11 +1269,7 @@ export function useDocumentSession() {
       }
     }
     if (openedCount > 1) {
-      showToast(
-        lang === 'ar'
-          ? `تم فتح ${openedCount} ملفات PDF${__MOBILE__ ? '' : ' في تبويبات'}!`
-          : `Opened ${openedCount} PDF files${__MOBILE__ ? '' : ' in tabs'}!`
-      );
+      showToast(openedFiles(openedCount, lang));
     } else if (openedCount === 0) {
       showToast(lang === 'ar' ? 'الرجاء اختيار ملف بصيغة PDF' : 'Please select a valid PDF file', 'problem');
     }

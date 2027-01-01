@@ -5,29 +5,33 @@
  */
 import { compressPdfBytes, type CompressionLevel, type Rasterizer } from './compressPdf';
 import * as writer from './pdfWriter';
-import type { FromWriter, ToWriter } from './writerHost';
+import type { Drawn, FromWriter, ToWriter } from './writerHost';
 
 const post = (message: FromWriter, give: ArrayBufferLike[] = []) =>
   (self as unknown as Worker).postMessage(message, give as ArrayBuffer[]);
 
-const waiting = new Map<number, (png: Uint8Array | null) => void>();
+const waiting = new Map<number, (png: Drawn) => void>();
 let asked = 0;
 
 /** Asks the page for a picture and waits for it. */
 const ask = (message: (id: number) => FromWriter, give: ArrayBufferLike[] = []) =>
-  new Promise<Uint8Array | null>((resolve) => {
+  new Promise<Drawn>((resolve) => {
     const id = ++asked;
     waiting.set(id, resolve);
     post(message(id), give);
   });
 
-const drawOverlay: writer.DrawOverlay = (...args) => ask((id) => ({ type: 'draw', id, args }));
+const drawOverlay: writer.DrawOverlay = async (...args) =>
+  (await ask((id) => ({ type: 'draw', id, args }))) as Awaited<ReturnType<writer.DrawOverlay>>;
 
 const rasterize: Rasterizer = (source, target, quality) => {
   // A copy of the picture alone: what it lies in is the whole document.
   const own = (source.kind === 'jpeg' ? source.bytes : source.samples).slice();
   const picture = source.kind === 'jpeg' ? { ...source, bytes: own } : { ...source, samples: own };
-  return ask((id) => ({ type: 'raster', id, args: [picture, target, quality] }), [own.buffer]);
+  return ask(
+    (id) => ({ type: 'raster', id, args: [picture, target, quality] }),
+    [own.buffer]
+  ) as Promise<Uint8Array | null>;
 };
 
 self.onmessage = async ({ data }: MessageEvent<ToWriter>) => {

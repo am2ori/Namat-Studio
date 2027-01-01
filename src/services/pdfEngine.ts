@@ -1,11 +1,11 @@
+import { scaleWithin } from './canvasLimit';
 import type { PdfContent } from './pdfContent';
 import { isNativeContent } from './nativeCopy';
 import * as pdfjsLib from 'pdfjs-dist';
 // PDF.js worker with one correction for Arabic, written by scripts/sync-pdfjs-assets.mjs on install and before a build
 import pdfjsWorkerUrl from '../generated/pdf.worker.min.mjs?url';
 
-import type { PdfAnnotation, PdfFormField, NormalizedPoint, SearchMatch } from '../types/pdf';
-import { getArrowEndpoints } from './annotationGeometry';
+import type { PdfFormField, SearchMatch } from '../types/pdf';
 import type { TextItem } from 'pdfjs-dist/types/src/display/api';
 import { findInText } from './searchText';
 
@@ -438,7 +438,8 @@ export async function renderPageToCanvas(
   try {
     const page = await pdfDoc.getPage(pageNumber);
     const viewport = page.getViewport({ scale });
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // A large page zoomed in is drawn less sharply rather than not at all.
+    const dpr = scaleWithin(viewport.width, viewport.height, Math.min(window.devicePixelRatio || 1, 2));
 
     const pixelWidth = Math.max(1, Math.floor(viewport.width * dpr));
     const pixelHeight = Math.max(1, Math.floor(viewport.height * dpr));
@@ -532,7 +533,11 @@ export async function renderPageThumbnail(
 ): Promise<string> {
   const page = await pdfDoc.getPage(pageNumber);
   const unscaledViewport = page.getViewport({ scale: 1 });
-  const scale = targetWidth / Math.max(1, unscaledViewport.width);
+  const scale = scaleWithin(
+    unscaledViewport.width,
+    unscaledViewport.height,
+    targetWidth / Math.max(1, unscaledViewport.width)
+  );
   const viewport = page.getViewport({ scale });
 
   const canvas = document.createElement('canvas');
@@ -553,57 +558,7 @@ export async function renderPageThumbnail(
   return canvas.toDataURL('image/jpeg', 0.85);
 }
 
-/**
- * Rotate normalized annotation coordinates when a page is rotated 90° clockwise or counter-clockwise
- */
-export function rotateAnnotationsForPage(
-  annotations: PdfAnnotation[],
-  pageNumber: number,
-  deltaDegrees: 90 | -90
-): PdfAnnotation[] {
-  const rotatePoint = (pt: NormalizedPoint): NormalizedPoint => {
-    if (deltaDegrees === 90) {
-      return { x: 1 - pt.y, y: pt.x };
-    } else {
-      return { x: pt.y, y: 1 - pt.x };
-    }
-  };
-
-  return annotations.map((ann) => {
-    if (ann.pageNumber !== pageNumber) return ann;
-
-    let newX = ann.x;
-    let newY = ann.y;
-    const newW = ann.height;
-    const newH = ann.width;
-
-    if (deltaDegrees === 90) {
-      newX = Math.max(0, Math.min(1 - newW, 1 - ann.y - ann.height));
-      newY = Math.max(0, Math.min(1 - newH, ann.x));
-    } else {
-      newX = Math.max(0, Math.min(1 - newW, ann.y));
-      newY = Math.max(0, Math.min(1 - newH, 1 - ann.x - ann.width));
-    }
-
-    // An arrow saved by an older version has no points: give it its two ends first,
-    // otherwise rotating its box would turn it into a short horizontal stub.
-    let sourcePoints = ann.points;
-    if (ann.type === 'arrow' && (!sourcePoints || sourcePoints.length < 2)) {
-      const { start, end } = getArrowEndpoints(ann);
-      sourcePoints = [start, end];
-    }
-    const rotatedPoints = sourcePoints ? sourcePoints.map(rotatePoint) : undefined;
-
-    return {
-      ...ann,
-      x: newX,
-      y: newY,
-      width: newW,
-      height: newH,
-      points: rotatedPoints,
-    };
-  });
-}
+export { rotateAnnotationsForPage } from './annotationGeometry';
 
 /**
  * Rotate normalized form field coordinates when a page is rotated 90° clockwise or counter-clockwise

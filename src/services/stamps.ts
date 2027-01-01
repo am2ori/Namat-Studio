@@ -65,6 +65,9 @@ export const STAMP_PRESETS = [
 
 export type StampPreset = (typeof STAMP_PRESETS)[number];
 
+/** The digits of a stamp's date follow the language of the interface, as the date put on a page does. */
+const localeOf = (lang: AppLanguage) => (lang === 'ar' ? 'ar-SA' : 'en-US');
+
 export const presetStampDataUrl = (preset: StampPreset, lang: AppLanguage, includeDate: boolean): string =>
   plainStamp({
     titleAr: lang === 'ar' ? preset.titleAr : preset.titleEn,
@@ -73,10 +76,16 @@ export const presetStampDataUrl = (preset: StampPreset, lang: AppLanguage, inclu
     bgColor: preset.bgColor,
     borderColor: preset.borderColor,
     includeDate,
+    locale: localeOf(lang),
   });
 
 /** Null when there is nothing to write on it. */
-export function customStampDataUrl(title: string, subtitle: string, includeDate: boolean): string | null {
+export function customStampDataUrl(
+  title: string,
+  subtitle: string,
+  includeDate: boolean,
+  lang: AppLanguage
+): string | null {
   if (!title.trim()) return null;
   return plainStamp({
     titleAr: title.trim(),
@@ -85,5 +94,6 @@ export function customStampDataUrl(title: string, subtitle: string, includeDate:
     bgColor: 'rgba(239, 246, 255, 0.94)',
     borderColor: '#2563eb',
     includeDate,
+    locale: localeOf(lang),
   });
 }
