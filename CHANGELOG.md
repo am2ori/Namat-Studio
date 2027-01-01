@@ -43,6 +43,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - "Fit width" after zooming with the mouse or the fingers keeps the top of the page where it was.
 - The small pictures of the pages show marks, signatures and the answers of a form, and are dark with a dark page.
 - The thin edge of a page shows on all four sides.
+- Back in a document that is still open, the same lines are on the screen, not the top of its page.
 - Totals and other fields that a form calculates with the standard sum, product, average, smallest and largest are
   worked out as the form is filled, with its decimals and separators. No script of a file is run. Where a form calculates
   in any other way, the app says so once and lets those fields be filled by hand. Before, they kept their old values.

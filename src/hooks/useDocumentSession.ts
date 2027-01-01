@@ -52,6 +52,7 @@ import { showToast, uiActions, useUiStore } from '../state/uiStore';
 import { useThumbnails } from './useThumbnails';
 import { useRecentFiles, looseId } from './useRecentFiles';
 import { useViewport } from './useViewport';
+import { placeIn, type Place } from '../services/placeIn';
 import { useSearch } from './useSearch';
 import { useLatest } from './useLatest';
 
@@ -147,6 +148,7 @@ export function useDocumentSession() {
   const [scrollToPageSignal, setScrollToPageSignal] = useState<{
     page: number;
     seq: number;
+    left?: Place;
   } | null>(null);
   const [pageInputText, setPageInputText] = useState<string>('1');
 
@@ -424,6 +426,21 @@ export function useDocumentSession() {
     return () => window.removeEventListener('pagehide', flushViewPrefs);
   }, [flushViewPrefs]);
 
+  /** Where each open document was read when it was left: the lines at the upper edge, not only the page. */
+  const placesRef = useRef(new Map<string, Place>());
+  const leavePlace = () => {
+    const view = mainViewportRef.current;
+    const id = activeDocIdRef.current;
+    if (!view || !id) return;
+    const sheets = [...view.querySelectorAll<HTMLElement>('[data-page-number]')];
+    const found = placeIn(
+      view,
+      sheets.map((el) => [Number(el.dataset.pageNumber), el])
+    );
+    if (found) placesRef.current.set(id, found);
+    else placesRef.current.delete(id);
+  };
+
   /**
    * Shows a file the way it was last shown (page layout and zoom), or in the default way (fit width, the layout
    * in use) when it has no saved view. `pageWidthPt` / `pageHeightPt` are the size of its current page.
@@ -534,7 +551,8 @@ export function useDocumentSession() {
     resetSearch();
 
     // Also for the first page: the reading area is still scrolled to where the document before was read.
-    setScrollToPageSignal({ page: tab.currentPage, seq: Date.now() + Math.random() });
+    const left = placesRef.current.get(tab.id);
+    setScrollToPageSignal({ page: tab.currentPage, seq: Date.now() + Math.random(), left });
   };
 
   const showNothing = () => {
@@ -571,6 +589,7 @@ export function useDocumentSession() {
   // Create and activate a brand new Document Tab safely (and save to Recent Files)
   const openTab = async (bytes: PdfContent, name: string, options: OpenDocumentOptions = {}) => {
     flushViewPrefs(); // the file being left keeps the view it had
+    leavePlace();
     try {
       // Open with PDF.js first so password-protected PDFs trigger the bilingual prompt (Phase 4.6)
       // and normal PDFs never download the lazy pdf-lib chunk.
@@ -775,6 +794,7 @@ export function useDocumentSession() {
     if (!target) return false;
 
     flushViewPrefs(); // the file being left keeps the view it had
+    leavePlace();
 
     try {
       const doc = await loadPdfJsDocument(target.pdfBytes, useVectorFontEngine, target.password);

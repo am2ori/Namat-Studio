@@ -6,30 +6,9 @@ import {
   type MutableRefObject,
   type RefObject,
 } from 'react';
+import { placeIn, type Place, type ZoomPoint } from '../services/placeIn';
 
-/** The point of the window that a zoom is about: between the fingers, or under the mouse. */
-export interface ZoomPoint {
-  x: number;
-  y: number;
-  /** `performance.now()` of the gesture. */
-  at: number;
-}
-
-/** A point of a page, and where in the reading area it is to be seen. */
-interface Place {
-  page: number;
-  /** Parts of the height and of the width of the page. */
-  down: number;
-  across: number;
-  /** Pixels from the top and from the left edge of the reading area. */
-  top: number;
-  left: number;
-  /** Nobody has scrolled since somebody asked for this page, or since the pages changed their size: the current page
-   * stays what it was. */
-  still: boolean;
-  /** It is where the fingers or the mouse were at a zoom: good for that gesture, not for a later "fit width". */
-  atPoint: boolean;
-}
+export type { Place, ZoomPoint };
 
 /** A jump leaves this much above the page. */
 const ABOVE_PAGE = 16;
@@ -66,29 +45,9 @@ export function useKeepPlace(
   const remember = useCallback(
     (point?: ZoomPoint) => {
       const view = area?.current;
-      if (!view) return;
-      const box = view.getBoundingClientRect();
-      const y = point ? point.y : box.top;
-      const x = point ? point.x : box.left + view.clientWidth / 2;
-      let best: { page: number; rect: DOMRect; away: number } | null = null;
-      for (const [page, element] of pages.current) {
-        const rect = element.getBoundingClientRect();
-        const away = Math.max(rect.top - y, y - rect.bottom, 0);
-        if (!best || away < best.away) best = { page, rect, away };
-      }
-      if (!best || !best.rect.width || !best.rect.height) return;
-      const { page, rect } = best;
-      // Between two pages, and above the first one: from the edge of the page, because the gaps do not grow.
-      const from = Math.min(Math.max(y, rect.top), rect.bottom);
-      place.current = {
-        page,
-        down: (from - rect.top) / rect.height,
-        across: (x - rect.left) / rect.width,
-        top: from - box.top,
-        left: x - box.left,
-        still: false,
-        atPoint: Boolean(point),
-      };
+      const found = view && placeIn(view, pages.current, point);
+      if (!found) return;
+      place.current = found;
       look();
     },
     [area, pages, look]
@@ -108,11 +67,19 @@ export function useKeepPlace(
     look();
   }, [area, pages, look]);
 
-  /** Brings a page to the upper edge, and keeps it there until somebody scrolls. */
+  /**
+   * Brings a page to the upper edge, and keeps it there until somebody scrolls. `kept` is where a document was read when
+   * it was left: that is brought back instead.
+   */
   const jumpTo = useCallback(
-    (page: number) => {
+    (page: number, kept?: Place) => {
       const view = area?.current;
       if (!view) return;
+      if (kept) {
+        place.current = { ...kept, still: true, atPoint: false };
+        keep();
+        return;
+      }
       if (page === 1) {
         // The start of the document, with all of the room above its first page.
         view.scrollTop = 0;
