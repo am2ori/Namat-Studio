@@ -697,6 +697,14 @@ export function useDocumentSession() {
           'problem'
         );
       }
+      if (extractedEditable?.othersKept) {
+        showToast(
+          lang === 'ar'
+            ? 'في هذا الملف صفحات من ملف آخر. العلامات التي جاءت معها تُرى ولا يمكن تعديلها'
+            : 'Some pages came from another file. The marks on them can be seen but not changed',
+          'problem'
+        );
+      }
       // Said before anything is changed: a saved copy of a signed file no longer carries a signature that holds.
       if (signed) {
         showToast(
@@ -1115,17 +1123,18 @@ export function useDocumentSession() {
   );
 
   // The browser must ask before the page is closed or reloaded with unsaved work. The desktop app asks in its own
-  // window (`useDesktopShell`).
-  const mustWarnBrowser = unsavedTabIds.size > 0 && !platform.desktop;
+  // window (`useDesktopShell`). What counts is what is on the screen at that moment, not what was drawn a moment before.
+  const mayWarnBrowser = openDocs.length > 0 && !platform.desktop;
   useEffect(() => {
-    if (!mustWarnBrowser) return;
+    if (!mayWarnBrowser) return;
     const warn = (e: BeforeUnloadEvent) => {
+      if (!openDocsRef.current.some(hasUnsavedChanges)) return;
       e.preventDefault();
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [mustWarnBrowser]);
+  }, [mayWarnBrowser]);
 
   /**
    * A tab was written to a file: `saved` is what was written, and the rest says where it is now. Its entry in "Recent
@@ -1287,7 +1296,7 @@ export function useDocumentSession() {
 
   const handleLoadSampleDocument = async () => {
     const { createSamplePdfBytes } = await import('../services/samplePdf'); // only when asked for
-    const bytes = await createSamplePdfBytes();
+    const bytes = await createSamplePdfBytes(lang);
     await openNewDocumentTab(
       bytes,
       lang === 'ar' ? 'نموذج-استمارة-تفاعلية.pdf' : 'Sample-Interactive-Form.pdf'

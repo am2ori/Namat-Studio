@@ -97,6 +97,14 @@ Saving takes a little longer (300 MB: 18.8 → 19.9 s), because the file is read
 the app, so the time to open has to be measured there. These figures did not show the fault with
 Android's long answers either: only the measurement on devices counts for the limits.
 
+## Words in the file
+
+Typed text, notes and stamps are pictures in the saved file; their words lie under them as text that is not painted
+(`services/hiddenText.ts`), and in a final copy the words of filled fields too. Not the watermark or page numbers: a
+search for one of their words would find every page. A cover ("whiteout") hides what lies under it from the eye only:
+text under it stays in the file. PDF.js and poppler give right-to-left lines as typed; MuPDF prints them reversed, as
+it does with other PDFs.
+
 ## Large files
 
 Reading has no limit. What writes the whole file anew may fail on a large one, so the person is told once, at the first

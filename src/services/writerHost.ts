@@ -29,7 +29,7 @@ export interface PageHelp {
 }
 
 /** What the page made for the worker. */
-export type Drawn = Uint8Array | Writer.OverlayTile[] | null;
+export type Drawn = Uint8Array | Writer.Overlay | null;
 
 export type ToWriter =
   { type: 'run'; name: Job; args: unknown[] } | { type: 'drawn'; id: number; png: Drawn };
@@ -40,7 +40,7 @@ export type FromWriter =
   | { type: 'draw'; id: number; args: Parameters<Writer.DrawOverlay> }
   | { type: 'raster'; id: number; args: Parameters<Rasterizer> }
   | { type: 'progress'; done: number; total: number }
-  | { type: 'done'; result: Uint8Array | CompressResult }
+  | { type: 'done'; result: Uint8Array | CompressResult | Writer.MergedPdf }
   | { type: 'failed'; name: string; message: string };
 
 /** For a verify, the result is what was checked; for every other job, what it made. */
@@ -140,7 +140,7 @@ export function runWriter(
               : // A picture that cannot be handled keeps its original data.
                 await help!.rasterize(...data.args).catch(() => null);
           if (over) return;
-          const pictures = Array.isArray(png) ? png.map((tile) => tile.png) : png ? [png] : [];
+          const pictures = png instanceof Uint8Array ? [png] : (png?.tiles.map((tile) => tile.png) ?? []);
           worker.postMessage(
             { type: 'drawn', id: data.id, png } satisfies ToWriter,
             pictures.map((picture) => picture.buffer as ArrayBuffer)

@@ -7,16 +7,30 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The words of typed text, notes and stamps, and in a final copy those of filled form fields, can be searched and copied
+  in the saved file: they lie under their picture as text that is not painted.
 - The ground for the Android and iPhone/iPad apps: their projects in `mobile/`, a build of the interface of its own
   (`npm run build:mobile`) and the plan in `docs/mobile-plan.md`. Nothing changes in the desktop and the web app.
 
+### Changed
+
+- The sample form is in the language of the interface, asks for harmless things and names no other program.
+- The small lines of two ready stamps say "PRIVATE" and "CHECKED" instead of "TOP SECRET" and "VERIFIED". An own stamp
+  without a second line stays without one.
+
 ### Fixed
 
+- The hint in an empty field, text box or note stands on the right in the Arabic interface.
 - Marks stay with their pages when another program removes, adds, sorts, copies or turns pages of a file saved here.
   Before, they came back by page number, onto the wrong pages. Where a file of an older version cannot tell which page
   was which, its marks stay as they are seen, and the app says so.
+- Marks of a file saved here are no longer lost when it is added to another file. Before, they were on the pages at
+  first and gone once the merged file was opened and saved again. Merged in this app, they now come along and can be
+  changed, with the form answers; put together by another program, they stay on their pages as they are, and the app
+  says so.
 - A save at the very moment a signature, stamp or picture comes onto the page holds it. Before, on a busy computer, the
   file could be written without it; the document then still stood as not saved.
+- In a browser, closing the page at that moment asks about the unsaved change, too.
 - "Duplicate", "Blank page", "Check mark", "Cross mark" and "Date" pressed twice by habit add one, not two.
 - The date inside a stamp is written in the digits of the language of the interface. In English it was in Arabic
   digits.

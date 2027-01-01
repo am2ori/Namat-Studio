@@ -38,7 +38,7 @@ const save = async (page: Page, count: number) => {
 };
 
 /** Three pages with their names, a green box on the second, saved by the app. */
-async function ours(page: Page) {
+async function ours(page: Page, marks = [green], watermark = '') {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   for (let i = 1; i <= 3; i++)
@@ -47,9 +47,16 @@ async function ours(page: Page) {
   // The green box is put on the second page as the app itself keeps it.
   await attachEditableMetadataToPdf(
     doc,
-    [green],
+    marks,
     [],
-    { enabled: false, text: '', color: '#000000', opacity: 0.2, fontSize: 40, diagonal: true },
+    {
+      enabled: watermark !== '',
+      text: watermark,
+      color: '#000000',
+      opacity: 0.2,
+      fontSize: 40,
+      diagonal: true,
+    },
     { enabled: false, position: 'bottom-center', format: 'arabic' },
     { title: 'moved', author: '', subject: '', keywords: '' }
   );
@@ -125,3 +132,58 @@ test('a file that does not number its pages, with pages changed: seen, not chang
   await expect(page.getByTestId('toast')).toContainText('can be seen but no longer changed');
   await expect(page.locator('[data-annotation-id]')).toHaveCount(0);
 });
+
+const pagesOf = async (bytes: Buffer) => (await marksIn(bytes)).map((a) => a.pageNumber);
+
+/** Where green is to be seen, on each page of a file. */
+async function greens(page: Page, bytes: Buffer) {
+  const count = (await PDFDocument.load(bytes)).getPageCount();
+  const seen: number[] = [];
+  for (let n = 1; n <= count; n++) if (await greenOn(page, bytes, n)) seen.push(n);
+  return seen;
+}
+
+test('two files saved here and put together by another program: every mark stays', async ({ page }) => {
+  await installFakeSavePicker(page);
+  const first = await ours(page);
+  const second = await ours(page, [{ ...green, id: 'other', pageNumber: 3 }]);
+  const doc = await PDFDocument.load(first, { updateMetadata: false });
+  const others = await PDFDocument.load(second, { updateMetadata: false });
+  (await doc.copyPages(others, [0, 1, 2])).forEach((p) => doc.addPage(p));
+  const merged = Buffer.from(await doc.save({ useObjectStreams: false }));
+  expect(await greens(page, merged)).toEqual([2, 6]);
+
+  await page.addInitScript(() => localStorage.setItem('namat_lang', 'en'));
+  await open(page, merged);
+  await expect(page.getByTestId('toast')).toContainText('can be seen but not changed');
+  await expect(page.locator('[data-annotation-id]')).toHaveCount(1);
+  const again = await save(page, 1);
+  expect(await greens(page, again)).toEqual([2, 6]);
+  expect(await pagesOf(again)).toEqual([2]);
+  await open(page, again);
+  expect(await greens(page, await save(page, 1))).toEqual([2, 6]);
+});
+
+for (const watermark of ['', 'DRAFT'] as const) {
+  test(`a file saved here${watermark && ' with a watermark'}, added to another one here: its marks stay`, async ({
+    page,
+  }) => {
+    await installFakeSavePicker(page);
+    const added = await ours(page, [green, { ...green, id: 'last', pageNumber: 3 }], watermark);
+    const first = await ours(page);
+    await open(page, first);
+    await page.locator('input[type=file][multiple]').last().setInputFiles({
+      name: 'added.pdf',
+      mimeType: 'application/pdf',
+      buffer: added,
+    });
+    await expect(page.getByTestId('toast')).toContainText('تم دمج ملف واحد');
+    const merged = await save(page, 1);
+    expect(await greens(page, merged)).toEqual([2, 5, 6]);
+    expect(await pagesOf(merged)).toEqual(watermark ? [2] : [2, 5, 6]);
+    // Opened again, a mark put on a page that came along, and saved again: nothing is gone.
+    await open(page, merged);
+    const again = await save(page, 1);
+    expect(await greens(page, again)).toEqual([2, 5, 6]);
+  });
+}

@@ -54,8 +54,8 @@ self.onmessage = async ({ data }: MessageEvent<ToWriter>) => {
     const run = writer[data.name] as (...a: unknown[]) => Promise<unknown>;
     // A check gives back what it was given to look at, so that the page need not keep a second copy meanwhile.
     const answer = await run(...args);
-    const result = (data.name === 'verifyPdfOutput' ? args[0] : answer) as Uint8Array;
-    post({ type: 'done', result }, [result.buffer]);
+    const result = (data.name === 'verifyPdfOutput' ? args[0] : answer) as Uint8Array | writer.MergedPdf;
+    post({ type: 'done', result }, [result instanceof Uint8Array ? result.buffer : result.bytes.buffer]);
   } catch (error) {
     const { name, message } = error as Error;
     post({ type: 'failed', name, message });

@@ -74,6 +74,9 @@ test('a save at the very moment a signature comes onto the page holds the signat
     const looking = new MutationObserver(() => {
       if (!document.querySelector('main img[alt="signature"]')) return;
       looking.disconnect();
+      // Closing the page at that moment asks, too.
+      const closing = new Event('beforeunload', { cancelable: true });
+      document.title = window.dispatchEvent(closing) ? 'closes' : 'asks';
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: true }));
     });
     looking.observe(document.body, { childList: true, subtree: true });
@@ -83,6 +86,7 @@ test('a save at the very moment a signature comes onto the page holds the signat
     .locator('input[type=file]')
     .setInputFiles({ name: 'sign.jpg', mimeType: 'image/jpeg', buffer: jpeg });
   await expect.poll(async () => (await readSaves(page)).length).toBe(1);
+  expect(await page.title()).toBe('asks');
   const state = (await extractEditablePdfState(new Uint8Array((await readSaves(page))[0])))!;
   expect(state.envelope.annotations).toHaveLength(1);
 });
