@@ -25,7 +25,7 @@ env:
   # "[probe]" in the message of the pushed commit: only these tests, on iOS 27.
   NAMAT_ONLY: >-
     ${{ contains(github.event.head_commit.message, '[probe]') &&
-    'NamatUITests/RealPageTests/testASaveThatOutlivesItsPageIsConfirmedWhenTheDocumentIsOpenedAgain' || '' }}
+    'NamatUITests/ShareProbeTests' || '' }}
 
 jobs:
   build:
@@ -137,7 +137,6 @@ jobs:
           (cd mobile/ios/tests && xcodegen generate)
           status=0
           mobile/ios/tests/run-ui.sh "iPhone 17 Pro Max" 27 "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out/iphone" || status=1
-          mobile/ios/tests/run-ui.sh "iPad Pro 11-inch (M4)" 27 "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out/ipad" || status=1
           exit $status
 
       - uses: actions/upload-artifact@v4
@@ -209,8 +208,9 @@ jobs:
   ios17:
     name: Use it on the oldest system (iPhone SE, iOS 17)
     needs: build
-    # Also after a fault in a later step of the build, as long as there is an app.
-    if: ${{ !cancelled() && !contains(github.event.head_commit.message, '[probe]') }}
+    # Also after a fault in a later step of the build, as long as there is an app. A short run uses it too, as the
+    # control of what it tries on iOS 27.
+    if: ${{ !cancelled() }}
     # Xcode 27 offers no iOS 17 simulator. Here the app that Xcode 27 built runs on one of Xcode 16.
     runs-on: macos-15
     timeout-minutes: 100

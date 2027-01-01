@@ -80,7 +80,7 @@ if [ -n "${NAMAT_ONLY:-}" ]; then
 fi
 # The test of another app's folder runs by itself, at the end.
 owner=NamatUITests/DocumentTests/testAnotherAppsFolderOpenSaveInPlaceAndReopen
-skip=(-skip-testing:NamatUITests/RealPageTests -skip-testing:NamatUITests/ColdStartTests "-skip-testing:$owner")
+skip=(-skip-testing:NamatUITests/RealPageTests -skip-testing:NamatUITests/ColdStartTests -skip-testing:NamatUITests/ShareProbeTests "-skip-testing:$owner")
 tests "$apps/test/App.app" ui.log "${skip[@]}" || failed+=("tests with the test page")
 # After the app has been ended and started again many times: is the mark on the web view's storage still there?
 xcrun simctl terminate "$udid" studio.namat.pdf 2>/dev/null

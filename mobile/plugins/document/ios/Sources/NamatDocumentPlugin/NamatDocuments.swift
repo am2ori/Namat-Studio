@@ -51,8 +51,8 @@ public final class NamatDocuments {
         }
     }
 
-    /// For the notes a debug build keeps for the tests: what the system handed to the app's scene. Nothing otherwise.
-    public func note(_ message: @autoclosure () -> String) {
+    /// For the notes a debug build keeps for the tests: what the system handed to the app and its scene. Nothing otherwise.
+    public static func note(_ message: @autoclosure () -> String) {
         TestHooks.trace(message())
     }
 
