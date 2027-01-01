@@ -30,6 +30,10 @@ env:
 jobs:
   build:
     name: With Xcode 27, unit tests, build, archive
+    # "yes" once the built apps are uploaded. The jobs that use them start only then: where no Mac was to be had for
+    # this job, none is asked for them.
+    outputs:
+      app: ${{ steps.app.outputs.uploaded }}
     runs-on: xcode-27
     timeout-minutes: 90
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
@@ -124,11 +128,16 @@ jobs:
 
       # The apps go to the jobs that use them, so that they are built once.
       - uses: actions/upload-artifact@v4
+        id: upload
         if: ${{ !cancelled() }}
         with:
           name: ios-apps
           path: ${{ runner.temp }}/apps.tar
           retention-days: 3
+
+      - id: app
+        if: ${{ !cancelled() && steps.upload.outcome == 'success' }}
+        run: echo "uploaded=yes" >> "$GITHUB_OUTPUT"
 
       # A short run does everything on the one machine it got: Xcode 27 machines are not always to be had.
       - name: Use it here (short run only)
@@ -167,7 +176,7 @@ jobs:
     name: Use it on ${{ matrix.device }} (iOS 27)
     needs: build
     # Also after a fault in a later step of the build, as long as there is an app. A short run has done it already.
-    if: ${{ !cancelled() && !contains(github.event.head_commit.message, '[probe]')
+    if: ${{ !cancelled() && needs.build.outputs.app == 'yes' && !contains(github.event.head_commit.message, '[probe]')
       && (!contains(github.event.head_commit.message, '[pictures]') || contains(github.event.head_commit.message, '[ipad]')
       || contains(github.event.head_commit.message, '[all]')) }}
     runs-on: xcode-27
@@ -218,7 +227,7 @@ jobs:
     needs: build
     # Also after a fault in a later step of the build, as long as there is an app. A short run uses it too, as the
     # control of what it tries on iOS 27.
-    if: ${{ !cancelled() && !contains(github.event.head_commit.message, '[ipad]')
+    if: ${{ !cancelled() && needs.build.outputs.app == 'yes' && !contains(github.event.head_commit.message, '[ipad]')
       && (!contains(github.event.head_commit.message, '[pictures]') || contains(github.event.head_commit.message, '[all]')) }}
     # Xcode 27 offers no iOS 17 simulator. Here the app that Xcode 27 built runs on one of Xcode 16.
     runs-on: macos-15
@@ -266,7 +275,7 @@ jobs:
     # After the iPad's tests where both are asked for, so that fewer Macs are wanted at once.
     # "[all]" beside it: every test too.
     needs: [build, ios27]
-    if: ${{ !cancelled() && contains(github.event.head_commit.message, '[pictures]') }}
+    if: ${{ !cancelled() && needs.build.outputs.app == 'yes' && contains(github.event.head_commit.message, '[pictures]') }}
     runs-on: xcode-27
     timeout-minutes: 100
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
@@ -320,7 +329,7 @@ jobs:
   pictures-together:
     name: Store pictures together
     needs: pictures
-    if: ${{ !cancelled() && contains(github.event.head_commit.message, '[pictures]') }}
+    if: ${{ !cancelled() && needs.pictures.result != 'skipped' && contains(github.event.head_commit.message, '[pictures]') }}
     runs-on: ubuntu-latest
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
     steps:
