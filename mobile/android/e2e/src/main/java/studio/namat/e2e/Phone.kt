@@ -194,7 +194,7 @@ class Phone {
     }
 
     /** The output of a command byte for byte. */
-    private fun output(command: String): ByteArray =
+    fun output(command: String): ByteArray =
         ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
             .use { it.readBytes() }
 
