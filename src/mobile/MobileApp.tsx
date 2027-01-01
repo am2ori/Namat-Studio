@@ -251,6 +251,8 @@ export function MobileApp() {
             />
           </div>
         )}
+        {/* In the screen's own column: a panel beside the screen is not covered. */}
+        <Toast />
       </div>
 
       {/* There before it has something to say, so that screen readers hear it. */}
@@ -275,7 +277,6 @@ export function MobileApp() {
       <PasswordDialog session={session} />
       <PrintDialog />
       <ConfirmHost />
-      <Toast />
     </div>
   );
 }
