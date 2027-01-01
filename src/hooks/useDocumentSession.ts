@@ -839,6 +839,7 @@ export function useDocumentSession() {
       if (changedOutside && !hasUnsavedChanges(tab)) {
         // Another program wrote the file meanwhile, and nothing here would be lost: show the new content.
         recentIdByTabRef.current.delete(tab.id);
+        placesRef.current.delete(tab.id);
         await openTab(file.bytes, file.name, {
           ...source,
           initialPage: tab.currentPage,
@@ -1061,6 +1062,7 @@ export function useDocumentSession() {
       if (!neighbour || !(await switchTab(neighbour.id))) flushSync(showNothing);
     }
     setOpenDocs((prev) => prev.filter((d) => !ids.includes(d.id)));
+    ids.forEach((id) => placesRef.current.delete(id));
     // The entry in "Recent files" gets the final state now: its regular update waits a moment after each change.
     // All of them take their turn at once, before what they were read from may go.
     await Promise.all(

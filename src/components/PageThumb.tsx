@@ -36,7 +36,8 @@ export function PageThumb({
   const image = useRef<HTMLImageElement | null>(null);
   const [inSight, setInSight] = useState(false);
   const [made, setMade] = useState<{ base: string; url: string } | null>(null);
-  const shows = useRef(false);
+  /** The page has been in sight with what is on it now: what comes after is a change, and waits for the pause. */
+  const seen = useRef(false);
 
   const annotations = useSame(source?.annotations.filter((a) => a.pageNumber === pageNumber) ?? []);
   const formFields = useSame(source?.formFields.filter((f) => f.pageNumber === pageNumber) ?? []);
@@ -62,30 +63,27 @@ export function PageThumb({
   }, []);
 
   useEffect(() => {
+    // Coming into sight it is painted at once; a change, the first letter too, once nothing more comes.
+    const pause = seen.current ? PAUSE : 0;
+    seen.current = inSight;
     if (!inSight || !edited || !doc || !watermark || !pageNumbers) {
       // Nothing is held for a page that is out of sight.
-      shows.current = false;
       setMade(null);
       return;
     }
     let wanted = true;
-    const timer = window.setTimeout(
-      () => {
-        const edits = { annotations, formFields, watermark, pageNumbers };
-        import('../services/editedThumbnail')
-          .then((m) => m.editedThumbnail(src, doc, pageNumber, doc.numPages, edits))
-          .then((url) => {
-            if (!wanted) return;
-            shows.current = url !== null;
-            setMade(url === null ? null : { base: src, url });
-          })
-          .catch((err: unknown) => {
-            // A document that was closed meanwhile is not a fault.
-            if (wanted) console.error(`The small picture of page ${pageNumber} failed:`, err);
-          });
-      },
-      shows.current ? PAUSE : 0
-    );
+    const timer = window.setTimeout(() => {
+      const edits = { annotations, formFields, watermark, pageNumbers };
+      import('../services/editedThumbnail')
+        .then((m) => m.editedThumbnail(src, doc, pageNumber, doc.numPages, edits))
+        .then((url) => {
+          if (wanted) setMade(url === null ? null : { base: src, url });
+        })
+        .catch((err: unknown) => {
+          // A document that was closed meanwhile is not a fault.
+          if (wanted) console.error(`The small picture of page ${pageNumber} failed:`, err);
+        });
+    }, pause);
     return () => {
       wanted = false;
       window.clearTimeout(timer);
