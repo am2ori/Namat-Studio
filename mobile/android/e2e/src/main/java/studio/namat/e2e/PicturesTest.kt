@@ -136,7 +136,11 @@ class PicturesTest {
                 val (x, y) = onPage(point("middle"))
                 gesture(listOf(mark.centerX() to mark.centerY(), x to y), 30)
             }
-            "show" -> show(scene, step.getInt("page"), step.getDouble("from"), step.getDouble("to"))
+            "show" -> {
+                val own = step.optJSONObject("bySize")?.optJSONObject(size!!) ?: step
+                fun part(key: String) = (own.get(key) as? JSONObject)?.getDouble(language) ?: own.getDouble(key)
+                show(scene, step.getInt("page"), part("from"), part("to"))
+            }
             "tapPage" -> onPage(point("at")).let { (x, y) -> device.click(x, y) }
             "drag" -> {
                 settle(1_000)
