@@ -37,6 +37,7 @@ test('a locked file that is merged is asked for by its name; a limited one is no
   ]);
   const dialog = page.getByTestId('password-modal');
   await expect(dialog).toContainText('first.pdf');
+  await expect(dialog).toContainText('to add its pages to the open one');
   await page.getByTestId('password-input').fill('wrong');
   await page.getByTestId('password-submit').click();
   await expect(page.getByTestId('password-error')).toBeVisible();
@@ -45,7 +46,9 @@ test('a locked file that is merged is asked for by its name; a limited one is no
   await expect(dialog).toContainText('second.pdf');
   await page.getByTestId('password-input').fill('two-2');
   await page.getByTestId('password-submit').click();
-  await expect(page.getByTestId('toast')).toContainText('Merged 3 PDF files');
+  await expect(page.getByTestId('toast')).toHaveText(
+    'Merged 3 PDF files. The pages of “first.pdf” and “second.pdf” were protected by a password. This file has none'
+  );
   expect(widths(await saved(page)).slice(5)).toEqual([311, 312, 313]);
 });
 
@@ -74,6 +77,20 @@ test('a merge says that the signature of an added file does not hold', async ({ 
     'The signature in “contract.pdf” does not hold in the new file. What it shows stays on the page'
   );
   await expect(page.getByTestId('toast')).not.toContainText('plain.pdf');
+});
+
+test('a damaged file among those to merge is named, and none is added', async ({ page }) => {
+  await openPdf(page, await fivePages(), 'five.pdf', 5);
+  await (
+    await organizer(page)
+  ).setInputFiles([
+    file('plain.pdf', await limited(312)),
+    file('broken.pdf', Buffer.from('this was a PDF once')),
+  ]);
+  await expect(page.getByTestId('toast')).toHaveText(
+    'Could not merge “broken.pdf”. Make sure it is a valid PDF. No file was added'
+  );
+  await expect(page.getByRole('button', { name: /^Page 6/ })).toHaveCount(0);
 });
 
 async function extract(page: Page, range: string) {

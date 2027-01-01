@@ -53,11 +53,20 @@ export const foundFields = (n: number, lang: AppLanguage): string => {
   return `تم اكتشاف ${fields} للتعبئة المباشرة`;
 };
 
-/** Said after a merge; `names` are the added files that were signed. */
-export const signaturesNotHeld = (names: string[], lang: AppLanguage): string => {
-  const list = names
+const listed = (names: string[], lang: AppLanguage): string =>
+  names
     .map((name) => (lang === 'ar' ? `«${name}»` : `“${name}”`))
     .join(lang === 'ar' ? ' و' : ' and ');
+
+/** Said after a merge into a file without a password; `names` are the added files that asked for one. */
+export const pagesUnprotected = (names: string[], lang: AppLanguage): string =>
+  lang === 'ar'
+    ? `صفحات ${listed(names, lang)} كانت محمية بكلمة مرور، وهذا الملف بلا كلمة مرور`
+    : `The pages of ${listed(names, lang)} were protected by a password. This file has none`;
+
+/** Said after a merge; `names` are the added files that were signed. */
+export const signaturesNotHeld = (names: string[], lang: AppLanguage): string => {
+  const list = listed(names, lang);
   if (lang === 'en')
     return names.length === 1
       ? `The signature in ${list} does not hold in the new file. What it shows stays on the page`

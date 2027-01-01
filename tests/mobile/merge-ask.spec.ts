@@ -60,7 +60,11 @@ for (const lang of LANGS) {
     await merge(page, [{ name: 'first.pdf', bytes: await locked('one-1', 311) }]);
     await dialog.getByTestId('password-input').fill('one-1');
     await dialog.getByTestId('password-submit').click();
-    await expect(page.getByTestId('toast')).toContainText(/Merged 1 PDF file|تم دمج ملف واحد/);
+    await expect(page.getByTestId('toast')).toHaveText(
+      lang === 'ar'
+        ? 'تم دمج ملف واحد بنجاح. صفحات «first.pdf» كانت محمية بكلمة مرور، وهذا الملف بلا كلمة مرور'
+        : 'Merged 1 PDF file. The pages of “first.pdf” were protected by a password. This file has none'
+    );
     expect(widths(await save(page))).toEqual([301, 302, 303, 304, 305, 311]);
   });
 
@@ -70,6 +74,25 @@ for (const lang of LANGS) {
     await press(page, /^(Pages|الصفحات)$/);
     await merge(page, [{ name: 'contract.pdf', bytes: await signed(311) }]);
     await expect(page.getByTestId('toast')).toContainText(
+      lang === 'ar' ? 'توقيع «contract.pdf» لا يبقى صالحاً' : 'The signature in “contract.pdf” does not hold'
+    );
+  });
+
+  test(`a signature that does not hold is still told where the file has a password (${lang})`, async ({
+    page,
+  }) => {
+    await open(page, lang, await locked('k-9', 320));
+    await page.getByTestId('password-input').fill('k-9');
+    await page.getByTestId('password-submit').click();
+    await drawn(page);
+    await press(page, /^(Pages|الصفحات)$/);
+    await merge(page, [{ name: 'contract.pdf', bytes: await signed(311) }]);
+    // The word about changes that are not kept comes with the same change.
+    const toast = page.getByTestId('toast');
+    await expect(toast).toContainText(
+      lang === 'ar' ? 'فلا يحتفظ التطبيق بتعديلاتك' : 'does not keep your changes'
+    );
+    await expect(toast).toContainText(
       lang === 'ar' ? 'توقيع «contract.pdf» لا يبقى صالحاً' : 'The signature in “contract.pdf” does not hold'
     );
   });

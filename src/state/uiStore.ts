@@ -139,13 +139,23 @@ const text = (arabic: string, english: string): string =>
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
-/** Shows a short message at the bottom of the window: about 3.4 seconds, or longer when something went wrong. */
+let toastSince = 0;
+
+/**
+ * Shows a short message at the bottom of the window: about 3.4 seconds, longer when something went wrong, and as long
+ * as a long one takes to read. Two problems told at once, as by a merge and by the first change of a file, stand in one
+ * message: the second would take the first away before anybody could read it.
+ */
 export function showToast(message: string, tone: ToastTone = 'done'): void {
+  const { toastMessage: before, toastTone } = useUiStore.getState();
+  const unread = before && toastTone === 'problem' && Date.now() - toastSince < 1000;
+  if (unread && tone === 'problem') message = before.includes(message) ? before : `${before}. ${message}`;
+  else toastSince = Date.now();
   clearTimeout(toastTimer);
   useUiStore.setState({ toastMessage: message, toastTone: tone });
   toastTimer = setTimeout(
     () => useUiStore.setState({ toastMessage: null }),
-    tone === 'problem' ? 6000 : 3400
+    Math.max(tone === 'problem' ? 6000 : 3400, message.length * 60)
   );
 }
 

@@ -137,7 +137,7 @@ export function PasswordDialog({ session }: { session: DocumentSession }) {
           </p>
         )}
         <button type="submit" data-testid="password-submit" disabled={!value} className={PRIMARY}>
-          {ar ? 'فتح الملف' : 'Open'}
+          {prompt.joins ? (ar ? 'دمج الملف' : 'Merge file') : ar ? 'فتح الملف' : 'Open'}
         </button>
         <button
           type="button"

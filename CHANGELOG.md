@@ -20,9 +20,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- "Merge a file" asks for the password of a file that has one. It also says when a signature of an added file no longer
-  holds.
-- "Extract pages" keeps the order the pages were typed in.
+- "Merge a file" asks for the password of a file that has one. It says when its pages come into a file without a
+  password, when a signature of an added file no longer holds, and which file is damaged.
+- "Extract pages" keeps the order the pages were typed in; "5-3" is 5, 4, 3.
+- A long message stays as long as it takes to read, and of two told at once neither is lost.
 - Copies and extracted pages made from a file with a password say that they have none. The question for the password no
   longer claims that a save takes it off: the saved file keeps it.
 - A new stamp, signature, picture, tick or date no longer lands exactly on the mark before it, hiding it: it stands a
