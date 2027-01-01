@@ -288,6 +288,8 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
                         self.onFileQueue(call) {
                             defer { if accessing { destination.stopAccessingSecurityScopedResource() } }
                             let info = try self.documents.store.adopt(destination, stage: stage)
+                            // Saved over a file that still waited to be given: that one is older too.
+                            self.had(info.ref)
                             return ["status": "saved", "document": self.json(info)]
                         }
                     }
