@@ -77,6 +77,37 @@ final class DocumentTests: NamatTestCase {
         XCTAssertEqual(value("hash", in: fileState("fixture.pdf")), value("hash", in: saving))
     }
 
+    /// A page that never says it has a picked document, and saves into it. The copy from the picking is older than the
+    /// file from then on, so no later page is given it: that page would take the save for unsaved work.
+    func testADocumentThatWasSavedIsNotSentAgainAsItWasBefore() {
+        resetFiles()
+        startApp()
+        press("hold")
+        pickFromDevice("fixture.pdf")
+        waitFor("picked ")
+        press("save into")
+        let saving = waitFor("saving ")
+        waitFor("overwrite saved")
+        killThePageAndWaitForANewOne()
+        XCTAssertFalse(line("waiting name=").waitForExistence(timeout: 10))
+        XCTAssertFalse(line("sent name=").exists || line("waiting failed=").exists || line("sent failed=").exists)
+        press("reopen")
+        XCTAssertEqual(value("hash", in: waitFor("reopened ")), value("hash", in: saving))
+        press("unhold")
+    }
+
+    /// The control of the test above: without a save, the same document does reach the next page again.
+    func testAPickThatNothingWasDoneWithReachesTheNextPage() {
+        resetFiles()
+        startApp()
+        press("hold")
+        pickFromDevice("fixture.pdf")
+        let picked = waitFor("picked ")
+        killThePageAndWaitForANewOne()
+        XCTAssertEqual(value("hash", in: waitForArrival("fixture.pdf")), value("hash", in: picked))
+        press("unhold")
+    }
+
     /// The one test of a file in another app's own folder. It does not run on iOS 27 (run-ui.sh): there the
     /// simulator's Files app itself does not open such a folder.
     func testAnotherAppsFolderOpenSaveInPlaceAndReopen() {
