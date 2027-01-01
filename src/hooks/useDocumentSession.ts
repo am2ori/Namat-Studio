@@ -599,6 +599,14 @@ export function useDocumentSession() {
         void destroyPdfDocument(doc);
         doc = cleanDoc;
       }
+      if (extractedEditable?.pagesChanged) {
+        showToast(
+          lang === 'ar'
+            ? 'غيّر برنامج آخر صفحات هذا الملف. العلامات التي أُضيفت من قبل تُرى، ولم يعد تعديلها ممكناً'
+            : 'Another program changed the pages. The marks made before can be seen but no longer changed',
+          'problem'
+        );
+      }
       const startPage = Math.max(1, Math.min(doc.numPages, options.initialPage || 1));
       const firstPage = await doc.getPage(startPage);
       const vp = firstPage.getViewport({ scale: 1 });

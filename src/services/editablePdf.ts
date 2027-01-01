@@ -7,6 +7,7 @@ import type {
   WatermarkSettings,
 } from '../types/pdf';
 import { getArrowEndpoints } from './annotationGeometry';
+import { followFields, followMarks, type PagePlace, type PagePlaces } from './pagesMoved';
 import {
   hasNamatEditsMarker,
   NAMAT_CATALOG_KEY,
@@ -16,6 +17,8 @@ import {
 
 export const NAMAT_EDITS_SCHEMA_VERSION = 1 as const;
 export const NAMAT_ANNOT_PREFIX = 'namat-annot-';
+/** In a page's dictionary: the number and turn it had when this app saved something on it, and when that was. */
+export const NAMAT_PAGE_KEY = 'NamatPage';
 /** A value of a form field as it is compared with what the file holds: as the app reads it. */
 export function comparableAnswer(value: string | boolean | undefined): string | boolean {
   return typeof value === 'boolean'
@@ -38,6 +41,8 @@ export interface NamatEditsEnvelope {
   schemaVersion: typeof NAMAT_EDITS_SCHEMA_VERSION;
   app: 'namat-studio';
   savedAt: string;
+  /** The pages say which ones they were (`NAMAT_PAGE_KEY`). Left out by older versions. */
+  numbered?: boolean;
   annotations: PdfAnnotation[];
   formFields: SavedFormFieldValue[];
   watermark: WatermarkSettings;
@@ -200,6 +205,7 @@ export function parseEditsEnvelope(raw: string): NamatEditsEnvelope | null {
       schemaVersion: NAMAT_EDITS_SCHEMA_VERSION,
       app: 'namat-studio',
       savedAt: typeof parsed.savedAt === 'string' ? parsed.savedAt : '',
+      numbered: parsed.numbered === true,
       annotations: parsed.annotations,
       formFields: Array.isArray(parsed.formFields) ? parsed.formFields : [],
       watermark: parsed.watermark ?? {
@@ -267,6 +273,83 @@ export function mergeRestoredFormFields(
     if (!answer || fileGoesFirst(field, answer, changedSince)) return field;
     return { ...field, value: answer.value };
   });
+}
+
+/** Writes on each page that has something of ours which page it is, so that it can be followed. */
+function numberPages(
+  doc: PDFDocument,
+  envelope: NamatEditsEnvelope,
+  PDFName: typeof import('pdf-lib').PDFName,
+  PDFString: typeof import('pdf-lib').PDFString
+): void {
+  const ours = new Set([...envelope.annotations, ...envelope.formFields].map((item) => item.pageNumber));
+  envelope.numbered = true;
+  doc.getPages().forEach((page, index) => {
+    page.node.delete(PDFName.of(NAMAT_PAGE_KEY));
+    if (!ours.has(index + 1)) return;
+    const turn = ((page.getRotation().angle % 360) + 360) % 360;
+    page.node.set(
+      PDFName.of(NAMAT_PAGE_KEY),
+      doc.context.obj([index + 1, turn, PDFString.of(envelope.savedAt)])
+    );
+  });
+}
+
+/**
+ * Where the numbered pages of this save are now, from what they say themselves; `undefined` when no page says
+ * anything. The key is taken from them: the next save writes it anew.
+ */
+function placesOfPages(
+  doc: PDFDocument,
+  savedAt: string,
+  lib: Pick<typeof import('pdf-lib'), 'PDFName' | 'PDFString' | 'PDFNumber' | 'PDFArray'>
+): PagePlaces | undefined {
+  const { PDFName, PDFString, PDFNumber, PDFArray } = lib;
+  const places = new Map<number, PagePlace[]>();
+  let found = false;
+  doc.getPages().forEach((page, index) => {
+    const key = page.node.lookup(PDFName.of(NAMAT_PAGE_KEY));
+    page.node.delete(PDFName.of(NAMAT_PAGE_KEY));
+    if (!(key instanceof PDFArray) || key.size() < 3) return;
+    const [number, turn, when] = [key.lookup(0), key.lookup(1), key.lookup(2)];
+    if (!(number instanceof PDFNumber) || !(turn instanceof PDFNumber)) return;
+    // A page taken over from another of our files carries that file's key.
+    if (!(when instanceof PDFString) || when.decodeText() !== savedAt) return;
+    found = true;
+    const angle = (((page.getRotation().angle - turn.asNumber()) % 360) + 360) % 360;
+    const list = places.get(number.asNumber()) ?? [];
+    places.set(number.asNumber(), [...list, { page: index + 1, turn: angle }]);
+  });
+  return found ? places : undefined;
+}
+
+/**
+ * For a file of a version that did not number its pages: whether the pages still are the ones our data speaks of. The
+ * pages with a drawing of ours must be those that have something in the data, and each mark's note for other readers
+ * must lie on the page of the mark.
+ */
+function pagesStillMatch(
+  doc: PDFDocument,
+  envelope: NamatEditsEnvelope,
+  overlayPages: ReadonlySet<number>,
+  notePages: ReadonlyMap<string, number[]>
+): boolean {
+  const drawn = new Set<number>(envelope.annotations.map((a) => a.pageNumber));
+  for (const field of envelope.formFields) {
+    const empty = field.value === false || String(field.value).trim() === '';
+    if (!empty && field.written === undefined) drawn.add(field.pageNumber);
+  }
+  const everywhere =
+    (envelope.watermark.enabled && envelope.watermark.text.trim() !== '') || envelope.pageNumbers.enabled;
+  if (everywhere) doc.getPages().forEach((_, i) => drawn.add(i + 1));
+  const same = drawn.size === overlayPages.size && [...drawn].every((page) => overlayPages.has(page));
+  return (
+    same &&
+    envelope.annotations.every((a) => {
+      const on = notePages.get(a.id);
+      return !on || (on.length === 1 && on[0] === a.pageNumber);
+    })
+  );
 }
 
 /**
@@ -370,6 +453,7 @@ export async function attachEditableMetadataToPdf(
   }
 
   const envelope = buildEditsEnvelope(annotations, formFields, watermark, pageNumbers, metadata, inFields);
+  numberPages(pdfDoc, envelope, PDFName, PDFString);
   const jsonBytes = new TextEncoder().encode(JSON.stringify(envelope));
   await pdfDoc.attach(jsonBytes, NAMAT_EDITS_FILENAME, {
     mimeType: 'application/json',
@@ -383,6 +467,11 @@ const OWN_SAVE_TAKES = 60_000;
 export interface ExtractedEditablePdf {
   basePdfBytes: Uint8Array;
   envelope: NamatEditsEnvelope;
+  /**
+   * Another program changed the pages of a file that does not say which was which: its marks stay as they are drawn,
+   * and the data about them is not used.
+   */
+  pagesChanged?: boolean;
   /** Another program wrote the file after this app saved it, by the file's own account. */
   changedSince: boolean;
 }
@@ -405,6 +494,7 @@ export async function extractEditablePdfState(
     PDFDocument,
     PDFHexString,
     PDFName,
+    PDFNumber,
     PDFRawStream,
     PDFStream,
     PDFString,
@@ -477,6 +567,34 @@ export async function extractEditablePdfState(
   }
   if (associated?.size() === 0) pdfDoc.catalog.delete(PDFName.of('AF'));
 
+  const places = placesOfPages(pdfDoc, envelope.savedAt, { PDFName, PDFString, PDFNumber, PDFArray });
+  let pagesChanged = false;
+  if (!places) {
+    const overlayPages = new Set<number>();
+    const notePages = new Map<string, number[]>();
+    pdfDoc.getPages().forEach((page, index) => {
+      const contents = page.node.Contents();
+      const refs =
+        contents instanceof PDFArray ? contents.asArray() : [page.node.get(PDFName.of('Contents'))];
+      for (const ref of refs) {
+        const stream = pdfDoc.context.lookup(ref);
+        if (!(stream instanceof PDFStream) || !stream.dict.has(PDFName.of(NAMAT_OVERLAY_KEY))) continue;
+        // pdf-lib's own save and restore of the drawing state are tagged too, on pages that it drew on.
+        const text = stream instanceof PDFRawStream ? decodePDFRawStream(stream).decode() : new Uint8Array();
+        if (/ Do\b/.test(new TextDecoder('latin1').decode(text))) overlayPages.add(index + 1);
+      }
+      const annots = pdfDoc.context.lookupMaybe(page.node.get(PDFName.of('Annots')), PDFArray);
+      for (let i = 0; i < (annots?.size() ?? 0); i++) {
+        const name = pdfDoc.context.lookupMaybe(annots!.get(i), PDFDict)?.get(PDFName.of('NM'));
+        const nm = name instanceof PDFString || name instanceof PDFHexString ? name.decodeText() : '';
+        if (!nm.startsWith(NAMAT_ANNOT_PREFIX)) continue;
+        const id = nm.slice(NAMAT_ANNOT_PREFIX.length);
+        notePages.set(id, [...(notePages.get(id) ?? []), index + 1]);
+      }
+    });
+    pagesChanged = !pagesStillMatch(pdfDoc, envelope, overlayPages, notePages);
+  }
+
   // Strip tagged `/NamatOverlay true` content streams (with the pictures they draw) and `namat-annot-*` entries from
   // every page
   for (const page of pdfDoc.getPages()) {
@@ -485,6 +603,10 @@ export async function extractEditablePdfState(
     const keptRefs = refs.filter((ref) => {
       const stream = pdfDoc.context.lookup(ref);
       if (!(stream instanceof PDFStream) || !stream.dict.has(PDFName.of(NAMAT_OVERLAY_KEY))) return true;
+      if (pagesChanged) {
+        stream.dict.delete(PDFName.of(NAMAT_OVERLAY_KEY)); // part of the page from now on, not to be taken off again
+        return true;
+      }
       const drawing = stream instanceof PDFRawStream ? decodePDFRawStream(stream).decode() : new Uint8Array();
       for (const [, picture] of new TextDecoder('latin1').decode(drawing).matchAll(/\/(\S+) Do\b/g)) {
         page.node.Resources()?.lookupMaybe(PDFName.of('XObject'), PDFDict)?.delete(PDFName.of(picture));
@@ -525,5 +647,26 @@ export async function extractEditablePdfState(
 
   pdfDoc.catalog.delete(PDFName.of(NAMAT_CATALOG_KEY));
   const basePdfBytes = await saveWithoutLeftovers(pdfDoc);
-  return { basePdfBytes, envelope, changedSince };
+  if (pagesChanged) {
+    return {
+      basePdfBytes,
+      envelope: {
+        ...envelope,
+        annotations: [],
+        formFields: [],
+        watermark: { ...envelope.watermark, enabled: false },
+        pageNumbers: { ...envelope.pageNumbers, enabled: false },
+      },
+      changedSince,
+      pagesChanged,
+    };
+  }
+  const followed = places
+    ? {
+        ...envelope,
+        annotations: followMarks(envelope.annotations, places),
+        formFields: followFields(envelope.formFields, places),
+      }
+    : envelope;
+  return { basePdfBytes, envelope: followed, changedSince };
 }
