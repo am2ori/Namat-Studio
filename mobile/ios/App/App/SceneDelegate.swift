@@ -8,6 +8,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                options connectionOptions: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
+        window.overrideUserInterfaceStyle = NamatDocuments.shared.keptStyle()
         window.rootViewController = NamatViewController()
         self.window = window
         window.makeKeyAndVisible()
