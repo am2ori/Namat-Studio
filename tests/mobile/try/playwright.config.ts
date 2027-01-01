@@ -7,6 +7,7 @@ export default defineConfig({
   ...base,
   testDir: '.',
   testIgnore: [],
+  outputDir: '../../../test-results/mobile-try',
   workers: 2,
   webServer: { ...(base.webServer as object), cwd: '../../..' } as never,
 });
