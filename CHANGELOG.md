@@ -12,6 +12,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The date inside a stamp is written in the digits of the language of the interface. In English it was in Arabic
+  digits.
 - Search in a long document no longer says that there is nothing before every page was read. While it reads, it says
   that it is searching and that the count is not final.
 - A mark on a page can be reached with a screen reader and with the keyboard. It has a name (what it is, its page and
