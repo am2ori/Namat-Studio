@@ -54,6 +54,10 @@ jobs:
           java-version: 21
           cache: gradle
       - name: Interface
+        # Who "About" names, where the repository has them (docs/mobile/android.md).
+        env:
+          PUBLISHER: ${{ vars.PUBLISHER }}
+          SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
         run: |
           npm ci
           npm run build:mobile

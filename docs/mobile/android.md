@@ -36,6 +36,18 @@ Do not put the key or its passwords anywhere but the GitHub environment below.
    `android-release` holds it with the mapping file. Pushes to `main` do not start it, so that the environment is not
    made by GitHub itself, without protection, before step 2. The first upload to the Play Console is done by hand.
 
+## What "About" says of the owner
+
+"About" in the app names the publisher, a copyright line with the year of the build, and an address to write to (a tap
+opens the mail app). The repository holds none of them. They are read from `PUBLISHER` and `SUPPORT_EMAIL` when
+`npm run build:mobile` runs, the names and the checks that the site uses (`../hosting-site.md`); a wrong value fails the
+build, and without them "About" shows the name and the version alone. The year needs no variable. The store gate notes a
+build without the two values, and refuses it with `--release`.
+
+**To set (the owner):** GitHub, the repository, Settings, Secrets and variables, Actions, tab "Variables": `PUBLISHER`
+and `SUPPORT_EMAIL`. Variables, not secrets: both stand in the app for everyone to read, and the job that builds the
+bundle cannot see what belongs to the environment `google-play`.
+
 ## Decided, and why
 
 - A save keeps the old and new bytes in the app's files until the new content is read back; a cut-off save is undone at

@@ -8,6 +8,7 @@ import { privacyUrl, supportUrl } from '../links';
 import { closeAllSheets, openSheet } from '../mobileStore';
 import { Choices, PRIMARY, Row, Sheet } from '../ui';
 import { useStrings } from '../strings';
+import { AboutOwner } from './AboutOwner';
 import type { SheetContext } from './context';
 
 export function SettingsSheet({ session }: SheetContext) {
@@ -90,6 +91,13 @@ export function AboutSheet() {
     <Sheet name="about" title={t.about}>
       <p className="text-xl font-extrabold">{t.appName}</p>
       <p>{t.version(APP_VERSION)}</p>
+      <AboutOwner
+        publisher={__APP_PUBLISHER__}
+        email={__APP_SUPPORT_EMAIL__}
+        year={__APP_YEAR__}
+        label={t.publisher}
+        linkClass={PRIMARY}
+      />
     </Sheet>
   );
 }
