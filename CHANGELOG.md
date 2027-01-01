@@ -12,6 +12,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A file with a password that is saved keeps what it allowed (printing, copying, changing), and the protected copy
+  allows everything: its password is only for opening. Before, both came out forbidding all of it.
 - Large pages can be saved with marks, and no picture comes out empty on iPhone and Safari: no drawing surface is
   larger than they allow. Only the parts of a page that have something on them are drawn, which also makes saved files
   smaller and saving faster.

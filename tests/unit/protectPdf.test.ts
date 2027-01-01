@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PDFDocument, PDFName, PDFString } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFString, PDFDict, PDFNumber } from 'pdf-lib';
 import { createBlankPdfDocumentBytes, protectPdfBytes } from '../../src/services/pdfWriter';
 
 describe('protectPdfBytes', () => {
@@ -40,5 +40,31 @@ describe('protectPdfBytes', () => {
   it('refuses an empty password', async () => {
     const plain = await createBlankPdfDocumentBytes();
     await expect(protectPdfBytes(plain, '')).rejects.toThrow();
+  });
+});
+
+describe('what a locked file allows', () => {
+  const permissionsOf = async (bytes: Uint8Array) => {
+    const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+    const encrypt = doc.context.lookup(doc.context.trailerInfo.Encrypt, PDFDict);
+    return encrypt.lookup(PDFName.of('P'), PDFNumber).asNumber();
+  };
+  const plain = async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage([100, 100]);
+    return doc.save();
+  };
+
+  it('is everything for a copy that is protected here: the password is for opening', async () => {
+    // All the bits of the table of permissions set.
+    expect(await permissionsOf(await protectPdfBytes(await plain(), 'open-me'))).toBe(-4);
+  });
+
+  it('stays what the opened file allowed', async () => {
+    // Printing in low quality, and filling forms.
+    expect(await permissionsOf(await protectPdfBytes(await plain(), 'open-me', [4, 256]))).toBe(
+      (0xfffff0c0 | 0b100000100) >> 0
+    );
+    expect(await permissionsOf(await protectPdfBytes(await plain(), 'open-me', []))).toBe(0xfffff0c0 >> 0);
   });
 });

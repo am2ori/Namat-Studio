@@ -912,8 +912,31 @@ export async function createBlankPdfDocumentBytes(): Promise<Uint8Array> {
   return await pdfDoc.save();
 }
 
-/** Locks a finished PDF behind a password (AES-256): it asks for the password to open, nothing else is restricted. */
-export async function protectPdfBytes(pdfBytes: Uint8Array, password: string): Promise<Uint8Array> {
+/** An owner's password that nobody knows, as the one of the opened file is not known either. */
+const randomPassword = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(24)), (n) => n.toString(16).padStart(2, '0')).join('');
+
+/** What PDF.js calls each thing a locked file may allow (`getPermissions`). */
+const ALLOWS = {
+  print: 4,
+  modify: 8,
+  copy: 16,
+  annotate: 32,
+  fill: 256,
+  access: 512,
+  assemble: 1024,
+  printWell: 2048,
+};
+
+/**
+ * Locks a finished PDF behind a password (AES-256): it asks for the password to open. `allowed` is what the file that
+ * was opened allowed, as PDF.js tells it; without it everything is allowed. Left unsaid, the library forbids it all.
+ */
+export async function protectPdfBytes(
+  pdfBytes: Uint8Array,
+  password: string,
+  allowed?: number[] | null
+): Promise<Uint8Array> {
   if (!password) throw new Error('A password is required / كلمة السر مطلوبة');
   const {
     PDFArray,
@@ -950,7 +973,22 @@ export async function protectPdfBytes(pdfBytes: Uint8Array, password: string): P
     }
   }
 
-  doc.encrypt({ userPassword: password, ownerPassword: password });
+  const may = (flag: number) => !allowed || allowed.includes(flag);
+  const everything = Object.values(ALLOWS).every(may);
+  doc.encrypt({
+    userPassword: password,
+    // With less than everything allowed, a reader must not take the one who opens it for the owner, who may all.
+    ownerPassword: everything ? password : randomPassword(),
+    permissions: {
+      printing: may(ALLOWS.printWell) ? 'highResolution' : may(ALLOWS.print) ? 'lowResolution' : undefined,
+      modifying: may(ALLOWS.modify),
+      copying: may(ALLOWS.copy),
+      annotating: may(ALLOWS.annotate),
+      fillingForms: may(ALLOWS.fill),
+      contentAccessibility: may(ALLOWS.access),
+      documentAssembly: may(ALLOWS.assemble),
+    },
+  });
   return await doc.save();
 }
 

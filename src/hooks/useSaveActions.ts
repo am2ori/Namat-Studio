@@ -42,8 +42,8 @@ const verified = async (bytes: Uint8Array, pages: number, password?: string): Pr
   (await loadWriterHost()).runWriter('verifyPdfOutput', [bytes, pages, password]);
 
 /** A locked copy of bytes that nothing else needs. */
-const locked = async (bytes: Uint8Array, password: string): Promise<Uint8Array> =>
-  (await loadWriterHost()).runWriter('protectPdfBytes', [bytes, password], [bytes]);
+const locked = async (bytes: Uint8Array, password: string, allowed?: number[] | null): Promise<Uint8Array> =>
+  (await loadWriterHost()).runWriter('protectPdfBytes', [bytes, password, allowed], [bytes]);
 
 // Builds the final bytes and re-opens them before anything is written: if the result is not a
 // complete PDF with the same page count, we stop here and the original file is never touched.
@@ -58,7 +58,7 @@ async function buildVerifiedPdfBytes(
 async function buildDocumentFile(tab: OpenPdfDocumentTab): Promise<Uint8Array> {
   const bytes = await buildVerifiedPdfBytes(tab, 'editable');
   if (!tab.password) return bytes;
-  return verified(await locked(bytes, tab.password), tab.totalPages, tab.password);
+  return verified(await locked(bytes, tab.password, tab.permissions), tab.totalPages, tab.password);
 }
 
 const baseName = (tab: OpenPdfDocumentTab): string => (tab.fileName || 'Document').replace(/\.pdf$/i, '');

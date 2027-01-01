@@ -660,6 +660,7 @@ export function useDocumentSession() {
         savedSignature: options.restoredIsUnsaved ? '' : editSignature(savedState),
         diskFingerprint: options.diskFingerprint,
         password,
+        permissions: password ? await doc.getPermissions() : undefined,
         contentInFile: options.lasting && options.fullPath ? versionOf(workingBytes) : undefined,
       };
       recentIdByTabRef.current.set(newTab.id, recId);
