@@ -79,6 +79,16 @@ class Phone {
         }
     }
 
+    /**
+     * Where the pages are read: by its name, where the tree gives it. Web views 145 and 162 give the region neither as
+     * text nor as description, so else the widest thing of the app that scrolls (a wide screen's strip of small
+     * pictures scrolls too).
+     */
+    private fun readingArea(): Rect? {
+        waitLabel(exactly(Words.PAGES_AREA), 0)?.let { return it.visibleBounds }
+        return device.findObjects(By.pkg(APP).scrollable(true)).map { it.visibleBounds }.maxByOrNull { it.width() }
+    }
+
     /** As the app itself tells a tablet from a phone. */
     val wideScreen get() =
         InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.smallestScreenWidthDp >= 600
@@ -87,19 +97,14 @@ class Phone {
      * The test photo (made by make-photo.py) as the screen shows it: it is magenta over lime and twice as high as wide
      * only when it was turned as its own notes say. Null while the two colours are not both there.
      *
-     * A wide screen has the strip of small pictures beside the reading area, which shows the photo too: there the page
-     * is looked at within the area, or, with `besideThePage`, the strip at the area's sides; measured together they are
-     * neither. A narrow screen has the page alone and the whole of it is looked at (Android 11's tree does not give the
-     * reading area its name).
+     * Looked for within the reading area; or, with `besideThePage`, at that area's sides, which on a wide screen is
+     * the strip of small pictures. Never over both: each shows the photo, and measured together they are neither.
      */
     fun photoIsUpright(besideThePage: Boolean = false): Boolean? {
-        val area = if (wideScreen) waitLabel(exactly(Words.PAGES_AREA), 0)?.visibleBounds ?: return null else null
+        val area = readingArea() ?: return null
         val (magenta, lime) = photoColours { x, y ->
-            when {
-                area == null -> !besideThePage
-                besideThePage -> y >= area.top && y < area.bottom && (x < area.left || x >= area.right)
-                else -> area.contains(x, y)
-            }
+            if (besideThePage) y >= area.top && y < area.bottom && (x < area.left || x >= area.right)
+            else area.contains(x, y)
         } ?: return null
         if (!magenta.found || !lime.found) return null
         val width = maxOf(magenta.right, lime.right) - minOf(magenta.left, lime.left)
