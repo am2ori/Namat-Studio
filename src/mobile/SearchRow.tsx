@@ -17,6 +17,8 @@ export function SearchRow({ session, onClose }: { session: DocumentSession; onCl
     input.current?.select();
   }, [searchFocusRequest]);
   const count = searchMatches.length;
+  const reading = session.pagesTextMap.size < session.totalPages;
+  const found = count > 0 ? t.matchCount(activeMatchIndex + 1, count) : t.noMatches;
   return (
     <div role="search" className="flex flex-wrap items-center gap-[8px] px-[8px] py-[4px]">
       <input
@@ -39,8 +41,16 @@ export function SearchRow({ session, onClose }: { session: DocumentSession; onCl
       <IconButton icon={X} label={t.closeSearch} onClick={onClose} />
       {searchQuery.trim() !== '' && (
         <div className="w-full flex items-center gap-[8px]">
+          {/* Read out when the search begins and when it is done, not at every page that arrives. */}
           <p role="status" data-testid="search-counter" className="flex-1 min-w-0 px-[8px] font-bold">
-            {count > 0 ? t.matchCount(activeMatchIndex + 1, count) : t.noMatches}
+            {reading ? (
+              <>
+                <span aria-hidden="true">{count > 0 ? t.soFar(found) : t.searching}</span>
+                <span className="sr-only">{t.searching}</span>
+              </>
+            ) : (
+              found
+            )}
           </p>
           <IconButton
             icon={ChevronUp}

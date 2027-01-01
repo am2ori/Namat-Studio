@@ -88,9 +88,17 @@ export function MarkBar({ area, mark, onUpdate, onDuplicate, onDelete }: MarkBar
   return (
     <div
       ref={ref}
+      id="mark-bar"
       role="toolbar"
       aria-label={t.markActions}
       onPointerDown={(e) => e.stopPropagation()}
+      // Back to the mark it belongs to.
+      onKeyDown={(e) => {
+        if (e.key !== 'Tab' || !e.shiftKey || e.target !== e.currentTarget.querySelector('button')) return;
+        const own = `[data-annotation-id="${mark.id}"] [data-mark-button]`;
+        area.current?.querySelector<HTMLElement>(own)?.focus();
+        e.preventDefault();
+      }}
       className="absolute z-30 flex flex-wrap justify-center gap-[8px] p-[4px] rounded-2xl bg-white dark:bg-[#1c1f29] border border-stone-300 dark:border-white/20 shadow-xl max-w-[calc(100%-16px)] w-max"
       style={place ? { left: place.left, top: place.top } : { left: 8, top: 8, visibility: 'hidden' }}
     >

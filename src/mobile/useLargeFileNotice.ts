@@ -6,7 +6,7 @@ import type { DocumentSession } from '../hooks/useDocumentSession';
 import { useStrings } from './strings';
 
 /**
- * Said once for a document that is large for this phone, at its first change and not at the save: saving may not
+ * Said once for a document that is large for this device, at its first change and not at the save: saving may not
  * succeed. Nothing is refused.
  */
 export function useLargeFileNotice(session: DocumentSession): void {

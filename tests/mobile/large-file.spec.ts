@@ -15,8 +15,8 @@ async function heavy(megabytes: number) {
 }
 
 const said = {
-  ar: 'هذا الملف كبير على هذا الهاتف',
-  en: 'This file is large for this phone',
+  ar: 'هذا الملف كبير على هذا الجهاز',
+  en: 'This file is large for this device',
 };
 
 const tick = async (page: Page, lang: 'ar' | 'en') => {
