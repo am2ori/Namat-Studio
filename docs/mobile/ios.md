@@ -43,65 +43,55 @@ whose files they open, save into and compare byte for byte.
 
 ## Machines
 
-- `xcode-27`: one job for unit tests, build and unsigned archive; then iPhone 17 Pro Max and iPad Pro 11" (iOS 27) in two
-  jobs side by side, with the apps the first job built. Each uploads its results when it ends. The machines are scarce: a
-  job may wait, or not get one ("not acquired by Runner of type hosted", run 52966748191).
-- The first start of a fresh simulator takes about six minutes (boot included): that is the step before the tests, not
-  the app.
-- `macos-15`: iOS 17 on an iPhone SE, with the app that Xcode 27 built. Xcode 27 offers no iOS 17 simulator
-  (`iOS 17.5 is not available for download`, run 52959473772). On `macos-15` the first try to download it ended with
-  `Finding content...Unable to connect to simulator`, exit code 70 (run 52966748191): the simulator service is now
-  started first (`xcodebuild -runFirstLaunch`, `xcrun simctl list runtimes`).
+- `xcode-27`: one job for unit tests, build, unsigned archive and the store gate (`store/gate.py`); then iPhone 17 Pro Max
+  and iPad Pro 11" (iOS 27) in two jobs side by side, with the apps the first job built. The machines are scarce: a job
+  may wait, or not get one ("not acquired by Runner of type hosted").
+- The first start of a fresh simulator takes five to seven minutes: that is the step before the tests, not the app.
+  Starting simulators while the build runs made the build ten times slower (run 53042025541).
+- `macos-15`: iOS 17 on an iPhone SE, with the app that Xcode 27 built. Xcode 27 offers no iOS 17 simulator.
+- `[probe]` in the message of a commit runs only the tests named in the workflow, on one machine.
 
-## The picker on the simulators of iOS 27
+## The pickers on the simulators
 
-Another app's folder in "On My iPhone" does not open there: not by any tap, not in the list view, not in a picker for
-several files or one that starts in it, and **not in the system's own Files app** (run 52984861703). It is the machine's
-Files, not the app. So the tests put their files straight into "On My …" (the simulator's storage is a folder of the
-Mac); the one test of another app's folder runs on iOS 17 only.
+- iOS 27: another app's folder in "On My iPhone" does not open, not even in the system's own Files app (run 52984861703).
+  The tests put their files straight into "On My …"; the one test of another app's folder runs on iOS 17 only.
+- iOS 17: the picker remembers the last folder, also after the app is installed anew. The test of another app's folder
+  runs last.
+- A tap on a file is now and then lost on a slow machine; the test taps again and says so.
 
 ## Answers to the questions of the plan
 
-<<<<<<< HEAD
+All from run 53087662876 (6ae8b54) unless a line says otherwise: iPhone SE with iOS 17.5, iPhone 17 Pro Max and iPad
+Pro 11" with iOS 27.2, all simulators.
 
-| Question                                                                                             | Answer                                                                                                                                                  | Proof                                                                    |
-| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Start on iOS 17                                                                                      | Starts, with the UIKit start (iOS 17.5 simulator)                                                                                                       | run 52972567546, job "iPhone SE"                                         |
-| Open in place from "On My …", save into the same file, after the app was ended reopen and save again | Works, through the system's picker, on iOS 27.2 (iPhone and iPad, test page) and 17.5                                                                   | run 53010769422; run 52972567546                                         |
-| The same from another app's folder                                                                   | Works on iOS 17.5. Not tried on iOS 27: see above                                                                                                       | run 52972567546                                                          |
-| The same on the app's own interface (open, turn, save, reopen from recent)                           | Passed once on iPhone (iOS 27), tap lost on iPad                                                                                                        | run 53010769422, `RealPageTests`                                         |
-| "Share to" from another app, cold and warm, saved into it                                            | Works; 10 cold starts of 10 delivered on each of iPhone and iPad                                                                                        | run 53010769422, `testSentFromAnotherAppTenColdStarts`                   |
-| Largest file                                                                                         | 300 MB opens and saves byte for byte on iOS 17.5 (3.6 s to open). Beyond: not tried; a simulator has the Mac's memory                                   | run 52984861703                                                          |
-| App ended in the middle of a save                                                                    | The old document stays                                                                                                                                  | run 52972567546, `testTheAppEndedInTheMiddleOfASaveLeavesTheOldDocument` |
-| Web view process killed                                                                              | The page comes back                                                                                                                                     | run 52984861703, `testThePageComesBackWhenItsProcessIsKilled`            |
-| Keyboard at the bottom of a page                                                                     | The field stays above the keyboard                                                                                                                      | same run, `testAFieldAtTheBottomStaysAboveTheKeyboard`                   |
-| Printing                                                                                             | The system's print dialog opens and can be cancelled (test page). Nothing was printed                                                                   | run 52972567546, `testShareAndPrintDialogsAndSaveAs`                     |
-| Content security policy                                                                              | No change needed; reading a document works                                                                                                              | run 52966748191                                                          |
-| Pencil and palm                                                                                      | A finger arrives as `pointerType=touch`, `pressure=0` (simulator). A simulator has no Pencil and no palm                                                | run 52984861703, `testPointerEventsOfAFinger`                            |
-| =======                                                                                              |
-| Question                                                                                             | Answer                                                                                                                                                  | Proof                                                                    |
-| ------------------------------------------------------------                                         | ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------     |
-| Start on iOS 17                                                                                      | Starts, with the UIKit start (iOS 17.5 simulator)                                                                                                       | run 52972567546, job "iPhone SE"                                         |
-| Opening in place from another app, saving into the same file                                         | Works for "share to" on iPad, iOS 27.2                                                                                                                  | run 52966748191, `testSentFromAnotherAppAtAColdStartAndWhileRunning`     |
-| The same through the picker, and again after a restart                                               | Works on iOS 17.5. **Opening through the picker on iOS 27: not proven**: a tap on another app's folder in the picker does not open it (iPhone and iPad) | run 52972567546                                                          |
-| Largest file                                                                                         | open                                                                                                                                                    |                                                                          |
-| Web view process killed                                                                              | The page comes back                                                                                                                                     | run 52966748191, `testThePageComesBackWhenItsProcessIsKilled`            |
-| Keyboard at the bottom of a page                                                                     | The field stays above the keyboard (iPad)                                                                                                               | same run, `testAFieldAtTheBottomStaysAboveTheKeyboard`                   |
-| Printing                                                                                             | open                                                                                                                                                    |                                                                          |
-| Content security policy                                                                              | No change needed; reading a document works                                                                                                              | same run, the share test reads the document through `fetch`              |
-| Pencil and palm                                                                                      | A finger arrives as `pointerType=touch`, `pressure=0`, width 65 (iPad simulator). A simulator has no Pencil and no palm                                 | same run, `testPointerEventsOfAFinger`                                   |
+| Question                                                                                             | Answer                                                                                                                                               | Test                                                           |
+| ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Start on iOS 17                                                                                      | Starts, with the UIKit start                                                                                                                         | every test of the iOS 17 job                                   |
+| Open in place from "On My …", save into the same file, reopen after the app was ended and save again | Works on all three, on the test page and on the app's own interface                                                                                  | `testOpenThroughThePicker…` (`DocumentTests`, `RealPageTests`) |
+| The same from another app's folder                                                                   | Works on iOS 17. Not possible on the iOS 27 simulators                                                                                               | `testAnotherAppsFolderOpenSaveInPlaceAndReopen`                |
+| A file shared from another app that is not running                                                   | 40 of 40 on iPhone (iOS 27), 20 of 20 on iOS 17, 10 of 10 on each of the three. One test of one share failed on both iOS 27 devices, see "Open"      | `ColdStartTests`, `testSentFromAnotherApp…`                    |
+| Largest file                                                                                         | 300 MB opens and saves byte for byte on all three. Beyond: not tried; a simulator has the Mac's memory                                               | `testALargeFileOf300MegabytesOpensAndSaves`                    |
+| A scan of 150 MB in 30 pages on the app's own interface                                              | First page 1.1 to 1.2 s after picking; the draft is there 1.1 to 2.4 s after Home                                                                    | `testTheDraftOfALargeFileIsThereSoonAfterHome`                 |
+| App ended in the middle of a save                                                                    | The old document stays                                                                                                                               | `testTheAppEndedInTheMiddleOfASaveLeavesTheOldDocument`        |
+| Page ended in the middle of a save                                                                   | The save goes on, the next page knows it as its own                                                                                                  | `testASaveThatOutlivesItsPageIsConfirmed…`                     |
+| Web view process killed                                                                              | The page comes back                                                                                                                                  | `testThePageComesBackWhenItsProcessIsKilled`                   |
+| Web storage emptied                                                                                  | Unsaved work comes back from the app's draft, and "Save" writes it                                                                                   | `testUnsavedWorkSurvivesAnEmptiedWebStorage`                   |
+| Keyboard at the bottom of a page                                                                     | The field stays above the keyboard                                                                                                                   | `testAFieldAtTheBottomStaysAboveTheKeyboard`                   |
+| Printing                                                                                             | The system's print dialog opens and can be cancelled. Nothing was printed                                                                            | `testShareAndPrintDialogsAndSaveAs`                            |
+| Content security policy                                                                              | No change needed                                                                                                                                     | every test that reads a document                               |
+| Backup                                                                                               | `Library/WebKit` and the app's own folders are marked "not in the backup" on all three. Apple calls the mark guidance to the system, not a guarantee | `storage-report.sh`                                            |
+| Pencil and palm                                                                                      | A finger arrives as `pointerType=touch`, `pressure=0`. A simulator has no Pencil and no palm                                                         | `testPointerEventsOfAFinger`                                   |
 
-> > > > > > > origin/claude/busy-bell-kwfqwb
+## Memory with a 300 MB file
 
-## Memory with a 300 MB file, before reading in parts
+Simulator, resident memory, sampled by the machine: iOS 17.5 (iPhone SE), test page, which draws no PDF and reads the
+file whole.
 
-Simulator, resident memory, sampled by the machine. iOS 17.5 (iPhone SE), run 52984861703 (644fd40), test page, which
-draws no PDF. This is the state **before** the page reads large files in parts (memory parts A, B and E), to compare with.
-
-| Process            | Opening | From "save" on                |
-| ------------------ | ------- | ----------------------------- |
-| App                | 289 MB  | 151 MB, 291 MB after the save |
-| Web content (page) | 261 MB  | 838 MB (857 MB after)         |
+| File   | App, opening / from "save" on | Page, opening / from "save" on |
+| ------ | ----------------------------- | ------------------------------ |
+| 50 MB  | 290 / 235 MB                  | 319 / 446 MB                   |
+| 150 MB | 293 / 225 MB                  | 549 / 557 MB                   |
+| 300 MB | 281 / 197 MB                  | 837 / 1044 MB                  |
 
 ## For a person with a real device
 
@@ -123,7 +113,9 @@ Apple Pencil (needs the interface's drawing screen):
 
 ## Open
 
-- Most user interface tests use a test page; `RealPageTests` use the app's own interface.
-- Not yet run on a simulator: unsaved work after the web storage is emptied, the reader sideways in Arabic, the
-  starting language (queued runs got no Xcode 27 machine).
-- "Open in" from the Files app, signing with a real team, a real device: not tried.
+- `testSentFromAnotherAppAtAColdStartAndWhileRunning` on iOS 27: the first share did not arrive on three of its last four
+  tries. The app's own notes of that launch say that its scene was handed no address and no activity, and was not asked
+  to open one afterwards. Why this test and not the sixty shares of `ColdStartTests` is not known. It ends the app about
+  half a minute before it shares; the others end it right before.
+- Once, on the iPad simulator, the app could not be ended after a save (run 53076991485). It did not happen again.
+- "Open in" from the Files app, signing with a real team, a real device, iCloud, a Pencil: not tried.
