@@ -38,6 +38,7 @@ final class ShareProbeTests: NamatTestCase {
     }
 
     func testOneShareInThreeWays() {
+        // Every round is tried, also after a miss: misses are gathered and judged at the end.
         startApp()
         var missed: [String] = []
         let ways = ["A, ended long before and the other app anew", "B, the other app anew and ended right before",
