@@ -55,6 +55,21 @@ text, the slideshow, and the round again in Arabic. Nothing worse; the printed f
 line. To judge: a new stamp, signature and picture all land in the middle of what is on the screen, so one covers the
 last until it is dragged away. Extract and "Merge a file" are left: they are being rebuilt.
 
+## Last look at passwords, order and signatures (`35fc873`)
+
+Phone (360 px) and computer, both languages. Held: one and several files that ask, wrong password, Cancel and Escape
+(nothing is merged), a damaged second file, an owner's password alone (not asked), a file locked by this app with its
+marks, a locked document still locked after saving; typed order with Arabic digits, comma and overlaps; the word about no
+password on extracted pages, modified, final and lighter copy and nowhere else; long messages whole, gone after 6 s; a
+day's round on the computer. Wrong, worst first:
+
+| How bad       | Steps → came                                                                                                                                                                                   | Test                   |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Shown, unsaid | Open a file without a password, "Merge a file" with one that has one. The dialog says "Saving the file keeps its password"; after saving, **the pages open without any**, and nothing says so. | `locked-merge.spec.ts` |
+| Not seen      | Phone: open a file with a password, add a signed file. The word about its signature is replaced at once by "the app does not keep your changes".                                               | `locked-merge.spec.ts` |
+| Looks wrong   | Phone, Arabic, "Smaller file": the line under the button reads "MB → 746 KB (88%) 5.8".                                                                                                        |                        |
+| Small         | A damaged file among several: "Could not merge file" does not say which. Extract "5-3, 2" gives page 2 alone without a word (as in 2.2.6).                                                     |                        |
+
 ## Mended since
 
 The apps as the stores would see them: [review.md](review.md).
