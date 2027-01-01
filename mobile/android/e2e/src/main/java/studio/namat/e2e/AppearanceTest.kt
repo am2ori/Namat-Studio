@@ -105,6 +105,10 @@ class AppearanceTest {
             val seen = (screen.height - bottom until screen.height)
                 .flatMap { y -> (0 until screen.width step 3).map { x -> lightness(screen.getPixel(x, y)) } }.sorted()
             Log.i("namat-e2e", "FINDING: buttons $what: band ${seen[seen.size / 2]}, lightest ${seen.last()}")
+            // what the window in front asks of the bars, to hold against how they are drawn
+            phone.shell("dumpsys window").lines().map { it.trim() }
+                .filter { "ppearance" in it || it.startsWith("apr=") || "mCurrentFocus" in it }.distinct().take(12)
+                .forEach { Log.i("namat-e2e", "FINDING: buttons $what: $it") }
             phone.keepEvidence("buttons-" + what.replace(Regex("[^a-z]+"), "-"))
         }
         phone.shell("cmd uimode night yes")
@@ -118,6 +122,9 @@ class AppearanceTest {
         phone.shell("am force-stop $APP")
         phone.shell("cmd uimode night no")
         phone.homeScreenAnswers()
+        phone.shell("am start -W -n $SENDER/.DarkActivity")
+        look("of another app's dark screen, device light")
+        phone.home()
         phone.start()
         look("of the app, device light, app dark")
     }
@@ -131,7 +138,10 @@ class AppearanceTest {
         phone.assertGone(Words.CLOSE, "the settings")
     }
 
+    private var threeButtons = false
+
     private fun navigation(kind: String) {
+        threeButtons = kind == "threebutton"
         phone.shell("cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.$kind")
         SystemClock.sleep(2_000) // the bars are built anew, and nothing says when
         phone.homeScreenAnswers()
@@ -177,7 +187,14 @@ class AppearanceTest {
         val faults = mutableListOf<String>()
         // a turned phone has its buttons at a side: then only the band above is looked at
         val bands = mutableListOf("the status bar" to (0 until top))
-        if (bottom > 0) bands += "the bar below" to (screen.height - bottom until screen.height)
+        // With three buttons a wide screen shows the system's taskbar, drawn by the device's look with its own icons; the
+        // page ends above it.
+        val wide = instrumentation.targetContext.resources.configuration.smallestScreenWidthDp >= 600
+        if (wide && threeButtons) {
+            Log.i("namat-e2e", "the taskbar below is the system's: only the band above is looked at")
+        } else if (bottom > 0) {
+            bands += "the bar below" to (screen.height - bottom until screen.height)
+        }
         for ((name, rows) in bands) {
             val seen = rows.flatMap { y -> (0 until screen.width step 3).map { x -> lightness(screen.getPixel(x, y)) } }
             if (seen.isEmpty()) continue
