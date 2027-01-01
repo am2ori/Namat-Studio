@@ -40,6 +40,16 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - A circle that is wider than high is the same shape on the screen as in the file, and the line of circles and boxes lies
   inside them in both. On the screen it was a bar with round ends; in the file the line stood half outside.
 - The hint in an empty field, text box or note stands on the right in the Arabic interface.
+- "Fit width" after zooming with the mouse or the fingers keeps the top of the page where it was.
+- The small pictures of the pages show marks, signatures and the answers of a form, and are dark with a dark page.
+- The thin edge of a page shows on all four sides.
+- Back in a document that is still open, the same lines are on the screen, not the top of its page.
+- "Fit page" with two pages side by side shows the whole of both, also where one is higher than the other.
+- After "Fit width" the pages cannot be slid sideways by the old size of a page that is out of sight.
+- A found word is not marked any more once the search is closed.
+- A signature is drawn as the hand makes it: a tap or a click is a dot, a fast line is a curve without corners, and the
+  palm of the hand is not drawn along. Before, a tap drew nothing and still let an empty signature be placed.
+- Extracted pages get a name in the language of the interface.
 - Totals and other fields that a form calculates with the standard sum, product, average, smallest and largest are
   worked out as the form is filled, with its decimals and separators. No script of a file is run. Where a form calculates
   in any other way, the app says so once and lets those fields be filled by hand. Before, they kept their old values.

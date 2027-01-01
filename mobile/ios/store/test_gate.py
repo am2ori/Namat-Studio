@@ -42,7 +42,9 @@ INFO = {
 }
 NAMES = {'CFBundleDisplayName': 'Namat PDF', 'CFBundleName': 'Namat PDF'}
 PRIVACY = plistlib.dumps({'NSPrivacyTracking': False, 'NSPrivacyTrackingDomains': []})
-CATALOGUE = json.dumps([{'Name': 'AppIcon', 'PixelWidth': 1024, 'Opaque': True}])
+ICON = {'Name': 'AppIcon', 'PixelWidth': 1024, 'Opaque': True}
+CATALOGUE = json.dumps([ICON, {**ICON, 'Appearance': 'UIAppearanceDark', 'Opaque': False},
+                        {**ICON, 'Appearance': 'ISAppearanceTintable'}])
 FILES = {
     'App': program(),
     'PrivacyInfo.xcprivacy': PRIVACY,
@@ -170,6 +172,7 @@ class GateTest(unittest.TestCase):
         self.one(self.faults(catalogue=None), 'was not looked at')
         self.one(self.faults(catalogue='[]'), 'no app icon')
         self.one(self.faults(catalogue=CATALOGUE.replace('true', 'false')), 'not marked opaque')
+        self.one(self.faults(catalogue=json.dumps([ICON])), '1 of its three looks')
 
     def test_who_signed(self):
         def signer(content):

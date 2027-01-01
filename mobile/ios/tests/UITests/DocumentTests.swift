@@ -135,7 +135,9 @@ final class DocumentTests: NamatTestCase {
     func testSentFromAnotherAppAtAColdStartAndWhileRunning() {
         resetOwnerFiles()
         let before = ownerState("fixture.pdf")
+        let since = Date().timeIntervalSince1970
         shareFromOwner("fixture.pdf")
+        shareAgainIfTheSystemHandedNothing("fixture.pdf", since: since)
         let arrived = waitForArrival("fixture.pdf")
         XCTAssertEqual(value("hash", in: arrived), value("hash", in: before), arrived)
         keep("cold")
@@ -149,6 +151,24 @@ final class DocumentTests: NamatTestCase {
         let saving = waitFor("saving ")
         waitFor("overwrite saved")
         XCTAssertEqual(value("hash", in: ownerState("second.pdf")), value("hash", in: saving))
+    }
+
+    /// This first share has now and then opened the app with nothing in it on the iOS 27 simulators, and the app's own
+    /// notes said that the system handed it no address. Only then is the file shared once more, and the run says so.
+    /// An address that was handed over and did not reach the page is the app's fault and gets no second try, and neither
+    /// does a second miss.
+    private func shareAgainIfTheSystemHandedNothing(_ name: String, since: TimeInterval) {
+        let arrival = app.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "waiting name=\(name)", "sent name=\(name)")).firstMatch
+        if arrival.waitForExistence(timeout: 60) { return }
+        let noted = trace.filter { (Double($0.prefix { $0 != " " }) ?? 0) >= since - 1 }
+        // The notes have to be there for their silence to say anything.
+        guard noted.contains(where: { $0.contains("the scene connects with 0 ") }) else { return }
+        let handed = "(hands over|connects with|asked to open|being connected with) [1-9]|continues an activity"
+        guard !noted.contains(where: { $0.range(of: handed, options: .regularExpression) != nil }) else { return }
+        keep("handed-nothing")
+        print("NAMAT-MISS \(since): the system opened the app and handed it nothing; \(name) is shared a second time")
+        shareFromOwner(name)
     }
 
     /// The same cold start again and again: a document that is now and then lost would be the worst of faults.

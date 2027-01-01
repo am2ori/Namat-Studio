@@ -184,7 +184,12 @@ The trial shows each scene in a desktop browser with a stand-in for the phone; i
 | Google | 7 of a phone, both languages        | 1080 × 1920 (9:16, which Google asks for to recommend an app) |
 | Google | 7 of a tablet, both languages       | 2560 × 1440 (16:9; a 16:10 screen is not accepted)            |
 | Apple  | 7 of an iPhone, both languages      | 1206 × 2622                                                   |
+| Apple  | 7 of a large iPhone, both languages | 1320 × 2868                                                   |
 | Apple  | 7 of a 13-inch iPad, both languages | 2064 × 2752                                                   |
+
+Both iPhone sizes, because Apple's page contradicts itself: "Required device sizes" names the medium display with Dynamic
+Island, and its table says of the large display with Face ID "Required if app runs on iPhone and screenshots for iPhone with
+Dynamic Island (large display) aren't provided".
 
 Rules for every picture: no transparency (Apple and Google), the app in use, no price, rank or call to do something,
 nothing of the other system, a clean status bar (full battery and signal, no notifications).

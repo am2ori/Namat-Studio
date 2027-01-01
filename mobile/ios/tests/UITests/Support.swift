@@ -116,10 +116,29 @@ class NamatTestCase: XCTestCase {
 
     func resetOwnerFiles() {
         owner.launchArguments = ["-reset"]
-        owner.launch()
+        launchOwner()
         XCTAssertTrue(ownerLine("fixture.pdf").waitForExistence(timeout: 120))
         owner.terminate()
         owner.launchArguments = []
+    }
+
+    /// The helper app gets a second try where the simulator did not start it in time, and that is said in the log. Only
+    /// the helper and only this fault: the app under test is never started twice.
+    private func launchOwner() {
+        var timedOut = false
+        let options = XCTExpectedFailure.Options()
+        options.isStrict = false
+        options.issueMatcher = { issue in
+            let matches = issue.compactDescription.contains("Timed out while launching")
+            if matches { timedOut = true }
+            return matches
+        }
+        XCTExpectFailure("The helper app was not started in time", options: options) { owner.launch() }
+        if timedOut {
+            print("NAMAT-RESULT the helper app was not started in time: it is started a second time")
+            owner.terminate()
+            owner.launch()
+        }
     }
 
     private func ownerLine(_ name: String) -> XCUIElement {
@@ -247,14 +266,21 @@ class NamatTestCase: XCTestCase {
     /// "On My iPhone" (or iPad), unless the target is already on the screen.
     func browseToDevice(until target: XCUIElement) {
         if target.waitForExistence(timeout: 5) { return }
-        let browse = app.buttons["Browse"].firstMatch
+        // The picker speaks the app's language.
+        let browse = app.buttons.matching(NSPredicate(format: "label == 'Browse' OR label == 'استعراض' OR label == 'تصفح'")).firstMatch
         if browse.waitForExistence(timeout: 10) { browse.tap() }
         if target.waitForExistence(timeout: 2) { return }
+        // "On My iPhone" in the picker's language: the device's own name stays in it.
         let device = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label BEGINSWITH 'On My iP'")).firstMatch
+            .matching(NSPredicate(format: "label CONTAINS 'My iP' OR label CONTAINS 'iPhone' OR label CONTAINS 'iPad'"))
+            .firstMatch
         // A second tap on "Browse" goes back to the list of places.
         if !device.waitForExistence(timeout: 5) && browse.exists { browse.tap() }
-        XCTAssertTrue(device.waitForExistence(timeout: 20), "No 'On My …' in the picker")
+        if !device.waitForExistence(timeout: 20) {
+            keep("no-device-in-the-picker-\(Int(Date().timeIntervalSince1970))")
+            XCTFail("No 'On My …' in the picker")
+            return
+        }
         device.tap()
     }
 

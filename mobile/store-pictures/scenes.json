@@ -12,7 +12,7 @@
       "drag": "Drag on the page from one point to the other.",
       "goToPage": "The page number at the corner of the page, type the number, 'Go' ('انتقال').",
       "type": "Type into the field of that name.",
-      "show": "Scroll until the page from 'from' to 'to' (parts of its height) is on screen, in the middle; nothing to do where it already is.",
+      "show": "Scroll until the page from 'from' to 'to' (parts of its height) is on screen, in the middle; nothing to do where it already is. 'bySize' gives a size of 'sizes' its own from and to, where the same ones would leave a line or a field cut at the upper edge; each may differ by language.",
       "enter": "The keyboard's search key.",
       "hideKeyboard": "Put the keyboard away before the picture.",
       "switch": "Turn on the switch of that name."
@@ -58,6 +58,12 @@
       "pixels": [1206, 2622],
       "for": "Apple, iPhone"
     },
+    "apple-iphone-large": {
+      "css": [440, 956],
+      "scale": 3,
+      "pixels": [1320, 2868],
+      "for": "Apple, large iPhone"
+    },
     "apple-ipad": {
       "css": [1032, 1376],
       "scale": 2,
@@ -83,8 +89,20 @@
         {
           "do": "show",
           "page": 1,
-          "from": 0.55,
-          "to": 0.96
+          "from": 0.082,
+          "to": 0.96,
+          "bySize": {
+            "google-tablet": {
+              "from": {
+                "ar": 0.565,
+                "en": 0.537
+              },
+              "to": {
+                "ar": 0.964,
+                "en": 0.938
+              }
+            }
+          }
         },
         {
           "do": "press",
@@ -292,7 +310,13 @@
           "do": "show",
           "page": 1,
           "from": 0.36,
-          "to": 0.88
+          "to": 0.88,
+          "bySize": {
+            "google-tablet": {
+              "from": 0.43,
+              "to": 0.856
+            }
+          }
         },
         {
           "do": "tapPage",

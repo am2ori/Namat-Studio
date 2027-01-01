@@ -16,11 +16,15 @@ struct FileList: View {
     @State private var shared: URL?
     /// The newest of the files made one after the other, each with a name of its own.
     @State private var next: String?
-    @State private var made = 0
+    /// Kept, so that a name is never used twice, also after this app was ended.
+    @AppStorage("made") private var made = 0
+    /// What the share sheet said when it closed.
+    @State private var told = "nothing yet"
 
     var body: some View {
         List {
             Button("refresh") { lines = Fixtures.describe() }
+            Text("told \(told)")
             Button("next file") {
                 made += 1
                 let name = "cold-\(made).pdf"
@@ -49,6 +53,10 @@ struct FileList: View {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         guard let root = scene?.windows.first?.rootViewController else { return }
         let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        told = "the sheet is open"
+        sheet.completionWithItemsHandler = { activity, completed, _, error in
+            told = "activity=\(activity?.rawValue ?? "none") completed=\(completed) error=\(error?.localizedDescription ?? "none")"
+        }
         sheet.popoverPresentationController?.sourceView = root.view
         sheet.popoverPresentationController?.sourceRect = CGRect(x: root.view.bounds.midX, y: root.view.bounds.midY, width: 0, height: 0)
         root.present(sheet, animated: true)

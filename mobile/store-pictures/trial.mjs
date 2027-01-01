@@ -52,7 +52,7 @@ const GO = { ar: 'انتقال', en: 'Go' };
 const PAGE_NUMBER = { ar: 'رقم الصفحة', en: 'Page number' };
 const OPEN = { ar: 'فتح ملف', en: 'Open a file' };
 
-async function step(page, phone, lang, s) {
+async function step(page, phone, lang, s, size) {
   if (s.do === 'press') await (await button(page, s.words[lang])).click({ timeout: 5000 });
   else if (s.do === 'open') {
     const name = documents[s.document][lang];
@@ -89,7 +89,8 @@ async function step(page, phone, lang, s) {
     const area = page.getByTestId('reading-area');
     const view = await area.boundingBox();
     const sheet = await sheetOf(page, s.page).boundingBox();
-    const [top, bottom] = [s.from, s.to].map((part) => sheet.y + sheet.height * part);
+    const own = s.bySize?.[size] ?? s;
+    const [top, bottom] = [own.from, own.to].map((part) => sheet.y + sheet.height * (part[lang] ?? part));
     if (top < view.y || bottom > view.y + view.height) {
       await area.evaluate((el, by) => el.scrollBy(0, by), (top + bottom) / 2 - (view.y + view.height / 2));
       await page.waitForTimeout(700);
@@ -138,7 +139,7 @@ for (const [size, { css, scale }] of Object.entries(sizes)) {
       let at = 0;
       try {
         for (const s of scene.steps) {
-          await step(page, phone, lang, s);
+          await step(page, phone, lang, s, size);
           at += 1;
         }
         await page.waitForTimeout(900);

@@ -43,6 +43,8 @@ if ! adb shell dumpsys webviewupdate | grep -E "Current WebView package.*, 1(19|
   exit 1
 fi
 
+. ci/faults.sh
+no_error_windows
 adb logcat -c
 adb logcat -v threadtime > "$out/logcat.txt" &
 logcat=$!
@@ -56,6 +58,7 @@ grep -q '^OK (' "$out/instrument.txt" || status=1
 language=en
 newer_web_view=yes
 . ci/release-test.sh
+our_faults
 kill "$logcat"
 # said in the job's log, not only in the device's
 grep -o "put away a window of another program.*" "$out/logcat.txt" | tee -a "$out/webview.txt"

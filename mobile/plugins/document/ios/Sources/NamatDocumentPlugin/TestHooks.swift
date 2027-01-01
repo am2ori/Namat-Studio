@@ -59,6 +59,26 @@ enum TestHooks {
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
             TestHooks.dumpEntries()
         }, "studio.namat.pdf.test.dump-entries" as CFString, nil, .deliverImmediately)
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
+            TestHooks.runScript()
+        }, "studio.namat.pdf.test.run-script" as CFString, nil, .deliverImmediately)
+    }
+
+    /// The store pictures' test leaves a script in the temporary folder, to ask where things are on the page; its answer
+    /// is written beside it.
+    private static func runScript() {
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory())
+        guard let script = try? String(contentsOf: folder.appendingPathComponent("namat-script.js"), encoding: .utf8) else {
+            return
+        }
+        webView?.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
+            let answer: String
+            switch result {
+            case .success(let value): answer = value as? String ?? ""
+            case .failure(let error): answer = "error: \(error)"
+            }
+            _ = try? Data(answer.utf8).write(to: folder.appendingPathComponent("namat-result.txt"), options: .atomic)
+        }
     }
 
     private static func dumpEntries() {

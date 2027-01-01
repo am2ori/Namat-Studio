@@ -93,6 +93,10 @@ export function useSignature({ isOpen, onClose, onSelectSignature, store }: Sign
     setHasDrawn(false);
   };
 
+  /** The line being drawn here. One that was cut off by closing the pad does not hold this canvas, and is over. */
+  const lineOn = (canvas: HTMLCanvasElement) =>
+    stroke.current && canvas.hasPointerCapture(stroke.current.id) ? stroke.current : null;
+
   /** Where the pointer is, in the pixels of the picture. */
   const pointsOf = (canvas: HTMLCanvasElement, events: { clientX: number; clientY: number }[]) => {
     const rect = canvas.getBoundingClientRect();
@@ -106,7 +110,7 @@ export function useSignature({ isOpen, onClose, onSelectSignature, store }: Sign
     const ctx = canvas.getContext('2d')!;
     // What comes while a line is drawn, the palm of the hand, is not drawn along. A pen wins over a finger: what the
     // finger drew since it came down goes.
-    const other = stroke.current;
+    const other = lineOn(canvas);
     if (other) {
       if (e.pointerType !== 'pen' || other.type !== 'touch') return;
       if (other.before) ctx.putImageData(other.before, 0, 0);
@@ -133,9 +137,9 @@ export function useSignature({ isOpen, onClose, onSelectSignature, store }: Sign
    * between, so that a fast line has no corners.
    */
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const line = stroke.current;
     const canvas = canvasRef.current;
-    if (!canvas || !line || line.id !== e.pointerId) return;
+    const line = canvas && lineOn(canvas);
+    if (!line || line.id !== e.pointerId) return;
     const ctx = canvas.getContext('2d')!;
     // The places passed since the last event, where the system tells of them.
     const passed = e.nativeEvent.getCoalescedEvents?.() ?? [];
@@ -152,9 +156,9 @@ export function useSignature({ isOpen, onClose, onSelectSignature, store }: Sign
 
   /** Also when the system takes the pointer away: what is drawn stays. */
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const line = stroke.current;
     const canvas = canvasRef.current;
-    if (!canvas || !line || line.id !== e.pointerId) return;
+    const line = canvas && lineOn(canvas);
+    if (!line || line.id !== e.pointerId) return;
     const ctx = canvas.getContext('2d')!;
     ctx.beginPath();
     ctx.moveTo(line.from.x, line.from.y);

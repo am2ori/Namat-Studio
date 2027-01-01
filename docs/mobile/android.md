@@ -101,6 +101,10 @@ chosen just before the app was ended was gone at the next start, on every versio
 window takes the kept look before the page is there. The system's own splash stays what it is for every look: the icon on
 its dark background.
 
+With three buttons on Android 15 and later, a dark page on a light device has grey buttons (about 1.9 to 1): the system
+draws them by the device's look for every app, whatever the window asks (seen the same over another app's dark screen,
+53123910765). A person still finds them, dimmer than usual; with gestures, and on earlier versions, they are light.
+
 An emulator image now and then starts its processes with 16 MB of memory (seen in the same run: tests ended for want of
 it). Each emulator job looks first, and starts such a device again before any test (`ci/heap.sh`).
 
@@ -159,7 +163,25 @@ A save's pieces go to the app as bytes where the web view can carry them: 0.4 to
 Text is still the way where that feature is missing. Keeping a draft of an unchanged document: 50 MB 0.3 to 0.4 s
 (before 4.4 to 5.6), 150 MB 0.8 to 1.1 s (before 12.9 to 16.6).
 
-Google's memory limits (from 2027-02-15) have not been held against these figures: **open**.
+**Held against Google's limits** (from 2027-02-15, read 2027-01-01:
+[the announcement](https://support.google.com/googleplay/android-developer/answer/19029379),
+[the numbers](https://support.google.com/googleplay/android-developer/answer/18852573)). Google counts what is counted
+here, the anonymous memory and the swap of all processes of the app, the web view's included, and takes of each day the
+value that nine of ten measurements stay under. Devices with less than 3.2 GB are not counted.
+
+| Device | In front, limit | Here at most, saving 300 MB | Here at most, saving 500 MB | Behind another app, limit |
+| ------ | --------------- | --------------------------- | --------------------------- | ------------------------- |
+| 4 GB   | 2 GB            | 1.2 GB                      | 1.8 GB                      | 1 GB                      |
+| 6 GB   | 2.25 GB         | not measured                | not measured                | 1.25 GB                   |
+| 8 GB   | 2.25 GB         | not measured                | not measured                | 1.5 GB                    |
+
+An open document of any size tried needs less than 0.5 GB, so the limit for an app behind another is passed only by
+somebody who leaves the app in the middle of saving a file of more than about 230 MB (reckoned from 150 and 300), for those seconds. A second limit,
+for the pictures an app keeps while it is behind another (200 MB), was not measured: the app itself keeps none, the page
+draws in the web view.
+
+From the same day, an app with more than 10 MB of DEX code must be shrunk, optimized and obfuscated to at least 25%.
+The release bundle has 0.9 MB (53152571542) and R8 runs on it.
 
 ## Not tried
 

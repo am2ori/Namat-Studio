@@ -25,11 +25,15 @@ env:
   # "[probe]" in the message of the pushed commit: only these tests, on iOS 27.
   NAMAT_ONLY: >-
     ${{ contains(github.event.head_commit.message, '[probe]') &&
-    'NamatUITests/RealPageTests/testASaveThatOutlivesItsPageIsConfirmedWhenTheDocumentIsOpenedAgain' || '' }}
+    'NamatUITests/ShareProbeTests' || '' }}
 
 jobs:
   build:
     name: With Xcode 27, unit tests, build, archive
+    # "yes" once the built apps are uploaded. The jobs that use them start only then: where no Mac was to be had for
+    # this job, none is asked for them.
+    outputs:
+      app: ${{ steps.app.outputs.uploaded }}
     runs-on: xcode-27
     timeout-minutes: 90
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
@@ -124,11 +128,16 @@ jobs:
 
       # The apps go to the jobs that use them, so that they are built once.
       - uses: actions/upload-artifact@v4
+        id: upload
         if: ${{ !cancelled() }}
         with:
           name: ios-apps
           path: ${{ runner.temp }}/apps.tar
           retention-days: 3
+
+      - id: app
+        if: ${{ !cancelled() && steps.upload.outcome == 'success' }}
+        run: echo "uploaded=yes" >> "$GITHUB_OUTPUT"
 
       # A short run does everything on the one machine it got: Xcode 27 machines are not always to be had.
       - name: Use it here (short run only)
@@ -141,7 +150,6 @@ jobs:
           (cd mobile/ios/tests && xcodegen generate)
           status=0
           mobile/ios/tests/run-ui.sh "iPhone 17 Pro Max" 27 "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out/iphone" || status=1
-          mobile/ios/tests/run-ui.sh "iPad Pro 11-inch (M4)" 27 "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out/ipad" || status=1
           exit $status
 
       - uses: actions/upload-artifact@v4
@@ -168,16 +176,21 @@ jobs:
     name: Use it on ${{ matrix.device }} (iOS 27)
     needs: build
     # Also after a fault in a later step of the build, as long as there is an app. A short run has done it already.
-    if: ${{ !cancelled() && !contains(github.event.head_commit.message, '[probe]') }}
+    if: ${{ !cancelled() && needs.build.outputs.app == 'yes' && !contains(github.event.head_commit.message, '[probe]')
+      && (!contains(github.event.head_commit.message, '[pictures]') || contains(github.event.head_commit.message, '[ipad]')
+      || contains(github.event.head_commit.message, '[all]')) }}
     runs-on: xcode-27
     timeout-minutes: 100
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { device: 'iPhone 17 Pro Max', short: iphone }
-          - { device: 'iPad Pro 11-inch (M4)', short: ipad }
+        # "[ipad]" in the message of the pushed commit: the whole set, on the iPad alone. "[look]": on the iPhone alone.
+        include: >-
+          ${{ fromJSON(contains(github.event.head_commit.message, '[ipad]')
+          && '[{"device":"iPad Pro 11-inch (M4)","short":"ipad"}]'
+          || contains(github.event.head_commit.message, '[look]') && '[{"device":"iPhone 17 Pro Max","short":"iphone"}]'
+          || '[{"device":"iPhone 17 Pro Max","short":"iphone"},{"device":"iPad Pro 11-inch (M4)","short":"ipad"}]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -213,8 +226,10 @@ jobs:
   ios17:
     name: Use it on the oldest system (iPhone SE, iOS 17)
     needs: build
-    # Also after a fault in a later step of the build, as long as there is an app.
-    if: ${{ !cancelled() && !contains(github.event.head_commit.message, '[probe]') }}
+    # Also after a fault in a later step of the build, as long as there is an app. A short run uses it too, as the
+    # control of what it tries on iOS 27.
+    if: ${{ !cancelled() && needs.build.outputs.app == 'yes' && !contains(github.event.head_commit.message, '[ipad]')
+      && !contains(github.event.head_commit.message, '[look]') && (!contains(github.event.head_commit.message, '[pictures]') || contains(github.event.head_commit.message, '[all]')) }}
     # Xcode 27 offers no iOS 17 simulator. Here the app that Xcode 27 built runs on one of Xcode 16.
     runs-on: macos-15
     timeout-minutes: 100
@@ -254,3 +269,87 @@ jobs:
         with:
           name: ios-17
           path: ${{ runner.temp }}/out
+
+  # "[pictures]" in the message of the pushed commit: the pictures of the store page, and no other tests.
+  # "[look]": the tests on the iPhone with iOS 27, then two of the scenes on one iPhone, to see the picture tool.
+  pictures:
+    name: Store pictures, ${{ matrix.device }}
+    # After the iPad's tests where both are asked for, so that fewer Macs are wanted at once.
+    # "[all]" beside it: every test too.
+    needs: [build, ios27]
+    if: ${{ !cancelled() && needs.build.outputs.app == 'yes' && (contains(github.event.head_commit.message, '[pictures]')
+      || contains(github.event.head_commit.message, '[look]')) }}
+    runs-on: xcode-27
+    timeout-minutes: 100
+    continue-on-error: ${{ github.ref != 'refs/heads/main' }}
+    # One device after the other: each has its own time, and no more than one Mac is asked for.
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        device: >-
+          ${{ fromJSON(contains(github.event.head_commit.message, '[look]') && '["iphone"]'
+          || '["iphone","iphone-large","ipad"]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios-apps
+          path: ${{ runner.temp }}
+
+      - name: Prepare
+        run: |
+          set -euo pipefail
+          tar -C "$RUNNER_TEMP" -xf "$RUNNER_TEMP/apps.tar"
+          brew install --quiet xcodegen
+          cd mobile/ios/tests && xcodegen generate
+
+      - name: Take the pictures
+        timeout-minutes: 90
+        env:
+          NAMAT_SCENES: ${{ contains(github.event.head_commit.message, '[look]') && 'sign markup' || '' }}
+        run: mobile/ios/scripts/pictures.sh "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out" ${{ matrix.device }}
+
+      - name: Result
+        if: always()
+        run: |
+          {
+            echo "### Store pictures: ${{ job.status }}"
+            grep -h "NAMAT-RESULT" "$RUNNER_TEMP"/out/pictures-*.log || echo "None was taken"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store-pictures-${{ matrix.device }}
+          path: ${{ runner.temp }}/out/store
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store-pictures-logs-${{ matrix.device }}
+          path: |
+            ${{ runner.temp }}/out
+            !${{ runner.temp }}/out/store
+
+  # All pictures in one artifact, and every one checked for its size and that nothing in it is see-through.
+  pictures-together:
+    name: Store pictures together
+    needs: pictures
+    if: ${{ !cancelled() && needs.pictures.result != 'skipped' && contains(github.event.head_commit.message, '[pictures]') }}
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ github.ref != 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: store-pictures-i{phone,phone-large,pad}
+          merge-multiple: true
+          path: store
+      - name: Check the files
+        run: python3 mobile/ios/scripts/check-pictures.py store | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store-pictures
+          path: store
