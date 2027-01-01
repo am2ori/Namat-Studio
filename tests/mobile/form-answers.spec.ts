@@ -7,6 +7,7 @@ import {
   filled,
   fullForm,
   looksOf,
+  signedFile,
   valuesOf,
 } from '../shared/forms';
 import { drawn, expect, LANGS, openFiles, phoneOf, start, test } from './helpers';
@@ -44,5 +45,25 @@ for (const lang of LANGS) {
       agree: false,
       city: 'Irbid',
     });
+  });
+}
+
+for (const lang of LANGS) {
+  test(`a signed file is not written over without asking (${lang})`, async ({ page }) => {
+    await start(page, lang);
+    await openFiles(page, lang, [{ name: 'signed.pdf', bytes: await signedFile() }]);
+    await drawn(page);
+    const words = lang === 'ar' ? ['توقيع وتعبئة', 'علامة صح', 'تم'] : ['Fill & sign', 'Check mark', 'Done'];
+    for (const word of words) await page.getByRole('button', { name: word, exact: true }).click();
+    await page.getByRole('button', { name: /^(Save|حفظ)/ }).click();
+    const dialog = page.getByTestId('confirm-dialog');
+    await dialog.getByRole('button', { name: lang === 'ar' ? 'حفظ كنسخة' : 'Save as a copy' }).click();
+    await expect.poll(() => phoneOf(page).saved.map((s) => s.how)).toEqual(['saveAs']);
+    // The copy is now the file of the document, and is this app's own: nothing more is asked.
+    await page.getByRole('button', { name: words[0], exact: true }).click();
+    await page.getByRole('button', { name: words[1], exact: true }).click();
+    await page.getByRole('button', { name: words[2], exact: true }).click();
+    await page.getByRole('button', { name: /^(Save|حفظ)/ }).click();
+    await expect.poll(() => phoneOf(page).saved.map((s) => s.how)).toEqual(['saveAs', 'overwrite']);
   });
 }

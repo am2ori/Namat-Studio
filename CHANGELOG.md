@@ -12,6 +12,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Before a file signed with a certificate is saved over, the app asks, and offers to save a copy first.
 - A file with a password that is saved keeps what it allowed (printing, copying, changing), and the protected copy
   allows everything: its password is only for opening. Before, both came out forbidding all of it.
 - Large pages can be saved with marks, and no picture comes out empty on iPhone and Safari: no drawing surface is
@@ -23,7 +24,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
   programs that read forms got nothing, and a box with a background looked empty in other viewers. Arabic reads back
   letter for letter, the frames and backgrounds of the boxes stay in final, printed and shared copies, and an answer
   changed in another program is shown when the file comes back. Numbers in one-letter boxes of a right-to-left value
-  are no longer reversed. A file signed with a certificate says that saving a change breaks the signature.
+  are no longer reversed.
 - Typed text is no longer cut off. A text box or note grows to hold what is typed, and moves up at the lower edge of the
   page; in a form field the letters get smaller until the text fits. The screen and the saved, printed or shared file
   break the lines at the same words at every zoom. When a text is longer than a page, or than its field even in small

@@ -195,6 +195,22 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
       ],
     });
 
+  /** Tabs of signed files for which the person has said what is to happen. */
+  const askedAboutSignatureRef = useRef(new Set<string>());
+
+  const askBeforeBreakingSignature = () =>
+    askQuestion({
+      title: lang === 'ar' ? 'ملف موقّع' : 'Signed file',
+      message:
+        lang === 'ar'
+          ? 'هذا الملف موقّع بشهادة رقمية، والحفظ فوقه يبطل التوقيع. احفظ نسخة ليبقى الأصل موقّعاً.'
+          : 'This file is signed with a certificate, and saving over it breaks the signature. Save a copy to keep the signed original.',
+      choices: [
+        { id: 'new', label: lang === 'ar' ? 'حفظ كنسخة' : 'Save as a copy', tone: 'main' },
+        { id: 'original', label: lang === 'ar' ? 'الحفظ فوقه' : 'Save over it', tone: 'danger' },
+      ],
+    });
+
   /**
    * Writes a document that stays editable (standard PDF /Annots + Namat edits JSON) over its file, or to a new one.
    * Null when the user cancelled.
@@ -202,6 +218,11 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
   const writeEditable = async (tab: OpenPdfDocumentTab, where: 'original' | 'new'): Promise<Saved | null> => {
     const written = editsOf(tab); // what is saved, even when the user keeps editing while the dialog is open
     setIsSaving(true);
+    if (where === 'original' && tab.signed && !askedAboutSignatureRef.current.has(tab.id)) {
+      const answer = await askBeforeBreakingSignature();
+      if (answer === null) return null;
+      if (answer === 'new') where = 'new';
+    }
     if (
       __MOBILE__ &&
       where === 'original' &&
@@ -255,6 +276,7 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
       result = await platform.saveAs(bytes, tab.fileName, sourceOf(tab));
     }
     if (result.status !== 'saved') return null;
+    askedAboutSignatureRef.current.add(tab.id); // later saves of this file do not ask again
     await markTabSaved(
       tab.id,
       written,
