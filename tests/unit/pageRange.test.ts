@@ -10,8 +10,14 @@ describe('parsePageRange', () => {
     expect(parsePageRange('-2', 10)).toEqual([1, 2]);
   });
   it('drops out of range numbers, duplicates and junk', () => {
-    expect(parsePageRange('0, 3, 3, 99, abc, 2-4', 5)).toEqual([2, 3, 4]);
+    expect(parsePageRange('0, 3, 3, 99, abc, 2-4', 5)).toEqual([3, 2, 4]);
     expect(parsePageRange('', 5)).toEqual([]);
+  });
+  it('keeps the order typed, a page named twice at its first place', () => {
+    expect(parsePageRange('3,1,2', 5)).toEqual([3, 1, 2]);
+    expect(parsePageRange('4, 2-5, 1', 5)).toEqual([4, 2, 3, 5, 1]);
+    // A range written backwards is not read.
+    expect(parsePageRange('5-3', 5)).toEqual([]);
   });
   it('accepts Arabic digits and separators', () => {
     expect(parsePageRange('١-٣،٥', 10)).toEqual([1, 2, 3, 5]);

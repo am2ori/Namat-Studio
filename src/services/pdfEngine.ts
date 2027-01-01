@@ -110,6 +110,12 @@ function releaseRenderSlot(): void {
  * IMPORTANT: In PDF.js, `useSystemFonts` and `disableFontFace` are mutually exclusive
  * (`loadSystemFont` asserts `!this.disableFontFace`), so `useSystemFonts` is set to `!disableFontFace`.
  */
+/** Opening failed because the file asks for a password; `wrong` when the one given was not it. */
+export function passwordAsked(error: unknown): { wrong: boolean } | null {
+  const { name, code } = (error ?? {}) as { name?: string; code?: number };
+  return name === 'PasswordException' || code === 1 || code === 2 ? { wrong: code === 2 } : null;
+}
+
 export async function loadPdfJsDocument(
   content: PdfContent,
   disableFontFace = false,

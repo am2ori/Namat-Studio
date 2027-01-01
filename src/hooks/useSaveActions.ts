@@ -29,6 +29,17 @@ async function forWriter(content: PdfContent): Promise<[Uint8Array, Uint8Array[]
  */
 type Output = 'editable' | 'copy' | 'flattened';
 
+/** Said for a file made from one that asks for a password: it does not ask, and none is set by itself. */
+const noPasswordOnCopy = (lang: AppLanguage): string => {
+  // By the words of the button that does it.
+  if (lang === 'ar') {
+    const button = __MOBILE__ ? 'نسخة محمية بكلمة سر' : 'حفظ نسخة محمية بكلمة سر';
+    return `الملف الجديد بلا كلمة مرور. لوضعها افتحه واختر «${button}»`;
+  }
+  const button = __MOBILE__ ? 'Password-protected copy' : 'Save a password-protected copy';
+  return `The new file has no password. To set one, open it and use “${button}”`;
+};
+
 const buildPdfBytes = async (
   { pdfBytes, annotations, formFields, watermark, pageNumbers, metadata }: DocEdits,
   output: Output,
@@ -365,17 +376,20 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
     tab: OpenPdfDocumentTab,
     bytes: Uint8Array,
     name: string,
-    message: string
+    message: string,
+    /** Something to know about the new file: said after either message, and for longer. */
+    note?: string
   ): Promise<void> => {
     const result = await platform.download(bytes, name, sourceOf(tab));
     if (result.status !== 'saved') return;
-    showToast(
+    const said =
       result.how === 'picker'
         ? lang === 'ar'
           ? `تم حفظ "${result.name}"`
           : `Saved "${result.name}"`
-        : message
-    );
+        : message;
+    if (note) showToast(`${said.replace(/[.!]$/, '')}. ${note}`, 'problem');
+    else showToast(said);
   };
 
   // Option 3: Save Flattened Modified Copy (-معدل.pdf / -modified.pdf)
@@ -438,7 +452,8 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
           `${baseName(tab)}-extracted.pdf`,
           lang === 'ar'
             ? 'تم استخراج وتحميل الصفحات المحددة بنجاح!'
-            : 'Extracted selected pages successfully!'
+            : 'Extracted selected pages successfully!',
+          tab.password ? noPasswordOnCopy(lang) : undefined
         );
       }
     );

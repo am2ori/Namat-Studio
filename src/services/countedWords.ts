@@ -52,3 +52,17 @@ export const foundFields = (n: number, lang: AppLanguage): string => {
   });
   return `تم اكتشاف ${fields} للتعبئة المباشرة`;
 };
+
+/** Said after a merge; `names` are the added files that were signed. */
+export const signaturesNotHeld = (names: string[], lang: AppLanguage): string => {
+  const list = names
+    .map((name) => (lang === 'ar' ? `«${name}»` : `“${name}”`))
+    .join(lang === 'ar' ? ' و' : ' and ');
+  if (lang === 'en')
+    return names.length === 1
+      ? `The signature in ${list} does not hold in the new file. What it shows stays on the page`
+      : `The signatures in ${list} do not hold in the new file. What they show stays on the pages`;
+  return names.length === 1
+    ? `توقيع ${list} لا يبقى صالحاً في الملف الجديد. ما يظهر منه باقٍ على الصفحة`
+    : `تواقيع ${list} لا تبقى صالحة في الملف الجديد. ما يظهر منها باقٍ على الصفحات`;
+};
