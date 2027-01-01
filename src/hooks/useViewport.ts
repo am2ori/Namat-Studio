@@ -10,6 +10,20 @@ const MAX_AUTO_FIT_SCALE = 1.35;
 /** In the two-page view each page is drawn at this share of the zoom, so the pair sits like an open book. */
 export const TWO_PAGE_SCALE_FACTOR = 0.78;
 
+/*
+ * On phones and tablets fit means that it fits: the automatic zoom goes as low as the pages need, however narrow the
+ * window, and is rounded down so that no pixel hangs over. The computer keeps its smallest zoom.
+ */
+const onPhone = () => typeof __MOBILE__ === 'boolean' && __MOBILE__;
+const LEAST_FIT = 0.05;
+
+const fitted = (scale: number) =>
+  Math.max(
+    onPhone() ? LEAST_FIT : MIN_SCALE,
+    Math.min(MAX_AUTO_FIT_SCALE, onPhone() ? Math.floor(scale * 100) / 100 : +scale.toFixed(2))
+  );
+const widthRoom = (room: number) => Math.max(onPhone() ? 1 : 260, room);
+
 /**
  * The scale that makes a page (or a two-page spread) fill the width of the reading area, kept within sane
  * limits. Pure so it can be tested; `containerWidth` is the reading area, `windowWidth` the window.
@@ -22,9 +36,7 @@ export function fitScaleForWidth(
 ): number {
   const horizontalPadding = windowWidth < 640 ? 20 : 52;
   const divisor = mode === 'two-page' ? pageWidthPt * 2 + 24 : pageWidthPt;
-  const targetWidth = Math.max(260, containerWidth - horizontalPadding);
-  const fitted = targetWidth / Math.max(1, divisor);
-  return Math.max(MIN_SCALE, Math.min(MAX_AUTO_FIT_SCALE, +fitted.toFixed(2)));
+  return fitted(widthRoom(containerWidth - horizontalPadding) / Math.max(1, divisor));
 }
 
 /**
@@ -44,22 +56,35 @@ export function fitScaleForPage(
   const verticalPadding = windowWidth < 640 ? 36 : 52;
   const horizontalPadding = windowWidth < 640 ? 20 : 52;
   const divisor = mode === 'two-page' ? pageWidthPt * 2 + 24 : pageWidthPt;
-  const widthScale = Math.max(260, containerWidth - horizontalPadding) / Math.max(1, divisor);
+  const widthScale = widthRoom(containerWidth - horizontalPadding) / Math.max(1, divisor);
   const heightFactor = mode === 'two-page' ? TWO_PAGE_SCALE_FACTOR : 1;
   const heightScale =
     Math.max(200, containerHeight - verticalPadding) / (Math.max(1, pageHeightPt) * heightFactor);
-  const fitted = Math.min(widthScale, heightScale);
-  return Math.max(MIN_SCALE, Math.min(MAX_AUTO_FIT_SCALE, +fitted.toFixed(2)));
+  return fitted(Math.min(widthScale, heightScale));
 }
 
 /**
  * Computes the next zoom scale during a two-finger pinch gesture on touch devices,
  * clamped cleanly between MIN_SCALE and MAX_SCALE. Pure so it can be unit-tested.
  */
-export function pinchScale(startScale: number, startDistance: number, currentDistance: number): number {
+export function pinchScale(
+  startScale: number,
+  startDistance: number,
+  currentDistance: number,
+  lowest = MIN_SCALE
+): number {
   if (startDistance <= 0 || currentDistance <= 0) return startScale;
   const next = startScale * (currentDistance / startDistance);
-  return Math.max(MIN_SCALE, Math.min(MAX_SCALE, +next.toFixed(2)));
+  return Math.max(lowest, Math.min(MAX_SCALE, +next.toFixed(2)));
+}
+
+/** The page width that a fit has to make room for, from the widths of all pages: half of it for a pair. */
+export function widthToFit(widths: number[], layout: PageViewMode, page: number): number | undefined {
+  if (layout === 'continuous') return widths.reduce((most, width) => Math.max(most, width), 0) || undefined;
+  if (layout === 'single') return widths[page - 1];
+  const first = page % 2 === 0 ? page - 1 : page;
+  const left = widths[first - 1];
+  return left === undefined ? undefined : (left + (widths[first] ?? left)) / 2;
 }
 
 function touchDistance(t0: { clientX: number; clientY: number }, t1: { clientX: number; clientY: number }) {
@@ -96,15 +121,38 @@ export function useViewport({
   /** What the next zoom is about; without it the upper edge of what is shown stays where it is. */
   const zoomAbout = useRef<ZoomPoint | null>(null);
 
+  // Phones: pages need not all be as wide as the one that was measured, and the fit is for what is shown.
+  const [allWidths, setAllWidths] = useState<{ doc: pdfjsLib.PDFDocumentProxy; widths: number[] } | null>(
+    null
+  );
+  useEffect(() => {
+    if (!onPhone() || !pdfDoc) return;
+    let active = true;
+    void (async () => {
+      const widths: number[] = [];
+      for (let n = 1; n <= pdfDoc.numPages; n++) {
+        const page = await pdfDoc.getPage(n);
+        if (!active) return;
+        widths.push(page.getViewport({ scale: 1 }).width);
+      }
+      setAllWidths({ doc: pdfDoc, widths });
+    })().catch(() => {}); // the document was closed meanwhile
+    return () => {
+      active = false;
+    };
+  }, [pdfDoc]);
+  const widths = allWidths && allWidths.doc === pdfDoc ? allWidths.widths : null;
+  const pageForFit = widths && pageViewMode !== 'continuous' ? currentPage : 1;
+
   const computeFitScaleForWidth = useCallback(
     (pageWidthPt: number, mode: PageViewMode = pageViewMode) =>
       fitScaleForWidth(
-        pageWidthPt,
+        (widths && widthToFit(widths, mode, pageForFit)) || pageWidthPt,
         mode,
         mainViewportRef.current?.clientWidth ?? window.innerWidth,
         window.innerWidth
       ),
-    [pageViewMode]
+    [pageViewMode, widths, pageForFit]
   );
 
   /** The scale for an automatic zoom mode (`width` or `page`) for a page of this size and this layout. */
@@ -117,7 +165,7 @@ export function useViewport({
     ) =>
       mode === 'page'
         ? fitScaleForPage(
-            pageWidthPt,
+            (widths && widthToFit(widths, layout, pageForFit)) || pageWidthPt,
             pageHeightPt,
             layout,
             mainViewportRef.current?.clientWidth ?? window.innerWidth,
@@ -125,8 +173,16 @@ export function useViewport({
             window.innerWidth
           )
         : computeFitScaleForWidth(pageWidthPt, layout),
-    [zoomMode, pageViewMode, computeFitScaleForWidth]
+    [zoomMode, pageViewMode, computeFitScaleForWidth, widths, pageForFit]
   );
+
+  // The smallest zoom by hand: never above what fits, and never above what is shown, so that zooming out cannot make
+  // the page jump larger.
+  const lowest = useRef<() => number>(() => MIN_SCALE);
+  lowest.current = () =>
+    onPhone()
+      ? Math.min(MIN_SCALE, scaleRef.current, computeFitScaleForWidth(basePageWidth, pageViewMode))
+      : MIN_SCALE;
 
   // While an automatic zoom ("fit width" / "fit page") is on, follow the window size and what is shown beside the page.
   useEffect(() => {
@@ -191,6 +247,7 @@ export function useViewport({
 
     let pinchStartDist = 0;
     let pinchStartScale = 1;
+    let pinchLowest = MIN_SCALE;
 
     // A finger's events go to the element it came down on, even after that has left the page, and from there no further.
     // Drawing at the new size replaces the text under the fingers, so the elements themselves are listened to.
@@ -205,6 +262,7 @@ export function useViewport({
       if (e.touches.length === 2) {
         pinchStartDist = touchDistance(e.touches[0], e.touches[1]);
         pinchStartScale = scaleRef.current;
+        pinchLowest = lowest.current();
       }
     };
 
@@ -212,7 +270,7 @@ export function useViewport({
       if (e.touches.length === 2 && pinchStartDist > 0) {
         e.preventDefault();
         const curDist = touchDistance(e.touches[0], e.touches[1]);
-        const next = pinchScale(pinchStartScale, pinchStartDist, curDist);
+        const next = pinchScale(pinchStartScale, pinchStartDist, curDist, pinchLowest);
         const [a, b] = [e.touches[0], e.touches[1]];
         zoomAbout.current = {
           x: (a.clientX + b.clientX) / 2,
@@ -247,7 +305,8 @@ export function useViewport({
 
   const zoomBy = useCallback((delta: number) => {
     setZoomMode('custom');
-    setScale((s) => Math.max(MIN_SCALE, Math.min(MAX_SCALE, +(s + delta).toFixed(3))));
+    const least = lowest.current();
+    setScale((s) => Math.max(least, Math.min(MAX_SCALE, +(s + delta).toFixed(3))));
   }, []);
 
   const fitWidth = useCallback(() => {
