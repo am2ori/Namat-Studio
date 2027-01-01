@@ -242,6 +242,16 @@ class DocumentsTest {
         assertArrayEquals(phone.sample, phone.inDownloads(name))
     }
 
+    /** What "Open with" of another app asks the system for, without the category only a web page's link needs. */
+    @Test
+    fun isOfferedToOpenAPdfOfAnotherApp() {
+        val found = phone.shell(
+            "cmd package query-activities --brief -a android.intent.action.VIEW -t application/pdf " +
+                "-d content://studio.namat.testsender.documents/document/writable.pdf"
+        )
+        assertTrue("the app is not offered:\n$found", "studio.namat.pdf/.MainActivity" in found)
+    }
+
     @Test
     fun opensWithFromAColdStartAndSavesIntoIt() {
         phone.send("view", "writable.pdf")

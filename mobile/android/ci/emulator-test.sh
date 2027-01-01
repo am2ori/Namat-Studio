@@ -6,6 +6,7 @@ out="$PWD/ci-results"
 mkdir -p "$out"
 
 adb shell getprop ro.build.version.sdk | tee "$out/device.txt"
+git log -1 --format='commit: %H' | tee -a "$out/device.txt"
 adb shell dumpsys webviewupdate | grep -i "current webview" | tee -a "$out/device.txt"
 adb shell getconf PAGE_SIZE | tee -a "$out/device.txt"
 adb logcat -c

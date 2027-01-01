@@ -33,8 +33,9 @@ alone), 12 (pages for the phone apps alone, `site/app/`), 13 (the backup is said
 
 ### Unchanged, for the owner or for a device
 
-17 (encryption and France), 18 (EU trader), 19 (Google's closed test), 20 (memory, measured on emulators only), 21 ("Tried on" in the
-notes), 22 (icon variants), 23 (`BROWSABLE`).
+17 (encryption and France), 18 (EU trader), 19 (Google's closed test), 20 (memory, measured on emulators only), 21
+("Tried on" in the notes), 22 (icon variants). 23 (`BROWSABLE`) is closed: it stays, because a mail app that sends it
+would silently stop offering the app without it, and keeping it costs nothing (`android.md`, "Decided").
 
 ## The first look
 
