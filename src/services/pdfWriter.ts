@@ -161,7 +161,9 @@ async function renderOverlay(
   currentPage: number,
   totalPages: number,
   /** Fields that are painted elsewhere, whose words are wanted under the page all the same. */
-  unpainted: PdfFormField[] = []
+  unpainted: PdfFormField[] = [],
+  /** Pixels of the pictures for a point of the page. A small picture of the page asks for fewer. */
+  scale = 2.5
 ): Promise<Overlay | null> {
   const activeFormFields = formFields.filter((f) => {
     if (f.fieldType === 'checkbox' || f.fieldType === 'radio') {
@@ -179,7 +181,6 @@ async function renderOverlay(
     return null;
   }
 
-  const scale = 2.5;
   const areas = inkedAreas(
     visualWidthPt,
     visualHeightPt,
