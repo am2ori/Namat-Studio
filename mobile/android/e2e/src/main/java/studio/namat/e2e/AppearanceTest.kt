@@ -46,6 +46,7 @@ class AppearanceTest {
         for (buttons in listOf("gestural", "threebutton")) {
             navigation(buttons)
             for (deviceDark in listOf(false, true)) {
+                deviceIsDark = deviceDark
                 phone.shell("cmd uimode night " + if (deviceDark) "yes" else "no")
                 phone.homeScreenAnswers()
                 phone.start()
@@ -152,6 +153,7 @@ class AppearanceTest {
     }
 
     private var threeButtons = false
+    private var deviceIsDark = false
 
     private fun navigation(kind: String) {
         threeButtons = kind == "threebutton"
@@ -218,7 +220,12 @@ class AppearanceTest {
             if (!dark && most < 180) faults += "$name is dark ($most) under the light page"
             // icons, the gesture line or buttons: something that stands out from the band
             val out = seen.count { if (dark) it > 110 else it < 150 }
-            if (out < 5) faults += "nothing stands out in $name ($out pixels): its icons have the band's colour"
+            // From 15 on the system draws three buttons by the device's look for every app: on a light device they are
+            // grey on a dark page, and no window's own wish changes it (seen over another app's dark screen too).
+            val theSystems = name == "the bar below" && threeButtons && dark && !deviceIsDark &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
+            if (out < 5 && theSystems) Log.i("namat-e2e", "the buttons are the system's grey: $out pixels stand out")
+            if (out < 5 && !theSystems) faults += "nothing stands out in $name ($out pixels): its icons have the band's colour"
         }
         return faults
     }

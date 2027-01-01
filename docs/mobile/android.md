@@ -101,6 +101,10 @@ chosen just before the app was ended was gone at the next start, on every versio
 window takes the kept look before the page is there. The system's own splash stays what it is for every look: the icon on
 its dark background.
 
+With three buttons on Android 15 and later, a dark page on a light device has grey buttons (about 1.9 to 1): the system
+draws them by the device's look for every app, whatever the window asks (seen the same over another app's dark screen,
+53123910765). A person still finds them, dimmer than usual; with gestures, and on earlier versions, they are light.
+
 An emulator image now and then starts its processes with 16 MB of memory (seen in the same run: tests ended for want of
 it). Each emulator job looks first, and starts such a device again before any test (`ci/heap.sh`).
 

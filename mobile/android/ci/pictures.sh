@@ -39,6 +39,8 @@ clean_bar() {
 
 adb shell mkdir -p /data/local/tmp/store-pictures
 adb push ../store-pictures/scenes.json ../store-pictures/documents /data/local/tmp/store-pictures/ >/dev/null
+. ci/faults.sh
+no_error_windows
 adb logcat -c
 adb logcat -v threadtime > "$out/logcat.txt" &
 logcat=$!
@@ -50,6 +52,7 @@ for language in ar en; do
   grep -q '^OK (1 test)' "$out/$language.txt" || status=1
 done
 kill "$logcat"
+our_faults
 adb pull /sdcard/namat-pictures/"$size" "$out/pictures/" >/dev/null || status=1
 adb pull /sdcard/namat-e2e "$out/evidence" >/dev/null 2>&1 || true
 python3 ci/check-pictures.py "$out/pictures/$size" "$width" "$height" | tee -a "$out/device.txt" || status=1
