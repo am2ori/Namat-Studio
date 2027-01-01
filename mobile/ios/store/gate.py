@@ -358,6 +358,20 @@ def check_pages(addresses, names, read, fetch=visit):
     return faults
 
 
+def check_publisher(names, read):
+    """"About" names who publishes the app and where to write: the build writes what it was given beside the page."""
+    path = 'public/publisher.json'
+    given = json.loads(read(path)) if path in names else {}
+    faults = [f'"About" holds no {what}: the build was given no {variable}'
+              for key, what, variable in (('publisher', 'publisher', 'PUBLISHER'), ('email', 'address', 'SUPPORT_EMAIL'))
+              if not given.get(key)]
+    ours = b''.join(read(n) for n in names
+                    if n.startswith('public/') and n.endswith('.js') and not OF_OTHERS.search(n))
+    if given.get('email') and given['email'].encode() not in ours:
+        faults.append('the address given to the build is not in the page')
+    return faults
+
+
 def listed(name):
     with open(os.path.join(HERE, name), encoding='utf-8') as file:
         return [line.strip() for line in file if line.strip() and not line.startswith('#')]
@@ -398,7 +412,7 @@ def main(arguments):
         executable = info.get('CFBundleExecutable', 'App')
         signed = executable in names and bool(certificate(read(executable)))
         if executable in names:
-            later = check_pages(listed('addresses.txt'), names, read)
+            later = check_pages(listed('addresses.txt'), names, read) + check_publisher(names, read)
             if release:
                 later += check_signer(read, info)
             open_points += later

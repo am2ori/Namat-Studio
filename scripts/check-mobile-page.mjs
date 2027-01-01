@@ -40,6 +40,12 @@ if (!files.some((f) => f.endsWith('index.html'))) {
   process.exit(2);
 }
 
+// The one place where the apps name their publisher: what this build was given for "About" (publisher.json).
+const given = files.some((f) => relative(dist, f) === 'publisher.json')
+  ? Object.values(JSON.parse(readFileSync(join(dist, 'publisher.json'), 'utf8'))).filter(Boolean)
+  : [];
+const withoutGiven = (piece) => given.reduce((rest, value) => rest.replaceAll(value, ''), piece);
+
 const faults = [];
 const around = (text, at) => text.slice(Math.max(0, at - 50), at + 50).replace(/\s+/g, ' ');
 
@@ -65,7 +71,8 @@ for (const file of files) {
   for (const pattern of FILE_INPUT)
     for (const m of text.matchAll(pattern)) faults.push(`${name}: file input: …${around(text, m.index)}…`);
   if (OF_OTHERS.test(name)) continue;
-  for (const piece of /\.m?js$/.test(name) ? strings(text) : [text])
+  if (name === 'publisher.json') continue;
+  for (const piece of (/\.m?js$/.test(name) ? strings(text) : [text]).map(withoutGiven))
     for (const [what, pattern] of WORDS) {
       const m = pattern.exec(piece);
       if (m) faults.push(`${name}: ${what}: …${around(piece, m.index)}…`);

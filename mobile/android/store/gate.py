@@ -207,7 +207,9 @@ def visit(address):
         return str(getattr(error, 'reason', error)), ''
 
 
-# What the title of each page says. A site that answers every address with its home page would pass a status check.
+# What the title of each page says. A site that answers every address with its home page would pass a status check, and
+# the website's own privacy and support pages are not these: a phone app's page names the app.
+APP_NAMES = ('Namat PDF', 'نمط PDF')
 TITLES = {'privacy': ('Privacy policy', 'سياسة الخصوصية'), 'support': ('Support', 'الدعم')}
 
 
@@ -224,8 +226,22 @@ def check_pages(addresses, names, read, fetch=visit):
         words = TITLES[address.rstrip('/').rsplit('/', 1)[1]]
         if answer != 200:
             faults.append(f'no page at {address} ({answer})')
-        elif not any(word in title for word in words):
+        elif not (any(word in title for word in words) and any(name in title for name in APP_NAMES)):
             faults.append(f'no page at {address}: what answers is titled “{title}”')
+    return faults
+
+
+def check_publisher(names, read):
+    """"About" names who publishes the app and where to write: the build writes what it was given beside the page."""
+    path = 'base/assets/public/publisher.json'
+    given = json.loads(read(path)) if path in names else {}
+    faults = [f'"About" holds no {what}: the build was given no {variable}'
+              for key, what, variable in (('publisher', 'publisher', 'PUBLISHER'), ('email', 'address', 'SUPPORT_EMAIL'))
+              if not given.get(key)]
+    ours = b''.join(read(n) for n in names
+                    if n.startswith('base/assets/public/') and n.endswith('.js') and not LIBRARY_CHUNKS.search(n))
+    if given.get('email') and given['email'].encode() not in ours:
+        faults.append('the address given to the build is not in the page')
     return faults
 
 
@@ -282,7 +298,8 @@ def main(arguments):
     faults = gate(path)
     with zipfile.ZipFile(path) as bundle:
         signed = any(re.match(r'META-INF/.*\.(RSA|EC|DSA)$', n) for n in bundle.namelist())
-        pages = check_pages(addresses(), bundle.namelist(), bundle.read)
+        pages = (check_pages(addresses(), bundle.namelist(), bundle.read)
+                 + check_publisher(bundle.namelist(), bundle.read))
     open_points = []
     if '--release' in arguments:
         faults += pages

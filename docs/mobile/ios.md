@@ -30,6 +30,23 @@ machine: `.github/workflows/mobile-ios.yml`.
    (the app logs it when not, and the tests that read a document fail).
 4. Run the machine: SwiftUICore check, privacy check, start on iOS 17, user interface tests.
 
+## What "About" says of the owner
+
+"About" in the app names the publisher, a copyright line with the year of the build, and an address to write to (a tap
+opens the mail app). The repository holds none of them. They are read from `PUBLISHER` and `SUPPORT_EMAIL` when
+`npm run build:mobile` runs, the names and the checks that the site uses (`../hosting-site.md`); a wrong value fails the
+build, and without them "About" shows the name and the version alone. The year needs no variable. The store gate notes a
+build without the two values, and refuses it with `--release`.
+
+**To set (the owner):** on the Mac that makes the archive for the store, both before the build:
+
+```
+PUBLISHER='…' SUPPORT_EMAIL='…' npm run build:mobile && (cd mobile && npx cap sync ios)
+```
+
+The machine takes them from the repository's variables of the same names (GitHub, Settings, Secrets and variables,
+Actions, "Variables"); what it archives is unsigned.
+
 ## Build and test
 
 ```

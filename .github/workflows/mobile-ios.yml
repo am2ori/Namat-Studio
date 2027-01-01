@@ -41,6 +41,10 @@ jobs:
           cache: npm
 
       - name: Page of the apps and the native project
+        # Who "About" names, where the repository has them (docs/mobile/ios.md).
+        env:
+          PUBLISHER: ${{ vars.PUBLISHER }}
+          SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
         run: |
           set -euo pipefail
           npm ci

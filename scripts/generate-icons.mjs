@@ -4,6 +4,7 @@
 //  - public/icon-maskable-512.png                        (Android adaptive icon)
 //  - public/apple-touch-icon.png (180px)                 (iPhone / iPad / macOS Safari)
 //  - public/favicon.ico                                  (legacy browsers)
+//  - mobile/android/.../mipmap-xxxhdpi/ic_launcher_*.png (Android launcher: colour and one-colour layers)
 // Run with: node scripts/generate-icons.mjs
 import { Resvg } from '@resvg/resvg-js';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -133,4 +134,16 @@ out('src-tauri/icons/128x128@2x.png', Buffer.from(renderPng(masterSvg, 256).png)
 out('src-tauri/icons/icon.png', Buffer.from(renderPng(masterSvg, 512).png));
 out('src-tauri/icons/icon.ico', fullIco);
 out('src-tauri/icons/icon.icns', buildIcns(masterSvg));
+// Android's adaptive icon: the mark alone, inside the part every launcher shows. The monochrome layer is the same
+// shapes in one colour with their own opacities: themed icons take only that from it and tint it themselves.
+const layerSvg = (content) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <g transform="translate(21.76 21.76) scale(0.66)">${content}</g>
+</svg>`;
+const oneColour = innerContent
+  .replace(/<defs>[\s\S]*?<\/defs>/, '')
+  .replace(/fill="(url\([^)]*\)|#[0-9A-Fa-f]{6})"/g, 'fill="#FFFFFF"');
+const res = 'mobile/android/app/src/main/res/mipmap-xxxhdpi';
+out(`${res}/ic_launcher_foreground.png`, Buffer.from(renderPng(layerSvg(innerContent), 432).png));
+out(`${res}/ic_launcher_monochrome.png`, Buffer.from(renderPng(layerSvg(oneColour), 432).png));
 console.log('Done.');
