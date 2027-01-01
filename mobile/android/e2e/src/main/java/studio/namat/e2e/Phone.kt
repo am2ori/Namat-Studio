@@ -730,6 +730,22 @@ class Phone {
         }
     }
 
+    /**
+     * `until` for a save. What the app says of one that did not happen is gone after a few seconds, so every text that
+     * comes up while waiting is kept and told with the failure.
+     */
+    fun untilSaved(what: String, condition: () -> Boolean) {
+        val before = describe().lines().toSet()
+        val said = LinkedHashSet<String>()
+        try {
+            until(what) {
+                condition().also { done -> if (!done) said += describe().lines().filterNot { it in before } }
+            }
+        } catch (failure: AssertionError) {
+            throw AssertionError("${failure.message}\nSaid while waiting: $said\nThe plugin:\n${pluginLog()}", failure)
+        }
+    }
+
     fun processOf(name: String): String = shell("pidof $name").trim()
 
     /** The processes that draw web pages. */

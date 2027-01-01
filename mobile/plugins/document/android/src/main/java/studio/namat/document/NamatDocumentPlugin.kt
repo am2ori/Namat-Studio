@@ -521,6 +521,7 @@ class NamatDocumentPlugin : Plugin() {
     @PluginMethod
     fun beginStage(call: PluginCall) = background(call) {
         val size = call.data.getLong("size")
+        Log.i(TAG, "stage begun: $size bytes") // the first the app hears of a save, a share or a print
         call.resolve(JSObject().put("stage", stages.begin(size)))
     }
 

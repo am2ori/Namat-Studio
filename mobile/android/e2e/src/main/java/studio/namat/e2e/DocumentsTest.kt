@@ -84,7 +84,7 @@ class DocumentsTest {
     }
 
     private fun waitForSave(name: String) =
-        phone.until("$name holds what was saved") { phone.inDownloads(name).savedByNamat() }
+        phone.untilSaved("$name holds what was saved") { phone.inDownloads(name).savedByNamat() }
 
     @Test
     fun speaksTheLanguageTheDeviceHasForItAtItsFirstStart() {
@@ -249,7 +249,7 @@ class DocumentsTest {
         phone.assertOpen("writable.pdf")
         save()
 
-        phone.until("the sender's file is saved") { phone.ofSender("writable.pdf").savedByNamat() }
+        phone.untilSaved("the sender's file is saved") { phone.ofSender("writable.pdf").savedByNamat() }
     }
 
     /** The second arrival brings a copy of its own, which the page lets go; the one it reads stays. */
@@ -263,7 +263,7 @@ class DocumentsTest {
         phone.turnThePage()
         save()
 
-        phone.until("the sender's file is saved") { phone.ofSender("writable.pdf").savedByNamat() }
+        phone.untilSaved("the sender's file is saved") { phone.ofSender("writable.pdf").savedByNamat() }
     }
 
     /** Only the web view's storage goes, as when the system empties it: the turned page comes back from the draft. */
@@ -283,7 +283,7 @@ class DocumentsTest {
         phone.assertSees(Words.UNSAVED)
         save()
 
-        phone.until("the sender's file is saved") { phone.ofSender("writable.pdf").savedByNamat() }
+        phone.untilSaved("the sender's file is saved") { phone.ofSender("writable.pdf").savedByNamat() }
         val pages = phone.pageSizes(phone.ofSender("writable.pdf"))
         val first = phone.pageSizes(phone.sample)
         assertEquals("the first page is not turned", first[0].second to first[0].first, pages[0])
