@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PDFDocument, PDFName, PDFString } from 'pdf-lib';
-import { writeFormAnswers, stampWidgets } from '../../src/services/formAnswers';
+import { writeFormAnswers, formIntoPages } from '../../src/services/formAnswers';
 import {
   attachEditableMetadataToPdf,
   extractEditablePdfState,
@@ -65,7 +65,7 @@ describe('the answers of a form', () => {
     const doc = await PDFDocument.load(await taken.save());
     const { written } = await writeFormAnswers(doc, [field({ value: 'here' })], draw);
     expect([...written]).toEqual(['f']);
-    await stampWidgets(doc);
+    await formIntoPages(doc, 'all');
     expect(doc.getPage(0).node.Resources()!.toString()).toContain('/Field');
   });
 

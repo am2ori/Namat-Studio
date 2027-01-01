@@ -58,7 +58,7 @@ export function detailsOf(info: Record<string, unknown>, xmp = ''): PdfDocumentM
 }
 
 /** What versions up to 2.2.6 wrote over every document's own details. The phones' build names no person. */
-const OLD_AUTHOR = __MOBILE__ ? '' : 'Umar Ali (umarali.cc)';
+const OLD_AUTHOR = typeof __MOBILE__ === 'boolean' && __MOBILE__ ? '' : 'Umar Ali (umarali.cc)';
 const OLD_SUBJECT = 'PDF Document';
 const OLD_KEYWORDS = /^PDF,? Namat Studio,? ستوديو نمط$/;
 
