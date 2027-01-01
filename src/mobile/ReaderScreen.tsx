@@ -391,6 +391,7 @@ export function ReaderScreen({
                     onPageVisibleInScroll={session.setCurrentPage}
                     onJumpToPage={session.jumpToPage}
                     scale={session.scale}
+                    pageWidths={session.pageWidths}
                     zoomAbout={session.zoomAbout}
                     nightPaperMode={nightPaperMode}
                     activeTool={tool}

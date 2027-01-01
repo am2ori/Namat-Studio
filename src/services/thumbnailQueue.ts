@@ -9,6 +9,8 @@ export class ThumbnailQueue {
   private queue: number[] = [];
   /** Pages that are queued, rendering or done: never rendered twice. */
   private requested = new Set<number>();
+  /** How many lists ask for each page: on a tablet the strip and the grid ask this one queue. */
+  private askers = new Map<number, number>();
   private running = 0;
   private disposed = false;
 
@@ -19,14 +21,25 @@ export class ThumbnailQueue {
   ) {}
 
   request(pageNumber: number): void {
-    if (this.disposed || this.requested.has(pageNumber)) return;
+    if (this.disposed) return;
+    this.askers.set(pageNumber, (this.askers.get(pageNumber) ?? 0) + 1);
+    if (this.requested.has(pageNumber)) return;
     this.requested.add(pageNumber);
     this.queue.push(pageNumber);
     this.pump();
   }
 
-  /** Drops a request that has not started yet. Already running or finished pages are unaffected. */
+  /**
+   * Withdraws one asker's request, once for each `request`. A page that nobody else asks for and that has not started
+   * yet is dropped; running and finished pages are unaffected.
+   */
   cancel(pageNumber: number): void {
+    const others = (this.askers.get(pageNumber) ?? 0) - 1;
+    if (others > 0) {
+      this.askers.set(pageNumber, others);
+      return;
+    }
+    this.askers.delete(pageNumber);
     const index = this.queue.indexOf(pageNumber);
     if (index === -1) return;
     this.queue.splice(index, 1);
@@ -38,6 +51,7 @@ export class ThumbnailQueue {
     this.disposed = true;
     this.queue = [];
     this.requested.clear();
+    this.askers.clear();
   }
 
   private pump(): void {

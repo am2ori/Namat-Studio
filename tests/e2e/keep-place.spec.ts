@@ -106,3 +106,22 @@ test('a second document begins at its first page, though the first one was read 
   await page.waitForTimeout(600);
   expect(await area(page).evaluate((view) => view.scrollTop)).toBeLessThan(2);
 });
+
+test('"fit width" after zooming out with the wheel stays at the start of the document', async ({ page }) => {
+  await openPdf(page, await makeSamplePdf(5), 'short.pdf', 5);
+  const width = async () => (await page.locator('main [data-page-number="1"]').boundingBox())!.width;
+  const top = () => area(page).evaluate((view) => view.scrollTop);
+  await expect.poll(width).toBeGreaterThan(0);
+  const fitted = await width();
+  const box = (await area(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.7);
+  await page.keyboard.down('Control');
+  for (let i = 0; i < 2; i++) await page.mouse.wheel(0, 100);
+  await page.keyboard.up('Control');
+  await expect.poll(width).toBeLessThan(fitted - 20);
+  await expect.poll(top).toBe(0);
+  await page.getByTitle('ملاءمة عرض الشاشة').first().click();
+  await expect.poll(width).toBe(fitted);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  expect(await top()).toBe(0);
+});

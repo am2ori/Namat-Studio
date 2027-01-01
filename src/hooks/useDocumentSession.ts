@@ -278,6 +278,7 @@ export function useDocumentSession() {
     computeFitScale,
     zoomBy,
     zoomAbout,
+    pageWidths,
     fitWidth,
     fitPage,
   } = useViewport({ pdfDoc, currentPage, pageViewMode, showThumbnailsSidebar, activeTab });
@@ -1399,6 +1400,7 @@ export function useDocumentSession() {
     isAutoFit,
     zoomBy,
     zoomAbout,
+    pageWidths,
     fitWidth,
     fitPage,
   };
