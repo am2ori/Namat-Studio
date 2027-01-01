@@ -457,7 +457,7 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
         await handOver(
           tab,
           checked,
-          `${baseName(tab)}-extracted.pdf`,
+          `${baseName(tab)}${lang === 'ar' ? '-مستخرج.pdf' : '-extracted.pdf'}`,
           lang === 'ar'
             ? 'تم استخراج وتحميل الصفحات المحددة بنجاح!'
             : 'Extracted selected pages successfully!'

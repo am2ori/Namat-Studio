@@ -109,14 +109,18 @@ export function useKeepPlace(
       remember();
       return;
     }
-    // Scrolled while pages were changing their size: the place moves on by as much. At the end of a document that
-    // became shorter it was not a person who scrolled.
-    const atEnd = view.scrollTop + view.clientHeight >= view.scrollHeight - 1;
-    if (!(atEnd && dy < 0)) {
+    // Scrolled while pages were changing their size: the place moves on by as much. Where the content became smaller
+    // the browser itself scrolls back to its new end, downwards or sideways: that was not a person.
+    const atBottom = view.scrollTop + view.clientHeight >= view.scrollHeight - 1;
+    // Right to left the position goes below zero.
+    const atSide = Math.abs(view.scrollLeft) >= view.scrollWidth - view.clientWidth - 1;
+    const down = atBottom && dy < 0 ? 0 : dy;
+    const across = atSide && Math.abs(view.scrollLeft) < Math.abs(left) ? 0 : dx;
+    if (Math.abs(down) >= 1 || Math.abs(across) >= 1) {
       place.current = {
         ...place.current,
-        top: place.current.top - dy,
-        left: place.current.left - dx,
+        top: place.current.top - down,
+        left: place.current.left - across,
         still: false,
       };
     }

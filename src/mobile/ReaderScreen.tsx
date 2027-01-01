@@ -34,6 +34,7 @@ import { DRAWING_TOOLS, useGestures } from './useGestures';
 import { useLayer } from './back';
 import { useKeyboardUp, useShortLayout, useWideLayout } from './useLayout';
 import { EditBars } from './EditBars';
+import { FitTitle } from './FitTitle';
 import { MarkBar } from './MarkBar';
 import { SearchRow } from './SearchRow';
 import { PageStrip } from './PageStrip';
@@ -264,7 +265,7 @@ export function ReaderScreen({
   const pageStrip = wide && thumbsOpen && !hidden && (sheetCount === 0 || window.innerWidth >= 900);
   const toolsBeside = short && sheetCount === 0 && (editing || (!hidden && selectionItems.length === 0));
   return (
-    <div className={`h-full flex min-h-0 ${short ? 'flex-row' : 'flex-col'}`}>
+    <div data-reader-column className={`h-full flex min-h-0 ${short ? 'flex-row' : 'flex-col'}`}>
       {/* What stands at the edge of the screen leaves the room for the system's bar there; its neighbour does not. */}
       <div className={`flex-1 min-w-0 min-h-0 flex flex-col ${toolsBeside ? '[--safe-end:0px]' : ''}`}>
         {!hidden && (
@@ -285,7 +286,7 @@ export function ReaderScreen({
                     {t.done}
                   </span>
                 </button>
-                <h1 className="flex-1 min-w-0 text-center font-bold truncate">{busy ?? t.editing}</h1>
+                <FitTitle className="text-center font-bold" text={busy ?? t.editing} />
                 <IconButton
                   icon={Undo2}
                   label={t.undo}
@@ -411,8 +412,9 @@ export function ReaderScreen({
                     watermark={session.watermark}
                     pageNumbers={session.pageNumbers}
                     defaultColor={DEFAULT_COLOR}
-                    searchQuery={session.searchQuery}
-                    activeSearchMatch={session.activeSearchMatch}
+                    // Closing the search ends it on the page; what was typed is there when it is opened again.
+                    searchQuery={showSearchBar ? session.searchQuery : ''}
+                    activeSearchMatch={showSearchBar ? session.activeSearchMatch : null}
                     onPageContextMenu={(payload) => {
                       contextMenus.openPageContextMenu(payload);
                       if (!payload.selectedText) openSheet('context');

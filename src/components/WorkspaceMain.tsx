@@ -50,6 +50,7 @@ export function WorkspaceMain({
   const showThumbnailsSidebar = useUiStore((s) => s.showThumbnailsSidebar);
   const highlightFormFields = useUiStore((s) => s.highlightFormFields);
   const nightPaperMode = useUiStore((s) => s.nightPaperMode);
+  const showSearchBar = useUiStore((s) => s.showSearchBar);
   const { setActiveTab, setActiveTool, setShowThumbnailsSidebar } = uiActions;
 
   const {
@@ -155,8 +156,9 @@ export function WorkspaceMain({
             watermark={watermark}
             pageNumbers={pageNumbers}
             defaultColor={defaultColor}
-            searchQuery={session.searchQuery}
-            activeSearchMatch={session.activeSearchMatch}
+            // Closing the search ends it on the page; what was typed is there when it is opened again.
+            searchQuery={showSearchBar ? session.searchQuery : ''}
+            activeSearchMatch={showSearchBar ? session.activeSearchMatch : null}
             onPageContextMenu={onPageContextMenu}
             lang={lang}
           />

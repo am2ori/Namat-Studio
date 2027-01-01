@@ -865,7 +865,8 @@ const SinglePageSheet = memo(function SinglePageSheet({
       {/* Base PDF Canvas */}
       <canvas
         ref={pdfCanvasRef}
-        className={`block pointer-events-none transition duration-200 ${
+        // A drawing that waits to be made anew at another size must not stick out of its page meanwhile.
+        className={`block max-w-full max-h-full pointer-events-none transition duration-200 ${
           nightPaperMode ? 'invert hue-rotate-180 contrast-95 brightness-95' : ''
         }`}
       />

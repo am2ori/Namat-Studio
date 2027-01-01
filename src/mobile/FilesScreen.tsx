@@ -42,7 +42,9 @@ export function FilesScreen({ recentFiles, unsavedIds, onOpen, onNew, onOpenRece
 
       <section
         aria-labelledby="recent-title"
-        className="flex-1 min-h-0 overflow-y-auto px-[12px] flex flex-col"
+        // With no file yet nothing in it can be reached, and with large letters it scrolls.
+        tabIndex={recentFiles.length === 0 ? 0 : undefined}
+        className={`flex-1 min-h-0 overflow-y-auto px-[12px] flex flex-col ${FOCUS}`}
       >
         <h2
           id="recent-title"

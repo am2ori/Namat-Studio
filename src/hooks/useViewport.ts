@@ -79,11 +79,12 @@ export function pinchScale(
   startScale: number,
   startDistance: number,
   currentDistance: number,
-  lowest = MIN_SCALE
+  lowest = MIN_SCALE,
+  highest = MAX_SCALE
 ): number {
   if (startDistance <= 0 || currentDistance <= 0) return startScale;
   const next = startScale * (currentDistance / startDistance);
-  return Math.max(lowest, Math.min(MAX_SCALE, +next.toFixed(2)));
+  return Math.max(lowest, Math.min(highest, +next.toFixed(2)));
 }
 
 /**
@@ -100,6 +101,15 @@ export function typicalWidth(widths: number[]): number | undefined {
  */
 export function wideShare(width: number | undefined, typical: number | undefined): number {
   return width && typical && width > typical ? typical / width : 1;
+}
+
+/**
+ * The upper end of the zoom. In the continuous view of phones and tablets a page wider than most is drawn smaller, so
+ * the end goes up by as much: that page then reaches the size that it reaches alone.
+ */
+export function highestScale(widths: number[] | null, layout: PageViewMode): number {
+  const typical = layout === 'continuous' && widths ? typicalWidth(widths) : undefined;
+  return typical ? MAX_SCALE / wideShare(Math.max(...widths!), typical) : MAX_SCALE;
 }
 
 /** The page width that a fit has to make room for, from the widths of all pages: half of it for a pair. */
@@ -218,6 +228,13 @@ export function useViewport({
       ? Math.min(MIN_SCALE, scaleRef.current, computeFitScaleForWidth(basePageWidth, pageViewMode))
       : MIN_SCALE;
 
+  const highest = useRef(MAX_SCALE);
+  highest.current = highestScale(widths, pageViewMode);
+  // Page by page, no page is drawn smaller than the zoom: what was reached in the continuous view is too much there.
+  useEffect(() => {
+    if (widths && scaleRef.current > highest.current) setScale(highest.current);
+  }, [widths, pageViewMode]);
+
   // While an automatic zoom ("fit width" / "fit page") is on, follow the window size and what is shown beside the page.
   useEffect(() => {
     const updateFit = () => {
@@ -250,16 +267,24 @@ export function useViewport({
   ]);
 
   // Measure the page width once per document in continuous scroll mode so scrolling never thrashes scale;
-  // in single/two-page modes, follow the current page.
-  const measurePageNumber = pageViewMode === 'continuous' ? 1 : currentPage;
+  // in single/two-page modes, follow the current page, or the pair that holds it.
+  const pair = pageViewMode === 'two-page';
+  const measurePageNumber =
+    pageViewMode === 'continuous' ? 1 : pair ? currentPage - ((currentPage + 1) % 2) : currentPage;
   useEffect(() => {
     if (!pdfDoc) return;
     let active = true;
-    pdfDoc
-      .getPage(measurePageNumber)
-      .then((page) => {
+    const shown = [measurePageNumber];
+    if (pair && measurePageNumber < pdfDoc.numPages) shown.push(measurePageNumber + 1);
+    Promise.all(shown.map((n) => pdfDoc.getPage(n)))
+      .then((pages) => {
         if (!active) return;
-        const vp = page.getViewport({ scale: 1 });
+        const sizes = pages.map((page) => page.getViewport({ scale: 1 }));
+        // A pair has to show both its widths and the higher of its two pages.
+        const vp = {
+          width: sizes.reduce((sum, size) => sum + size.width, 0) / sizes.length,
+          height: Math.max(...sizes.map((size) => size.height)),
+        };
         setBasePageWidth((prev) => (Math.abs(prev - vp.width) >= 0.5 ? vp.width : prev));
         setBasePageHeight((prev) => (Math.abs(prev - vp.height) >= 0.5 ? vp.height : prev));
         if (zoomMode !== 'custom') {
@@ -271,7 +296,7 @@ export function useViewport({
     return () => {
       active = false;
     };
-  }, [pdfDoc, measurePageNumber, zoomMode, pageViewMode, computeFitScale]);
+  }, [pdfDoc, measurePageNumber, pair, zoomMode, pageViewMode, computeFitScale]);
 
   // Native-feel two-finger pinch-to-zoom directly on the PDF reading area (re-renders vector PDF crisply
   // without zooming the app's toolbars or status bar).
@@ -304,7 +329,7 @@ export function useViewport({
       if (e.touches.length === 2 && pinchStartDist > 0) {
         e.preventDefault();
         const curDist = touchDistance(e.touches[0], e.touches[1]);
-        const next = pinchScale(pinchStartScale, pinchStartDist, curDist, pinchLowest);
+        const next = pinchScale(pinchStartScale, pinchStartDist, curDist, pinchLowest, highest.current);
         const [a, b] = [e.touches[0], e.touches[1]];
         zoomAbout.current = {
           x: (a.clientX + b.clientX) / 2,
@@ -340,7 +365,7 @@ export function useViewport({
   const zoomBy = useCallback((delta: number) => {
     setZoomMode('custom');
     const least = lowest.current();
-    setScale((s) => Math.max(least, Math.min(MAX_SCALE, +(s + delta).toFixed(3))));
+    setScale((s) => Math.max(least, Math.min(highest.current, +(s + delta).toFixed(3))));
   }, []);
 
   const fitWidth = useCallback(() => {
