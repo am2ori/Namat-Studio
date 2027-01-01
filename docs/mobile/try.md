@@ -42,6 +42,19 @@ numbers too when switched off), answers changed, emptied, unticked and chosen ag
 file with our marks keeps everything visible in its "Smaller file" copy, where marks are drawing and no longer marks.
 "Merge a file" with a second file that has a watermark or page numbers keeps its marks as drawing.
 
+## The computer page against 2.2.6
+
+Both built and served (the tag in a folder of its own), used with mouse and keyboard, mostly in English: forms and their
+Tab order, a text box, page buttons pressed quickly, merge with undo and redo, document properties, passwords, a signed
+file, search, two files of one name, 600 pages. Two things were worse and are mended: keys after Tab moved and removed a mark while reading, and the hint of a tall empty
+field read "Type" alone.
+
+Then the rest, beside 2.2.6: what is handed to the printer (a filled form, a file with every mark, one with a watermark
+and page numbers), the ways of saving one by one, a note typed, stamp, signature and picture placed and dragged, copy
+text, the slideshow, and the round again in Arabic. Nothing worse; the printed form now keeps its boxes and its second
+line. To judge: a new stamp, signature and picture all land in the middle of what is on the screen, so one covers the
+last until it is dragged away. Extract and "Merge a file" are left: they are being rebuilt.
+
 ## Mended since
 
 The apps as the stores would see them: [review.md](review.md).

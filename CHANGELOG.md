@@ -59,7 +59,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Search in a long document no longer says that there is nothing before every page was read. While it reads, it says
   that it is searching and that the count is not final.
 - A mark on a page can be reached with a screen reader and with the keyboard. It has a name (what it is, its page and
-  its words); Enter chooses it, the arrows move it (with Shift in larger steps) and Delete takes it away.
+  its words). Enter or Space chooses it; then the arrows move it (with Shift in larger steps), Delete takes it away
+  and Escape lets go. A mark that only has the focus is not changed. On a computer this is in "Edit & Sign".
 - Before a file signed with a certificate is saved over, the app asks, and offers to save a copy first.
 - A file with a password that is saved keeps what it allowed (printing, copying, changing), and the protected copy
   allows everything: its password is only for opening. Before, both came out forbidding all of it.
