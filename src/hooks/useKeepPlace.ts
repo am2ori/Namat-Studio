@@ -6,7 +6,7 @@ import {
   type MutableRefObject,
   type RefObject,
 } from 'react';
-import { placeIn, type Place, type ZoomPoint } from '../services/placeIn';
+import { placeIn, settlers, type Place, type ZoomPoint } from '../services/placeIn';
 
 export type { Place, ZoomPoint };
 
@@ -129,9 +129,17 @@ export function useKeepPlace(
 
   useEffect(() => {
     const view = area?.current;
-    view?.addEventListener('scroll', scrolled, { passive: true });
-    return () => view?.removeEventListener('scroll', scrolled);
-  }, [area, scrolled]);
+    if (!view) return;
+    settlers.set(view, () => {
+      scrolled();
+      keep();
+    });
+    view.addEventListener('scroll', scrolled, { passive: true });
+    return () => {
+      settlers.delete(view);
+      view.removeEventListener('scroll', scrolled);
+    };
+  }, [area, scrolled, keep]);
 
   useEffect(() => {
     const element = column.current;
@@ -160,8 +168,11 @@ export function useKeepPlace(
     if (place.current) place.current.still = true;
   }, [scale, zoomAbout, keep, remember]);
 
-  /** Has nobody scrolled since somebody asked for a page, or since the pages changed their size? */
-  const isStill = useCallback(() => place.current?.still ?? false, []);
+  /**
+   * Has nobody scrolled since somebody asked for a page, or since the pages changed their size? Two fingers that bring
+   * other pages into view are as good as a scroll.
+   */
+  const isStill = useCallback(() => Boolean(place.current?.still && !place.current.atPoint), []);
 
   return { column, jumpTo, isStill };
 }

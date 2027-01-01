@@ -49,6 +49,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Page numbers can be "Page 1 of 5" as well, and switched on in the English interface they are. Before, English pages got
   them in Arabic words.
 - A found word is not marked any more once the search is closed.
+- After zooming with the mouse or the fingers to another page, "Rotate this page" turns the page that is seen. Before, it
+  turned the one that was seen before the zoom.
+- The place where a document was read is still there after another file was opened.
+- A highlight that is not level looks the same in Firefox and the readers of Linux. They drew an oval over it.
 - A signature is drawn as the hand makes it: a tap or a click is a dot, a fast line is a curve without corners, and the
   palm of the hand is not drawn along. Before, a tap drew nothing and still let an empty signature be placed.
 - A long typed signature, a long text on one's own stamp and a long watermark are whole: their letters get smaller, or they

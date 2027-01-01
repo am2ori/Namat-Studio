@@ -1,9 +1,9 @@
 /**
- * With the largest letters on a small phone the five buttons of the reading bar stay under the search row in three
- * rows: less than 50 px of the page are left in Arabic, and the word that was found is not among them.
+ * With the largest letters on a small phone the five buttons of the reading bar stand in three rows: under the search row
+ * they would leave less than 50 px of the page.
  */
 import { PDFDocument, StandardFonts } from 'pdf-lib';
-import { drawn, expect, openFiles, start, test } from '../helpers';
+import { drawn, expect, openFiles, start, test } from './helpers';
 
 test('the word that was found is on the screen, with the largest letters', async ({ page }) => {
   const doc = await PDFDocument.create();
@@ -21,4 +21,8 @@ test('the word that was found is on the screen, with the largest letters', async
   await expect(page.getByTestId('search-counter')).toContainText('1');
   await page.waitForTimeout(1000);
   await expect(page.getByTestId('reading-area').locator('mark').first()).toBeInViewport({ ratio: 1 });
+  const bar = page.getByRole('navigation', { name: 'أدوات التعديل' });
+  await expect(bar).toBeHidden();
+  await page.getByRole('button', { name: 'إغلاق البحث' }).click();
+  await expect(bar).toBeVisible();
 });

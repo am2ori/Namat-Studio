@@ -46,6 +46,7 @@ import { pageNumberDir, pageNumberText } from '../services/pageNumberText';
 import { WATERMARK_TURN, watermarkSize } from '../services/fitText';
 import { TWO_PAGE_SCALE_FACTOR, typicalWidth, wideShare } from '../hooks/useViewport';
 import { useKeepPlace, type Place, type ZoomPoint } from '../hooks/useKeepPlace';
+import { settlePlace } from '../services/placeIn';
 import { useLiveState } from '../hooks/useLiveState';
 
 const EMPTY_ANNOTATIONS: PdfAnnotation[] = [];
@@ -233,7 +234,6 @@ const TEXT = {
     duplicateTitle: 'تكرار العنصر',
     deleteTitle: 'حذف العنصر',
     directTextPlaceholder: 'اكتب النص مباشرة هنا...',
-    clickToType: 'اضغط للكتابة...',
     noteHeader: 'ملاحظة',
     notePlaceholder: 'اكتب ملاحظتك هنا...',
     resizeHandleTitle: 'اسحب لتكبير أو تصغير الإطار',
@@ -256,7 +256,6 @@ const TEXT = {
     duplicateTitle: 'Duplicate Item',
     deleteTitle: 'Delete Item',
     directTextPlaceholder: 'Type text directly here...',
-    clickToType: 'Click to type...',
     noteHeader: 'Sticky Note',
     notePlaceholder: 'Write your note here...',
     resizeHandleTitle: 'Drag to resize box',
@@ -1522,7 +1521,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
                       className="w-full h-full font-bold select-none"
                       style={writingStyle(ann.color || '#0f172a', box)}
                     >
-                      {ann.text || tx.clickToType}
+                      {ann.text || tx.typeHerePlaceholder}
                     </div>
                   )}
                 </div>
@@ -1777,9 +1776,15 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
 
     const updateActivePage = () => {
       rafId = 0;
-      if (isProgrammaticScrollRef.current || isStill()) return;
+      if (isProgrammaticScrollRef.current) return;
+      settlePlace(container);
 
       const containerRect = container.getBoundingClientRect();
+      if (!containerRect.height) return;
+      // The page that was asked for stays the current one, as long as it can be seen.
+      const current = isStill() && pageRefsMap.current.get(currentPageRef.current)?.getBoundingClientRect();
+      if (current && current.bottom > containerRect.top && current.top < containerRect.bottom) return;
+
       const focusLine = containerRect.top + containerRect.height * 0.42;
 
       let bestPage: number | null = null;
@@ -1810,16 +1815,20 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
       rafId = window.requestAnimationFrame(updateActivePage);
     };
 
+    // Pages that change their size can push the current one out of sight without a scroll.
+    const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onScroll);
+    if (column.current) resized?.observe(column.current);
     container.addEventListener('scroll', onScroll, { passive: true });
     container.addEventListener('wheel', clearProgrammaticLock, { passive: true });
     container.addEventListener('touchstart', clearProgrammaticLock, { passive: true });
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
+      resized?.disconnect();
       container.removeEventListener('scroll', onScroll);
       container.removeEventListener('wheel', clearProgrammaticLock);
       container.removeEventListener('touchstart', clearProgrammaticLock);
     };
-  }, [pageViewMode, totalPages, scale, onPageVisibleInScroll, scrollContainerRef, isStill]);
+  }, [pageViewMode, totalPages, scale, onPageVisibleInScroll, scrollContainerRef, isStill, column]);
 
   const typical =
     __MOBILE__ && pageViewMode === 'continuous' && pageWidths ? typicalWidth(pageWidths) : undefined;

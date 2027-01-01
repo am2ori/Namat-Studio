@@ -1,6 +1,6 @@
 // A highlight whose colour is changed stays a highlight one can read through: the next of the highlight colours.
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber } from 'pdf-lib';
-import { drawn, expect, inArea, marks, openSample, phoneOf, start, test, touch } from '../helpers';
+import { drawn, expect, inArea, marks, openSample, phoneOf, start, test, touch } from './helpers';
 
 test('Change colour on a highlight gives another highlight colour', async ({ page, samples }) => {
   await start(page, 'en');

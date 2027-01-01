@@ -25,7 +25,7 @@ import { useLowRoom } from './useLowRoom';
 import { FOCUS, SidewaysRow, TileButton, Toggle } from './ui';
 import { useStrings, type Strings } from './strings';
 
-const HIGHLIGHT_COLORS = ['#facc15', '#4ade80', '#f472b6', '#38bdf8'];
+export const HIGHLIGHT_COLORS = ['#facc15', '#4ade80', '#f472b6', '#38bdf8'];
 export const INK_COLORS = ['#0f172a', '#1d4ed8', '#dc2626', '#047857'];
 
 interface Entry {

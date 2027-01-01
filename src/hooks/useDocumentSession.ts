@@ -52,7 +52,7 @@ import { showToast, uiActions, useUiStore } from '../state/uiStore';
 import { useThumbnails } from './useThumbnails';
 import { useRecentFiles, looseId } from './useRecentFiles';
 import { useViewport } from './useViewport';
-import { placeIn, type Place } from '../services/placeIn';
+import { placeIn, settlePlace, type Place } from '../services/placeIn';
 import { useSearch } from './useSearch';
 import { useLatest } from './useLatest';
 
@@ -432,6 +432,7 @@ export function useDocumentSession() {
     const view = mainViewportRef.current;
     const id = activeDocIdRef.current;
     if (!view || !id) return;
+    settlePlace(view);
     const sheets = [...view.querySelectorAll<HTMLElement>('[data-page-number]')];
     const found = placeIn(
       view,
