@@ -1,13 +1,12 @@
-/** Questions that must be answered: confirmations, a password, the pages being prepared for the printer; and messages. */
+/** Questions that must be answered: confirmations, a password, the pages being prepared for the printer. */
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import type { DocumentSession } from '../hooks/useDocumentSession';
 import { registerQuestionHandler, type Question } from '../platform/confirmHost';
 import { useUiStore } from '../state/uiStore';
 import { useLayer } from './back';
 import { FIELD, FOCUS, PRIMARY, useOutsidePress } from './ui';
-import { useStrings } from './strings';
 
 function Dialog({
   title,
@@ -168,33 +167,5 @@ export function PrintDialog() {
         {lang === 'ar' ? 'إلغاء' : 'Cancel'}
       </button>
     </Dialog>
-  );
-}
-
-/** The message at the top of the screen. Its region is always there, so that screen readers hear it. */
-export function Toast() {
-  useStrings();
-  const message = useUiStore((s) => s.toastMessage);
-  const tone = useUiStore((s) => s.toastTone);
-  return (
-    <div
-      role={tone === 'problem' ? 'alert' : 'status'}
-      className="pointer-events-none absolute inset-x-[12px] top-[calc(var(--safe-top)+64px)] z-[60] flex justify-center"
-    >
-      {message && (
-        <p
-          data-testid="toast"
-          data-tone={tone}
-          className="max-w-md flex items-center gap-[8px] rounded-2xl bg-stone-900 text-white px-[16px] py-[10px] font-bold shadow-2xl"
-        >
-          {tone === 'problem' ? (
-            <AlertTriangle aria-hidden="true" className="w-5 h-5 shrink-0 text-amber-300" />
-          ) : (
-            <CheckCircle2 aria-hidden="true" className="w-5 h-5 shrink-0 text-emerald-300" />
-          )}
-          <span className="min-w-0 break-words">{message}</span>
-        </p>
-      )}
-    </div>
   );
 }

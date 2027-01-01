@@ -185,6 +185,7 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
 
   const confirmArrived = (tab: OpenPdfDocumentTab) =>
     markTabSaved(tab.id, editsOf(tab), {
+      savedHere: true,
       diskFingerprint: tab.unconfirmedSave!.fingerprint,
       contentInFile: tab.contentInFile === undefined ? undefined : versionOf(tab.pdfBytes),
     });
@@ -303,6 +304,7 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
       tab.id,
       written,
       {
+        savedHere: true,
         fileName: result.how === 'picker' ? result.name : undefined,
         desktopFilePath: result.fullPath,
         fileHandle: result.handle,

@@ -147,7 +147,7 @@ export function PagesScreen({
 
   return (
     <div className="h-full flex flex-col min-h-0">
-      <header className="shrink-0 flex items-center gap-[8px] px-[4px] py-[4px] pt-[max(4px,var(--safe-top))] border-b border-stone-200 dark:border-white/10 ps-[max(4px,var(--safe-start))] pe-[max(4px,var(--safe-end))]">
+      <header className="shrink-0 dark:bg-[#14161D] flex items-center gap-[8px] px-[4px] py-[4px] pt-[max(4px,var(--safe-top))] border-b border-stone-200 dark:border-white/10 ps-[max(4px,var(--safe-start))] pe-[max(4px,var(--safe-end))]">
         {selecting ? (
           <IconButton icon={X} label={t.cancelSelect} onClick={stopSelecting} />
         ) : (
@@ -245,7 +245,7 @@ export function PagesScreen({
         <div
           role="toolbar"
           aria-label={t.pagesTitle}
-          className="shrink-0 flex flex-wrap justify-center gap-[8px] p-[8px] pb-[max(8px,var(--safe-bottom))] ps-[max(8px,var(--safe-start))] pe-[max(8px,var(--safe-end))] border-t border-stone-200 dark:border-white/10"
+          className="shrink-0 dark:bg-[#14161D] flex flex-wrap justify-center gap-[8px] p-[8px] pb-[max(8px,var(--safe-bottom))] ps-[max(8px,var(--safe-start))] pe-[max(8px,var(--safe-end))] border-t border-stone-200 dark:border-white/10"
         >
           {selecting ? (
             <>

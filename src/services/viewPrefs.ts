@@ -54,7 +54,11 @@ export function sanitizePrefs(raw: unknown): FileViewPrefs | null {
   return {
     viewMode: viewMode as PageViewMode,
     zoomMode: zoomMode as ZoomMode,
-    scale: Math.max(MIN_SCALE, Math.min(MAX_SCALE, +numeric.toFixed(2))),
+    // A phone may have zoomed out further, to fit wide pages: what it kept is not made larger again.
+    scale: Math.max(
+      typeof __MOBILE__ === 'boolean' && __MOBILE__ ? 0.05 : MIN_SCALE,
+      Math.min(MAX_SCALE, +numeric.toFixed(2))
+    ),
   };
 }
 

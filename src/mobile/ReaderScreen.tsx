@@ -32,7 +32,7 @@ import type { usePageOperations } from '../hooks/usePageOperations';
 import { closeAllSheets, openSheet, styleOfTool, useMobileStore, type Strip } from './mobileStore';
 import { DRAWING_TOOLS, useGestures } from './useGestures';
 import { useLayer } from './back';
-import { useShortLayout, useWideLayout } from './useLayout';
+import { useKeyboardUp, useShortLayout, useWideLayout } from './useLayout';
 import { EditBars } from './EditBars';
 import { MarkBar } from './MarkBar';
 import { SearchRow } from './SearchRow';
@@ -91,6 +91,7 @@ export function ReaderScreen({
   useMobileStore((s) => s.styles);
   const wide = useWideLayout();
   const short = useShortLayout();
+  const keyboardUp = useKeyboardUp();
 
   const { pdfDoc, currentPage, totalPages, annotations, selectedAnnotationId, setSelectedAnnotationId } =
     session;
@@ -98,6 +99,8 @@ export function ReaderScreen({
   const tool = editing ? activeTool : 'hand';
   const drawing = editing && DRAWING_TOOLS.has(activeTool);
   const unsaved = session.unsavedTabIds.has(session.activeDocId);
+  // "Saved" only for what was written from here: a file that was just opened may be kept nowhere.
+  const savedHere = session.openDocs.find((d) => d.id === session.activeDocId)?.savedHere;
   const selected = editing ? annotations.find((a) => a.id === selectedAnnotationId) : undefined;
   const area = session.mainViewportRef;
   const hidden = barsHidden && !editing && !showSearchBar;
@@ -317,7 +320,14 @@ export function ReaderScreen({
                         className={`block text-xs font-bold ${unsaved ? 'text-rose-700 dark:text-rose-300' : 'text-stone-600 dark:text-stone-400'}`}
                       >
                         <span data-testid="save-state">
-                          {busy ?? (opening !== null ? t.opening : unsaved ? t.unsaved : t.saved)}
+                          {busy ??
+                            (opening !== null
+                              ? t.opening
+                              : unsaved
+                                ? t.unsaved
+                                : savedHere
+                                  ? t.saved
+                                  : t.noChanges)}
                         </span>
                         <span className="text-[0px]">
                           {documents > 1 ? t.documents(documents) : t.documentMenu}
@@ -482,7 +492,7 @@ export function ReaderScreen({
               role="toolbar"
               aria-label={t.selectionActions}
               onPointerDown={(e) => e.preventDefault()}
-              className="shrink-0 flex flex-wrap justify-center gap-[8px] p-[8px] pb-[max(8px,var(--safe-bottom))] ps-[max(8px,var(--safe-start))] pe-[max(8px,var(--safe-end))] border-t border-stone-200 dark:border-white/10"
+              className="shrink-0 dark:bg-[#14161D] flex flex-wrap justify-center gap-[8px] p-[8px] pb-[max(8px,var(--safe-bottom))] ps-[max(8px,var(--safe-start))] pe-[max(8px,var(--safe-end))] border-t border-stone-200 dark:border-white/10"
             >
               {selectionItems.map((item) => (
                 <TileButton
@@ -504,7 +514,8 @@ export function ReaderScreen({
       </div>
 
       {/* On a phone on its side a sheet takes the tools' place while it is open: the page stays wide enough to judge. */}
-      <div className={short && sheetCount > 0 ? 'hidden' : 'contents'}>
+      {/* Nor do the tools stand on the keyboard while something is typed: none of them belongs to the typing. */}
+      <div className={(short && sheetCount > 0) || (!short && keyboardUp) ? 'hidden' : 'contents'}>
         {editing ? (
           <EditBars
             side={short}
