@@ -845,7 +845,8 @@ const SinglePageSheet = memo(function SinglePageSheet({
         onSelectAnnotation(null);
       }}
       onContextMenu={handleSheetContextMenu}
-      className="relative bg-white shadow-xl sm:shadow-2xl rounded-sm transition-shadow duration-200 border border-slate-300 dark:border-slate-700 shrink-0"
+      // The edge is a ring, which takes no room: a border lay under the drawing and shifted what is placed on the page.
+      className="relative bg-white shadow-xl sm:shadow-2xl rounded-sm transition-shadow duration-200 ring-1 ring-slate-300 dark:ring-slate-700 shrink-0"
       style={{
         width: `${pageSize.width}px`,
         height: `${pageSize.height}px`,

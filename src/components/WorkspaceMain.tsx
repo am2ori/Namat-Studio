@@ -3,6 +3,7 @@ import type * as pdfjsLib from 'pdfjs-dist';
 import { PagesWhenOpen } from './PagesWhenOpen';
 import type { PageContextMenuPayload } from './PdfPageWorkspace';
 import { ThumbnailsSidebar } from './ThumbnailsSidebar';
+import { ThumbEdits } from './PageThumb';
 import { uiActions, useUiStore } from '../state/uiStore';
 import type { DocumentSession } from '../hooks/useDocumentSession';
 import type { usePageOperations } from '../hooks/usePageOperations';
@@ -210,5 +211,9 @@ export function WorkspaceMain({
     );
   }
 
-  return <div className="flex-1 flex overflow-hidden relative">{content}</div>;
+  return (
+    <ThumbEdits.Provider value={{ pdfDoc, annotations, formFields, watermark, pageNumbers }}>
+      <div className="flex-1 flex overflow-hidden relative">{content}</div>
+    </ThumbEdits.Provider>
+  );
 }
