@@ -74,6 +74,7 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
     setPenColor,
     typedName,
     setTypedName,
+    typedPicture,
     savedSignatures,
     canvasRef,
     hasDrawn,
@@ -240,46 +241,44 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
           )}
 
           {/* Mode Body */}
-          {mode === 'draw' && (
-            <div className="space-y-3">
-              <div className="relative border-2 border-dashed border-slate-300 dark:border-slate-600 rounded-2xl bg-white overflow-hidden">
-                <canvas
-                  ref={canvasRef}
-                  width={600}
-                  height={220}
-                  onPointerDown={handlePointerDown}
-                  onPointerMove={handlePointerMove}
-                  onPointerUp={handlePointerUp}
-                  onPointerCancel={handlePointerUp}
-                  className="w-full h-40 sm:h-44 touch-none cursor-crosshair"
-                />
-                {!hasDrawn && (
-                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-slate-400 p-4 text-center">
-                    <PenTool className="w-6 h-6 mb-1 opacity-50" />
-                    <span className="text-xs sm:text-sm font-medium">{tx.drawPlaceholder}</span>
-                  </div>
-                )}
-                <button
-                  type="button"
-                  disabled={!hasDrawn}
-                  onClick={initCanvas}
-                  className="absolute top-2 end-2 flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition disabled:opacity-40"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  {tx.clearBtn}
-                </button>
-              </div>
+          <div hidden={mode !== 'draw'} className="space-y-3">
+            <div className="relative border-2 border-dashed border-slate-300 dark:border-slate-600 rounded-2xl bg-white overflow-hidden">
+              <canvas
+                ref={canvasRef}
+                width={600}
+                height={220}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerCancel={handlePointerUp}
+                className="w-full h-40 sm:h-44 touch-none cursor-crosshair"
+              />
+              {!hasDrawn && (
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-slate-400 p-4 text-center">
+                  <PenTool className="w-6 h-6 mb-1 opacity-50" />
+                  <span className="text-xs sm:text-sm font-medium">{tx.drawPlaceholder}</span>
+                </div>
+              )}
               <button
                 type="button"
                 disabled={!hasDrawn}
-                onClick={handleConfirmDraw}
-                className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md transition"
+                onClick={initCanvas}
+                className="absolute top-2 end-2 flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition disabled:opacity-40"
               >
-                <Check className="w-5 h-5" />
-                {tx.confirmDrawBtn}
+                <Trash2 className="w-3.5 h-3.5" />
+                {tx.clearBtn}
               </button>
             </div>
-          )}
+            <button
+              type="button"
+              disabled={!hasDrawn}
+              onClick={handleConfirmDraw}
+              className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md transition"
+            >
+              <Check className="w-5 h-5" />
+              {tx.confirmDrawBtn}
+            </button>
+          </div>
 
           {mode === 'type' && (
             <div className="space-y-3">
@@ -291,14 +290,9 @@ export const SignatureModal: React.FC<SignatureModalProps> = ({
                 placeholder={tx.typePlaceholder}
                 className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
-              <div className="h-24 rounded-xl border border-slate-200 dark:border-slate-700 bg-white flex items-center justify-center p-4">
-                {typedName.trim() ? (
-                  <span
-                    className="text-2xl sm:text-3xl font-extrabold italic select-none"
-                    style={{ color: penColor }}
-                  >
-                    {typedName}
-                  </span>
+              <div className="h-24 rounded-xl border border-slate-200 dark:border-slate-700 bg-white flex items-center justify-center p-2">
+                {typedPicture ? (
+                  <img src={typedPicture} alt={typedName} className="max-h-full max-w-full select-none" />
                 ) : (
                   <span className="text-xs text-slate-400">{tx.typePreviewHint}</span>
                 )}

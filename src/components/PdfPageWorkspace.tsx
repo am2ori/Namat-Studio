@@ -42,6 +42,8 @@ import { TextEditDialog } from './TextEditDialog';
 import { PdfTextLayer } from './PdfTextLayer';
 import { selectedText as pageSelection } from '../services/selectedText';
 import { PdfLinkLayer } from './PdfLinkLayer';
+import { pageNumberDir, pageNumberText } from '../services/pageNumberText';
+import { WATERMARK_TURN, watermarkSize } from '../services/fitText';
 import { TWO_PAGE_SCALE_FACTOR, typicalWidth, wideShare } from '../hooks/useViewport';
 import { useKeepPlace, type Place, type ZoomPoint } from '../hooks/useKeepPlace';
 import { useLiveState } from '../hooks/useLiveState';
@@ -895,8 +897,8 @@ const SinglePageSheet = memo(function SinglePageSheet({
             style={{
               color: watermark.color,
               opacity: watermark.opacity,
-              fontSize: `${watermark.fontSize * scale}px`,
-              transform: watermark.diagonal ? 'rotate(-35deg)' : 'none',
+              fontSize: `${watermarkSize(watermark, pagePoints.width, pagePoints.height) * scale}px`,
+              transform: watermark.diagonal ? `rotate(${WATERMARK_TURN}deg)` : 'none',
             }}
           >
             {watermark.text}
@@ -918,9 +920,9 @@ const SinglePageSheet = memo(function SinglePageSheet({
           }`}
           style={{ fontSize: `${Math.max(9, 12 * scale)}px` }}
         >
-          {pageNumbers.format === 'arabic'
-            ? `صفحة ${pageNumber} من ${totalPages}`
-            : `${pageNumber} / ${totalPages}`}
+          <bdi dir={pageNumberDir(pageNumbers.format)}>
+            {pageNumberText(pageNumbers.format, pageNumber, totalPages)}
+          </bdi>
         </div>
       )}
 

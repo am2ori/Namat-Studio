@@ -88,3 +88,35 @@ export async function textOf(page: Page, bytes: Uint8Array): Promise<string[]> {
     return [...lines.values()].map((line) => line.trim());
   }, Array.from(bytes));
 }
+
+/** How far the blue of a watermark reaches from side to side of the first page, as parts of its width. */
+export async function blueReach(page: Page, bytes: Uint8Array) {
+  await page.route('**/__pdfjs/*', (route) =>
+    route.fulfill({
+      path: `node_modules/pdfjs-dist/build/${route.request().url().split('/').pop()}`,
+      contentType: 'text/javascript',
+    })
+  );
+  return page.evaluate(async (data) => {
+    const url = '/__pdfjs/pdf.min.mjs';
+    const pdfjs = await import(/* @vite-ignore */ url);
+    pdfjs.GlobalWorkerOptions.workerSrc = '/__pdfjs/pdf.worker.min.mjs';
+    const task = pdfjs.getDocument({ data: new Uint8Array(data) });
+    const first = await (await task.promise).getPage(1);
+    const viewport = first.getViewport({ scale: 2 });
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [viewport.width, viewport.height];
+    const context = canvas.getContext('2d')!;
+    await first.render({ canvasContext: context, viewport }).promise;
+    const { data: pixels } = context.getImageData(0, 0, canvas.width, canvas.height);
+    let [left, right] = [canvas.width, 0];
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 2] < pixels[i] + 15) continue;
+      const x = (i / 4) % canvas.width;
+      left = Math.min(left, x);
+      right = Math.max(right, x + 1);
+    }
+    await task.destroy();
+    return { left: left / canvas.width, right: right / canvas.width };
+  }, Array.from(bytes));
+}

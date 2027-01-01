@@ -9,6 +9,7 @@ import type { PdfFormField, SearchMatch } from '../types/pdf';
 import type { TextItem } from 'pdfjs-dist/types/src/display/api';
 import { findInText } from './searchText';
 import { readCalculation, readNumberFormat } from './calculations';
+import { drawFitted, fitText } from './fitText';
 
 /** What changes and writes PDF files: loaded on first use, see its first comment. */
 export const loadPdfWriter = () => import('./pdfWriter');
@@ -769,12 +770,11 @@ export function generateStampDataUrl(options: {
   ctx.fillStyle = options.color;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = '800 44px "Tajawal", "Cairo", sans-serif';
-  ctx.fillText(
-    options.titleAr,
-    canvas.width / 2,
-    options.includeDate ? 86 : options.subtitleText ? 100 : 120
-  );
+  const font = (weight: number) => (size: number) => `${weight} ${size}px "Tajawal", "Cairo", sans-serif`;
+  const title = fitText(options.titleAr, { width: 484, height: 88, size: 44, twoLinesBelow: 30 }, font(800));
+  ctx.font = font(800)(title.size);
+  const middle = options.includeDate ? 86 : options.subtitleText ? 100 : 120;
+  drawFitted(ctx, title, canvas.width / 2, title.lines.length > 1 ? Math.min(middle, 84) : middle);
 
   const dateStr = new Date().toLocaleDateString(options.locale || 'ar-SA', {
     year: 'numeric',
@@ -783,8 +783,9 @@ export function generateStampDataUrl(options: {
   });
   const sub = [options.subtitleText, options.includeDate && dateStr].filter(Boolean).join(' • ');
 
-  ctx.font = '700 22px "Tajawal", "Cairo", sans-serif';
-  ctx.fillText(sub, canvas.width / 2, 148);
+  const below = fitText(sub, { width: 484, height: 44, size: 22, twoLinesBelow: 17 }, font(700));
+  ctx.font = font(700)(below.size);
+  drawFitted(ctx, below, canvas.width / 2, 148);
   ctx.restore();
 
   return canvas.toDataURL('image/png');

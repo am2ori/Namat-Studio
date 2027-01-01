@@ -45,6 +45,8 @@ import { computeArrowGeometry, getArrowEndpoints } from '../services/annotationG
 import { LazyThumbFrame } from './LazyThumbFrame';
 import { getTranslations } from '../i18n/translations';
 import { scrollSideways } from '../services/scrollSideways';
+import { pageNumberDir, pageNumberText } from '../services/pageNumberText';
+import { WATERMARK_TURN, watermarkSize } from '../services/fitText';
 
 /** What a row of controls can ask of the running slideshow. */
 export interface SlideShowControls {
@@ -523,8 +525,8 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                 style={{
                   color: watermark.color,
                   opacity: watermark.opacity,
-                  fontSize: `${watermark.fontSize * slideScale}px`,
-                  transform: watermark.diagonal ? 'rotate(-35deg)' : 'none',
+                  fontSize: `${watermarkSize(watermark, pagePoints.width, pagePoints.height) * slideScale}px`,
+                  transform: watermark.diagonal ? `rotate(${WATERMARK_TURN}deg)` : 'none',
                 }}
               >
                 {watermark.text}
@@ -546,9 +548,9 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
               }`}
               style={{ fontSize: `${Math.max(10, 12 * slideScale)}px` }}
             >
-              {pageNumbers.format === 'arabic'
-                ? `صفحة ${currentPage} من ${totalPages}`
-                : `${currentPage} / ${totalPages}`}
+              <bdi dir={pageNumberDir(pageNumbers.format)}>
+                {pageNumberText(pageNumbers.format, currentPage, totalPages)}
+              </bdi>
             </div>
           )}
 

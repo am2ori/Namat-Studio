@@ -296,8 +296,17 @@ export function useRecentFiles(
   }, [activeDoc, firstThumbnail, rememberTab, refreshRecentFiles]);
 
   const removeRecent = useCallback(
-    async (id: string) => {
-      const path = latestList.current.find((rec) => rec.id === id)?.desktopFilePath;
+    async (id: string, hasUnsavedEdits = false) => {
+      const entry = latestList.current.find((rec) => rec.id === id);
+      if (entry && (hasUnsavedEdits || entry.hasUnsavedEdits)) {
+        const confirmed = await requestConfirm(
+          useUiStore.getState().lang === 'ar'
+            ? `في «${entry.fileName}» تعديلات غير محفوظة، وإزالته من القائمة تحذفها. هل تريد إزالته؟`
+            : `"${entry.fileName}" has unsaved changes, and removing it from the list deletes them. Remove it?`
+        );
+        if (!confirmed) return;
+      }
+      const path = entry?.desktopFilePath;
       await removeRecentFileRecord(id);
       if (__MOBILE__) await drafts.drop([id]);
       removeViewPrefs(id);

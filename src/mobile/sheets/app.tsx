@@ -108,6 +108,10 @@ export function RecentSheet({ session, id }: SheetContext & { id: string }) {
   const [gone, setGone] = useState(false);
   const file = session.recentFiles.find((f) => f.id === id);
   if (!file || gone) return null;
+  // The list hears of a change a moment after it was made.
+  const isOpenUnsaved = session.openDocs.some(
+    (d) => session.unsavedTabIds.has(d.id) && session.recentIdOfTab?.(d.id) === id
+  );
   return (
     <Sheet name="recent" title={file.fileName}>
       <Row
@@ -125,7 +129,7 @@ export function RecentSheet({ session, id }: SheetContext & { id: string }) {
         onClick={() => {
           setGone(true);
           closeAllSheets();
-          void session.removeRecent(file.id);
+          void session.removeRecent(file.id, isOpenUnsaved);
         }}
       />
       <Row

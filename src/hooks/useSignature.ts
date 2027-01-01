@@ -1,7 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { cleanPicture, needsCleaning, plainDataUrl, SIGNATURE_PICTURE } from '../services/cleanPicture';
 import { signatureList, type SignatureStore } from '../services/signatureList';
+import { typedSignature } from '../services/typedSignature';
 import { showToast, useUiStore } from '../state/uiStore';
+import { useFontsReady } from './useFontsReady';
 
 export type { SignatureStore };
 
@@ -77,11 +79,10 @@ export function useSignature({ isOpen, onClose, onSelectSignature, store }: Sign
   const [hasDrawn, setHasDrawn] = useState(false);
 
   useEffect(() => {
-    if (isOpen && mode === 'draw') {
-      // The canvas is new and blank. Clearing it a moment later could wipe a stroke that was already made.
-      setHasDrawn(false);
-    }
-  }, [isOpen, mode]);
+    // The canvas is new and blank. Clearing it a moment later could wipe a stroke that was already made. It stays while
+    // a name is typed or a picture chosen, out of sight, and what is drawn on it with it.
+    if (isOpen) setHasDrawn(false);
+  }, [isOpen]);
 
   const initCanvas = () => {
     const canvas = canvasRef.current;
@@ -167,6 +168,16 @@ export function useSignature({ isOpen, onClose, onSelectSignature, store }: Sign
     stroke.current = null;
   };
 
+  const fontsReady = useFontsReady();
+  const name = mode === 'type' ? typedName.trim() : '';
+  /** The typed name as it will lie on the page, to be seen before it is placed. */
+  const typedPicture = useMemo(
+    () => (name ? typedSignature(name, penColor) : null),
+    // Drawn again with the right letters once they are there.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [name, penColor, fontsReady]
+  );
+
   const saveAndUse = (dataUrl: string) => {
     change((current) => [dataUrl, ...current.filter((s) => s !== dataUrl)].slice(0, 4));
     onSelectSignature(dataUrl);
@@ -179,28 +190,7 @@ export function useSignature({ isOpen, onClose, onSelectSignature, store }: Sign
   };
 
   const handleConfirmTyped = () => {
-    if (!typedName.trim()) return;
-    const canvas = document.createElement('canvas');
-    canvas.width = 600;
-    canvas.height = 220;
-    const ctx = canvas.getContext('2d')!;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    ctx.fillStyle = penColor;
-    ctx.font = 'italic 800 58px "Cairo", "Tajawal", cursive, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(typedName.trim(), canvas.width / 2, canvas.height / 2 - 10);
-
-    ctx.strokeStyle = penColor;
-    ctx.lineWidth = 3.5;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(140, canvas.height / 2 + 42);
-    ctx.quadraticCurveTo(canvas.width / 2, canvas.height / 2 + 62, 460, canvas.height / 2 + 34);
-    ctx.stroke();
-
-    saveAndUse(plainDataUrl(canvas.toDataURL('image/png')));
+    if (typedPicture) saveAndUse(typedPicture);
   };
 
   /** A signature from a picture: drawn anew, without what the camera wrote into it, then kept and placed. */
@@ -274,6 +264,7 @@ export function useSignature({ isOpen, onClose, onSelectSignature, store }: Sign
     setPenColor,
     typedName,
     setTypedName,
+    typedPicture,
     savedSignatures: shownSignatures,
     canvasRef,
     hasDrawn,

@@ -86,3 +86,53 @@ test('a pen wins over a finger: what the finger drew meanwhile goes', async ({ p
   await expect.poll(() => inked(page, 300, 60)).toBe(true);
   expect(await inked(page, 80, 190)).toBe(false);
 });
+
+/** Is there ink in the outermost columns of a picture? Words that are cut off leave some there. */
+const inkAtTheEnds = (page: Page, src: string) =>
+  page.evaluate(async (url) => {
+    const picture = new Image();
+    picture.src = url;
+    await picture.decode();
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [picture.width, picture.height];
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(picture, 0, 0);
+    const inked = (x: number) =>
+      ctx.getImageData(x, 0, 8, canvas.height).data.some((v, i) => i % 4 === 3 && v > 0);
+    return { ends: inked(0) || inked(canvas.width - 8), near: inked(40) || inked(canvas.width - 48) };
+  }, src);
+
+for (const [lang, name] of [
+  ['ar', 'عبدالرحمن بن عبدالعزيز بن محمد الأحمدي الغامدي'],
+  ['en', 'Alexandra Montgomery-Whitfield'],
+] as const) {
+  test(`a long typed name is whole, seen before it is placed (${lang})`, async ({ page, samples }) => {
+    await start(page, lang);
+    await openSample(page, lang, samples);
+    await page.getByRole('button', { name: /^(Fill & sign|توقيع وتعبئة)$/ }).click();
+    await page.getByRole('button', { name: /^(Signature|توقيع)$/ }).click();
+    await page.getByRole('button', { name: /^(Type name|كتابة الاسم)$/ }).click();
+    await page.getByRole('textbox', { name: /^(Your name|اسمك)$/ }).fill(name);
+    const seen = (await page.locator('form img').getAttribute('src'))!;
+    expect(await inkAtTheEnds(page, seen)).toEqual({ ends: false, near: true });
+    await place(page).click();
+    const placed = page.locator('[data-testid="reading-area"] [data-annotation-id] img');
+    await expect(placed).toHaveAttribute('src', seen);
+  });
+
+  test(`a look at the typed name leaves what was drawn (${lang})`, async ({ page, samples }) => {
+    await start(page, lang);
+    await openSample(page, lang, samples);
+    await page.getByRole('button', { name: /^(Fill & sign|توقيع وتعبئة)$/ }).click();
+    await page.getByRole('button', { name: /^(Signature|توقيع)$/ }).click();
+    const dot = await on(page, 300, 110);
+    await page.mouse.click(dot.x, dot.y);
+    await page.getByRole('button', { name: /^(Type name|كتابة الاسم)$/ }).click();
+    await expect(pad(page)).toBeHidden();
+    await page.getByRole('button', { name: /^(Draw|رسم)$/ }).click();
+    expect(await inked(page, 300, 110)).toBe(true);
+    await expect(place(page)).toBeEnabled();
+    await page.getByRole('button', { name: /^(Clear drawing|مسح الرسم)$/ }).click();
+    await expect(place(page)).toBeDisabled();
+  });
+}

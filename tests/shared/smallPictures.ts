@@ -10,11 +10,15 @@ export const blackPicture = (page: Page) =>
     return canvas.toDataURL('image/png');
   });
 
-/** How many pixels of a part of a small picture are not white. */
+/** How many pixels of a part of a small picture are not white; -1 while another picture is taking its place. */
 export const inkIn = (picture: Locator, part: readonly [number, number, number, number]) =>
   picture.evaluate(async (el, [left, top, right, bottom]) => {
     const img = el as HTMLImageElement;
-    await img.decode();
+    const isThere = await img.decode().then(
+      () => true,
+      () => false
+    );
+    if (!isThere) return -1;
     const canvas = document.createElement('canvas');
     canvas.width = img.naturalWidth;
     canvas.height = img.naturalHeight;

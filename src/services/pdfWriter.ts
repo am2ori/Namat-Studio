@@ -44,6 +44,8 @@ import { hiddenTextWriter, type WordRun } from './hiddenText';
 import { tilesFor, type Area } from './overlayTiles';
 import { detectTextDirection, visualOrderRtl } from './textLayout';
 import { NAMAT_OVERLAY_KEY } from './editsMarker';
+import { pageNumberDir, pageNumberText } from './pageNumberText';
+import { WATERMARK_TURN, watermarkFont, watermarkSize } from './fitText';
 import { InvalidPdfOutputError } from './pdfOutputError';
 
 export const loadPdfLib = () => import('pdf-lib');
@@ -129,7 +131,8 @@ function inkedAreas(
   for (const f of fields) add(f, f.x * width, f.y * height, f.width * width, f.height * height, 10);
   if (watermark) {
     // As wide as its letters can be, and turned: the square around it in any direction.
-    const reach = measureOnCanvas(watermark.text, watermarkFont(watermark.fontSize)) + watermark.fontSize * 2;
+    const size = watermarkSize(watermark, width, height);
+    const reach = measureOnCanvas(watermark.text, watermarkFont(size)) + size * 2;
     add('watermark', width / 2 - reach / 2, height / 2 - reach / 2, reach, reach, 0);
   }
   if (pageNumber) {
@@ -138,8 +141,6 @@ function inkedAreas(
   }
   return areas;
 }
-
-const watermarkFont = (size: number) => `800 ${size}px "Tajawal", "Cairo", sans-serif`;
 
 const isBlank = (pixels: Uint8ClampedArray) => {
   for (let i = 3; i < pixels.length; i += 4) if (pixels[i] !== 0) return false;
@@ -206,12 +207,12 @@ async function renderOverlay(
       ctx.globalAlpha = watermark.opacity;
       ctx.fillStyle = watermark.color;
       ctx.direction = /[\u0600-\u06FF]/.test(watermark.text) ? 'rtl' : 'ltr';
-      ctx.font = watermarkFont(watermark.fontSize);
+      ctx.font = watermarkFont(watermarkSize(watermark, visualWidthPt, visualHeightPt));
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.translate(visualWidthPt / 2, visualHeightPt / 2);
       if (watermark.diagonal) {
-        ctx.rotate((-35 * Math.PI) / 180);
+        ctx.rotate((WATERMARK_TURN * Math.PI) / 180);
       }
       ctx.fillText(watermark.text, 0, 0);
       ctx.restore();
@@ -456,12 +457,9 @@ async function renderOverlay(
     if (hasPageNumber && reaches('pageNumber')) {
       ctx.save();
       ctx.fillStyle = '#475569';
-      ctx.direction = pageNumberConfig.format === 'arabic' ? 'rtl' : 'ltr';
+      ctx.direction = pageNumberDir(pageNumberConfig.format);
       ctx.font = '700 12px "Tajawal", "Cairo", sans-serif';
-      const label =
-        pageNumberConfig.format === 'arabic'
-          ? `صفحة ${currentPage} من ${totalPages}`
-          : `${currentPage} / ${totalPages}`;
+      const label = pageNumberText(pageNumberConfig.format, currentPage, totalPages);
 
       let px = visualWidthPt / 2;
       let py = visualHeightPt - 22;

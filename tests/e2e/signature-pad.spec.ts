@@ -82,3 +82,28 @@ test('a pad that was closed in the middle of a line draws again when it is opene
   await expect.poll(() => inked(page, 300, 110)).toBe(true);
   await expect(place(page)).toBeEnabled();
 });
+
+test('a long typed name is whole, and a look at it leaves what was drawn', async ({ page }) => {
+  await openPad(page);
+  const dot = await on(page, 300, 110);
+  await page.mouse.click(dot.x, dot.y);
+  await page.getByRole('button', { name: 'كتابة الاسم' }).click();
+  await page.getByRole('textbox', { name: /اكتب اسمك/ }).fill('Alexandra Montgomery-Whitfield');
+  const seen = page.getByRole('img', { name: 'Alexandra Montgomery-Whitfield' });
+  const ink = await seen.evaluate(async (el) => {
+    const picture = el as HTMLImageElement;
+    await picture.decode();
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [600, 220];
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(picture, 0, 0);
+    return [0, 40, 552, 592].map((x) =>
+      ctx.getImageData(x, 0, 8, 220).data.some((v, i) => i % 4 === 3 && v > 0)
+    );
+  });
+  expect(ink).toEqual([false, true, true, false]);
+
+  await page.getByRole('button', { name: 'رسم باليد' }).click();
+  expect(await inked(page, 300, 110)).toBe(true);
+  await expect(place(page)).toBeEnabled();
+});
