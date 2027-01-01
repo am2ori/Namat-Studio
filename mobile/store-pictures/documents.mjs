@@ -11,7 +11,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { chromium } from '@playwright/test';
-import { PDFDict, PDFDocument, PDFHexString, PDFName } from 'pdf-lib';
+import { PDFDict, PDFDocument, PDFHexString, PDFName, TextAlignment } from 'pdf-lib';
 
 const require = createRequire(import.meta.url);
 const OUT = resolve(import.meta.dirname, 'documents');
@@ -534,18 +534,22 @@ async function bookingForm(browser, doc, lang) {
   const t = FORM[lang];
   const first = doc.getPage(0);
   const k = first.getWidth() / WIDTH;
-  const rect = (x, top, width, height) => ({
+  const rect = (x, top, width, height, borderWidth = 0) => ({
     x: (lang === 'ar' ? WIDTH - x - width : x) * k,
     y: first.getHeight() - (top + height) * k,
     width: width * k,
     height: height * k,
-    borderWidth: 1,
+    // Only the boxes to tick are drawn by the file: a line round the others would appear in whichever program writes
+    // one anew, and on no other.
+    borderWidth,
   });
   const form = doc.getForm();
   const add = async (field, value, top, height) => {
     field.addToPage(first, rect(FIELD_AT, top, FIELD_WIDE, height));
     // As large as the labels: without a size of its own the letters would fill the box.
     field.acroField.setDefaultAppearance('/Helv 13 Tf 0 g');
+    // An Arabic form says that its boxes are filled from the right; without it a number would stand on the left.
+    if (lang === 'ar' && 'setAlignment' in field) field.setAlignment(TextAlignment.Right);
     await answer(browser, doc, field, value, lang, FIELD_WIDE, height);
   };
   for (const [i, [name, , value]] of t.rows.entries())
@@ -556,7 +560,7 @@ async function bookingForm(browser, doc, lang) {
   for (const [i, [name, , on]] of t.checks.entries()) {
     const box = checkBox(i);
     const field = form.createCheckBox(name);
-    field.addToPage(first, rect(box.x, box.top, box.size, box.size));
+    field.addToPage(first, rect(box.x, box.top, box.size, box.size, 1));
     if (on) field.check();
   }
   const notes = form.createTextField('notes');
