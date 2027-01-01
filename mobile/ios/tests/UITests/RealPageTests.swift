@@ -197,6 +197,38 @@ final class RealPageTests: NamatTestCase {
         print("NAMAT-MARK \(phase) \(Int(Date().timeIntervalSince1970))")
     }
 
+    /// A long press on a picture in the page brings no menu of the system. "Save to Photos" there would end the app,
+    /// which gives no reason for asking for the photos.
+    func testALongPressOnASavedSignatureBringsNoSystemMenu() {
+        resetFiles()
+        app.launch()
+        button(["Open a file", "فتح ملف"]).tap()
+        pickTheFile("fixture.pdf")
+        func openSheet() {
+            button(["Fill & sign", "توقيع"], timeout: 240).tap()
+            button(["Signature", "توقيع"]).tap()
+        }
+        openSheet()
+        let pad = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == 'Draw your signature here' OR label == 'ارسم توقيعك هنا'")).firstMatch
+        XCTAssertTrue(pad.waitForExistence(timeout: 30), "No signature pad")
+        pad.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.4))
+            .press(forDuration: 0.1, thenDragTo: pad.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6)))
+        button(["Place signature on the page", "وضع التوقيع على الصفحة"]).tap()
+        button(["Done", "تم"]).tap()
+        openSheet()
+        let saved = button(["Place saved signature 1", "وضع التوقيع المحفوظ 1"])
+        saved.press(forDuration: 2)
+        keep("long-press-on-a-signature")
+        let offered = NSPredicate(format: "label IN %@", ["Save to Photos", "Add to Photos", "حفظ في الصور", "إضافة إلى الصور"])
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertFalse(app.descendants(matching: .any).matching(offered).firstMatch.waitForExistence(timeout: 5),
+                       "The app offers to save the signature to the photos")
+        XCTAssertFalse(system.descendants(matching: .any).matching(offered).firstMatch.exists,
+                       "The system offers to save the signature to the photos")
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
     /// Unsaved work outlives the web view's storage being emptied, and is what "save" then writes.
     func testUnsavedWorkSurvivesAnEmptiedWebStorage() {
         resetFiles()
