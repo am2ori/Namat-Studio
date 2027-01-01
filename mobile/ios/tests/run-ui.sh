@@ -103,12 +103,13 @@ if [ -n "${NAMAT_ONLY:-}" ]; then
 fi
 # The test of another app's folder runs by itself, at the end.
 owner=NamatUITests/DocumentTests/testAnotherAppsFolderOpenSaveInPlaceAndReopen
-skip=(-skip-testing:NamatUITests/RealPageTests -skip-testing:NamatUITests/ColdStartTests -skip-testing:NamatUITests/ShareProbeTests -skip-testing:NamatUITests/IconLookTests -skip-testing:NamatUITests/StorePictures "-skip-testing:$owner")
+skip=(-skip-testing:NamatUITests/RealPageTests -skip-testing:NamatUITests/ColdStartTests -skip-testing:NamatUITests/ShareProbeTests -skip-testing:NamatUITests/IconLookTests -skip-testing:NamatUITests/StorePictures -skip-testing:NamatUITests/AppearanceTests "-skip-testing:$owner")
 tests "$apps/test/App.app" ui.log "${skip[@]}" || failed+=("tests with the test page")
 # After the app has been ended and started again many times: is the mark on the web view's storage still there?
 xcrun simctl terminate "$udid" studio.namat.pdf 2>/dev/null
 mobile/ios/tests/storage-report.sh "$udid" | tee -a "$out/ui.log"
-tests "$apps/real/App.app" ui-real.log -only-testing:NamatUITests/RealPageTests || failed+=("tests of the app's own interface")
+tests "$apps/real/App.app" ui-real.log -only-testing:NamatUITests/RealPageTests -only-testing:NamatUITests/AppearanceTests ||
+  failed+=("tests of the app's own interface")
 
 # Many cold starts from another app, on a phone.
 case "$device" in
