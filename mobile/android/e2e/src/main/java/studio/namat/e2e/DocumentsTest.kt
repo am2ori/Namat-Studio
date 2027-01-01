@@ -639,6 +639,19 @@ class DocumentsTest {
             phone.shell("settings put secure accessibility_enabled 1")
             phone.until("the listener listens") { heard().any { it == "listening" } }
 
+            // the control: the same web view, a bare page, words into an empty live region; at once after a cold start,
+            // and again
+            val control = listOf("cold", "warm").map { state ->
+                if (state == "cold") phone.start()
+                phone.shell("logcat -c")
+                phone.shell("am start -W -n $APP/.MainActivity --ez namat.test.sayLater true")
+                SystemClock.sleep(9_000)
+                val lines = heard()
+                lines.takeLast(100).forEach { Log.i("namat-e2e", "HEARD control, $state: $it") }
+                times("Heard control", lines)
+            }
+            phone.shell("am force-stop $APP")
+
             // a provider that takes a while to hand the document over: the first opening, with the app cold
             phone.send("view", "late.pdf")
             phone.assertOpen("late.pdf")
@@ -664,6 +677,8 @@ class DocumentsTest {
             phone.keepEvidence("after-a-save")
 
             val told = mapOf(
+                "control, cold" to control[0],
+                "control, warm" to control[1],
                 "opening, app cold" to times(Words.OPENING, cold),
                 "opening, app warm" to times(Words.OPENING, warm),
                 "saving" to times(Words.SAVING, saving),
@@ -673,6 +688,7 @@ class DocumentsTest {
                 lines.takeLast(300).forEach { Log.i("namat-e2e", "HEARD $what: $it") }
             }
             assertEquals(told.toString(), mapOf(
+                "control, cold" to 1, "control, warm" to 1,
                 "opening, app cold" to 1, "opening, app warm" to 1, "saving" to 1, "saved" to 1
             ), told)
         } finally {

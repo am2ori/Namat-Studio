@@ -1,5 +1,6 @@
 package studio.namat.e2e
 
+import android.view.accessibility.AccessibilityNodeInfo
 import android.content.ContentValues
 import android.graphics.Color
 import android.graphics.Point
@@ -316,6 +317,10 @@ class Phone {
 
     /** `arabic`: the language the start screen is expected in, where the app was given one of its own. */
     fun start(arabic: Boolean = Words.arabic) {
+        // said at once: every test would else wait for words that cannot come
+        if (arabic && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            fail("Android below 13 cannot give one app a language: do not ask for Arabic on this device")
+        }
         fromIcon()
         until("the app comes to the screen") {
             device.wait(Until.hasObject(By.pkg(APP)), 1_000) || run {
@@ -368,9 +373,14 @@ class Phone {
     /** The first thing of the app named like `pattern`, asked for again and again; null when none comes. */
     private fun waitLabel(pattern: Pattern, timeout: Long = LONG): UiObject2? {
         val end = SystemClock.uptimeMillis() + timeout
+        var ask = SystemClock.uptimeMillis() + 2_000
         while (true) {
             val found = device.findObject(By.pkg(APP).text(pattern)) ?: device.findObject(By.pkg(APP).desc(pattern))
             if (found != null) return found
+            if (timeout == LONG && SystemClock.uptimeMillis() > ask) {
+                compareReadings(pattern)
+                ask = SystemClock.uptimeMillis() + 3_000
+            }
             // Behind such a window nothing of the app can be read: that says nothing about what is there.
             if (putAwayNotResponding()) continue
             if (SystemClock.uptimeMillis() > end) {
@@ -384,6 +394,26 @@ class Phone {
             }
             SystemClock.sleep(200)
         }
+    }
+
+    /**
+     * For the record, while something is waited for and not found: whether a reading of the tree that takes nothing from
+     * the test's own cache has it, and (asked of `ci/ax.mjs` on the host) whether the web view holds it.
+     */
+    private fun compareReadings(pattern: Pattern) {
+        val automation = instrumentation.uiAutomation
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) automation.clearCache()
+        fun has(node: AccessibilityNodeInfo, depth: Int): Boolean {
+            node.refresh()
+            val words = listOfNotNull(node.text, node.contentDescription)
+            if (node.packageName?.toString() == APP && words.any { pattern.matcher(it).matches() }) return true
+            if (depth > 40) return false
+            return (0 until node.childCount).any { at -> node.getChild(at)?.let { has(it, depth + 1) } == true }
+        }
+        val fresh = automation.rootInActiveWindow?.let { has(it, 0) } == true
+        val plain = pattern.pattern().replace(".*", "").replace("\\Q", "").replace("\\E", "")
+        if (fresh) Log.w("namat-e2e", "FINDING: a fresh reading has “$plain”, which the cached one did not")
+        Log.i("namat-ax", plain)
     }
 
     private var leftAndCameBack = false

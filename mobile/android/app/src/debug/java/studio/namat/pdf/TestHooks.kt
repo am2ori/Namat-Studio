@@ -24,6 +24,12 @@ internal object TestHooks {
         "(()=>{window.__probe=[];const warn=console.warn;" +
             "console.warn=(...said)=>{window.__probe.push(said.map(String).join(' '));warn(...said)}})()"
 
+    /** A bare page with an empty live region, to which words come later: the control of the test that listens. */
+    private const val SAY_LATER =
+        "(()=>{document.body.innerHTML='';const region=document.createElement('div');" +
+            "region.setAttribute('role','status');region.style.minHeight='40px';document.body.appendChild(region);" +
+            "setTimeout(()=>{region.textContent='Heard control'},5000)})()"
+
     private var watching = false
 
     /**
@@ -69,6 +75,7 @@ internal object TestHooks {
                 Thread.sleep(soon.toLong())
             }, 1_000)
         }
+        if (intent.getBooleanExtra("namat.test.sayLater", false)) view?.evaluateJavascript(SAY_LATER, null)
         intent.getStringExtra("namat.test.script")?.let { view?.evaluateJavascript(it, null) }
         intent.getStringExtra("namat.test.probe")?.let { if (view != null) runProbe(view, File(activity.filesDir, it).readText()) }
         // the page's warnings into the log, which a build that ships does not write

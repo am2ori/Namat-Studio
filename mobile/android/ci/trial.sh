@@ -15,6 +15,8 @@ no_error_windows
 adb logcat -c
 adb logcat -v threadtime > "$out/logcat.txt" &
 logcat=$!
+node ci/ax.mjs "$out" &
+ax=$!
 ./gradlew :app:installDebug :testsender:installDebug :e2e:installDebug --console=plain
 . ci/heap.sh
 d=studio.namat.e2e.DocumentsTest
@@ -25,6 +27,6 @@ adb shell am instrument -w -e namatLanguage "${NAMAT_LANGUAGE:-en}" -e class "$t
 status=0
 grep -q '^OK (' "$out/instrument.txt" || status=1
 our_faults
-kill "$logcat"
+kill "$logcat" "$ax"
 adb pull /sdcard/namat-e2e "$out/evidence" >/dev/null 2>&1 || true
 exit "$status"
