@@ -480,18 +480,37 @@ class Phone {
         pressed = SystemClock.uptimeMillis()
     }
 
+    /**
+     * Presses what bears the name once it stands where it stood a moment before: a button that a sheet is still pushing
+     * down (a preview that appears above it) is otherwise missed, and the press lands on what came into its place.
+     */
     private fun tapLabel(pattern: Pattern, what: String) {
         for (attempt in 1..5) {
             try {
-                val label = waitLabel(pattern) ?: break
+                val label = standingStill(pattern) ?: break
                 asAPerson { label.click() }
                 return
             } catch (redrawn: StaleObjectException) {
                 device.waitForIdle()
             }
         }
-        val label = waitLabel(pattern) ?: run { fail("$what is not on the screen:\n${describe()}"); error("unreachable") }
+        val label = standingStill(pattern) ?: run { fail("$what is not on the screen:\n${describe()}"); error("unreachable") }
         asAPerson { label.click() }
+    }
+
+    /** Found in the same place twice, a quarter of a second apart; as found last where it never rests. */
+    private fun standingStill(pattern: Pattern): UiObject2? {
+        var label = waitLabel(pattern) ?: return null
+        var place = label.visibleBounds
+        repeat(20) {
+            SystemClock.sleep(250)
+            label = waitLabel(pattern) ?: return null
+            val now = label.visibleBounds
+            if (now == place) return label
+            place = now
+        }
+        Log.w("namat-e2e", "FINDING: ${pattern.pattern()} never stood still")
+        return label
     }
 
     fun press(label: String) = tapLabel(exactly(label), "“$label”")
