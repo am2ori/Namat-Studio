@@ -61,14 +61,7 @@ Phone (360 px) and computer, both languages. Held: one and several files that as
 (nothing is merged), a damaged second file, an owner's password alone (not asked), a file locked by this app with its
 marks, a locked document still locked after saving; typed order with Arabic digits, comma and overlaps; the word about no
 password on extracted pages, modified, final and lighter copy and nowhere else; long messages whole, gone after 6 s; a
-day's round on the computer. Wrong, worst first:
-
-| How bad       | Steps → came                                                                                                                                                                                   | Test                   |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| Shown, unsaid | Open a file without a password, "Merge a file" with one that has one. The dialog says "Saving the file keeps its password"; after saving, **the pages open without any**, and nothing says so. | `locked-merge.spec.ts` |
-| Not seen      | Phone: open a file with a password, add a signed file. The word about its signature is replaced at once by "the app does not keep your changes".                                               | `locked-merge.spec.ts` |
-| Looks wrong   | Phone, Arabic, "Smaller file": the line under the button reads "MB → 746 KB (88%) 5.8".                                                                                                        |                        |
-| Small         | A damaged file among several: "Could not merge file" does not say which. Extract "5-3, 2" gives page 2 alone without a word (as in 2.2.6).                                                     |                        |
+day's round on the computer. What was wrong is under "Mended since".
 
 ## Mended since
 
@@ -85,6 +78,7 @@ The apps as the stores would see them: [review.md](review.md).
 - Typed words and the words of stamps were pictures only. Tried with pdftotext and mutool on turned and cropped pages: every word lies on its ink, and three saves add no font, picture or stream. (mutool gives Arabic in the order it stands on the page, as it does for a browser's own PDF.)
 - Text cut off in a text box and lines breaking differently in the file; "go to page" landing on another page on tablets; "Page by page" and back losing the place.
 - Marks could not be reached with a screen reader; search saying "No results" while still reading; choices of one group with one name; tools over each other in large text; editing going on in a document that had just arrived; Arabic digits in an English stamp; an empty file said to be missing; two files of one name looking the same.
+- A protected file added to one without a password, unsaid; the word about a signature replaced at once by another; "MB → 746 KB (88%) 5.8" in Arabic; a damaged file among several not named; "5-3" not read.
 
 ## What went well
 
