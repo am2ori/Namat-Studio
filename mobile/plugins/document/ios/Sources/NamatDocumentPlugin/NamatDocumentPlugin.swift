@@ -371,13 +371,16 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
         onFileQueue(call) {
             // Without a stage only what the page wrote beside the draft is replaced.
             let stage = try call.getString("stage").map { try self.documents.stages.complete($0) }
-            try self.documents.drafts.keep(id: try call.required("id"), meta: try call.required("meta"), content: stage)
+            let id = try call.required("id")
+            let meta = try call.required("meta")
+            // The stage belongs to this queue, the drafts to theirs.
+            try self.documents.notes.sync { try self.documents.drafts.keep(id: id, meta: meta, content: stage) }
             return [:]
         }
     }
 
     @objc func drafts(_ call: CAPPluginCall) {
-        onFileQueue(call) {
+        onNotesQueue(call) {
             let list: [[String: Any]] = try self.documents.drafts.list().map { draft in
                 ["id": draft.id, "meta": draft.meta, "size": draft.size, "changedAt": Int(draft.changedAt),
                  "url": self.address(.drafts, draft.folder, Drafts.contentName)]
@@ -388,7 +391,7 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func dropDrafts(_ call: CAPPluginCall) {
         let ids = call.getArray("ids", String.self)
-        onFileQueue(call) {
+        onNotesQueue(call) {
             guard let ids = ids else { throw DocumentError(.failed, "ids is missing") }
             try self.documents.drafts.drop(ids: ids)
             return [:]
@@ -400,7 +403,7 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func keep(_ call: CAPPluginCall) {
         let value = call.getString("value")
         let removes = call.options["value"] is NSNull
-        onFileQueue(call) {
+        onNotesQueue(call) {
             guard value != nil || removes else { throw DocumentError(.failed, "value is missing") }
             try self.documents.kept.keep(try call.required("key"), value)
             return [:]
@@ -408,7 +411,7 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func kept(_ call: CAPPluginCall) {
-        onFileQueue(call) {
+        onNotesQueue(call) {
             let value = try self.documents.kept.kept(try call.required("key"))
             return ["value": value ?? NSNull()]
         }
@@ -417,8 +420,17 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
     // MARK: - Helpers
 
     private func onFileQueue(_ call: CAPPluginCall, _ work: @escaping () throws -> [String: Any]) {
+        answer(call, on: documents.queue, work)
+    }
+
+    private func onNotesQueue(_ call: CAPPluginCall, _ work: @escaping () throws -> [String: Any]) {
+        answer(call, on: documents.notes, work)
+    }
+
+    private func answer(_ call: CAPPluginCall, on queue: DispatchQueue,
+                        _ work: @escaping () throws -> [String: Any]) {
         TestHooks.trace("asked \(call.methodName ?? "?")")
-        documents.queue.async {
+        queue.async {
             do {
                 let answer = try work()
                 TestHooks.trace("answers \(call.methodName ?? "?")")

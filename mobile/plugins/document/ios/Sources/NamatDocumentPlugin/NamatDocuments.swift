@@ -7,6 +7,9 @@ public final class NamatDocuments {
 
     /// All file work, one thing after the other and never on the main thread.
     let queue = DispatchQueue(label: "studio.namat.pdf.files", qos: .userInitiated)
+    /// Drafts and kept texts, which touch no document: a page that starts while a save is at work reads them without
+    /// waiting for it, and so can show what it knows. Never waits for `queue`.
+    let notes = DispatchQueue(label: "studio.namat.pdf.notes", qos: .userInitiated)
     let files: AppFiles
     let store: DocumentStore
     let stages: Stages
