@@ -40,7 +40,7 @@ export type FromWriter =
   | { type: 'draw'; id: number; args: Parameters<Writer.DrawOverlay> }
   | { type: 'raster'; id: number; args: Parameters<Rasterizer> }
   | { type: 'progress'; done: number; total: number }
-  | { type: 'done'; result: Uint8Array | CompressResult }
+  | { type: 'done'; result: Uint8Array | CompressResult | Writer.MergedPdf }
   | { type: 'failed'; name: string; message: string };
 
 /** For a verify, the result is what was checked; for every other job, what it made. */

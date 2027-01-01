@@ -29,7 +29,12 @@ import {
   type TextBoxLayout,
 } from './markLayout';
 import { stampWidgets, writeFormAnswers } from './formAnswers';
-import { viewBoxOf, visualToPdfPoint } from './editablePdf';
+import {
+  viewBoxOf,
+  visualToPdfPoint,
+  type ExtractedEditablePdf,
+  type SavedFormFieldValue,
+} from './editablePdf';
 import { tilesFor, type Area } from './overlayTiles';
 import { visualOrderRtl } from './textLayout';
 import { NAMAT_OVERLAY_KEY } from './editsMarker';
@@ -587,6 +592,16 @@ export async function exportPdfBytes(
     }
   }
 
+  // Pages that came from another file of ours may have a drawing of that file: it belongs to the page here, and must
+  // not go with the drawing of this save when the file is opened again.
+  for (const page of pages) {
+    const contents = page.node.Contents();
+    for (const content of contents instanceof PDFArray ? contents.asArray() : [contents]) {
+      const stream = pdfDoc.context.lookup(content);
+      if (stream instanceof PDFStream) stream.dict.delete(PDFName.of(NAMAT_OVERLAY_KEY));
+    }
+  }
+
   for (let i = 0; i < totalPages; i++) {
     const pageNumber = i + 1;
     const page = pages[i];
@@ -860,19 +875,51 @@ export async function insertBlankPageBytes(
   return await saveWithoutLeftovers(doc);
 }
 
+export interface MergedPdf {
+  bytes: Uint8Array;
+  /** What the added files hold as edits of this app, each with its pages as they are numbered now. */
+  added: { annotations: PdfAnnotation[]; formFields: SavedFormFieldValue[]; changedSince: boolean }[];
+  /** Marks of an added file stay as they are drawn: they can be seen but no longer changed. */
+  someKeptAsSeen: boolean;
+}
+
+/** A file that is to be added to another: without the drawing of our edits, and the edits. */
+async function partsOf(bytes: Uint8Array): Promise<[Uint8Array, ExtractedEditablePdf | null]> {
+  const { extractEditablePdfState } = await loadEditablePdf();
+  let ours = await extractEditablePdfState(bytes);
+  // A watermark and page numbers are for a whole document: here they stay on the pages that have them.
+  if (ours?.envelope.watermark.enabled || ours?.envelope.pageNumbers.enabled) {
+    ours = await extractEditablePdfState(bytes, '', true);
+  }
+  return [ours?.basePdfBytes ?? bytes, ours];
+}
+
 export async function mergePdfFilesBytes(
   baseBytes: Uint8Array,
   additionalFilesBytes: Uint8Array[],
   password?: string
-): Promise<Uint8Array> {
+): Promise<MergedPdf> {
   const mergedDoc = await openUnlocked(baseBytes, password);
+  const added: MergedPdf['added'] = [];
+  let someKeptAsSeen = false;
   for (const fileBytes of additionalFilesBytes) {
-    const otherDoc = await openUnlocked(fileBytes);
+    const [plain, ours] = await partsOf(fileBytes);
+    const before = mergedDoc.getPageCount();
+    const otherDoc = await openUnlocked(plain);
     const indices = otherDoc.getPageIndices();
     const copied = await mergedDoc.copyPages(otherDoc, indices);
     copied.forEach((p) => mergedDoc.addPage(p));
+    if (!ours) continue;
+    const here = <T extends { pageNumber: number }>(items: T[]): T[] =>
+      items.map((item) => ({ ...item, pageNumber: item.pageNumber + before }));
+    added.push({
+      annotations: here(ours.envelope.annotations),
+      formFields: here(ours.envelope.formFields),
+      changedSince: ours.changedSince,
+    });
+    if (ours.pagesChanged || ours.othersKept) someKeptAsSeen = true;
   }
-  return await saveWithoutLeftovers(mergedDoc);
+  return { bytes: await saveWithoutLeftovers(mergedDoc), added, someKeptAsSeen };
 }
 
 export async function extractPagesBytes(
