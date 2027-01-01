@@ -742,7 +742,11 @@ class Phone {
                 condition().also { done -> if (!done) said += describe().lines().filterNot { it in before } }
             }
         } catch (failure: AssertionError) {
-            throw AssertionError("${failure.message}\nSaid while waiting: $said\nThe plugin:\n${pluginLog()}", failure)
+            // where the button stands now, to hold against where the press landed (UiObject2's line in the log)
+            throw AssertionError(
+                "${failure.message}\nSaid while waiting: $said\nSave stands at ${whereSaveIs()}\nThe plugin:\n${pluginLog()}",
+                failure
+            )
         }
     }
 
