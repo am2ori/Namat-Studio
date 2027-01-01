@@ -29,6 +29,8 @@ import {
   type TextBoxLayout,
 } from './markLayout';
 import { stampWidgets, writeFormAnswers } from './formAnswers';
+import { viewBoxOf, visualToPdfPoint } from './editablePdf';
+import { tilesFor, type Area } from './overlayTiles';
 import { visualOrderRtl } from './textLayout';
 import { NAMAT_OVERLAY_KEY } from './editsMarker';
 import { InvalidPdfOutputError } from './pdfOutputError';
@@ -72,12 +74,73 @@ function drawTextBox(ctx: CanvasRenderingContext2D, box: TextBoxLayout): void {
   ctx.restore();
 }
 
+/** A picture of a part of a page's marks, and where it lies on the page as shown, in points from its top left. */
+export interface OverlayTile extends Area {
+  png: Uint8Array;
+}
+
+/** What can put ink on the page: a mark, a field, the watermark, the page number; and where it can. */
+type Inked = PdfAnnotation | PdfFormField | 'watermark' | 'pageNumber';
+
+function inkedAreas(
+  width: number,
+  height: number,
+  annotations: PdfAnnotation[],
+  fields: PdfFormField[],
+  watermark: WatermarkSettings | null,
+  pageNumber: PageNumberSettings | null
+): Map<Inked, Area> {
+  const areas = new Map<Inked, Area>();
+  const add = (what: Inked, x: number, y: number, w: number, h: number, margin: number) =>
+    areas.set(what, { x: x - margin, y: y - margin, width: w + margin * 2, height: h + margin * 2 });
+  const through = (what: Inked, points: { x: number; y: number }[], margin: number) => {
+    const xs = points.map((p) => p.x * width);
+    const ys = points.map((p) => p.y * height);
+    const [x, y] = [Math.min(...xs), Math.min(...ys)];
+    add(what, x, y, Math.max(...xs) - x, Math.max(...ys) - y, margin);
+  };
+
+  for (const ann of annotations) {
+    const stroke = ann.strokeWidth || 3;
+    if (ann.type === 'text' || ann.type === 'note') {
+      const box = layoutTextBox(ann, width, height, measureOnCanvas);
+      add(ann, box.x, box.y, box.width, box.height, 4);
+    } else if ((ann.type === 'pen' || ann.type === 'highlight') && ann.points && ann.points.length > 1) {
+      through(ann, ann.points, (ann.strokeWidth || 18) + 2);
+    } else if (ann.type === 'arrow') {
+      const { start, end } = getArrowEndpoints(ann);
+      through(ann, [start, end], stroke * 6 + 12); // the head is wider than the line
+    } else {
+      add(ann, ann.x * width, ann.y * height, ann.width * width, ann.height * height, stroke + 2);
+    }
+  }
+  // A tick of a very small box is drawn larger than the box.
+  for (const f of fields) add(f, f.x * width, f.y * height, f.width * width, f.height * height, 10);
+  if (watermark) {
+    // As wide as its letters can be, and turned: the square around it in any direction.
+    const reach = measureOnCanvas(watermark.text, watermarkFont(watermark.fontSize)) + watermark.fontSize * 2;
+    add('watermark', width / 2 - reach / 2, height / 2 - reach / 2, reach, reach, 0);
+  }
+  if (pageNumber) {
+    // A line of small print along the top or the foot.
+    add('pageNumber', 0, pageNumber.position === 'top-center' ? 8 : height - 40, width, 32, 0);
+  }
+  return areas;
+}
+
+const watermarkFont = (size: number) => `800 ${size}px "Tajawal", "Cairo", sans-serif`;
+
+const isBlank = (pixels: Uint8ClampedArray) => {
+  for (let i = 3; i < pixels.length; i += 4) if (pixels[i] !== 0) return false;
+  return true;
+};
+
 /**
  * Render an entire page's interactive form fields + custom annotations + watermark + page numbers
- * onto an offscreen high-DPI transparent PNG taking into account the visual rotation of the PDF page
- * so exported and printed PDFs match the screen 100% with full Arabic shaping!
+ * onto offscreen high-DPI transparent PNGs, one for each part of the page that has something on it, taking into account
+ * the visual rotation of the PDF page so exported and printed PDFs match the screen 100% with full Arabic shaping!
  */
-async function renderAnnotationsOverlayToPng(
+async function renderOverlay(
   visualWidthPt: number,
   visualHeightPt: number,
   annotations: PdfAnnotation[],
@@ -86,7 +149,7 @@ async function renderAnnotationsOverlayToPng(
   pageNumberConfig: PageNumberSettings,
   currentPage: number,
   totalPages: number
-): Promise<Uint8Array | null> {
+): Promise<OverlayTile[] | null> {
   const activeFormFields = formFields.filter((f) => {
     if (f.fieldType === 'checkbox' || f.fieldType === 'radio') {
       return f.value === true;
@@ -104,298 +167,339 @@ async function renderAnnotationsOverlayToPng(
   }
 
   const scale = 2.5;
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(visualWidthPt * scale);
-  canvas.height = Math.ceil(visualHeightPt * scale);
-  const ctx = canvas.getContext('2d')!;
-  ctx.scale(scale, scale);
-
-  // 1. Draw Watermark if enabled
-  if (hasWatermark) {
-    ctx.save();
-    ctx.globalAlpha = watermark.opacity;
-    ctx.fillStyle = watermark.color;
-    ctx.direction = /[\u0600-\u06FF]/.test(watermark.text) ? 'rtl' : 'ltr';
-    ctx.font = `800 ${watermark.fontSize}px "Tajawal", "Cairo", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.translate(visualWidthPt / 2, visualHeightPt / 2);
-    if (watermark.diagonal) {
-      ctx.rotate((-35 * Math.PI) / 180);
+  const areas = inkedAreas(
+    visualWidthPt,
+    visualHeightPt,
+    annotations,
+    activeFormFields,
+    hasWatermark ? watermark : null,
+    hasPageNumber ? pageNumberConfig : null
+  );
+  /** Draws what reaches into `part` of the page (in points). */
+  const paint = async (ctx: CanvasRenderingContext2D, part: Area) => {
+    const reaches = (what: Inked) => {
+      const area = areas.get(what)!;
+      return (
+        area.x < part.x + part.width &&
+        part.x < area.x + area.width &&
+        area.y < part.y + part.height &&
+        part.y < area.y + area.height
+      );
+    };
+    // 1. Draw Watermark if enabled
+    if (hasWatermark && reaches('watermark')) {
+      ctx.save();
+      ctx.globalAlpha = watermark.opacity;
+      ctx.fillStyle = watermark.color;
+      ctx.direction = /[\u0600-\u06FF]/.test(watermark.text) ? 'rtl' : 'ltr';
+      ctx.font = watermarkFont(watermark.fontSize);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.translate(visualWidthPt / 2, visualHeightPt / 2);
+      if (watermark.diagonal) {
+        ctx.rotate((-35 * Math.PI) / 180);
+      }
+      ctx.fillText(watermark.text, 0, 0);
+      ctx.restore();
     }
-    ctx.fillText(watermark.text, 0, 0);
-    ctx.restore();
-  }
 
-  // 2. Draw all filled Interactive Form Fields (AcroForm values)
-  for (const field of activeFormFields) {
-    const fx = field.x * visualWidthPt;
-    const fy = field.y * visualHeightPt;
-    const fw = field.width * visualWidthPt;
-    const fh = field.height * visualHeightPt;
+    // 2. Draw all filled Interactive Form Fields (AcroForm values)
+    for (const field of activeFormFields.filter(reaches)) {
+      const fx = field.x * visualWidthPt;
+      const fy = field.y * visualHeightPt;
+      const fw = field.width * visualWidthPt;
+      const fh = field.height * visualHeightPt;
 
-    ctx.save();
+      ctx.save();
 
-    if (field.fieldType === 'checkbox') {
-      if (field.value === true) {
-        const checkSize = Math.max(9, Math.min(fw, fh) * 0.82);
-        ctx.fillStyle = '#0f172a';
-        ctx.font = `800 ${checkSize}px "Tajawal", "Arial", sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('✓', fx + fw / 2, fy + fh / 2 + 0.5);
-      }
-    } else if (field.fieldType === 'radio') {
-      if (field.value === true) {
-        const radius = Math.max(2.5, Math.min(fw, fh) * 0.28);
-        ctx.fillStyle = '#0f172a';
-        ctx.beginPath();
-        ctx.arc(fx + fw / 2, fy + fh / 2, radius, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (field.fieldType === 'text' || field.fieldType === 'select') {
-      const textVal = shownFieldText(field);
-
-      if (textVal.trim().length > 0) {
-        ctx.beginPath();
-        ctx.rect(fx, fy, fw, fh);
-        ctx.clip();
-
-        const isRtl = /[\u0600-\u06FF]/.test(textVal);
-        ctx.direction = isRtl ? 'rtl' : 'ltr';
-        ctx.fillStyle = '#0f172a';
-
-        const fit = fitFieldText(field, textVal, fw, fh, measureOnCanvas);
-        if (fit.cut) cutText.pages.add(currentPage);
-        const computedFontSize = fit.fontSize;
-
-        ctx.font = fieldFont(computedFontSize);
-
-        if (field.comb && field.maxLen && field.maxLen > 0 && !field.multiline) {
-          const cellW = fw / field.maxLen;
+      if (field.fieldType === 'checkbox') {
+        if (field.value === true) {
+          const checkSize = Math.max(9, Math.min(fw, fh) * 0.82);
+          ctx.fillStyle = '#0f172a';
+          ctx.font = `800 ${checkSize}px "Tajawal", "Arial", sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          const typed = Array.from(textVal).slice(0, field.maxLen);
-          // Right to left the cells fill from the right, and a number still reads from its left.
-          const chars = isRtl ? visualOrderRtl(typed.join('')) : typed;
-          const first = isRtl ? field.maxLen - chars.length : 0;
-          chars.forEach((ch, idx) => {
-            ctx.fillText(ch, fx + (first + idx) * cellW + cellW / 2, fy + fh / 2);
-          });
-        } else if (!field.multiline) {
-          const align = field.textAlignment || (isRtl ? 'right' : 'left');
-          ctx.textAlign = align;
-          ctx.textBaseline = 'middle';
-          const textX = align === 'center' ? fx + fw / 2 : align === 'right' ? fx + fw - 4 : fx + 4;
-          ctx.fillText(textVal, textX, fy + fh / 2);
-        } else {
-          const align = field.textAlignment || (isRtl ? 'right' : 'left');
-          ctx.textAlign = align;
-          ctx.textBaseline = 'top';
-          const textX = align === 'center' ? fx + fw / 2 : align === 'right' ? fx + fw - 4 : fx + 4;
-          const lineHeight = computedFontSize * FIELD_LINE_HEIGHT;
-          fit.lines.forEach((line, idx) => {
-            ctx.fillText(line, textX, fy + FIELD_TOP + idx * lineHeight);
-          });
+          ctx.fillText('✓', fx + fw / 2, fy + fh / 2 + 0.5);
+        }
+      } else if (field.fieldType === 'radio') {
+        if (field.value === true) {
+          const radius = Math.max(2.5, Math.min(fw, fh) * 0.28);
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(fx + fw / 2, fy + fh / 2, radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (field.fieldType === 'text' || field.fieldType === 'select') {
+        const textVal = shownFieldText(field);
+
+        if (textVal.trim().length > 0) {
+          ctx.beginPath();
+          ctx.rect(fx, fy, fw, fh);
+          ctx.clip();
+
+          const isRtl = /[\u0600-\u06FF]/.test(textVal);
+          ctx.direction = isRtl ? 'rtl' : 'ltr';
+          ctx.fillStyle = '#0f172a';
+
+          const fit = fitFieldText(field, textVal, fw, fh, measureOnCanvas);
+          if (fit.cut) cutText.pages.add(currentPage);
+          const computedFontSize = fit.fontSize;
+
+          ctx.font = fieldFont(computedFontSize);
+
+          if (field.comb && field.maxLen && field.maxLen > 0 && !field.multiline) {
+            const cellW = fw / field.maxLen;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const typed = Array.from(textVal).slice(0, field.maxLen);
+            // Right to left the cells fill from the right, and a number still reads from its left.
+            const chars = isRtl ? visualOrderRtl(typed.join('')) : typed;
+            const first = isRtl ? field.maxLen - chars.length : 0;
+            chars.forEach((ch, idx) => {
+              ctx.fillText(ch, fx + (first + idx) * cellW + cellW / 2, fy + fh / 2);
+            });
+          } else if (!field.multiline) {
+            const align = field.textAlignment || (isRtl ? 'right' : 'left');
+            ctx.textAlign = align;
+            ctx.textBaseline = 'middle';
+            const textX = align === 'center' ? fx + fw / 2 : align === 'right' ? fx + fw - 4 : fx + 4;
+            ctx.fillText(textVal, textX, fy + fh / 2);
+          } else {
+            const align = field.textAlignment || (isRtl ? 'right' : 'left');
+            ctx.textAlign = align;
+            ctx.textBaseline = 'top';
+            const textX = align === 'center' ? fx + fw / 2 : align === 'right' ? fx + fw - 4 : fx + 4;
+            const lineHeight = computedFontSize * FIELD_LINE_HEIGHT;
+            fit.lines.forEach((line, idx) => {
+              ctx.fillText(line, textX, fy + FIELD_TOP + idx * lineHeight);
+            });
+          }
         }
       }
+
+      ctx.restore();
     }
 
-    ctx.restore();
-  }
+    // 3. Draw all custom page annotations in order
+    for (const ann of annotations.filter(reaches)) {
+      const x = ann.x * visualWidthPt;
+      const y = ann.y * visualHeightPt;
+      const w = ann.width * visualWidthPt;
+      const h = ann.height * visualHeightPt;
 
-  // 3. Draw all custom page annotations in order
-  for (const ann of annotations) {
-    const x = ann.x * visualWidthPt;
-    const y = ann.y * visualHeightPt;
-    const w = ann.width * visualWidthPt;
-    const h = ann.height * visualHeightPt;
+      ctx.save();
+      ctx.globalAlpha = ann.opacity ?? 1;
 
-    ctx.save();
-    ctx.globalAlpha = ann.opacity ?? 1;
-
-    if (ann.type === 'whiteout') {
-      ctx.fillStyle = ann.backgroundColor || '#ffffff';
-      ctx.fillRect(x, y, w, h);
-    } else if (ann.type === 'highlight') {
-      ctx.fillStyle = ann.color || '#facc15';
-      ctx.globalAlpha = ann.markStyle ? 1 : 0.38;
-      if (ann.points && ann.points.length > 1) {
-        ctx.strokeStyle = ann.color || '#facc15';
-        ctx.lineWidth = ann.strokeWidth || 18;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
+      if (ann.type === 'whiteout') {
+        ctx.fillStyle = ann.backgroundColor || '#ffffff';
+        ctx.fillRect(x, y, w, h);
+      } else if (ann.type === 'highlight') {
+        ctx.fillStyle = ann.color || '#facc15';
+        ctx.globalAlpha = ann.markStyle ? 1 : 0.38;
+        if (ann.points && ann.points.length > 1) {
+          ctx.strokeStyle = ann.color || '#facc15';
+          ctx.lineWidth = ann.strokeWidth || 18;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ann.points.forEach((pt, idx) => {
+            const px = pt.x * visualWidthPt;
+            const py = pt.y * visualHeightPt;
+            if (idx === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+        } else if (ann.markStyle) {
+          ctx.globalAlpha = 1;
+          const lineY = ann.markStyle === 'strikeout' ? y + h / 2 : y + h;
+          ctx.strokeStyle = ann.color || '#dc2626';
+          ctx.lineWidth = Math.max(1, h * 0.07);
+          ctx.beginPath();
+          ctx.moveTo(x, lineY);
+          ctx.lineTo(x + w, lineY);
+          ctx.stroke();
+        } else {
+          ctx.fillRect(x, y, w, h);
+        }
+      } else if (ann.type === 'rect') {
+        if (ann.backgroundColor && ann.backgroundColor !== 'transparent') {
+          ctx.fillStyle = ann.backgroundColor;
+          ctx.fillRect(x, y, w, h);
+        }
+        ctx.strokeStyle = ann.color || '#2563eb';
+        ctx.lineWidth = ann.strokeWidth || 3;
+        ctx.strokeRect(x, y, w, h);
+      } else if (ann.type === 'circle') {
         ctx.beginPath();
-        ann.points.forEach((pt, idx) => {
-          const px = pt.x * visualWidthPt;
-          const py = pt.y * visualHeightPt;
-          if (idx === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        });
+        ctx.ellipse(x + w / 2, y + h / 2, Math.abs(w / 2), Math.abs(h / 2), 0, 0, Math.PI * 2);
+        if (ann.backgroundColor && ann.backgroundColor !== 'transparent') {
+          ctx.fillStyle = ann.backgroundColor;
+          ctx.fill();
+        }
+        ctx.strokeStyle = ann.color || '#2563eb';
+        ctx.lineWidth = ann.strokeWidth || 3;
         ctx.stroke();
-      } else if (ann.markStyle) {
-        ctx.globalAlpha = 1;
-        const lineY = ann.markStyle === 'strikeout' ? y + h / 2 : y + h;
+      } else if (ann.type === 'pen') {
+        if (ann.points && ann.points.length > 1) {
+          ctx.strokeStyle = ann.color || '#1e40af';
+          ctx.lineWidth = ann.strokeWidth || 3.5;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ann.points.forEach((pt, idx) => {
+            const px = pt.x * visualWidthPt;
+            const py = pt.y * visualHeightPt;
+            if (idx === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+        }
+      } else if (ann.type === 'arrow') {
+        // Same geometry as on screen (annotationGeometry), in page points
+        const { start, end } = getArrowEndpoints(ann);
+        const g = computeArrowGeometry(start, end, visualWidthPt, visualHeightPt, ann.strokeWidth || 3);
         ctx.strokeStyle = ann.color || '#dc2626';
-        ctx.lineWidth = Math.max(1, h * 0.07);
-        ctx.beginPath();
-        ctx.moveTo(x, lineY);
-        ctx.lineTo(x + w, lineY);
-        ctx.stroke();
-      } else {
-        ctx.fillRect(x, y, w, h);
-      }
-    } else if (ann.type === 'rect') {
-      if (ann.backgroundColor && ann.backgroundColor !== 'transparent') {
-        ctx.fillStyle = ann.backgroundColor;
-        ctx.fillRect(x, y, w, h);
-      }
-      ctx.strokeStyle = ann.color || '#2563eb';
-      ctx.lineWidth = ann.strokeWidth || 3;
-      ctx.strokeRect(x, y, w, h);
-    } else if (ann.type === 'circle') {
-      ctx.beginPath();
-      ctx.ellipse(x + w / 2, y + h / 2, Math.abs(w / 2), Math.abs(h / 2), 0, 0, Math.PI * 2);
-      if (ann.backgroundColor && ann.backgroundColor !== 'transparent') {
-        ctx.fillStyle = ann.backgroundColor;
-        ctx.fill();
-      }
-      ctx.strokeStyle = ann.color || '#2563eb';
-      ctx.lineWidth = ann.strokeWidth || 3;
-      ctx.stroke();
-    } else if (ann.type === 'pen') {
-      if (ann.points && ann.points.length > 1) {
-        ctx.strokeStyle = ann.color || '#1e40af';
-        ctx.lineWidth = ann.strokeWidth || 3.5;
+        ctx.fillStyle = ann.color || '#dc2626';
+        ctx.lineWidth = ann.strokeWidth || 3;
         ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
         ctx.beginPath();
-        ann.points.forEach((pt, idx) => {
-          const px = pt.x * visualWidthPt;
-          const py = pt.y * visualHeightPt;
-          if (idx === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        });
+        ctx.moveTo(g.line.x1, g.line.y1);
+        ctx.lineTo(g.line.x2, g.line.y2);
         ctx.stroke();
-      }
-    } else if (ann.type === 'arrow') {
-      // Same geometry as on screen (annotationGeometry), in page points
-      const { start, end } = getArrowEndpoints(ann);
-      const g = computeArrowGeometry(start, end, visualWidthPt, visualHeightPt, ann.strokeWidth || 3);
-      ctx.strokeStyle = ann.color || '#dc2626';
-      ctx.fillStyle = ann.color || '#dc2626';
-      ctx.lineWidth = ann.strokeWidth || 3;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(g.line.x1, g.line.y1);
-      ctx.lineTo(g.line.x2, g.line.y2);
-      ctx.stroke();
 
-      ctx.beginPath();
-      ctx.moveTo(g.head[0][0], g.head[0][1]);
-      ctx.lineTo(g.head[1][0], g.head[1][1]);
-      ctx.lineTo(g.head[2][0], g.head[2][1]);
-      ctx.closePath();
-      ctx.fill();
-    } else if (ann.type === 'text') {
-      const box = layoutTextBox(ann, visualWidthPt, visualHeightPt, measureOnCanvas);
-      if (box.cut) cutText.pages.add(currentPage);
-      if (ann.backgroundColor && ann.backgroundColor !== 'transparent') {
-        ctx.fillStyle = ann.backgroundColor;
         ctx.beginPath();
-        ctx.roundRect(x, box.y, w, box.height, 6);
+        ctx.moveTo(g.head[0][0], g.head[0][1]);
+        ctx.lineTo(g.head[1][0], g.head[1][1]);
+        ctx.lineTo(g.head[2][0], g.head[2][1]);
+        ctx.closePath();
         ctx.fill();
+      } else if (ann.type === 'text') {
+        const box = layoutTextBox(ann, visualWidthPt, visualHeightPt, measureOnCanvas);
+        if (box.cut) cutText.pages.add(currentPage);
+        if (ann.backgroundColor && ann.backgroundColor !== 'transparent') {
+          ctx.fillStyle = ann.backgroundColor;
+          ctx.beginPath();
+          ctx.roundRect(x, box.y, w, box.height, 6);
+          ctx.fill();
+        }
+        ctx.fillStyle = ann.color || '#0f172a';
+        ctx.font = textFont(box.fontSize);
+        drawTextBox(ctx, box);
+      } else if (ann.type === 'note') {
+        const box = layoutTextBox(ann, visualWidthPt, visualHeightPt, measureOnCanvas);
+        if (box.cut) cutText.pages.add(currentPage);
+        ctx.fillStyle = '#fef08a';
+        ctx.strokeStyle = '#eab308';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(x, box.y, w, box.height, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.roundRect(x, box.y, w, NOTE_HEADER, [8, 8, 0, 0]);
+        ctx.fill();
+
+        ctx.direction = 'rtl';
+        ctx.fillStyle = '#854d0e';
+        ctx.font = `700 11px "Tajawal", sans-serif`;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(ann.noteTitle || 'ملاحظة', x + w - 8, box.y + NOTE_HEADER / 2);
+
+        ctx.fillStyle = '#1e293b';
+        ctx.font = noteFont(box.fontSize);
+        drawTextBox(ctx, box);
+      } else if (
+        (ann.type === 'signature' || ann.type === 'stamp' || ann.type === 'image') &&
+        ann.imageDataUrl
+      ) {
+        await new Promise<void>((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            // Whole and in its own shape in the middle of its box, as on the screen (`object-contain`).
+            const fit = Math.min(w / img.width, h / img.height);
+            const [shownW, shownH] = [img.width * fit, img.height * fit];
+            ctx.drawImage(img, x + (w - shownW) / 2, y + (h - shownH) / 2, shownW, shownH);
+            resolve();
+          };
+          img.onerror = () => resolve();
+          img.src = ann.imageDataUrl!;
+        });
       }
-      ctx.fillStyle = ann.color || '#0f172a';
-      ctx.font = textFont(box.fontSize);
-      drawTextBox(ctx, box);
-    } else if (ann.type === 'note') {
-      const box = layoutTextBox(ann, visualWidthPt, visualHeightPt, measureOnCanvas);
-      if (box.cut) cutText.pages.add(currentPage);
-      ctx.fillStyle = '#fef08a';
-      ctx.strokeStyle = '#eab308';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(x, box.y, w, box.height, 8);
-      ctx.fill();
-      ctx.stroke();
 
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.roundRect(x, box.y, w, NOTE_HEADER, [8, 8, 0, 0]);
-      ctx.fill();
+      ctx.restore();
+    }
 
-      ctx.direction = 'rtl';
-      ctx.fillStyle = '#854d0e';
-      ctx.font = `700 11px "Tajawal", sans-serif`;
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(ann.noteTitle || 'ملاحظة', x + w - 8, box.y + NOTE_HEADER / 2);
+    // 4. Draw Page Number if enabled
+    if (hasPageNumber && reaches('pageNumber')) {
+      ctx.save();
+      ctx.fillStyle = '#475569';
+      ctx.direction = pageNumberConfig.format === 'arabic' ? 'rtl' : 'ltr';
+      ctx.font = '700 12px "Tajawal", "Cairo", sans-serif';
+      const label =
+        pageNumberConfig.format === 'arabic'
+          ? `صفحة ${currentPage} من ${totalPages}`
+          : `${currentPage} / ${totalPages}`;
 
-      ctx.fillStyle = '#1e293b';
-      ctx.font = noteFont(box.fontSize);
-      drawTextBox(ctx, box);
-    } else if (
-      (ann.type === 'signature' || ann.type === 'stamp' || ann.type === 'image') &&
-      ann.imageDataUrl
-    ) {
-      await new Promise<void>((resolve) => {
-        const img = new Image();
-        img.onload = () => {
-          // Whole and in its own shape in the middle of its box, as on the screen (`object-contain`).
-          const fit = Math.min(w / img.width, h / img.height);
-          const [shownW, shownH] = [img.width * fit, img.height * fit];
-          ctx.drawImage(img, x + (w - shownW) / 2, y + (h - shownH) / 2, shownW, shownH);
-          resolve();
-        };
-        img.onerror = () => resolve();
-        img.src = ann.imageDataUrl!;
+      let px = visualWidthPt / 2;
+      let py = visualHeightPt - 22;
+      ctx.textAlign = 'center';
+
+      if (pageNumberConfig.position === 'bottom-right') {
+        px = visualWidthPt - 36;
+        ctx.textAlign = 'right';
+      } else if (pageNumberConfig.position === 'bottom-left') {
+        px = 36;
+        ctx.textAlign = 'left';
+      } else if (pageNumberConfig.position === 'top-center') {
+        py = 24;
+      }
+
+      ctx.fillText(label, px, py);
+      ctx.restore();
+    }
+  };
+
+  const tiles: OverlayTile[] = [];
+  const canvas = document.createElement('canvas');
+  try {
+    for (const tile of tilesFor([...areas.values()], visualWidthPt, visualHeightPt, scale)) {
+      canvas.width = tile.width;
+      canvas.height = tile.height;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw new Error('No canvas to draw on');
+      ctx.setTransform(scale, 0, 0, scale, -tile.x, -tile.y);
+      await paint(ctx, {
+        x: tile.x / scale,
+        y: tile.y / scale,
+        width: tile.width / scale,
+        height: tile.height / scale,
+      });
+      if (isBlank(ctx.getImageData(0, 0, tile.width, tile.height).data)) continue;
+      tiles.push({
+        x: tile.x / scale,
+        y: tile.y / scale,
+        width: tile.width / scale,
+        height: tile.height / scale,
+        png: dataUrlToUint8Array(canvas.toDataURL('image/png')),
       });
     }
-
-    ctx.restore();
+  } finally {
+    canvas.width = 0; // its memory goes at once
+    canvas.height = 0;
   }
-
-  // 4. Draw Page Number if enabled
-  if (hasPageNumber) {
-    ctx.save();
-    ctx.fillStyle = '#475569';
-    ctx.direction = pageNumberConfig.format === 'arabic' ? 'rtl' : 'ltr';
-    ctx.font = '700 12px "Tajawal", "Cairo", sans-serif';
-    const label =
-      pageNumberConfig.format === 'arabic'
-        ? `صفحة ${currentPage} من ${totalPages}`
-        : `${currentPage} / ${totalPages}`;
-
-    let px = visualWidthPt / 2;
-    let py = visualHeightPt - 22;
-    ctx.textAlign = 'center';
-
-    if (pageNumberConfig.position === 'bottom-right') {
-      px = visualWidthPt - 36;
-      ctx.textAlign = 'right';
-    } else if (pageNumberConfig.position === 'bottom-left') {
-      px = 36;
-      ctx.textAlign = 'left';
-    } else if (pageNumberConfig.position === 'top-center') {
-      py = 24;
-    }
-
-    ctx.fillText(label, px, py);
-    ctx.restore();
-  }
-
-  const dataUrl = canvas.toDataURL('image/png');
-  return dataUrlToUint8Array(dataUrl);
+  return tiles;
 }
 
 /** The edits of one page as a picture, drawn with the page's canvas and fonts. */
-export type DrawOverlay = typeof renderAnnotationsOverlayToPng;
+export type DrawOverlay = typeof renderOverlay;
 
 export const drawOverlayOnPage: DrawOverlay = async (...args) => {
   // Canvas text must use the real Arabic fonts, not a fallback, or the file would differ from the screen.
   await ensureArabicFontsLoaded();
-  return renderAnnotationsOverlayToPng(...args);
+  return renderOverlay(...args);
 };
 
 export interface ExportPdfOptions {
@@ -486,7 +590,8 @@ export async function exportPdfBytes(
   for (let i = 0; i < totalPages; i++) {
     const pageNumber = i + 1;
     const page = pages[i];
-    const { width, height } = page.getSize();
+    const box = viewBoxOf(page);
+    const { width, height } = box;
     const angle = ((page.getRotation().angle % 360) + 360) % 360;
     const isSideways = angle === 90 || angle === 270;
     const visualWidth = isSideways ? height : width;
@@ -496,7 +601,7 @@ export async function exportPdfBytes(
     // A field with no box that could be written is drawn with the page, as before.
     const pageFields = formFields.filter((f) => f.pageNumber === pageNumber && !answers?.written.has(f.id));
 
-    const overlayPngBytes = await drawOverlay(
+    const tiles = await drawOverlay(
       visualWidth,
       visualHeight,
       pageAnns,
@@ -507,42 +612,22 @@ export async function exportPdfBytes(
       totalPages
     );
 
-    if (overlayPngBytes) {
-      const embeddedImage = await pdfDoc.embedPng(overlayPngBytes);
-      if (angle === 0) {
-        page.drawImage(embeddedImage, {
-          x: 0,
-          y: 0,
+    if (tiles && tiles.length > 0) {
+      for (const tile of tiles) {
+        // The tile was drawn as the page is shown: it is laid from its bottom left corner, turned as the page is.
+        const [x, y] = visualToPdfPoint(
+          tile.x / visualWidth,
+          (tile.y + tile.height) / visualHeight,
           width,
           height,
-        });
-      } else if (angle === 90) {
-        // The page is shown turned 90° clockwise, so the picture (made in the shown orientation) is
-        // turned 90° counter-clockwise about the page's bottom-right corner to sit on it upright.
-        page.drawImage(embeddedImage, {
-          x: width,
-          y: 0,
-          width: visualWidth,
-          height: visualHeight,
-          rotate: degrees(90),
-        });
-      } else if (angle === 180) {
-        page.drawImage(embeddedImage, {
-          x: width,
-          y: height,
-          width,
-          height,
-          rotate: degrees(180),
-        });
-      } else if (angle === 270) {
-        // Shown turned 270° clockwise (90° counter-clockwise): turn the picture 90° clockwise about
-        // the page's top-left corner.
-        page.drawImage(embeddedImage, {
-          x: 0,
-          y: height,
-          width: visualWidth,
-          height: visualHeight,
-          rotate: degrees(-90),
+          angle
+        );
+        page.drawImage(await pdfDoc.embedPng(tile.png), {
+          x: box.x + x,
+          y: box.y + y,
+          width: tile.width,
+          height: tile.height,
+          rotate: degrees(angle),
         });
       }
 
@@ -770,7 +855,7 @@ export async function insertBlankPageBytes(
 ): Promise<Uint8Array> {
   const doc = await openUnlocked(pdfBytes, password);
   const refPage = doc.getPage(Math.max(0, Math.min(doc.getPageCount() - 1, afterPageNumber - 1)));
-  const { width, height } = refPage.getSize();
+  const { width, height } = viewBoxOf(refPage); // as large as what is seen of it
   doc.insertPage(afterPageNumber, [width, height]);
   return await saveWithoutLeftovers(doc);
 }
@@ -827,8 +912,31 @@ export async function createBlankPdfDocumentBytes(): Promise<Uint8Array> {
   return await pdfDoc.save();
 }
 
-/** Locks a finished PDF behind a password (AES-256): it asks for the password to open, nothing else is restricted. */
-export async function protectPdfBytes(pdfBytes: Uint8Array, password: string): Promise<Uint8Array> {
+/** An owner's password that nobody knows, as the one of the opened file is not known either. */
+const randomPassword = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(24)), (n) => n.toString(16).padStart(2, '0')).join('');
+
+/** What PDF.js calls each thing a locked file may allow (`getPermissions`). */
+const ALLOWS = {
+  print: 4,
+  modify: 8,
+  copy: 16,
+  annotate: 32,
+  fill: 256,
+  access: 512,
+  assemble: 1024,
+  printWell: 2048,
+};
+
+/**
+ * Locks a finished PDF behind a password (AES-256): it asks for the password to open. `allowed` is what the file that
+ * was opened allowed, as PDF.js tells it; without it everything is allowed. Left unsaid, the library forbids it all.
+ */
+export async function protectPdfBytes(
+  pdfBytes: Uint8Array,
+  password: string,
+  allowed?: number[] | null
+): Promise<Uint8Array> {
   if (!password) throw new Error('A password is required / كلمة السر مطلوبة');
   const {
     PDFArray,
@@ -865,7 +973,22 @@ export async function protectPdfBytes(pdfBytes: Uint8Array, password: string): P
     }
   }
 
-  doc.encrypt({ userPassword: password, ownerPassword: password });
+  const may = (flag: number) => !allowed || allowed.includes(flag);
+  const everything = Object.values(ALLOWS).every(may);
+  doc.encrypt({
+    userPassword: password,
+    // With less than everything allowed, a reader must not take the one who opens it for the owner, who may all.
+    ownerPassword: everything ? password : randomPassword(),
+    permissions: {
+      printing: may(ALLOWS.printWell) ? 'highResolution' : may(ALLOWS.print) ? 'lowResolution' : undefined,
+      modifying: may(ALLOWS.modify),
+      copying: may(ALLOWS.copy),
+      annotating: may(ALLOWS.annotate),
+      fillingForms: may(ALLOWS.fill),
+      contentAccessibility: may(ALLOWS.access),
+      documentAssembly: may(ALLOWS.assemble),
+    },
+  });
   return await doc.save();
 }
 

@@ -31,7 +31,7 @@ import {
 } from '../services/recentFilesDb';
 import { fingerprintBytes, makeRecentFileId } from '../services/fileFingerprint';
 import { opening } from '../services/opening';
-import { foundFields } from '../services/countedWords';
+import { foundFields, openedFiles } from '../services/countedWords';
 import { loadViewPrefs, removeViewPrefs, saveViewPrefs, type FileViewPrefs } from '../services/viewPrefs';
 import { editSignature, hasUnsavedChanges } from '../services/dirtyState';
 import { DOCUMENT_AUTHOR } from '../version';
@@ -649,7 +649,14 @@ export function useDocumentSession() {
       const recId =
         options.recentId ||
         (await makeRecentFileId({ desktopFilePath: options.fullPath, fileName: name, bytes }));
+      // A file this app saved before has its signature broken already, if it had one.
+      const info = marked
+        ? undefined
+        : ((await doc.getMetadata().catch(() => null))?.info as
+            { IsSignaturesPresent?: boolean } | undefined);
+      const signed = Boolean(info?.IsSignaturesPresent);
       const newTab: OpenPdfDocumentTab = {
+        signed,
         ...edits,
         id: `doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         fileName: name,
@@ -664,6 +671,7 @@ export function useDocumentSession() {
         savedSignature: options.restoredIsUnsaved ? '' : editSignature(savedState),
         diskFingerprint: options.diskFingerprint,
         password,
+        permissions: password ? await doc.getPermissions() : undefined,
         contentInFile: options.lasting && options.fullPath ? versionOf(workingBytes) : undefined,
       };
       recentIdByTabRef.current.set(newTab.id, recId);
@@ -676,19 +684,11 @@ export function useDocumentSession() {
       });
 
       if (edits.formFields.length > 0) {
-        showToast(
-          __MOBILE__
-            ? foundFields(edits.formFields.length, lang)
-            : lang === 'ar'
-              ? `تم اكتشاف ${edits.formFields.length} حقل تفاعلي قابل للتعبئة المباشرة`
-              : `Detected ${edits.formFields.length} interactive fillable form fields`
-        );
+        showToast(foundFields(edits.formFields.length, lang));
       }
 
       // Said before anything is changed: a saved copy of a signed file no longer carries a signature that holds.
-      const info = (await openedDoc.getMetadata().catch(() => null))?.info as
-        { IsSignaturesPresent?: boolean } | undefined;
-      if (info?.IsSignaturesPresent) {
+      if (signed) {
         showToast(
           lang === 'ar'
             ? 'هذا الملف موقّع بشهادة رقمية. حفظ أي تعديل عليه يبطل التوقيع'
@@ -1259,11 +1259,7 @@ export function useDocumentSession() {
       }
     }
     if (openedCount > 1) {
-      showToast(
-        lang === 'ar'
-          ? `تم فتح ${openedCount} ملفات PDF${__MOBILE__ ? '' : ' في تبويبات'}!`
-          : `Opened ${openedCount} PDF files${__MOBILE__ ? '' : ' in tabs'}!`
-      );
+      showToast(openedFiles(openedCount, lang));
     } else if (openedCount === 0) {
       showToast(lang === 'ar' ? 'الرجاء اختيار ملف بصيغة PDF' : 'Please select a valid PDF file', 'problem');
     }

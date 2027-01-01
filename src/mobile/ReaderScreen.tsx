@@ -214,9 +214,13 @@ export function ReaderScreen({
     () => ({
       lockMarks: !editing,
       onEditText: (id) => openSheet('text', id),
+      onChooseMark: (id) => {
+        uiActions.setActiveTool('select');
+        setSelectedAnnotationId(id);
+      },
       toolStyle: styleOfTool,
     }),
-    [editing]
+    [editing, setSelectedAnnotationId]
   );
 
   const chooseTool = (next: typeof activeTool) => {

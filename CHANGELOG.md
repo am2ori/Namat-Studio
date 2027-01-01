@@ -12,11 +12,23 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Before a file signed with a certificate is saved over, the app asks, and offers to save a copy first.
+- A file with a password that is saved keeps what it allowed (printing, copying, changing), and the protected copy
+  allows everything: its password is only for opening. Before, both came out forbidding all of it.
+- Large pages can be saved with marks, and no picture comes out empty on iPhone and Safari: no drawing surface is
+  larger than they allow. Only the parts of a page that have something on them are drawn, which also makes saved files
+  smaller and saving faster.
+- Marks, page numbers, the watermark and form answers are saved where they are seen on the screen also when a page's
+  crop box or media box does not begin at its corner. Before, they could land in the wrong place or off the page.
 - A filled form keeps its answers in its fields. Before, they were only a picture on the page and the app's own data:
   programs that read forms got nothing, and a box with a background looked empty in other viewers. Arabic reads back
   letter for letter, the frames and backgrounds of the boxes stay in final, printed and shared copies, and an answer
   changed in another program is shown when the file comes back. Numbers in one-letter boxes of a right-to-left value
-  are no longer reversed. A file signed with a certificate says that saving a change breaks the signature.
+  are no longer reversed.
+- Search in a long document no longer says that there is nothing before every page was read. While it reads, it says
+  that it is searching and that the count is not final.
+- A mark on a page can be reached with a screen reader and with the keyboard. It has a name (what it is, its page and
+  its words); Enter chooses it, the arrows move it (with Shift in larger steps) and Delete takes it away.
 - Typed text is no longer cut off. A text box or note grows to hold what is typed, and moves up at the lower edge of the
   page; in a form field the letters get smaller until the text fits. The screen and the saved, printed or shared file
   break the lines at the same words at every zoom. When a text is longer than a page, or than its field even in small
@@ -40,7 +52,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Zooming with two fingers no longer stops halfway when the fingers rest on text.
 - A quick stroke or box drawn while the computer is busy is kept whole. Its end could be missing, or all of it.
 - The storage note beside "Recent files" has enough contrast to be read easily.
-- The short messages show their tick once, not twice.
+- The short messages show their tick once, not twice, and Arabic ones give counted words their right form ("صفحتان",
+  "5 صفحات", "11 صفحة").
 - A new picture, signature, stamp, tick or date lands in the part of the page that is on the screen, and the box of a new
   picture has the picture's shape. It keeps that shape when it is made larger or smaller.
 

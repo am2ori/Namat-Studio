@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import { Trash2, Copy, Plus, Minus, Move, MessageSquare, Edit3 } from 'lucide-react';
 import {
@@ -46,6 +46,8 @@ import { useKeepPlace, type ZoomPoint } from '../hooks/useKeepPlace';
 import { useLiveState } from '../hooks/useLiveState';
 
 const EMPTY_ANNOTATIONS: PdfAnnotation[] = [];
+// Loaded when a page first has a mark: the start of the app does not carry it.
+const MarkButton = lazy(() => import('./MarkButton'));
 const EMPTY_FORM_FIELDS: PdfFormField[] = [];
 
 export interface PageContextMenuPayload {
@@ -65,6 +67,8 @@ export interface PageTouchOptions {
   lockMarks: boolean;
   /** Opens the box in which the words of a text or note are written. */
   onEditText: (annotationId: string, text: string) => void;
+  /** A mark was chosen by keyboard or screen reader, whatever tool is in hand. */
+  onChooseMark: (annotationId: string) => void;
   /** What the person chose for the next mark of a tool: colour, width, size. */
   toolStyle: (tool: ToolType) => Partial<Pick<PdfAnnotation, 'color' | 'strokeWidth' | 'fontSize'>>;
 }
@@ -320,6 +324,9 @@ const SinglePageSheet = memo(function SinglePageSheet({
     curX: number;
     curY: number;
   } | null>(null);
+
+  // A mark chosen without a press keeps the focus: its text box must not take it.
+  const [chosenByKey, setChosenByKey] = useState<string | null>(null);
 
   // Dragging or resizing an existing annotation
   const [interactionState, setInteractionState] = useState<{
@@ -1146,12 +1153,14 @@ const SinglePageSheet = memo(function SinglePageSheet({
           const shownHeight = box ? box.height / (pageSize.height / scale) : ann.height;
           const placeToolbarBelow = ann.y < 0.12;
           const alignToolbarLeft = ann.x < 0.35;
+          const operable = !isViewOnlyLocked && !touch?.lockMarks;
 
           return (
             <div
               key={ann.id}
               onPointerDown={(e) => {
                 e.stopPropagation();
+                setChosenByKey(null);
                 onSelectAnnotation(ann.id);
                 if (!touch && (ann.type === 'text' || ann.type === 'note') && isSelected) {
                   return;
@@ -1176,12 +1185,34 @@ const SinglePageSheet = memo(function SinglePageSheet({
                 pointerEvents: isDrawingMode || touch?.lockMarks ? 'none' : 'auto',
               }}
               data-annotation-id={ann.id}
+              // On phones the bar of the chosen mark stands elsewhere; a screen reader finds it here.
+              aria-owns={touch && isSelected ? 'mark-bar' : undefined}
               className={`group absolute touch-none transition-shadow ${
                 isSelected
                   ? 'ring-2 ring-blue-600 shadow-lg z-30'
                   : 'hover:ring-2 hover:ring-blue-400/70 z-20'
               } ${ann.type === 'text' && isSelected ? 'cursor-text' : 'cursor-move'}`}
             >
+              <Suspense fallback={null}>
+                <MarkButton
+                  operable={operable}
+                  mark={ann}
+                  lang={lang}
+                  chosen={isSelected}
+                  onChoose={(byKey) => {
+                    setChosenByKey(byKey ? ann.id : null);
+                    if (touch) touch.onChooseMark(ann.id);
+                    else onSelectAnnotation(ann.id);
+                  }}
+                  onMove={(dx, dy) => {
+                    const x = Math.max(0, Math.min(1 - ann.width, ann.x + dx));
+                    const y = Math.max(0, Math.min(1 - shownHeight, shownY + dy));
+                    const shown = { ...ann, y: shownY, height: shownHeight };
+                    onUpdateAnnotation(ann.id, moveAnnotationPatch(shown, x, y));
+                  }}
+                  onDelete={() => onDeleteAnnotation(ann.id)}
+                />
+              </Suspense>
               {/* Floating Quick-Control Bar */}
               {isSelected && !touch && (
                 <div
@@ -1388,7 +1419,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
                 >
                   {isSelected && !touch ? (
                     <textarea
-                      autoFocus
+                      autoFocus={chosenByKey !== ann.id}
                       dir="auto"
                       value={ann.text || ''}
                       onChange={(e) => onUpdateAnnotation(ann.id, { text: e.target.value })}
@@ -1445,7 +1476,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
                   </div>
                   {isSelected && !touch ? (
                     <textarea
-                      autoFocus
+                      autoFocus={chosenByKey !== ann.id}
                       dir="auto"
                       value={ann.text || ''}
                       onChange={(e) => onUpdateAnnotation(ann.id, { text: e.target.value })}
@@ -1473,6 +1504,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
                   <img
                     src={ann.imageDataUrl}
                     alt={ann.type}
+                    aria-hidden="true"
                     draggable={false}
                     className="w-full h-full object-contain pointer-events-none select-none"
                   />
@@ -1608,23 +1640,34 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
 
   const effectiveScale =
     pageViewMode === 'two-page' ? Math.max(0.32, +(scale * TWO_PAGE_SCALE_FACTOR).toFixed(2)) : scale;
-  const { column, jumpTo, isAsked } = useKeepPlace(
+  const { column, jumpTo, isStill } = useKeepPlace(
     scrollContainerRef,
     pageRefsMap,
     effectiveScale,
     zoomAbout
   );
 
-  // Scroll instantly to the target page when user clicks a thumbnail, next/prev, or page jump input
+  // Scroll instantly to the target page when user clicks a thumbnail, next/prev, or page jump input. Back from another
+  // way of showing the pages it is the page read there, not the one that somebody jumped to long ago.
+  const shown = useRef({ signal: scrollToPageSignal, pageViewMode });
+  const isFirstLook = useRef(true);
   useEffect(() => {
-    if (pageViewMode !== 'continuous' || !scrollToPageSignal) return;
+    const isNewSignal = scrollToPageSignal !== shown.current.signal || isFirstLook.current;
+    const isOtherMode = pageViewMode !== shown.current.pageViewMode;
+    isFirstLook.current = false;
+    shown.current = { signal: scrollToPageSignal, pageViewMode };
+    const page = isNewSignal ? scrollToPageSignal?.page : isOtherMode ? currentPageRef.current : undefined;
+    if (pageViewMode !== 'continuous' || !page) return;
     isProgrammaticScrollRef.current = true;
-    jumpTo(scrollToPageSignal.page);
+    jumpTo(page);
 
     const t = window.setTimeout(() => {
       isProgrammaticScrollRef.current = false;
     }, 180);
-    return () => window.clearTimeout(t);
+    return () => {
+      window.clearTimeout(t);
+      isProgrammaticScrollRef.current = false;
+    };
   }, [pageViewMode, scrollToPageSignal, jumpTo]);
 
   // Track the page crossing the vertical reading line via a passive rAF-throttled scroll listener
@@ -1641,7 +1684,7 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
 
     const updateActivePage = () => {
       rafId = 0;
-      if (isProgrammaticScrollRef.current || isAsked()) return;
+      if (isProgrammaticScrollRef.current || isStill()) return;
 
       const containerRect = container.getBoundingClientRect();
       const focusLine = containerRect.top + containerRect.height * 0.42;
@@ -1683,7 +1726,7 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
       container.removeEventListener('wheel', clearProgrammaticLock);
       container.removeEventListener('touchstart', clearProgrammaticLock);
     };
-  }, [pageViewMode, totalPages, scale, onPageVisibleInScroll, scrollContainerRef, isAsked]);
+  }, [pageViewMode, totalPages, scale, onPageVisibleInScroll, scrollContainerRef, isStill]);
 
   // Compute which pages to display based on pageViewMode
   let pagesToDisplay: number[] = [currentPage];

@@ -146,6 +146,14 @@ export class MobileNativePlatform implements PlatformAdapter {
     },
     keep: (key, value) => this.native.keep({ key, value }),
     kept: async (key) => (await this.native.kept({ key })).value,
+    memory: async () => {
+      try {
+        return (await this.native.deviceMemory()).bytes;
+      } catch (err) {
+        console.warn('The device does not say how much memory it has:', err);
+        return null;
+      }
+    },
     drafts: {
       keep: (id, meta, content) =>
         content

@@ -1,5 +1,5 @@
 /** A form with every kind of field, filling it on either interface, and reading it as another program does. */
-import { PDFDocument, degrees, rgb } from 'pdf-lib';
+import { PDFDocument, PDFHexString, PDFName, PDFString, degrees, rgb } from 'pdf-lib';
 import { expect, type Page } from '@playwright/test';
 
 export async function fullForm(): Promise<Buffer> {
@@ -202,4 +202,24 @@ export function expectLooks(looks: Awaited<ReturnType<typeof looksOf>>, filledBy
   // Both boxes of the field with two of them.
   for (const dots of ink('twice')) expect(dots).toBeGreaterThan(15);
   expect(ink('old')[0]).toBe(0);
+}
+
+/** The smallest form of a signature field with a value: enough for the file to count as signed. */
+export async function signedFile() {
+  const doc = await PDFDocument.create();
+  const sheet = doc.addPage();
+  const { context } = doc;
+  const signature = context.register(
+    context.obj({
+      Type: 'Annot',
+      Subtype: 'Widget',
+      FT: 'Sig',
+      T: PDFString.of('signature'),
+      Rect: [10, 10, 110, 60],
+      V: { Type: 'Sig', Filter: 'Adobe.PPKLite', ByteRange: [0, 0, 0, 0], Contents: PDFHexString.of('00') },
+    })
+  );
+  sheet.node.set(PDFName.of('Annots'), context.obj([signature]));
+  doc.catalog.set(PDFName.of('AcroForm'), context.obj({ SigFlags: 3, Fields: [signature] }));
+  return Buffer.from(await doc.save());
 }

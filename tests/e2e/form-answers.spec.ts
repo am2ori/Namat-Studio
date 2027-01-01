@@ -1,5 +1,5 @@
 /** A filled form keeps its answers in its fields, where every program finds them. */
-import { PDFDocument, PDFHexString, PDFName, PDFString } from 'pdf-lib';
+import { PDFDocument, PDFName } from 'pdf-lib';
 import { expect, test, type Page } from '@playwright/test';
 import { installFakeSavePicker, readSaves } from './helpers';
 import {
@@ -10,6 +10,7 @@ import {
   filled,
   fullForm,
   looksOf,
+  signedFile,
   valuesOf,
 } from '../shared/forms';
 
@@ -78,22 +79,31 @@ test('the final copy keeps the answers and the frames, and has no fields any mor
   expect((await PDFDocument.load(final)).getForm().getFields()).toHaveLength(0);
 });
 
-test('a file with a certificate signature says that saving breaks it', async ({ page }) => {
-  const doc = await PDFDocument.create();
-  const sheet = doc.addPage();
-  const { context } = doc;
-  const signature = context.register(
-    context.obj({
-      Type: 'Annot',
-      Subtype: 'Widget',
-      FT: 'Sig',
-      T: PDFString.of('signature'),
-      Rect: [10, 10, 110, 60],
-      V: { Type: 'Sig', Filter: 'Adobe.PPKLite', ByteRange: [0, 0, 0, 0], Contents: PDFHexString.of('00') },
-    })
-  );
-  sheet.node.set(PDFName.of('Annots'), context.obj([signature]));
-  doc.catalog.set(PDFName.of('AcroForm'), context.obj({ SigFlags: 3, Fields: [signature] }));
-  await openForm(page, Buffer.from(await doc.save()), 'en');
-  await expect(page.getByTestId('toast')).toContainText('breaks the signature');
-});
+for (const lang of ['ar', 'en'] as const) {
+  test(`a signed file is not written over without asking, and asked once (${lang})`, async ({ page }) => {
+    await installFakeSavePicker(page);
+    await openForm(page, await signedFile(), lang);
+    await expect(page.getByTestId('toast')).toContainText(
+      lang === 'ar' ? 'يبطل التوقيع' : 'breaks the signature'
+    );
+    await page.keyboard.press('Control+s');
+    const dialog = page.getByTestId('confirm-dialog');
+    await expect(dialog).toBeVisible();
+    // The copy is offered first.
+    await expect(dialog.getByRole('button').filter({ hasText: /نسخة|copy/ })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    expect(await readSaves(page)).toHaveLength(0);
+
+    await page.keyboard.press('Control+s');
+    await dialog.getByRole('button', { name: lang === 'ar' ? 'الحفظ فوقه' : 'Save over it' }).click();
+    await expect.poll(async () => (await readSaves(page)).length).toBe(1);
+    await page
+      .getByRole('button', { name: lang === 'ar' ? 'تدوير' : 'Rotate' })
+      .first()
+      .click();
+    await page.keyboard.press('Control+s');
+    await expect.poll(async () => (await readSaves(page)).length).toBe(2);
+    await expect(dialog).toHaveCount(0);
+  });
+}

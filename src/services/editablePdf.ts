@@ -1,4 +1,4 @@
-import type { PDFDocument, PDFRef, SaveOptions } from 'pdf-lib';
+import type { PDFDocument, PDFPage, PDFRef, SaveOptions } from 'pdf-lib';
 import type {
   PageNumberSettings,
   PdfAnnotation,
@@ -106,15 +106,39 @@ export function visualToPdfPoint(
 ): [number, number] {
   const angle = ((angleDeg % 360) + 360) % 360;
   if (angle === 90) {
-    return [ny * pageWidthPt, (1 - nx) * pageHeightPt];
+    return [ny * pageWidthPt, nx * pageHeightPt];
   }
   if (angle === 180) {
     return [(1 - nx) * pageWidthPt, ny * pageHeightPt];
   }
   if (angle === 270) {
-    return [(1 - ny) * pageWidthPt, nx * pageHeightPt];
+    return [(1 - ny) * pageWidthPt, (1 - nx) * pageHeightPt];
   }
   return [nx * pageWidthPt, (1 - ny) * pageHeightPt];
+}
+
+/**
+ * The part of a page that is seen, in its own coordinates: the crop box cut by the media box, as PDF.js shows it
+ * (`view`), also when a page takes them from its parent. It need not begin at 0,0. Everything put on a page is placed
+ * and measured in this box.
+ */
+export function viewBoxOf(page: PDFPage): { x: number; y: number; width: number; height: number } {
+  const normal = (box: { x: number; y: number; width: number; height: number }) => ({
+    left: Math.min(box.x, box.x + box.width),
+    bottom: Math.min(box.y, box.y + box.height),
+    right: Math.max(box.x, box.x + box.width),
+    top: Math.max(box.y, box.y + box.height),
+  });
+  const media = normal(page.getMediaBox());
+  const crop = normal(page.getCropBox());
+  const both = {
+    left: Math.max(media.left, crop.left),
+    bottom: Math.max(media.bottom, crop.bottom),
+    right: Math.min(media.right, crop.right),
+    top: Math.min(media.top, crop.top),
+  };
+  const seen = both.right > both.left && both.top > both.bottom ? both : media;
+  return { x: seen.left, y: seen.bottom, width: seen.right - seen.left, height: seen.top - seen.bottom };
 }
 
 /** Builds a PDF `/Rect [llx, lly, urx, ury]` from a normalized visual bounding box. */
@@ -275,15 +299,19 @@ export async function attachEditableMetadataToPdf(
     const pageAnns = annotations.filter((a) => a.pageNumber === pageNumber);
     if (pageAnns.length === 0) continue;
 
-    const { width, height } = page.getSize();
+    const box = viewBoxOf(page);
+    const { width, height } = box;
     const angle = page.getRotation().angle;
+    /** A point of the seen part, in the page's coordinates. */
+    const onPage = ([px, py]: [number, number]): [number, number] => [px + box.x, py + box.y];
 
     const existingRef = page.node.get(PDFName.of('Annots'));
     const existingArray = pdfDoc.context.lookupMaybe(existingRef, PDFArray);
     const annotsList = existingArray ? existingArray.asArray().slice() : [];
 
     for (const ann of pageAnns) {
-      const rect = visualBoxToPdfRect(ann.x, ann.y, ann.width, ann.height, width, height, angle);
+      const inBox = visualBoxToPdfRect(ann.x, ann.y, ann.width, ann.height, width, height, angle);
+      const rect = [...onPage([inBox[0], inBox[1]]), ...onPage([inBox[2], inBox[3]])] as const;
       const [r, g, b] = hexToPdfRgb(ann.color);
 
       let subtype = 'Square';
@@ -322,14 +350,14 @@ export async function attachEditableMetadataToPdf(
         dict.set(PDFName.of('QuadPoints'), pdfDoc.context.obj([llx, ury, urx, ury, llx, lly, urx, lly]));
       } else if (ann.type === 'arrow') {
         const { start, end } = getArrowEndpoints(ann);
-        const [x1, y1] = visualToPdfPoint(start.x, start.y, width, height, angle);
-        const [x2, y2] = visualToPdfPoint(end.x, end.y, width, height, angle);
+        const [x1, y1] = onPage(visualToPdfPoint(start.x, start.y, width, height, angle));
+        const [x2, y2] = onPage(visualToPdfPoint(end.x, end.y, width, height, angle));
         dict.set(PDFName.of('L'), pdfDoc.context.obj([x1, y1, x2, y2]));
         dict.set(PDFName.of('LE'), pdfDoc.context.obj([PDFName.of('None'), PDFName.of('OpenArrow')]));
       } else if (ann.type === 'pen' && ann.points && ann.points.length >= 2) {
         const strokeCoords: number[] = [];
         for (const pt of ann.points) {
-          const [px, py] = visualToPdfPoint(pt.x, pt.y, width, height, angle);
+          const [px, py] = onPage(visualToPdfPoint(pt.x, pt.y, width, height, angle));
           strokeCoords.push(px, py);
         }
         dict.set(PDFName.of('InkList'), pdfDoc.context.obj([strokeCoords]));

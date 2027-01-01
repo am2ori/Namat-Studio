@@ -12,7 +12,7 @@ const PNG = Uint8Array.from(
   atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='),
   (c) => c.charCodeAt(0)
 );
-const draw = async () => PNG;
+const draw = async () => [{ x: 0, y: 0, width: 10, height: 10, png: PNG }];
 
 const field = (patch: Partial<PdfFormField>): PdfFormField => ({
   id: 'f',
@@ -67,6 +67,21 @@ describe('the answers of a form', () => {
     expect([...written]).toEqual(['f']);
     await stampWidgets(doc);
     expect(doc.getPage(0).node.Resources()!.toString()).toContain('/Field');
+  });
+
+  it('are found on a page that is cut to a part away from its corner', async () => {
+    const doc = await form();
+    doc.getPage(0).setCropBox(40, 600, 400, 150);
+    // Where the screen has it: in parts of the part that is seen.
+    const seen = field({
+      x: 10 / 400,
+      y: (750 - 720) / 150,
+      width: 200 / 400,
+      height: 20 / 150,
+      value: 'in',
+    });
+    const { written } = await writeFormAnswers(doc, [seen], draw);
+    expect([...written]).toEqual(['f']);
   });
 
   it('that no box can be found for are left to the picture of the page', async () => {

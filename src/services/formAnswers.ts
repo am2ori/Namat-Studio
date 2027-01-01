@@ -9,7 +9,7 @@
 import type { PDFDict, PDFDocument, PDFName, PDFRef } from 'pdf-lib';
 import type { PdfFormField } from '../types/pdf';
 import type { DrawOverlay } from './pdfWriter';
-import { comparableAnswer, visualBoxToPdfRect } from './editablePdf';
+import { comparableAnswer, viewBoxOf, visualBoxToPdfRect } from './editablePdf';
 
 type Lib = typeof import('pdf-lib');
 
@@ -88,7 +88,7 @@ function match(lib: Lib, doc: PDFDocument, widgets: Widget[], formFields: PdfFor
   const free = new Set(formFields);
   for (const widget of widgets) {
     const page = doc.getPage(widget.page - 1);
-    const crop = page.getCropBox();
+    const seen = viewBoxOf(page);
     const angle = page.getRotation().angle;
     const rect = rectOf(lib, doc, widget.dict);
     let nearest: PdfFormField | undefined;
@@ -100,13 +100,13 @@ function match(lib: Lib, doc: PDFDocument, widgets: Widget[], formFields: PdfFor
         field.y,
         field.width,
         field.height,
-        crop.width,
-        crop.height,
+        seen.width,
+        seen.height,
         angle
       );
       const distance = Math.hypot(
-        (x1 + x2) / 2 + crop.x - (rect.x + rect.width / 2),
-        (y1 + y2) / 2 + crop.y - (rect.y + rect.height / 2)
+        (x1 + x2) / 2 + seen.x - (rect.x + rect.width / 2),
+        (y1 + y2) / 2 + seen.y - (rect.y + rect.height / 2)
       );
       if (distance < least) [nearest, least] = [field, distance];
     }
@@ -185,9 +185,14 @@ async function appearance(
     doc.getPageCount()
   );
   const resources: Record<string, PDFRef> = {};
-  if (picture) {
-    resources.Answer = (await doc.embedPng(picture)).ref;
-    operators.push(`/Tx BMC q ${width} 0 0 ${height} 0 0 cm /Answer Do Q EMC`);
+  if (picture && picture.length > 0) {
+    operators.push('/Tx BMC');
+    for (const [n, tile] of picture.entries()) {
+      resources[`Answer${n}`] = (await doc.embedPng(tile.png)).ref;
+      const bottom = height - tile.y - tile.height;
+      operators.push(`q ${tile.width} 0 0 ${tile.height} ${tile.x} ${bottom} cm /Answer${n} Do Q`);
+    }
+    operators.push('EMC');
   }
   return doc.context.register(
     doc.context.flateStream(operators.join('\n'), {
