@@ -199,25 +199,31 @@ export function parseEditsEnvelope(raw: string): NamatEditsEnvelope | null {
 }
 
 /**
+ * Whether the value in the field was put there by someone else since this app saved the file. Where the file records
+ * what was written into the field, anything else there is newer. Versions up to 2.2.6 wrote nothing into the fields: a
+ * text there that is not the saved one is the form maker's own, unless the file was changed after that save.
+ */
+function fileGoesFirst(field: PdfFormField, saved: SavedFormFieldValue, changedSince: boolean): boolean {
+  const inFile = comparableAnswer(field.value);
+  if (saved.written !== undefined) return inFile !== comparableAnswer(saved.written);
+  // Their tick boxes and lists are often set by the form's maker, so there what was saved counts.
+  return (
+    changedSince &&
+    field.fieldType === 'text' &&
+    inFile !== '' &&
+    inFile !== comparableAnswer(field.defaultValue)
+  );
+}
+
+/**
  * Puts the saved answers back into the fields just read from the PDF. A field is known by its page, its name, and which
  * of the fields with that name on the page it is (the buttons of one choice share a name). Its id does not tell: it is
  * the number of an object in the file, and another field can have it once the pages were changed.
  */
-/**
- * Whether the value in the field was put there by someone else since this app saved the file. Where the file records
- * what was written into the field, anything else there is newer. Files of older versions have nothing written into
- * their fields: a text there that is not the form's own default was typed elsewhere. Their tick boxes and lists are
- * often set by the form's maker, so there what was saved counts.
- */
-function fileGoesFirst(field: PdfFormField, saved: SavedFormFieldValue): boolean {
-  const inFile = comparableAnswer(field.value);
-  if (saved.written !== undefined) return inFile !== comparableAnswer(saved.written);
-  return field.fieldType === 'text' && inFile !== '' && inFile !== comparableAnswer(field.defaultValue);
-}
-
 export function mergeRestoredFormFields(
   extracted: PdfFormField[],
-  saved: SavedFormFieldValue[]
+  saved: SavedFormFieldValue[],
+  changedSince = false
 ): PdfFormField[] {
   if (saved.length === 0) return extracted;
   const placeInDocument = () => {
@@ -234,7 +240,7 @@ export function mergeRestoredFormFields(
   const placeOf = placeInDocument();
   return extracted.map((field) => {
     const answer = answers.get(placeOf(field));
-    if (!answer || fileGoesFirst(field, answer)) return field;
+    if (!answer || fileGoesFirst(field, answer, changedSince)) return field;
     return { ...field, value: answer.value };
   });
 }
@@ -344,9 +350,13 @@ export async function attachEditableMetadataToPdf(
   pdfDoc.catalog.set(PDFName.of(NAMAT_CATALOG_KEY), PDFName.of('v1'));
 }
 
+const OWN_SAVE_TAKES = 60_000;
+
 export interface ExtractedEditablePdf {
   basePdfBytes: Uint8Array;
   envelope: NamatEditsEnvelope;
+  /** Another program wrote the file after this app saved it, by the file's own account. */
+  changedSince: boolean;
 }
 
 /**
@@ -373,7 +383,7 @@ export async function extractEditablePdfState(
     decodePDFRawStream,
   } = await import('pdf-lib');
 
-  const pdfDoc = await PDFDocument.load(bytes, { password });
+  const pdfDoc = await PDFDocument.load(bytes, { password, updateMetadata: false });
 
   const namesDict = pdfDoc.catalog.lookupMaybe(PDFName.of('Names'), PDFDict);
   const embeddedFiles = namesDict?.lookupMaybe(PDFName.of('EmbeddedFiles'), PDFDict);
@@ -408,6 +418,10 @@ export async function extractEditablePdfState(
   if (!jsonText) return null;
   const envelope = parseEditsEnvelope(jsonText);
   if (!envelope) return null;
+
+  // The app itself puts the time a little before its save, or after it when the file is locked again.
+  const changedSince =
+    (pdfDoc.getModificationDate()?.getTime() ?? 0) > Date.parse(envelope.savedAt) + OWN_SAVE_TAKES;
 
   // Remove the Namat edits attachment entry from EmbeddedFiles
   if (matchIndex >= 0 && embeddedFiles) {
@@ -483,5 +497,5 @@ export async function extractEditablePdfState(
 
   pdfDoc.catalog.delete(PDFName.of(NAMAT_CATALOG_KEY));
   const basePdfBytes = await saveWithoutLeftovers(pdfDoc);
-  return { basePdfBytes, envelope };
+  return { basePdfBytes, envelope, changedSince };
 }

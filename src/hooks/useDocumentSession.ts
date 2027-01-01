@@ -612,7 +612,11 @@ export function useDocumentSession() {
         annotations: envelope?.annotations ?? [],
         formFields:
           editable && envelope
-            ? editable.mergeRestoredFormFields(pristineFields, envelope.formFields)
+            ? editable.mergeRestoredFormFields(
+                pristineFields,
+                envelope.formFields,
+                extractedEditable?.changedSince
+              )
             : pristineFields,
         watermark: { ...(envelope?.watermark ?? DEFAULT_WATERMARK) },
         pageNumbers: { ...(envelope?.pageNumbers ?? DEFAULT_PAGE_NUMBERS) },
