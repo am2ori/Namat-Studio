@@ -112,6 +112,95 @@ class SafeSaveTest {
 
     private fun content(bytes: ByteArray = new): File = folder.newFile().also { it.writeBytes(bytes) }
 
+    /**
+     * The page's process is ended during a save: the app's next plugin puts interrupted saves right while the save it
+     * finds is still being written. A real file, so that two writers stand at their own places in it as they would.
+     */
+    @Test
+    fun aSaveStillBeingWrittenIsNotTakenForAnInterruptedOne() {
+        val document = folder.newFile().apply { writeBytes(old) }
+        val half = java.util.concurrent.CountDownLatch(1)
+        val goOn = java.util.concurrent.CountDownLatch(1)
+        val file = object : Target {
+            override fun openRead(): InputStream = document.inputStream()
+            override fun openWrite(): OutputStream = java.io.FileOutputStream(document)
+        }
+        // the save's first write of the document stops in its middle
+        val slow = object : Target by file {
+            private var writes = 0
+            override fun openWrite(): OutputStream {
+                val out = file.openWrite()
+                if (writes++ > 0) return out
+                return object : java.io.FilterOutputStream(out) {
+                    override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                        out.write(bytes, offset, length / 2)
+                        half.countDown()
+                        goOn.await()
+                        out.write(bytes, offset + length / 2, length - length / 2)
+                    }
+                }
+            }
+        }
+        val content = content()
+        var failed: Throwable? = null
+        val saving = kotlin.concurrent.thread {
+            failed = runCatching { saves().replace("ref", "{}", slow, content) }.exceptionOrNull()
+        }
+        half.await()
+
+        // what reopens the document meanwhile is served when the save has ended
+        var reopened: ByteArray? = null
+        val reopening = kotlin.concurrent.thread { reopened = saves().undisturbed("ref") { document.readBytes() } }
+        assertTrue(saves().atWork("ref"))
+
+        val next = saves()
+        val recovered = next.pending().map { (journal, _) -> next.recover(journal, file) }
+        goOn.countDown()
+        saving.join()
+        reopening.join()
+
+        assertArrayEquals("read while it was written", new, reopened)
+        assertEquals("recovery touched a save at work", emptyList<Recovery>(), recovered)
+        assertEquals("the save failed", null, failed)
+        assertArrayEquals(new, document.readBytes())
+        assertEquals(0, File(folder.root, "journals").listFiles()!!.size)
+    }
+
+    /**
+     * A journal is listed as left behind, and a save of the same document begins before it is put right: the putting
+     * right waits for that save and then finds nothing to do.
+     */
+    @Test
+    fun recoveryOfAListedJournalWaitsForASaveThatBeganSince() {
+        val document = FakeDocument(old)
+        cutOff(document, 2500)
+        val (journal, _) = saves().pending().single()
+        val half = java.util.concurrent.CountDownLatch(1)
+        val goOn = java.util.concurrent.CountDownLatch(1)
+        val slow = object : Target by document {
+            override fun openWrite(): OutputStream {
+                half.countDown()
+                goOn.await()
+                return document.openWrite()
+            }
+        }
+        val content = content()
+        val saving = kotlin.concurrent.thread { saves().replace("a", "{}", slow, content) }
+        half.await()
+
+        var recovered: Recovery? = null
+        val recovering = kotlin.concurrent.thread { recovered = saves().recover(journal, document) }
+        recovering.join(300)
+        val waited = recovering.isAlive
+        goOn.countDown()
+        saving.join()
+        recovering.join()
+
+        assertTrue("it did not wait for the save", waited)
+        assertEquals(Recovery.Settled, recovered)
+        assertArrayEquals(new, document.content)
+    }
+
     private fun saves() = SafeSave(File(folder.root, "journals"), patienceMillis = 200, firstPauseMillis = 1)
 
     /** A save that was cut off after `after` bytes by the end of the process. */

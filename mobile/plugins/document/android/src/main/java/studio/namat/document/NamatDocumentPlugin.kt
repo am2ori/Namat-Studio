@@ -1,6 +1,7 @@
 package studio.namat.document
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -25,6 +26,9 @@ import androidx.activity.result.ActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
+import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.getcapacitor.Bridge
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
@@ -37,10 +41,9 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.lang.ref.WeakReference
 import java.util.UUID
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONObject
 
@@ -52,48 +55,64 @@ import org.json.JSONObject
 @CapacitorPlugin(name = "NamatDocument")
 class NamatDocumentPlugin : Plugin() {
 
-    private val work = Executors.newSingleThreadExecutor()
-    private val saver = Executors.newSingleThreadExecutor()
+    private val coming = Coming()
 
     private lateinit var own: File
-    private lateinit var copies: Copies
     private lateinit var shares: File
-    private lateinit var stages: Stages
-    private lateinit var drafts: Drafts
-    private lateinit var registry: Registry
-    private lateinit var waiting: Waiting
-    private lateinit var saves: SafeSave
     private lateinit var pendingFile: File
-    private lateinit var kept: Kept
+    private lateinit var held: Stores
+
+    // borrowed from the process's one holder of them (`Stores`)
+    private val work get() = held.work
+    private val saver get() = held.saver
+    private val waiter get() = held.waiter
+    private val copies get() = held.copies
+    private val stages get() = held.stages
+    private val drafts get() = held.drafts
+    private val registry get() = held.registry
+    private val waiting get() = held.waiting
+    private val saves get() = held.saves
+    private val kept get() = held.kept
+
+    /** Which page of `waiting` this plugin's web view shows. */
+    @Volatile
+    private var page = 0
 
     override fun load() {
         own = File(context.filesDir, "namat")
         shares = File(context.cacheDir, "namat/share")
-        stages = Stages(File(context.cacheDir, "namat/stages"))
-        drafts = Drafts(File(own, "drafts"))
-        registry = Registry(File(own, "documents.json"))
-        waiting = Waiting(File(own, "waiting.json"))
-        copies = Copies(File(own, "copies"), waiting)
-        saves = SafeSave(File(own, "journals"))
         pendingFile = File(own, "pending.json")
-        kept = Kept(File(own, "kept"))
-        // First in both queues: whatever the last run left unfinished is ended before anything new begins.
-        val started = CountDownLatch(1)
-        saver.execute {
-            try {
-                startUp()
-            } finally {
-                started.countDown()
-            }
-        }
-        work.execute { started.await() }
+        held = Stores.of(own, File(context.cacheDir, "namat"), ::linkCopy)
+        current = WeakReference(this)
+        held.startOnce(::startUp)
+        work.execute { newPageCopies() }
+        takeStageBytes() // before the page is loaded, so that the first one has it
         // The process that draws the page may be ended while the app lives on, and a page may be loaded again in the
         // same web view. Queued before anything the new page can ask.
         bridge.addWebViewListener(object : WebViewListener() {
             override fun onPageStarted(webView: WebView) {
-                work.execute { copies.newPage() }
+                work.execute { newPageCopies() }
             }
         })
+    }
+
+    /**
+     * A way for a stage's pieces without Base64, where the web view can carry bytes. For the app's own page only, in its
+     * main frame, and only into a stage that `beginStage` gave out. Each piece is answered when it is written.
+     */
+    private fun takeStageBytes() {
+        val carried = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER)
+        if (!carried) return
+        WebViewCompat.addWebMessageListener(bridge.webView, "namatStage", setOf(PAGE_ORIGIN)) {
+                view, message, _, isMainFrame, reply ->
+            if (!isMainFrame || message.type != WebMessageCompat.TYPE_ARRAY_BUFFER) return@addWebMessageListener
+            val bytes = message.arrayBuffer
+            work.execute {
+                val (stage, fault) = stages.appendMessage(bytes)
+                view.post { reply.postMessage("$stage $fault") }
+            }
+        }
     }
 
     private fun startUp() {
@@ -102,12 +121,15 @@ class NamatDocumentPlugin : Plugin() {
         } catch (error: Exception) {
             Log.e(TAG, "Could not finish an interrupted save", error)
         }
-        // Copies of the last run that nobody will read; those still waiting for the page stay.
-        copies.newPage()
         stages.clearLeftOvers(setOfNotNull(pending()?.optString("stage")), DAY)
         shares.listFiles()?.forEach {
             if (System.currentTimeMillis() - it.lastModified() > DAY) it.deleteRecursively()
         }
+    }
+
+    // On `work`, as every choice is read there: none is half read while the copies nobody waits for are removed.
+    private fun newPageCopies() {
+        page = copies.newPage()
     }
 
     private fun recoverSaves() {
@@ -165,10 +187,13 @@ class NamatDocumentPlugin : Plugin() {
         val name = Content.name(context, uri)
         val canWrite = Content.canWrite(context, uri)
         val known = registry.remember(uri.toString(), name, lasting)
-        val stream = context.contentResolver.openInputStream(uri)
-            ?: throw NamatException(Codes.UNREADABLE, "The provider gave no content")
-        val declared = runCatching { UriTarget(context, uri).size() }.getOrNull()
-        return stream.use { copyIn(it, declared, known.ref, name, canWrite, known.lasting) }
+        // A document being written is read when the writing has ended: half of it is no copy of it.
+        return saves.undisturbed(known.ref) {
+            val stream = context.contentResolver.openInputStream(uri)
+                ?: throw NamatException(Codes.UNREADABLE, "The provider gave no content")
+            val declared = runCatching { UriTarget(context, uri).size() }.getOrNull()
+            stream.use { copyIn(it, declared, known.ref, name, canWrite, known.lasting) }
+        }
     }
 
     /** Asks the system to keep letting us in after the app is closed, giving back old permissions when it is full. */
@@ -195,14 +220,19 @@ class NamatDocumentPlugin : Plugin() {
 
     /**
      * Gives the documents to the page, or keeps them until it asks. Either way they are written down first: the page
-     * may be dying at this very moment, and then the next one asks for them.
+     * may be dying at this very moment, and then the next one asks for them. A job of an earlier page's plugin hands
+     * them to the one that lives.
      */
     private fun deliver(documents: List<JSONObject>, failed: List<String>) {
         if (documents.isEmpty() && failed.isEmpty()) return
+        (current.get() ?: this).hand(documents, failed)
+    }
+
+    private fun hand(documents: List<JSONObject>, failed: List<String>) {
         val listening = hasListeners(ARRIVED)
         waiting.add(documents, if (listening) emptyList() else failed)
         if (listening) {
-            waiting.gave(documents)
+            waiting.gave(documents, page)
             notifyListeners(ARRIVED, arrival(documents, failed))
         }
     }
@@ -226,13 +256,17 @@ class NamatDocumentPlugin : Plugin() {
     /** What could be opened, the names of what could not, and whether one of those failed for want of room. */
     private data class Opened(val documents: List<JSONObject>, val failed: List<String>, val full: Boolean)
 
+    private fun sayComing(name: String) = notifyListeners(COMING, JSObject().put("name", name))
+
     private fun openAll(uris: List<Uri>, lasting: (Uri) -> Boolean): Opened {
         val documents = mutableListOf<JSONObject>()
         val failed = mutableListOf<String>()
         var full = false
         for (uri in uris) {
             try {
-                documents.add(open(uri, lasting(uri)))
+                coming.announced({ Content.name(context, uri) }, ::sayComing) {
+                    documents.add(open(uri, lasting(uri)))
+                }
             } catch (error: Exception) {
                 Log.w(TAG, "Could not read a document", error)
                 full = full || faultOf(error, Codes.UNREADABLE).code == Codes.NO_SPACE
@@ -241,6 +275,9 @@ class NamatDocumentPlugin : Plugin() {
         }
         return Opened(documents, failed, full)
     }
+
+    /** The documents among these that the app knows. */
+    private fun refsOf(uris: List<Uri>): List<String> = uris.mapNotNull { registry.byUri(it.toString())?.ref }
 
     /** Only another app's `content://` documents: never our own files, whoever names them. */
     private fun isForeign(uri: Uri): Boolean =
@@ -254,7 +291,7 @@ class NamatDocumentPlugin : Plugin() {
         val uris = sharedUris(intent)
         if (uris.isEmpty()) return
         importing.incrementAndGet()
-        work.execute {
+        held.afterSaves(refsOf(uris)) {
             try {
                 val (foreign, refused) = uris.partition(::isForeign)
                 val (documents, failed) = openAll(foreign) { keepAccess(it, intent.flags) }
@@ -320,20 +357,26 @@ class NamatDocumentPlugin : Plugin() {
             emptyList()
         }
         val flags = data?.flags ?: 0
-        work.execute {
+        held.afterSaves(refsOf(uris)) {
             pendingFile.delete()
             try {
-                val (documents, failed, full) = openAll(uris.filter(::isForeign)) { keepAccess(it, flags) }
-                // The system ended the app while the picker was open: nobody waits for the answer any more.
-                if (!isLive(call)) {
-                    deliver(documents, failed)
-                    return@execute
+                run {
+                    val (documents, failed, full) = openAll(uris.filter(::isForeign)) { keepAccess(it, flags) }
+                    // The system ended the app while the picker was open: nobody waits for the answer any more.
+                    if (!isLive(call) || current.get() !== this) {
+                        deliver(documents, failed)
+                        return@run
+                    }
+                    if (documents.isEmpty() && failed.isNotEmpty()) {
+                        val code = if (full) Codes.NO_SPACE else Codes.UNREADABLE
+                        throw NamatException(code, "Could not read ${failed.joinToString()}")
+                    }
+                    // The page that asked may be ending at this very moment, and the answer with it: until the page
+                    // says it has them, they are written down like documents that arrived.
+                    waiting.add(documents)
+                    waiting.gave(documents, page)
+                    call!!.resolve(arrival(documents, failed))
                 }
-                if (documents.isEmpty() && failed.isNotEmpty()) {
-                    val code = if (full) Codes.NO_SPACE else Codes.UNREADABLE
-                    throw NamatException(code, "Could not read ${failed.joinToString()}")
-                }
-                call!!.resolve(arrival(documents, failed))
             } catch (error: Exception) {
                 if (isLive(call)) reject(call!!, error, Codes.UNREADABLE)
             }
@@ -379,6 +422,14 @@ class NamatDocumentPlugin : Plugin() {
         call.resolve(JSObject().put("value", kept.get(required(call, "key")) ?: JSONObject.NULL))
     }
 
+    /** What the system says this device has of memory, for the page to judge how large a document it can take. */
+    @PluginMethod
+    fun deviceMemory(call: PluginCall) {
+        val memory = ActivityManager.MemoryInfo()
+        context.getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
+        call.resolve(JSObject().put("bytes", memory.totalMem))
+    }
+
     private fun isLive(call: PluginCall?): Boolean = call != null && call.callbackId != PluginCall.CALLBACK_ID_DANGLING
 
     private fun launch(call: PluginCall, intent: Intent, callback: String) {
@@ -396,7 +447,20 @@ class NamatDocumentPlugin : Plugin() {
     }
 
     @PluginMethod
-    fun reopen(call: PluginCall) = background(call) {
+    fun reopen(call: PluginCall) {
+        val ref = call.getString("ref")
+        // Waited for on a thread of its own: other documents are not to wait for the save of this one.
+        if (ref != null && saves.atWork(ref)) {
+            waiter.execute {
+                saves.undisturbed(ref) {}
+                reopenNow(call)
+            }
+        } else {
+            reopenNow(call)
+        }
+    }
+
+    private fun reopenNow(call: PluginCall) = background(call) {
         val known = registry.byRef(required(call, "ref"))
         val document = known?.let {
             try {
@@ -457,7 +521,15 @@ class NamatDocumentPlugin : Plugin() {
     @PluginMethod
     fun beginStage(call: PluginCall) = background(call) {
         val size = call.data.getLong("size")
+        Log.i(TAG, "stage begun: $size bytes") // the first the app hears of a save, a share or a print
         call.resolve(JSObject().put("stage", stages.begin(size)))
+    }
+
+    @PluginMethod
+    fun stageCopy(call: PluginCall) = background(call) {
+        val copy = copies.named(required(call, "url"))
+            ?: throw NamatException(Codes.NO_COPY, "There is no such copy")
+        call.resolve(JSObject().put("stage", stages.from(copy)))
     }
 
     @PluginMethod
@@ -476,7 +548,12 @@ class NamatDocumentPlugin : Plugin() {
 
     @PluginMethod
     fun overwrite(call: PluginCall) = background(call, saver) {
-        val content = stages.complete(required(call, "stage"))
+        val stage = required(call, "stage")
+        val filled = stages.age(stage) // how long the page took to hand the document over
+        val way = stages.way(stage)
+        val since = System.currentTimeMillis()
+        val content = stages.complete(stage)
+        Log.i(TAG, "saving: ${content.length()} bytes")
         val known = registry.byRef(required(call, "ref"))
         val uri = known?.let { Uri.parse(it.uri) }
         if (known == null || uri == null || !Content.canWrite(context, uri)) {
@@ -494,13 +571,17 @@ class NamatDocumentPlugin : Plugin() {
             call.resolve(JSObject().put("status", "not-writable"))
             return@background
         }
-        call.resolve(JSObject().put("status", "saved").put("document", forPage(saved(known, content))))
+        val document = forPage(saved(known, content))
+        // sizes and times only, as for a draft
+        Log.i(TAG, "saved: ${content.length()} bytes, stage filled $way in $filled ms, written in ${System.currentTimeMillis() - since} ms")
+        call.resolve(JSObject().put("status", "saved").put("document", document))
     }
 
     /** The document as it is after a save: its content is the stage that was written. */
     private fun saved(known: Known, content: File): JSONObject {
         val uri = Uri.parse(known.uri)
         registry.remember(known.uri, known.name, known.lasting)
+        waiting.savedInto(known.ref)
         return content.inputStream().use {
             val canWrite = Content.canWrite(context, uri)
             copyIn(it, content.length(), known.ref, known.name, canWrite, known.lasting, guarded = false)
@@ -741,7 +822,25 @@ class NamatDocumentPlugin : Plugin() {
     companion object {
         private const val TAG = "NamatDocument"
         private const val ARRIVED = "documentsArrived"
+        private const val PAGE_ORIGIN = "https://localhost"
+        private const val COMING = "documentComing"
         private const val DAY = 24L * 60 * 60 * 1000
+
+        /** The plugin whose page lives. Held weakly: it holds its screen. */
+        @Volatile
+        private var current = WeakReference<NamatDocumentPlugin>(null)
+
+        // Without a plugin in it: the holder keeps this for as long as the process lives.
+        private fun linkCopy(from: File, to: File) {
+            // said in the log, for measurements: which way a stage from a copy was made on this device
+            try {
+                java.nio.file.Files.createLink(to.toPath(), from.toPath())
+                Log.i(TAG, "stage from a copy: a link")
+            } catch (refused: Exception) {
+                Log.i(TAG, "stage from a copy: written again, no link here (${refused.javaClass.simpleName})")
+                throw refused
+            }
+        }
 
         /** Intents still being read. The activity must not call its intent handled while this is not zero. */
         val importing = AtomicInteger(0)

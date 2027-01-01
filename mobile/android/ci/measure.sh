@@ -9,6 +9,7 @@ adb shell mkdir -p /sdcard/Download
 files="field.pdf pages-300.pdf"
 for size in $SIZES; do files="$files scan-${size}mb.pdf"; done
 
+mkdir -p "$out/evidence"
 adb logcat -c
 adb logcat -v threadtime > "$out/logcat.txt" &
 logcat=$!
@@ -21,7 +22,11 @@ measure() { # file, then the arguments of the instrumentation
   shift
   adb shell am instrument -w "$@" studio.namat.e2e/androidx.test.runner.AndroidJUnitRunner 2>&1 |
     tee -a "$out/instrument.txt"
+  # each row and its pictures are kept as soon as they are known: a run that is cut off has them
+  grep NAMAT-MEASURE "$out/logcat.txt" | sed 's/^.*NAMAT-MEASURE *: //' > "$out/measure.txt" || true
+  adb pull /sdcard/namat-e2e/. "$out/evidence" >/dev/null 2>&1 || true
 }
+if [ -n "${DRAFTS_ONLY:-}" ]; then files=''; fi
 for round in 1 2 3; do
   for f in $files; do
     # the keyboard is looked at once
@@ -33,8 +38,8 @@ for round in 1 2 3; do
   done
 done
 kill "$logcat"
-adb pull /sdcard/namat-e2e "$out/evidence" >/dev/null 2>&1 || true
+adb pull /sdcard/namat-e2e/. "$out/evidence" >/dev/null 2>&1 || true
 # how a large native copy can be read in pieces: Range requests against one blob
-python3 -I ci/probe.py 300 500 2>&1 | tee "$out/probe.txt"
+if [ -z "${DRAFTS_ONLY:-}" ]; then python3 -I ci/probe.py 300 500 2>&1 | tee "$out/probe.txt"; fi
 
 grep NAMAT-MEASURE "$out/logcat.txt" | sed 's/^.*NAMAT-MEASURE *: //' | tee "$out/measure.txt"

@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Point
 import android.graphics.Rect
 import android.graphics.pdf.PdfRenderer
+import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -27,6 +28,8 @@ import org.junit.Assert.fail
 const val APP = "studio.namat.pdf"
 private val OUR_NAMES = listOf(APP, "Namat PDF", "نمط PDF")
 const val SENDER = "studio.namat.testsender"
+/** What may be in front while a document is on its way through the share sheet. */
+private val SHARE_PATH = listOf("", APP, SENDER, "android", "com.android.intentresolver")
 const val LONG = 40_000L
 const val EVIDENCE = "/sdcard/namat-e2e"
 
@@ -97,12 +100,17 @@ class Phone {
 
     /**
      * In the picker the system has for pictures: its photo picker, or, where Android 10 and 11 have none, the file
-     * picker, where a person finds a new photo under "Recent".
+     * picker, where a person finds a new photo under "Recent". The picker of the Android 10 image lists no pictures of
+     * the media store at all (neither there nor under "Images"), so on that version the photo is in "Downloads". For the
+     * app it is the same way in, a content address of a picture from the system's picker; and that provider takes no
+     * place out of a photo by itself, so what the test then does not find in the PDF was taken out by the app.
      */
     fun choosePhoto(name: String) {
         val photo = By.descStartsWith("Photo taken")
         until("a picker for pictures is open") { device.hasObject(photo) || device.hasObject(pickerWindow()) }
-        if (device.hasObject(pickerWindow())) {
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+            choose(name)
+        } else if (device.hasObject(pickerWindow())) {
             // a list read a moment too early stays as it was: then the picker is closed and opened once more
             if (!openPlace(name, "Recent")) {
                 // "back" may first return to the place shown before
@@ -111,17 +119,7 @@ class Phone {
                     device.wait(Until.gone(pickerWindow()), 3_000)
                 }
                 press(Words.PICTURE)
-                // Android 10 can leave "Recent" without the new photo: a person then looks under "Images"
-                if (!openPlace(name, "Recent")) {
-                    openPlace(name, "Images")
-                    tap(pickerWindow().text("Pictures"), "the album of pictures")
-                    if (!device.wait(Until.hasObject(pickerWindow().text(name)), 5_000)) {
-                        device.findObject(pickerWindow().desc("List view"))?.click()
-                    }
-                    pickShown(name, "Images")
-                    confirmPickedPhoto()
-                    return
-                }
+                openPlace(name, "Recent")
             }
             pickShown(name, "Recent")
         } else {
@@ -133,7 +131,7 @@ class Phone {
     /** The photo picker of Android 17 ticks the photo and waits for “Done”; older ones give it to the app at once. */
     fun confirmPickedPhoto() {
         until("the picker has given the photo to the app") {
-            device.findObject(By.text("Done"))?.click()
+            device.findObjects(By.text("Done")).firstOrNull { it.applicationPackage != APP }?.click()
             waitLabel(exactly(Words.DELETE), 1_000) != null
         }
     }
@@ -153,12 +151,16 @@ class Phone {
         return Rect(0, 0, size.x, size.y)
     }
 
-    /** Every button of the app can be pressed: none reaches under the system's buttons. */
+    /**
+     * Every button of the app can be pressed: none reaches under the system's buttons. One CSS pixel is let through: the
+     * page is laid out a whole number of them wide, which can be a fraction of one more than the screen has.
+     */
     fun assertButtonsClearOfNavigation(where: String) {
         device.waitForIdle()
         var under = emptyList<String>()
         val end = SystemClock.uptimeMillis() + LONG
         do {
+            val cssPixel = kotlin.math.ceil(context.resources.displayMetrics.density).toInt()
             val clear = clearOfNavigation()
             // a measure that finds no bar at all would let everything pass
             val screen = device.takeScreenSize()
@@ -168,7 +170,8 @@ class Phone {
                 if (buttons.isEmpty()) {
                     listOf("no button at all")
                 } else {
-                    buttons.map { it.visibleBounds }.filter { !clear.contains(it) }.map { "$it outside $clear" }
+                    val allowed = Rect(clear).apply { inset(-cssPixel, -cssPixel) }
+                    buttons.map { it.visibleBounds }.filter { !allowed.contains(it) }.map { "$it outside $clear" }
                 }
             } catch (redrawn: StaleObjectException) {
                 listOf("drawn anew")
@@ -196,43 +199,78 @@ class Phone {
             .use { it.readBytes() }
 
     /** Puts a PDF into the Downloads folder, as a browser would. */
-    fun download(name: String, content: ByteArray = sample) {
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, name)
-            put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
-        }
-        val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)!!
-        context.contentResolver.openOutputStream(uri)!!.use { it.write(content) }
-    }
+    fun download(name: String, content: ByteArray = sample) =
+        publish(MediaStore.Downloads.EXTERNAL_CONTENT_URI, name, "application/pdf") { it.write(content) }
 
-    fun inDownloads(name: String): ByteArray = output("cat /sdcard/Download/$name")
-
-    /** A HEIC photo among the pictures, as a camera would leave it. */
-    fun takePhoto(name: String) {
+    /**
+     * A file of a shared collection, and only then the answer: the media database knows it, with its size. What the
+     * system's picker lists under "Recent" comes from there.
+     */
+    private fun publish(store: Uri, name: String, type: String, write: (java.io.OutputStream) -> Unit) {
         val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, name)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/heic")
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, type)
             // pending while it is written: at the end of that the system looks at the file, on Android 10 too
-            put(MediaStore.Images.Media.IS_PENDING, 1)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)!!
-        context.assets.open("photo.heic").use { source ->
-            context.contentResolver.openOutputStream(uri)!!.use { source.copyTo(it) }
-        }
-        val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+        val uri = context.contentResolver.insert(store, values)!!
+        context.contentResolver.openOutputStream(uri)!!.use(write)
+        val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
         context.contentResolver.update(uri, done, null, null)
-        // the picker reads the media store once when it opens: the photo has to be there in full before that
-        until("the media store knows the photo, its kind and its size") {
-            val columns = arrayOf(MediaStore.Images.Media.MIME_TYPE, MediaStore.Images.Media.SIZE)
+        until("the media database knows $name, its kind and its size") {
+            val columns = arrayOf(MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.SIZE)
             context.contentResolver.query(uri, columns, null, null, null)!!.use {
                 it.moveToFirst() && !it.isNull(0) && it.getLong(1) > 0
             }
         }
     }
 
+    fun inDownloads(name: String): ByteArray = output("cat /sdcard/Download/$name")
+
+    /** A HEIC photo, where `choosePhoto` will look for it. */
+    fun takePhoto(name: String) {
+        val store =
+            if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        publish(store, name, "image/heic") { into -> context.assets.open("photo.heic").use { it.copyTo(into) } }
+    }
+
     /** A document of the test sender, as it is on disk. */
     // Read as the sender itself: from Android 11 on the shell is shown nothing of another app's folders.
     fun ofSender(name: String): ByteArray = output("run-as $SENDER cat files/$name")
+
+    /**
+     * Debug builds only: the page is left without the channel that takes a save's pieces as bytes, as on a web view that
+     * cannot carry them.
+     */
+    fun handOverAsText() {
+        shell("am start -W -n $APP/.MainActivity --es namat.test.script window.namatStage=void(0)")
+    }
+
+    /** Debug builds only: from now on the page's warnings are copied into the log. */
+    fun watchWarnings() {
+        shell("am start -W -n $APP/.MainActivity --ez namat.test.warnings true")
+    }
+
+    /**
+     * Where the page wrote the PDF since `watchWarnings`: in a worker of its own, or in the page, which it says when the
+     * worker does not do it. A document below 20 MB is always written in the page, and nothing is said of it.
+     */
+    fun writerUsed(): String =
+        shell("logcat -d -s NAMAT-READ").lines().firstOrNull { "No worker for the PDF writer" in it }
+            ?.let { "in the page (${it.substringAfter("PDF writer:").trim().take(120)})" } ?: "in a worker"
+
+    /** What the window manager last noted about who answers "back" in the app's window. */
+    fun backCallback(): String =
+        shell("logcat -d -s CoreBackPreview").lines().lastOrNull { "$APP.MainActivity" in it }?.substringAfter("}: ")
+            ?: "nothing noted"
+
+    /** What the plugin logged. */
+    fun pluginLog(): String = shell("logcat -d -s NamatDocument")
+
+    /** The copies of documents that the page reads. Debug builds only. */
+    fun copiesOfApp(): List<String> =
+        shell("run-as $APP ls files/namat/copies").lines().filter { it.isNotBlank() }
 
     /** The files of the app's drafts. Debug builds only: the shell acts as the app. */
     fun draftsOfApp(): String = shell("run-as $APP ls files/namat/drafts")
@@ -261,11 +299,23 @@ class Phone {
         shell("pm clear $SENDER")
         shell("am force-stop com.google.android.documentsui")
         shell("am force-stop com.android.documentsui")
-        device.pressHome()
+        // From Android 13 on the system keeps a language for each app; without one the app has the device's.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setAppLanguage(if (Words.arabic) "ar-SA" else null)
+        home()
+    }
+
+    /** The language chosen for the app in the system's settings, or the device's again. */
+    fun setAppLanguage(tag: String?) {
+        shell("cmd locale set-app-locales $APP" + if (tag == null) "" else " --locales $tag")
+    }
+
+    /** As the launcher's icon starts it, or brings it back. */
+    fun fromIcon() {
+        shell("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $APP/.MainActivity")
     }
 
     fun start() {
-        shell("am start -W -n $APP/.MainActivity")
+        fromIcon()
         until("the app comes to the screen") {
             device.wait(Until.hasObject(By.pkg(APP)), 1_000) || run {
                 putAwayNotResponding()
@@ -320,21 +370,73 @@ class Phone {
             if (found != null) return found
             // Behind such a window nothing of the app can be read: that says nothing about what is there.
             if (putAwayNotResponding()) continue
-            if (SystemClock.uptimeMillis() > end) return null
+            if (SystemClock.uptimeMillis() > end) {
+                if (timeout == LONG) readAnew(By.pkg(APP).text(pattern), pattern.pattern())?.let { return it }
+                if (timeout == LONG) readAnew(By.pkg(APP).desc(pattern), pattern.pattern(), 0)?.let { return it }
+                if (timeout == LONG && !leftAndCameBack && saysNothingOfWhatItShows()) {
+                    leftAndCameBack = true
+                    return leaveComeBackAndLook(pattern)
+                }
+                return null
+            }
             SystemClock.sleep(200)
         }
+    }
+
+    private var leftAndCameBack = false
+
+    /**
+     * The screen shows the app and the accessibility tree has not one word of it: a person who has the screen read out
+     * would hear nothing. That is a finding of its own, written to the log with pictures.
+     */
+    private fun saysNothingOfWhatItShows(): Boolean {
+        val words = Pattern.compile(".+", Pattern.DOTALL)
+        if (!device.hasObject(By.pkg(APP))) return false
+        if (device.hasObject(By.pkg(APP).text(words)) || device.hasObject(By.pkg(APP).desc(words))) return false
+        val screen = instrumentation.uiAutomation.takeScreenshot() ?: return false
+        val colours = HashSet<Int>()
+        for (y in screen.height / 10 until screen.height * 9 / 10 step 7) {
+            for (x in 0 until screen.width step 7) colours.add(screen.getPixel(x, y))
+        }
+        screen.recycle()
+        return colours.size > 3
+    }
+
+    private fun leaveComeBackAndLook(pattern: Pattern): UiObject2? {
+        Log.w("namat-e2e", "FINDING: the app is drawn and the accessibility tree has nothing of it, web view ${webViewVersion()}")
+        keepEvidence("tree-empty")
+        home()
+        shell("am start -W -n $APP/.MainActivity")
+        val found = waitLabel(pattern)
+        Log.w("namat-e2e", "FINDING: after leaving and coming back the tree has it again: ${found != null}")
+        keepEvidence("tree-after-coming-back")
+        return found
+    }
+
+    private var pressed = 0L
+
+    /**
+     * Presses no faster than a person. Where a press closes a dialog, a sheet or a menu, the app leaves that place
+     * covered for 350 ms, so that the second half of a double press goes nowhere.
+     */
+    private fun asAPerson(press: () -> Unit) {
+        SystemClock.sleep((pressed + 400 - SystemClock.uptimeMillis()).coerceAtLeast(0))
+        press()
+        pressed = SystemClock.uptimeMillis()
     }
 
     private fun tapLabel(pattern: Pattern, what: String) {
         for (attempt in 1..5) {
             try {
-                (waitLabel(pattern) ?: break).click()
+                val label = waitLabel(pattern) ?: break
+                asAPerson { label.click() }
                 return
             } catch (redrawn: StaleObjectException) {
                 device.waitForIdle()
             }
         }
-        (waitLabel(pattern) ?: run { fail("$what is not on the screen:\n${describe()}"); error("unreachable") }).click()
+        val label = waitLabel(pattern) ?: run { fail("$what is not on the screen:\n${describe()}"); error("unreachable") }
+        asAPerson { label.click() }
     }
 
     fun press(label: String) = tapLabel(exactly(label), "“$label”")
@@ -342,8 +444,24 @@ class Phone {
     /** Something of the app whose name holds `text`, such as a file in the list. */
     fun pressContaining(text: String) = tapLabel(containing(text), "“$text”")
 
+    /**
+     * A file in the list of recent files. Its button is read as its name and what stands under it, so by how that begins:
+     * the button for its options holds the name too.
+     */
+    fun pressEntry(name: String) = tapLabel(startingWith(name), "“$name” in the list")
+
     /** The button of the reader's bar; its name grows by a word while there is something to save. */
-    fun save() = tapLabel(startingWith(Words.SAVE), "the save button")
+    fun save() = tapLabel(saveButton, "the save button")
+
+    private val saveButton get() = Pattern.compile(Pattern.quote(Words.SAVE) + "(?!d).*", Pattern.DOTALL)
+
+    /** Null while the page is being drawn anew. */
+    fun whereSaveIs(): Rect? =
+        try {
+            waitLabel(saveButton, 0)?.visibleBounds
+        } catch (redrawn: StaleObjectException) {
+            null
+        }
 
     fun assertThere(label: String, what: String) {
         if (waitLabel(startingWith(label)) == null) fail("$what is not on the screen:\n${describe()}")
@@ -351,22 +469,109 @@ class Phone {
 
     fun assertGone(label: String, what: String) = until("$what is gone") { waitLabel(exactly(label), 0) == null }
 
+    /** The page the reader says it is on; null while it says nothing. */
+    fun pageNumber(): Int? =
+        try {
+            waitLabel(containing(Words.PAGE_CHIP), 0)?.let { chip ->
+                Regex("\\d+").find(chip.text ?: chip.contentDescription ?: "")?.value?.toInt()
+            }
+        } catch (redrawn: StaleObjectException) {
+            null
+        }
+
+    /** A quick swipe up through the middle of the screen, which the page goes on rolling after. */
+    fun swipeOnwards() {
+        val x = device.displayWidth / 2
+        device.swipe(x, device.displayHeight * 7 / 10, x, device.displayHeight * 3 / 10, 10)
+    }
+
+    /** What the document's bar says about saving, and the message on the screen if there is one. */
+    fun saveState(): String =
+        describe().lines()
+            .filter { line ->
+                listOf(Words.UNSAVED, Words.NOTHING_TO_SAVE, Words.SAVING, Words.SAVED_IN_PLACE).any { it in line }
+            }
+            .distinct().joinToString(" / ").ifEmpty { "nothing about saving" }
+
+    /** A message of the app that something could not be done. */
+    fun saysItFailed(): Boolean =
+        listOf("تعذر", "Could not", "Error saving").any { device.hasObject(By.pkg(APP).textContains(it)) }
+
     /** The document is on the screen, its pages counted. */
     fun assertOpen(name: String) {
         assertSees(name)
         if (waitLabel(containing(Words.PAGE_CHIP)) == null) fail("no page counter for $name:\n${describe()}")
     }
 
+    /** At the next press the app's thread is busy for `millis` from the moment the finger is down. Debug builds only. */
+    fun holdAtNextPress(millis: Int) {
+        shell("am start -W -n $APP/.MainActivity --ei namat.test.holdOnPress $millis")
+        SystemClock.sleep(1_000) // the screen has to stand still again; nothing tells when the intent was read
+    }
+
+    /**
+     * One press on "More" that arrives while the app's thread is busy for `millis`. Where the button stands is read
+     * before: a busy app answers nothing. Debug builds only.
+     */
+    fun moreOpensThoughPressedWhileBusy(millis: Int): Boolean {
+        val at = (waitLabel(exactly(Words.MORE)) ?: run { fail("no “${Words.MORE}”"); error("unreachable") }).visibleCenter
+        shell("am start -W -n $APP/.MainActivity --ei namat.test.holdSoon $millis")
+        SystemClock.sleep(1_000 + millis / 4L)
+        device.click(at.x, at.y)
+        return waitLabel(exactly(Words.TURN_PAGE), 8_000) != null
+    }
+
+    /** Whether the "More" sheet comes of one press on its button. */
+    fun moreOpens(): Boolean {
+        press(Words.MORE)
+        return waitLabel(exactly(Words.TURN_PAGE), 8_000) != null
+    }
+
     /** The "More" sheet closes by itself after this one of its rows. */
     fun turnThePage() {
         press(Words.MORE)
+        if (waitLabel(exactly(Words.TURN_PAGE)) == null) {
+            // Still a failure. Told with it: whether a second press does what the first did not.
+            press(Words.MORE)
+            fail("the first press on “${Words.MORE}” opened nothing; a second one " +
+                (if (waitLabel(exactly(Words.TURN_PAGE), 10_000) == null) "did not either" else "did") + "\n${describe()}")
+        }
         press(Words.TURN_PAGE)
         assertGone(Words.TURN_PAGE, "the sheet")
         assertSees(Words.UNSAVED)
     }
 
+    /**
+     * Shares the open document with the test receiver. Some systems put the share sheet's rows in another order while it
+     * loads, and a tap then lands on another app: what came up is looked at, and after another app it is chosen once
+     * more, which the log says.
+     */
+    fun shareWithTestReceiver() {
+        for (attempt in 1..2) {
+            press(Words.SHARE)
+            chooseInShareSheet("Namat test receiver")
+            var other = ""
+            until("the test receiver or another app has come up") {
+                val front = device.currentPackageName.orEmpty()
+                if (front !in SHARE_PATH) other = front
+                received() || other.isNotEmpty()
+            }
+            if (received()) return
+            Log.w("namat-e2e", "the share sheet's tap opened “$other” (attempt $attempt)")
+            keepEvidence("share-$attempt")
+            until("the app is in front again") {
+                device.pressBack()
+                device.wait(Until.hasObject(By.pkg(APP)), 3_000)
+            }
+        }
+        fail("twice another app than the test receiver came up:\n${describe()}")
+    }
+
+    // The receiver shows nothing and ends at once: what it was given is the sign that it was the one.
+    private fun received() = shell("run-as $SENDER ls files").lines().any { it.trim() == "received.pdf" }
+
     /** In the share sheet, whose lower rows come into view by scrolling it. */
-    fun chooseInShareSheet(app: String) {
+    private fun chooseInShareSheet(app: String) {
         until("$app is in the share sheet") {
             device.wait(Until.hasObject(By.text(app)), 3_000) || run {
                 val (x, y) = device.displayWidth / 2 to device.displayHeight
@@ -374,15 +579,15 @@ class Phone {
                 false
             }
         }
-        // The sheet fills in suggested people a moment after it opens, which moves everything below them: a tap at the
-        // place seen before would choose somebody else.
+        // The sheet fills in suggested people a moment after it opens, which moves everything below them: the entry has
+        // to have stood at one place for a whole second.
         var seen: Rect? = null
+        var since = 0L
         until("the share sheet stands still") {
             val now = runCatching { device.findObject(By.text(app))?.visibleBounds }.getOrNull()
-            val still = now != null && now == seen
+            if (now == null || now != seen) since = SystemClock.uptimeMillis()
             seen = now
-            if (!still) SystemClock.sleep(1_000)
-            still
+            now != null && SystemClock.uptimeMillis() - since >= 1_000
         }
         tap(By.text(app), "$app in the share sheet")
     }
@@ -402,16 +607,39 @@ class Phone {
         if (!sees(text)) fail("“$text” is not on the screen:\n${describe()}")
     }
 
-    private fun describe(): String =
-        (device.findObjects(By.textContains("")).mapNotNull { it.text } +
-            device.findObjects(By.descContains("")).mapNotNull { it.contentDescription }).joinToString("\n").take(3000)
+    /** Every text on the screen, for the log. */
+    fun describe(): String =
+        (device.findObjects(By.textContains("")).mapNotNull { runCatching { it.text }.getOrNull() } +
+            device.findObjects(By.descContains("")).mapNotNull { runCatching { it.contentDescription }.getOrNull() })
+            // what was drawn anew while it was read is left out
+            .joinToString("\n").take(3000)
 
     fun find(selector: androidx.test.uiautomator.BySelector, what: String, timeout: Long = LONG): UiObject2 =
         device.wait(Until.findObject(selector), timeout)
-            ?: (if (putAwayNotResponding()) device.wait(Until.findObject(selector), timeout) else null) ?: run {
+            ?: (if (putAwayNotResponding()) device.wait(Until.findObject(selector), timeout) else null)
+            ?: readAnew(selector, what) ?: run {
             fail("$what is not on the screen:\n${describe()}")
             error("unreachable")
         }
+
+    /**
+     * The test reads the screen through a cache of what the system told it, which has been seen to hold a sheet as it
+     * was before it changed, long after the picture showed the new one. Emptied, and looked once more.
+     */
+    private fun readAnew(selector: androidx.test.uiautomator.BySelector, what: String, wait: Long = 5_000): UiObject2? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
+        InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
+        return device.wait(Until.findObject(selector), wait)
+            ?.also { Log.w("namat-e2e", "FINDING: $what was found only after the test's cache of the screen was emptied") }
+    }
+
+    /**
+     * To the home screen, and there. Not by the home button: a slow device acts on it a second later, and puts away the
+     * app that was started in between. This waits until the home screen is drawn.
+     */
+    fun home() {
+        shell("am start -W -a android.intent.action.MAIN -c android.intent.category.HOME")
+    }
 
     fun ctrl(key: Int, shift: Boolean = false) {
         device.waitForIdle()
@@ -430,7 +658,11 @@ class Phone {
      * come from another provider.
      */
     fun choose(name: String, place: String = "Downloads") {
-        openPlace(name, place)
+        if (!openPlace(name, place) && place == "Recent") {
+            keepEvidence("not-in-recent")
+            lookWhyNotListed(name)
+            fail("$name is not in the picker's Recent list (see the log's FINDING lines)")
+        }
         pickShown(name, place)
     }
 
@@ -464,6 +696,24 @@ class Phone {
             device.findObject(pickerWindow().desc("List view"))?.click()
         }
         return device.wait(Until.hasObject(pickerWindow().text(name)), 5_000)
+    }
+
+    /**
+     * A file that "Recent" does not list: whether the media database knows it, how much stands in Downloads, and whether
+     * the picker lists it when opened once more. Written to the log, so that the cause can be told.
+     */
+    private fun lookWhyNotListed(name: String) {
+        val known = shell("content query --uri content://media/external/downloads --projection _display_name:date_added")
+        val row = known.lines().firstOrNull { "_display_name=$name," in it }
+        Log.w("namat-e2e", "FINDING: $name is not in Recent; media database: ${row ?: "no row"}; " +
+            "downloads: ${known.lines().count { "_display_name=" in it }}; web view ${webViewVersion()}")
+        until("the picker is closed") {
+            device.pressBack()
+            device.wait(Until.gone(pickerWindow()), 3_000)
+        }
+        openPicker()
+        Log.w("namat-e2e", "FINDING: $name is listed when the picker is opened again: ${openPlace(name, "Recent")}")
+        keepEvidence("recent-opened-again")
     }
 
     private fun pickShown(name: String, place: String) {
@@ -507,6 +757,31 @@ class Phone {
             putAwayNotResponding()
             if (SystemClock.uptimeMillis() > end) fail("Not in time: $what\n${describe()}")
             SystemClock.sleep(200)
+        }
+    }
+
+    /**
+     * `until` for a save. What the app says of one that did not happen is gone after a few seconds, so every text that
+     * comes up while waiting is kept and told with the failure.
+     */
+    fun untilSaved(what: String, condition: () -> Boolean) {
+        val before = describe().lines().toSet()
+        val said = LinkedHashSet<String>()
+        try {
+            until(what) {
+                condition().also { done -> if (!done) said += describe().lines().filterNot { it in before } }
+            }
+        } catch (failure: AssertionError) {
+            // Still a failure. Told with it: whether a second press does what the first did not.
+            val again = runCatching {
+                save()
+                until("the second press saves", 10_000, condition)
+            }.isSuccess
+            // where the button stands now, to hold against where the press landed (UiObject2's line in the log)
+            throw AssertionError(
+                "${failure.message}\nA second press ${if (again) "saved" else "did not save either"}\nSaid while waiting: $said\nSave stands at ${whereSaveIs()}\nThe plugin:\n${pluginLog()}",
+                failure
+            )
         }
     }
 

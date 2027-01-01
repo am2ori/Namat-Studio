@@ -17,6 +17,10 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class MeasureTest {
+    private companion object {
+        const val SCROLL_PAST = 10
+    }
+
     private val phone = Phone()
     private val argument = InstrumentationRegistry.getArguments().getString("measure")
 
@@ -64,6 +68,31 @@ class MeasureTest {
 
     private fun ending(name: String) = phone.shell("tail -c 32 /sdcard/Download/$name")
 
+    /**
+     * The page was ended during a save. The app is left alone until its save is over (at most three minutes); then the
+     * document is one of: the old content whole, the new content whole, neither. The last is a fault of the app.
+     */
+    private fun afterThePageEnded(name: String, before: String): String {
+        val begun = Regex("saving: (\\d+) bytes").find(phone.pluginLog())?.groupValues?.get(1)
+            ?: return "the process drawing the page was ended before the document was touched"
+        val over = runCatching {
+            phone.until("the save is over", 180_000) {
+                val log = phone.pluginLog()
+                "saved: " in log || "overwrite failed" in log
+            }
+        }.isSuccess
+        return "the process drawing the page was ended during the save " +
+            "(${if (over) "over since" else "not over after three minutes"}, $begun bytes)"
+    }
+
+    /** Old, new or neither. The new one is as long as what the plugin said it was saving, and ends as a PDF does. */
+    private fun documentNow(name: String, before: String): String {
+        if (md5(name) == before) return "old"
+        val size = phone.shell("stat -c %s /sdcard/Download/$name").trim()
+        val begun = Regex("saving: (\\d+) bytes").find(phone.pluginLog())?.groupValues?.get(1)
+        return if (size == begun && ending(name).contains("%%EOF")) "new" else "NEITHER ($size bytes), a fault of the app"
+    }
+
     private fun measure(name: String) {
         phone.freshApp()
         phone.start()
@@ -74,7 +103,12 @@ class MeasureTest {
         var outcome = "opened and saved"
         var openedAfter = -1L
         var savedAfter = -1L
+        var parts = "-"
+        var writer = "-"
         var peakOpen = Peak()
+        var peakScroll = Peak()
+        var afterScroll = Peak()
+        var readTo = 0
         var peakSave = Peak()
         try {
             val start = SystemClock.uptimeMillis()
@@ -84,33 +118,74 @@ class MeasureTest {
                 val before = phone.drawingProcesses()
                 phone.until("$name is open", 600_000) {
                     check(phone.drawingProcesses() == before) { "the process drawing the page was ended" }
-                    phone.sees(name, 0) || phone.device.hasObject(By.textContains("تعذر"))
+                    phone.sees(name, 0) || phone.saysItFailed()
                 }
-                check(!phone.device.hasObject(By.textContains("تعذر"))) { "the app says it could not open it" }
+                check(!phone.saysItFailed()) { "the app says it could not open it" }
                 // the first pages are drawn and the memory has stopped climbing
                 SystemClock.sleep(8_000)
             }
             openedAfter = SystemClock.uptimeMillis() - start
             drawing = phone.drawingProcesses()
+            // through ten pages at least, as a person leafs through: a rise that stays is told from one that goes again
+            peakScroll = measuring {
+                phone.until("$name is scrolled past page $SCROLL_PAST", 600_000) {
+                    check(phone.drawingProcesses() == drawing) { "the process drawing the page was ended on scrolling" }
+                    phone.swipeOnwards()
+                    readTo = phone.pageNumber() ?: readTo
+                    readTo > SCROLL_PAST
+                }
+                SystemClock.sleep(5_000)
+            }
+            afterScroll = measuring { SystemClock.sleep(3_000) }
+            check(phone.drawingProcesses() == drawing) { "the process drawing the page was ended on scrolling" }
+            phone.shell("logcat -c")
+            phone.watchWarnings()
             val saving = SystemClock.uptimeMillis()
+            var pageEnded = false
+            var said = 0L
+            var looked = 0L
             peakSave = measuring {
-                phone.ctrl(KeyEvent.KEYCODE_S)
-                phone.until("$name is saved", 900_000) {
-                    check(!phone.device.hasObject(By.textContains("تعذر"))) { "the app says it could not save it" }
+                // As a person saves, by the button: its message is the phone's. (Ctrl+S answers in other words.)
+                phone.save()
+                // The app's own sign on the screen. Nothing reads the file meanwhile: that would load the disk it is
+                // being written to, and what a command hands over of a file still growing can be all of it.
+                phone.until("$name is saved", 420_000) {
                     check(phone.processOf(APP) == app) { "the app was ended" }
-                    check(phone.drawingProcesses() == drawing) { "the process drawing the page was ended" }
-                    ending(name).contains("%%EOF") && md5(name) != before
+                    pageEnded = phone.drawingProcesses() != drawing
+                    if (!pageEnded) {
+                        check(!phone.saysItFailed()) { "the app says it could not save it" }
+                    }
+                    var seen = pageEnded || phone.sees(Words.SAVED_IN_PLACE, 0)
+                    // The sign can be missed or not come: once the plugin has logged the save, half a minute is given,
+                    // and the figures then say that the sign was not seen. Better than waiting out every round.
+                    if (!seen && SystemClock.uptimeMillis() - looked > 2_000) {
+                        looked = SystemClock.uptimeMillis()
+                        if (said == 0L && "saved: " in phone.pluginLog()) said = looked
+                        if (said != 0L && looked - said > 30_000) {
+                            outcome = "saved by the log, THE SIGN ON THE SCREEN WAS NOT SEEN, the page said: ${phone.saveState()}"
+                            phone.keepEvidence("sign-not-seen-$name")
+                            seen = true
+                        }
+                    }
+                    seen
                 }
             }
+            if (pageEnded) error(afterThePageEnded(name, before))
+            check(md5(name) != before && ending(name).contains("%%EOF")) { "it says saved, and the file is not" }
             savedAfter = SystemClock.uptimeMillis() - saving
+            // said by the plugin once the provider has it
+            parts = phone.shell("logcat -d -s NamatDocument").lines().lastOrNull { "saved: " in it }
+                ?.substringAfter("bytes, ") ?: "-"
+            writer = phone.writerUsed()
         } catch (failure: Throwable) {
             val untouched = md5(name) == before
-            outcome = "FAILED (${failure.message?.lines()?.first()?.take(120)}); original untouched: $untouched"
+            outcome = "FAILED (${failure.message?.lines()?.first()?.take(200)}); original untouched: $untouched"
             phone.keepEvidence("measure-$name")
         }
         report(
             "$name | $size bytes | $outcome | open ${openedAfter}ms, app ${peakOpen.app} MB, page ${peakOpen.page} MB" +
-                " | save ${savedAfter}ms, app ${peakSave.app} MB, page ${peakSave.page} MB"
+                " | scrolled to page $readTo, page while ${peakScroll.page} MB, after ${afterScroll.page} MB" +
+                " | save ${savedAfter}ms, app ${peakSave.app} MB, page ${peakSave.page} MB ($parts) | writer $writer | document at the end: ${documentNow(name, before)}"
         )
     }
 

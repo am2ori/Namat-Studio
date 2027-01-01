@@ -67,7 +67,8 @@ export type NativeDocumentErrorCode =
 export interface NativeDocumentPlugin {
   /**
    * The system's own picker, PDF files only. Empty when the user went back. `failed` has the names of chosen files that
-   * cannot be read; when that is all of them, the promise is rejected with `UNREADABLE`.
+   * cannot be read; when that is all of them, the promise is rejected with `UNREADABLE`. Where the page may be ended
+   * while the answer is on its way (Android), these documents wait for `received` like those that arrive by themselves.
    */
   pick(options: { multiple: boolean }): Promise<{ documents: NativeDocument[]; failed: string[] }>;
 
@@ -133,7 +134,10 @@ export interface NativeDocumentPlugin {
 
   /** Begins to hand over a document of the page. */
   beginStage(options: { size: number }): Promise<{ stage: string }>;
-  /** The next piece, in order: at most 1 MB before Base64. */
+  /**
+   * The next piece, in order: at most 1 MB before Base64. Android may also take a stage's pieces as bytes, on a channel
+   * of its own beside this function (`window.namatStage`, see `mobileNative.ts`); where it is not there, this is the way.
+   */
   appendStage(options: { stage: string; base64: string }): Promise<void>;
   /**
    * A stage with the content of a copy (`NativeDocument.url`), made by the native side alone: nothing of it passes through

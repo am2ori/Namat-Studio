@@ -39,6 +39,9 @@ class Registry(private val file: File) {
     @Synchronized
     fun byRef(ref: String): Known? = entries[ref]
 
+    @Synchronized
+    fun byUri(uri: String): Known? = entries.values.firstOrNull { it.uri == uri }
+
     /** The same document keeps its `ref`, so the page sees that it already has it open. */
     @Synchronized
     fun remember(uri: String, name: String, lasting: Boolean, now: Long = System.currentTimeMillis()): Known {

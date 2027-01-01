@@ -5,6 +5,7 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * A file that can only be read and written over as a whole, as a `content://` document. `openWrite` empties it; the
@@ -60,7 +61,28 @@ class SafeSave(
      * again.
      */
     fun replace(id: String, describe: String, target: Target, content: File) {
-        val journal = File(journals, id).made()
+        val journal = File(journals, id)
+        // One save of a document at a time, and none of them is an interrupted one while it runs: the page may be ended
+        // meanwhile, and the next one comes with a new plugin that looks for what was left behind.
+        synchronized(lockOf(journal)) {
+            running.add(journal.absolutePath)
+            try {
+                replaceAlone(journal.made(), describe, target, content)
+            } finally {
+                running.remove(journal.absolutePath)
+            }
+        }
+    }
+
+    /** True while the document of this id is being written. */
+    fun atWork(id: String): Boolean = File(journals, id).absolutePath in running
+
+    /** Runs `job` while no save of this document is at work and none begins: after the one there is, if there is one. */
+    fun <T> undisturbed(id: String, job: () -> T): T = synchronized(lockOf(File(journals, id))) { job() }
+
+    private fun lockOf(journal: File): Any = inUse.computeIfAbsent(journal.absolutePath) { Any() }
+
+    private fun replaceAlone(journal: File, describe: String, target: Target, content: File) {
         // The journal goes only while the document is known to hold the old or the new content as a whole.
         var documentIsWhole = true
         try {
@@ -187,11 +209,16 @@ class SafeSave(
     /** The journals of saves that did not end. Each has the text given to `replace`. */
     fun pending(): List<Pair<File, String?>> =
         (journals.listFiles() ?: emptyArray())
-            .filter { it.isDirectory }
+            .filter { it.isDirectory && it.absolutePath !in running }
             .map { it to File(it, STATE).takeIf(File::isFile)?.readText() }
 
     /** Ends the save of one journal. `target` is null when the document cannot be found any more. */
-    fun recover(journal: File, target: Target?): Recovery {
+    fun recover(journal: File, target: Target?): Recovery = synchronized(lockOf(journal)) {
+        // ended or thrown away by its own save since it was listed
+        if (journal.isDirectory) recoverAlone(journal, target) else Recovery.Settled
+    }
+
+    private fun recoverAlone(journal: File, target: Target?): Recovery {
         val before = File(journal, BEFORE)
         val wanted = File(journal, WANTED)
         // Without its description the journal was cut off before the document was touched.
@@ -260,6 +287,10 @@ class SafeSave(
     }
 
     private companion object {
+        /** For the whole process: a lock for each journal, and the journals whose save is at work. */
+        val inUse = ConcurrentHashMap<String, Any>()
+        val running: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
         const val LONGEST_PAUSE_MILLIS = 8_000L
         const val BEFORE = "before"
         const val WANTED = "wanted"

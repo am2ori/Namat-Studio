@@ -15,6 +15,7 @@ object Codes {
     const val UNCONFIRMED = "UNCONFIRMED"
     /** keepDraft without content where there is none yet. */
     const val NO_CONTENT = "NO_CONTENT"
+    const val NO_COPY = "NO_COPY"
     const val FAILED = "FAILED"
 }
 
