@@ -51,6 +51,11 @@ public final class NamatDocuments {
         }
     }
 
+    /// For the notes a debug build keeps for the tests: what the system handed to the app's scene. Nothing otherwise.
+    public func note(_ message: @autoclosure () -> String) {
+        TestHooks.trace(message())
+    }
+
     /// Documents from "open in" and "share to", at the start of the app or while it runs.
     public func receive(_ items: [(url: URL, inPlace: Bool)]) {
         TestHooks.log("the system hands over \(items.count) address(es)")

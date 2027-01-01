@@ -105,10 +105,6 @@ final class RealPageTests: NamatTestCase {
 
     // What the report on a save that is not known again needs.
 
-    private var trace: [String] {
-        let file = appData().appendingPathComponent("tmp/namat-trace.txt")
-        return ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
-    }
 
     private func printTrace() {
         for line in trace { print("NAMAT-RESULT trace \(line)") }

@@ -31,6 +31,7 @@ enum TestHooks {
     /// The sign the machine waits for after starting the app. It comes from the page's own first call.
     static func pageIsReady() {
         NSLog("Namat: the page is ready")
+        trace("the page is ready")
     }
 
     /// What was asked of the app and what it answered, with the time, in a file of the temporary folder that a test

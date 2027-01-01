@@ -135,6 +135,12 @@ class NamatTestCase: XCTestCase {
         return String(line.label.dropFirst(name.count + 1))
     }
 
+    /// What a debug build of the app noted, each line with its time.
+    var trace: [String] {
+        let file = appData().appendingPathComponent("tmp/namat-trace.txt")
+        return ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+    }
+
     // MARK: - The test page
 
     func startApp(_ arguments: [String] = []) {
@@ -180,6 +186,19 @@ class NamatTestCase: XCTestCase {
             return now.exists && now.label != before && (!untilReady || self.line("ready").exists)
         }, evaluatedWith: nil)
         wait(for: [back], timeout: 60)
+    }
+
+    /// The other app's share sheet for one of its files, and Namat PDF in it.
+    func shareFromOwner(_ name: String) {
+        owner.activate()
+        let button = owner.buttons["share \(name)"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 30))
+        button.tap()
+        let target = owner.cells.matching(NSPredicate(format: "label BEGINSWITH 'Namat'")).firstMatch
+        if !target.waitForExistence(timeout: 30) { keep("no-share-target") }
+        XCTAssertTrue(target.exists, "Namat PDF is not offered in the share sheet")
+        target.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60))
     }
 
     // MARK: - The system's picker

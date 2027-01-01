@@ -189,7 +189,7 @@ jobs:
           cd mobile/ios/tests && xcodegen generate
 
       - name: Use it
-        timeout-minutes: 80
+        timeout-minutes: 90
         run: mobile/ios/tests/run-ui.sh "${{ matrix.device }}" 27 "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out"
 
       - name: Result

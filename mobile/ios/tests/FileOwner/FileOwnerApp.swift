@@ -14,10 +14,22 @@ struct FileList: View {
     @Environment(\.scenePhase) private var phase
     @State private var lines: [String] = []
     @State private var shared: URL?
+    /// The newest of the files made one after the other, each with a name of its own.
+    @State private var next: String?
+    @State private var made = 0
 
     var body: some View {
         List {
             Button("refresh") { lines = Fixtures.describe() }
+            Button("next file") {
+                made += 1
+                let name = "cold-\(made).pdf"
+                Fixtures.write(name, Fixtures.pdf(name), in: Fixtures.folder)
+                next = name
+            }
+            if let next {
+                Button("share \(next)") { share(Fixtures.folder.appendingPathComponent(next)) }
+            }
             ForEach(lines, id: \.self) { line in
                 Text(line)
                 let name = String(line.split(separator: " ")[0])

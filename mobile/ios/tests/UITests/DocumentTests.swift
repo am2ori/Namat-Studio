@@ -301,17 +301,6 @@ final class DocumentTests: NamatTestCase {
         print("NAMAT-MARK \(phase) \(Int(Date().timeIntervalSince1970))")
     }
 
-    private func shareFromOwner(_ name: String) {
-        owner.activate()
-        let button = owner.buttons["share \(name)"].firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 30))
-        button.tap()
-        let target = owner.cells.matching(NSPredicate(format: "label BEGINSWITH 'Namat'")).firstMatch
-        if !target.waitForExistence(timeout: 30) { keep("no-share-target") }
-        XCTAssertTrue(target.exists, "Namat PDF is not offered in the share sheet")
-        target.tap()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60))
-    }
 
     func testShareAndPrintDialogsAndSaveAs() {
         resetFiles()

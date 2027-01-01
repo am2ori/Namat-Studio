@@ -80,13 +80,21 @@ if [ -n "${NAMAT_ONLY:-}" ]; then
 fi
 # The test of another app's folder runs by itself, at the end.
 owner=NamatUITests/DocumentTests/testAnotherAppsFolderOpenSaveInPlaceAndReopen
-skip=(-skip-testing:NamatUITests/RealPageTests "-skip-testing:$owner")
+skip=(-skip-testing:NamatUITests/RealPageTests -skip-testing:NamatUITests/ColdStartTests "-skip-testing:$owner")
 tests "$apps/test/App.app" ui.log "${skip[@]}" || failed+=("tests with the test page")
 # After the app has been ended and started again many times: is the mark on the web view's storage still there?
 xcrun simctl terminate "$udid" studio.namat.pdf 2>/dev/null
 mobile/ios/tests/storage-report.sh "$udid" | tee -a "$out/ui.log"
 tests "$apps/real/App.app" ui-real.log -only-testing:NamatUITests/RealPageTests || failed+=("tests of the app's own interface")
 
+# Many cold starts from another app, on a phone.
+case "$device" in
+  iPhone*)
+    rounds=40
+    [ "$ios" = 17 ] && rounds=20
+    TEST_RUNNER_NAMAT_ROUNDS=$rounds tests "$apps/test/App.app" ui-cold.log -only-testing:NamatUITests/ColdStartTests ||
+      failed+=("cold starts from another app") ;;
+esac
 # Last of all: on iOS 17 the picker remembers that folder also after the app is installed anew, and a later test
 # would be given the other app's file of the same name.
 if [ "$ios" = 17 ]; then
