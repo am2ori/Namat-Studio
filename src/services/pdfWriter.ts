@@ -340,18 +340,21 @@ async function renderOverlay(
           ctx.fillStyle = ann.backgroundColor;
           ctx.fillRect(x, y, w, h);
         }
+        // The line lies inside the box, as on the screen.
+        const line = Math.min(ann.strokeWidth || 3, w, h);
         ctx.strokeStyle = ann.color || '#2563eb';
-        ctx.lineWidth = ann.strokeWidth || 3;
-        ctx.strokeRect(x, y, w, h);
+        ctx.lineWidth = line;
+        ctx.strokeRect(x + line / 2, y + line / 2, w - line, h - line);
       } else if (ann.type === 'circle') {
+        const line = Math.min(ann.strokeWidth || 3, w, h);
         ctx.beginPath();
-        ctx.ellipse(x + w / 2, y + h / 2, Math.abs(w / 2), Math.abs(h / 2), 0, 0, Math.PI * 2);
+        ctx.ellipse(x + w / 2, y + h / 2, (w - line) / 2, (h - line) / 2, 0, 0, Math.PI * 2);
         if (ann.backgroundColor && ann.backgroundColor !== 'transparent') {
           ctx.fillStyle = ann.backgroundColor;
           ctx.fill();
         }
         ctx.strokeStyle = ann.color || '#2563eb';
-        ctx.lineWidth = ann.strokeWidth || 3;
+        ctx.lineWidth = line;
         ctx.stroke();
       } else if (ann.type === 'pen') {
         if (ann.points && ann.points.length > 1) {
