@@ -12,6 +12,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A filled form keeps its answers in its fields. Before, they were only a picture on the page and the app's own data:
+  programs that read forms got nothing, and a box with a background looked empty in other viewers. Arabic reads back
+  letter for letter, the frames and backgrounds of the boxes stay in final, printed and shared copies, and an answer
+  changed in another program is shown when the file comes back. Numbers in one-letter boxes of a right-to-left value
+  are no longer reversed. A file signed with a certificate says that saving a change breaks the signature.
 - Typed text is no longer cut off. A text box or note grows to hold what is typed, and moves up at the lower edge of the
   page; in a form field the letters get smaller until the text fits. The screen and the saved, printed or shared file
   break the lines at the same words at every zoom. When a text is longer than a page, or than its field even in small
@@ -29,6 +34,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
   only the scroll position was kept. The same goes for "Fit width", a panel that opens beside the page, a smaller window
   and a turned tablet, where "Go to page 150" could show page 101. Zooming with Control and the wheel, or with two
   fingers, keeps the place under the mouse or between the fingers.
+- A button pressed twice by habit no longer changes a page that nobody chose. A double click on "Delete page" took the
+  next page too, "Move" went there and back, and a page pressed while another one was still being deleted was taken by its
+  old number. The second press on a button that closed its dialog or menu no longer reaches what lies below.
 - Zooming with two fingers no longer stops halfway when the fingers rest on text.
 - A quick stroke or box drawn while the computer is busy is kept whole. Its end could be missing, or all of it.
 - The storage note beside "Recent files" has enough contrast to be read easily.

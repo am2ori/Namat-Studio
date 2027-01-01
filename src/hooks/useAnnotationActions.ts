@@ -2,6 +2,7 @@ import { useCallback, useRef, type ChangeEvent } from 'react';
 import { flushSync } from 'react-dom';
 import type { AppLanguage, DocSnapshot, KeptSnapshot, PdfAnnotation } from '../types/pdf';
 import { readContent, versionOf, type PdfContent } from '../services/pdfContent';
+import { pagesReplaced } from '../services/pageNumbers';
 import { isNativeContent } from '../services/nativeCopy';
 import { moveAnnotationPatch } from '../services/annotationGeometry';
 import { boxOfShape, pageInView, placeInView } from '../services/markPlacement';
@@ -145,7 +146,7 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
   // Undo and redo wait for page operations that are still running, and go one step at a time.
   const latestHistory = useLatest(history);
   const step = (move: typeof undoHistory<KeptSnapshot>) =>
-    enqueueForActiveDoc(async () => {
+    enqueueForActiveDoc(async (open) => {
       const current = liveDocRef.current;
       const next = current && move(latestHistory.current, current);
       if (!next) return;
@@ -167,7 +168,11 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
           );
           return;
         }
-        if (!(await replaceActiveDocument(bytes, () => state))) return;
+        const shown = await replaceActiveDocument(bytes, () => {
+          pagesReplaced(open.id);
+          return state;
+        });
+        if (!shown) return;
       }
       flushSync(() => {
         setHistory(next.history);
