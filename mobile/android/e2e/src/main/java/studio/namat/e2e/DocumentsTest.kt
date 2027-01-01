@@ -1,5 +1,7 @@
 package studio.namat.e2e
 
+import org.junit.Assert.fail
+import android.app.UiAutomation
 import android.app.LocaleConfig
 import android.os.Build
 import android.os.SystemClock
@@ -8,6 +10,7 @@ import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.Until
 import java.util.regex.Pattern
 import java.security.MessageDigest
@@ -161,7 +164,13 @@ class DocumentsTest {
         // said first: the message goes by itself
         if (listedAsUnsaved) phone.assertSees(Words.SAVE_CONFIRMED)
         phone.assertOpen("cloud.pdf")
-        phone.assertSees(Words.NOTHING_TO_SAVE)
+        // what was confirmed here says "Saved"; what was saved before it was listed may also be as read
+        val head = "cloud" + Words.COMMA
+        if (listedAsUnsaved) {
+            phone.assertSees(head + Words.SAVED)
+        } else {
+            assertTrue(phone.describe(), phone.sees(head + Words.SAVED, 5_000) || phone.sees(head + Words.NO_CHANGES, 0))
+        }
         Log.i("namat-e2e", "and the document opened again (listed as unsaved: $listedAsUnsaved):\n${phone.describe()}")
         phone.keepEvidence("ended-during-save-opened")
     }
@@ -589,7 +598,150 @@ class DocumentsTest {
         phone.press(Words.FILL_AND_SIGN)
         phone.press(Words.SIGNATURE)
 
-        phone.assertThere(Words.SAVED_SIGNATURE, "the signature of before")
+        if (!phone.there(Words.SAVED_SIGNATURE)) {
+            // Still a failure. Told with it: whether a person who opens the sheet again is told of the signature.
+            val missed = phone.describe()
+            phone.keepEvidence("signature-not-told")
+            phone.press(Words.CLOSE)
+            phone.assertGone(Words.CLOSE, "the sheet")
+            phone.press(Words.SIGNATURE)
+            val again = phone.there(Words.SAVED_SIGNATURE)
+            fail(
+                "the signature of before is not in the tree; opened a second time it is " +
+                    (if (again) "" else "still not ") + "there; web view ${phone.webViewVersion()}\n$missed"
+            )
+        }
+        phone.assertThere(Words.DELETE_SAVED_SIGNATURE, "the button that deletes it")
+    }
+
+    /**
+     * What a screen reader is told, heard where one stands: by an accessibility service (the test sender's `Listener`),
+     * which also makes the web view say what changes. The tree alone does not show that anything is said.
+     */
+    @Test
+    fun saysToAScreenReaderThatADocumentOpensIsBeingSavedAndWasSaved() {
+        val configurator = Configurator.getInstance()
+        val flags = configurator.uiAutomationFlags
+        // or the test's own hold on the screen puts every accessibility service to sleep
+        configurator.uiAutomationFlags = UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+        val heard = { phone.shell("logcat -d -v raw -s namat-heard").lines().filter { it.isNotBlank() } }
+        /**
+         * How often the words are said: every announcement is one saying. Where there is none, a change in a live region
+         * says them, and a web view tells of one change several times over.
+         */
+        fun times(words: String, lines: List<String>): Int {
+            val with = lines.filter { words in it }
+            val announced = with.count { "TYPE_ANNOUNCEMENT" in it }
+            if (announced > 0) return announced
+            return with.filter { "WINDOW_CONTENT_CHANGED" in it && "live=0" !in it }
+                .map { it.substringAfter("event=") }
+                .distinct()
+                .size
+        }
+        /** Bound by the system, as it says itself; the label is the one in the test sender's manifest. */
+        val bound = { "Service[label=Namat test listener" in phone.shell("dumpsys accessibility") }
+        /** The words the web view itself is given on a bare page, and how often they were heard. */
+        fun control(state: String): Int {
+            phone.shell("logcat -c")
+            phone.shell("am start -W -n $APP/.MainActivity --ez namat.test.sayLater true")
+            SystemClock.sleep(9_000)
+            val lines = heard()
+            lines.takeLast(100).forEach { Log.i("namat-e2e", "HEARD control, $state: $it") }
+            return times("Heard control", lines)
+        }
+        try {
+            // First the control has to be heard: where it is not, nothing after it would say anything about the app. A
+            // web view asks once, when its process begins, who is listening: so the listener first, then a new process.
+            var cold = 0
+            var attempt = 0
+            /** What the system says of its accessibility services, for the record of a try that failed. */
+            fun services() = phone.shell("dumpsys accessibility").lines().map { it.trim() }
+                .filter { line -> listOf("Bound", "Binding", "Crashed", "Enabled").any { line.startsWith("$it services") } }
+                .joinToString(" ")
+            while (cold == 0 && attempt < 3) {
+                attempt++
+                try {
+                    phone.shell("am force-stop $APP")
+                    phone.shell("settings delete secure enabled_accessibility_services")
+                    phone.shell("settings put secure accessibility_enabled 0")
+                    phone.until("no listener is bound") { !bound() }
+                    // off and on at once, the system may see one change and bind nothing anew
+                    SystemClock.sleep(3_000)
+                    phone.shell("logcat -c")
+                    device.executeShellCommand(
+                        "settings put secure enabled_accessibility_services $SENDER/studio.namat.testsender.Listener"
+                    )
+                    phone.shell("settings put secure accessibility_enabled 1")
+                    phone.until("the listener listens") { heard().any { it == "listening" } && bound() }
+                } catch (failure: AssertionError) {
+                    Log.w(
+                        "namat-e2e",
+                        "FINDING: try $attempt: ${failure.message?.lines()?.first()}; " +
+                            "said listening ${heard().any { it == "listening" }}, bound ${bound()}; ${services()}"
+                    )
+                    continue
+                }
+                phone.start()
+                cold = control("cold, try $attempt")
+                Log.i("namat-e2e", "FINDING: the control after a cold start, try $attempt: heard $cold")
+            }
+            if (cold == 0) fail("the listener hears nothing on this device")
+            val control = listOf(cold, control("warm"))
+            phone.shell("am force-stop $APP")
+
+            // a provider that takes a while to hand the document over: the first opening, with the app cold
+            phone.send("view", "late.pdf")
+            phone.assertOpen("late.pdf")
+            SystemClock.sleep(3_000)
+            val first = heard()
+            phone.shell("logcat -c")
+            // and a second one, with the app warm
+            phone.send("view", "late-too.pdf")
+            phone.assertOpen("late-too.pdf")
+            SystemClock.sleep(3_000)
+            val warm = heard()
+
+            phone.send("view", "cloud.pdf")
+            phone.assertOpen("cloud.pdf")
+            phone.turnThePage()
+            phone.assertSees(Words.UNSAVED)
+            // nothing looks at the app from here on: the button is pressed where it stood, and only the file is watched
+            val button = checkNotNull(phone.whereSaveIs()) { "no Save button to press" }
+            phone.shell("logcat -c")
+            device.click(button.centerX(), button.centerY())
+            val end = SystemClock.uptimeMillis() + 60_000
+            while (!phone.ofSender("cloud.pdf").savedByNamat()) {
+                assertTrue("the provider did not store the file", SystemClock.uptimeMillis() < end)
+                SystemClock.sleep(500)
+            }
+            // longer than the message stays, so that one said twice is heard twice
+            SystemClock.sleep(10_000)
+            val saving = heard()
+            phone.keepEvidence("after-a-save")
+
+            // a listener that was connected anew meanwhile may have missed anything
+            assertFalse("the listener was connected anew", (first + warm + saving).any { it == "listening" })
+
+            val told = mapOf(
+                "control, cold" to control[0],
+                "control, warm" to control[1],
+                "opening, app cold" to times(Words.OPENING, first),
+                "opening, app warm" to times(Words.OPENING, warm),
+                "saving" to times(Words.SAVING, saving),
+                "saved" to times(Words.SAVED_IN_PLACE, saving),
+            )
+            for ((what, lines) in listOf("cold" to first, "warm" to warm, "save" to saving)) {
+                lines.takeLast(300).forEach { Log.i("namat-e2e", "HEARD $what: $it") }
+            }
+            assertEquals(told.toString(), mapOf(
+                "control, cold" to 1, "control, warm" to 1,
+                "opening, app cold" to 1, "opening, app warm" to 1, "saving" to 1, "saved" to 1
+            ), told)
+        } finally {
+            phone.shell("settings delete secure enabled_accessibility_services")
+            phone.shell("settings put secure accessibility_enabled 0")
+            configurator.uiAutomationFlags = flags
+        }
     }
 
     @Test
