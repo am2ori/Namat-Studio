@@ -37,7 +37,7 @@ log.stdout.on('data', (chunk) => {
       let line;
       try {
         const names = await tree();
-        line = `${names.some((n) => n.includes(words)) ? 'the web view HAS' : 'the web view lacks'} “${words}” (${names.length} nodes)`;
+        line = `${names.some((n) => n.includes(words)) ? 'the web view HAS' : 'the web view lacks'} “${words}” (${names.length} nodes); about saving: ${JSON.stringify(names.filter((n) => /Sav|حفظ|محفوظ/.test(n)))}`;
       } catch (error) {
         line = `not asked for “${words}”: ${error.message}`;
       }

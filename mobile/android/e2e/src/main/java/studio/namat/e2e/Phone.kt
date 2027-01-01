@@ -379,11 +379,12 @@ class Phone {
             if (found != null) return found
             if (timeout == LONG && SystemClock.uptimeMillis() > ask) {
                 compareReadings(pattern)
-                ask = SystemClock.uptimeMillis() + 3_000
+                ask = SystemClock.uptimeMillis() + 1_500
             }
             // Behind such a window nothing of the app can be read: that says nothing about what is there.
             if (putAwayNotResponding()) continue
             if (SystemClock.uptimeMillis() > end) {
+                if (timeout == LONG) compareReadings(pattern) // and at the failure itself
                 if (timeout == LONG) readAnew(By.pkg(APP).text(pattern), pattern.pattern())?.let { return it }
                 if (timeout == LONG) readAnew(By.pkg(APP).desc(pattern), pattern.pattern(), 0)?.let { return it }
                 if (timeout == LONG && !leftAndCameBack && saysNothingOfWhatItShows()) {

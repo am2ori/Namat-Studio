@@ -26,6 +26,16 @@ adb shell am instrument -w -e namatLanguage "${NAMAT_LANGUAGE:-en}" -e class "$t
   studio.namat.e2e/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$out/instrument.txt"
 status=0
 grep -q '^OK (' "$out/instrument.txt" || status=1
+# on the web view where it failed once, several times over
+if [ -f "$RUNNER_TEMP/SystemWebView.apk" ]; then
+  for time in 1 2 3 4 5; do
+    adb shell am instrument -w -e class "$d#staysUsableAndDoesNotSaySavedWhileASlowCloudIsStillStoring" \
+      studio.namat.e2e/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$out/slow-cloud-$time.txt"
+    grep -q '^OK (' "$out/slow-cloud-$time.txt" || status=1
+    adb pull /sdcard/namat-e2e "$out/evidence-$time" >/dev/null 2>&1 || true
+    adb shell rm -rf /sdcard/namat-e2e
+  done
+fi
 our_faults
 kill "$logcat" "$ax"
 adb pull /sdcard/namat-e2e "$out/evidence" >/dev/null 2>&1 || true
