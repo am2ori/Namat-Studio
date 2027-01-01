@@ -8,7 +8,42 @@ packages, the forms of the two stores.
 Apple's numbers are those of the [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/).
 Google numbers nothing, so the policy is named. Both are to be read again before submitting.
 
-## Would be refused today
+## Second look, 2027-01-01, after the answers to it
+
+Gone through again with the same eyes. The numbers are those of the first look.
+
+**Closed:** 3 (no other program's name), 4 (a sample per language), 5 (harmless questions), 6 (plain title, small
+placeholders), 10 (the licences list has our own and Capacitor; the AndroidX row is on Android only, seen in the code
+alone), 13 (the backup is said in the app), 16 (the description speaks of read-only files).
+
+### Still would be refused
+
+| #   | What is left                                                                                                                                                                                                        | Rule                                                                  | What closes it                                                                                            |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| 1   | **The privacy policy and support pages are still not there.** `https://namat.umarali.cc/privacy/`, `/en/privacy/` and `/support/` answer "200" with the home page (tried again). A check of the status code passes. | Apple 5.1.1(i), 1.5, 2.1, 2.3.10; Google User Data, Developer contact | Publish the `site/` of this branch, with `SUPPORT_EMAIL` and `PUBLISHER` set first (`../hosting-site.md`) |
+| 2   | No pictures for the store page yet                                                                                                                                                                                  | Apple 2.3.3; Google Store listing                                     | Phase 6                                                                                                   |
+
+### Still likely to be asked about
+
+| #   | What is left                                                                                                                                                                               | Rule                                   | Suggestion                                         |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- | -------------------------------------------------- |
+| 7   | Mostly done: the notes use the words on the screen. Step 1 says "draw something, then Save", but Save is not on the screen while editing.                                                  | Apple 2.1                              | "draw something, tap Done, then Save"              |
+| 8   | "Share > Namat PDF" on iPhone is still not seen on a device                                                                                                                                | Apple 2.1, 2.3.1                       | Try on an iPhone and an iPad                       |
+| 9   | The claims are gone ("Private", "Checked"). The second line is still English in the Arabic interface, and the English one shows "APPROVED" twice.                                          | Apple 4.0 (small)                      | Second line in the interface's language, or none   |
+| 11  | "About" still holds a name and a version only                                                                                                                                              | Apple 1.5; section 4 of the plan       | Publisher, year, mail address                      |
+| 12  | The privacy page still speaks of the computer program and leads to installers for other systems (`site/` is unchanged)                                                                     | Apple 2.3.10, 2.5.2 (question)         | A page for the phone apps alone                    |
+| 14  | Four faults with forms are still open (`try.md`), and the answers of a 2.2.6 form are lost after its pages were changed elsewhere                                                          | Apple 2.1, 2.3.1; Google Functionality | Being mended                                       |
+| 15  | The message about form fields still covers the top of an open panel                                                                                                                        | Apple 4.0                              | Show it under the panels, or not while one is open |
+| 24  | New: the app now says on both systems that the recent list "may be part of the backup your device makes". On Android nothing is backed up, and the privacy page says so: the two disagree. | Apple 5.1.1(i); Google User Data       | Say it on iPhone and iPad only                     |
+
+### Unchanged, for the owner or for a device
+
+17 (encryption and France), 18 (EU trader), 19 (Google's closed test), 20 (memory, not measured), 21 ("Tried on" in the
+notes), 22 (icon variants), 23 (`BROWSABLE`).
+
+## The first look
+
+### Would be refused
 
 | #   | What                                                                                                                                                                                                                                                                                                                                                                                                             | Rule                                                                                   | What closes it                                                                                                                                                                                     |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -18,7 +53,7 @@ Google numbers nothing, so the policy is named. Both are to be read again before
 A gate that "opens the address" (plan, section 4) should also look for a sentence of the page itself, or number 1 goes
 through it.
 
-## Likely to be refused or asked about
+### Likely to be refused or asked about
 
 | #   | What                                                                                                                                                                                                                                           | Rule                                                               | Suggestion                                                                        |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
@@ -35,7 +70,7 @@ through it.
 | 13  | The page says the recent list may be part of an iPhone's backup; the text inside the app says "kept inside the app only". Both are shown to the same reader.                                                                                   | Apple 5.1.1(i); Google User Data                                   | One sentence about the backup in the app too, or leave the list out of the backup |
 | 14  | Faults still open with forms (`try.md`): a reviewer who fills in a form with a turned page, a total or a list with several choices sees a wrong result. The description promises "Fill in form fields".                                        | Apple 2.1, 2.3.1; Google Functionality                             | Being mended                                                                      |
 
-## Small things and questions
+### Small things and questions
 
 | #   | What                                                                                                                                                                                                                      | Rule                               |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
