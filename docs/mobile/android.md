@@ -118,6 +118,12 @@ that does not say its size is stopped when the room runs out. What was just save
   signature, the accessibility tree the test read stayed as the sheet was before, while the picture showed the new one.
   Emptying the test's cache brought the name box (53066958644), so the web view had the right tree when asked anew.
   Whether TalkBack is left with the old one too is **not looked at**.
+- One save that did not happen, once, cause **unknown**: Android 11, newer web view, release build, run 53072356685,
+  `opensWithFromAColdStartAndSavesIntoIt`. Save was pressed about 3.6 s after the start, just after the page had skipped
+  frames; nothing was handed to the app, and 40 s later no save was running. The log cannot tell whether the press was
+  lost or the save failed with a word on the screen that was gone by then. Not seen again in 53075622719. The lead tried
+  it in the page alone, 24 times with a slowed processor: 24 saves. The test now reports what came up and where the
+  button stood.
 - "Recent files" drops the oldest of 16 entries only among those without unsaved edits; with 16 unsaved ones it grows.
 - A picture chosen when the system ends the app is lost; the person picks again (agreed).
 - A save whose page is ended while the system's "save here" picker is open: the file is written and shown, but the old
