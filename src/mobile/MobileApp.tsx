@@ -106,8 +106,10 @@ export function MobileApp() {
       hasSelectedAnnotation: !!session.selectedAnnotationId,
     },
     paused: presenting,
-    zoomByWheel: (delta) => {
-      if (reading) session.zoomBy(delta);
+    zoomByWheel: (delta, about) => {
+      if (!reading) return;
+      session.zoomAbout.current = about;
+      session.zoomBy(delta);
     },
     run: runShortcut,
   });

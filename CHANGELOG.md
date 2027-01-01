@@ -21,6 +21,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
   outside the page.
 - When the kept copy of a recent file cannot be read, the app says so and leaves the entry in the list, with its unsaved
   edits. Before, it took the file from the disk without a word.
+- Zooming in a long document keeps the page that is being read. One step of zoom on page 80 used to show page 74, because
+  only the scroll position was kept. The same goes for "Fit width", a panel that opens beside the page, a smaller window
+  and a turned tablet, where "Go to page 150" could show page 101. Zooming with Control and the wheel, or with two
+  fingers, keeps the place under the mouse or between the fingers.
 - Zooming with two fingers no longer stops halfway when the fingers rest on text.
 - A quick stroke or box drawn while the computer is busy is kept whole. Its end could be missing, or all of it.
 - The storage note beside "Recent files" has enough contrast to be read easily.

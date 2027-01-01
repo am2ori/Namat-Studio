@@ -721,6 +721,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             return (
               <button
                 key={pNum}
+                aria-current={active ? 'page' : undefined}
                 type="button"
                 onClick={() => {
                   onChangePage(pNum);

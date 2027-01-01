@@ -130,6 +130,7 @@ export function WorkspaceMain({
             onPageVisibleInScroll={session.setCurrentPage}
             onJumpToPage={jumpToPage}
             scale={session.scale}
+            zoomAbout={session.zoomAbout}
             nightPaperMode={nightPaperMode}
             activeTool={reading ? 'hand' : activeTool}
             onResetToolToSelect={() => setActiveTool('select')}

@@ -25,6 +25,7 @@ import { PdfTextLayer } from './PdfTextLayer';
 import { selectedText as pageSelection } from '../services/selectedText';
 import { PdfLinkLayer } from './PdfLinkLayer';
 import { TWO_PAGE_SCALE_FACTOR } from '../hooks/useViewport';
+import { useKeepPlace, type ZoomPoint } from '../hooks/useKeepPlace';
 import { useLiveState } from '../hooks/useLiveState';
 
 const EMPTY_ANNOTATIONS: PdfAnnotation[] = [];
@@ -62,6 +63,7 @@ interface PdfPageWorkspaceProps {
   onPageVisibleInScroll: (pageNumber: number) => void;
   onJumpToPage: (page: number) => void;
   scale: number;
+  zoomAbout?: React.MutableRefObject<ZoomPoint | null>;
   nightPaperMode: boolean;
   activeTool: ToolType;
   onResetToolToSelect: () => void;
@@ -1460,6 +1462,7 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
   scrollToPageSignal,
   onPageVisibleInScroll,
   scale,
+  zoomAbout,
   nightPaperMode,
   activeTool,
   onResetToolToSelect,
@@ -1529,29 +1532,26 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
     return map;
   }, [formFields]);
 
+  const effectiveScale =
+    pageViewMode === 'two-page' ? Math.max(0.32, +(scale * TWO_PAGE_SCALE_FACTOR).toFixed(2)) : scale;
+  const { column, jumpTo, isAsked } = useKeepPlace(
+    scrollContainerRef,
+    pageRefsMap,
+    effectiveScale,
+    zoomAbout
+  );
+
   // Scroll instantly to the target page when user clicks a thumbnail, next/prev, or page jump input
   useEffect(() => {
     if (pageViewMode !== 'continuous' || !scrollToPageSignal) return;
-    const el = pageRefsMap.current.get(scrollToPageSignal.page);
-    if (!el) return;
-
     isProgrammaticScrollRef.current = true;
-    const container = scrollContainerRef?.current ?? null;
-    if (container) {
-      const targetTop = Math.max(
-        0,
-        el.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - 16
-      );
-      container.scrollTo({ top: targetTop, behavior: 'auto' });
-    } else {
-      el.scrollIntoView({ behavior: 'auto', block: 'start' });
-    }
+    jumpTo(scrollToPageSignal.page);
 
     const t = window.setTimeout(() => {
       isProgrammaticScrollRef.current = false;
     }, 180);
     return () => window.clearTimeout(t);
-  }, [pageViewMode, scrollToPageSignal, scrollContainerRef]);
+  }, [pageViewMode, scrollToPageSignal, jumpTo]);
 
   // Track the page crossing the vertical reading line via a passive rAF-throttled scroll listener
   useEffect(() => {
@@ -1567,7 +1567,7 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
 
     const updateActivePage = () => {
       rafId = 0;
-      if (isProgrammaticScrollRef.current) return;
+      if (isProgrammaticScrollRef.current || isAsked()) return;
 
       const containerRect = container.getBoundingClientRect();
       const focusLine = containerRect.top + containerRect.height * 0.42;
@@ -1609,7 +1609,7 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
       container.removeEventListener('wheel', clearProgrammaticLock);
       container.removeEventListener('touchstart', clearProgrammaticLock);
     };
-  }, [pageViewMode, totalPages, scale, onPageVisibleInScroll, scrollContainerRef]);
+  }, [pageViewMode, totalPages, scale, onPageVisibleInScroll, scrollContainerRef, isAsked]);
 
   // Compute which pages to display based on pageViewMode
   let pagesToDisplay: number[] = [currentPage];
@@ -1620,18 +1620,16 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
     pagesToDisplay = startPage + 1 <= totalPages ? [startPage, startPage + 1] : [startPage];
   }
 
-  const effectiveScale =
-    pageViewMode === 'two-page' ? Math.max(0.32, +(scale * TWO_PAGE_SCALE_FACTOR).toFixed(2)) : scale;
-
   return (
     <div
+      ref={column}
       className={`relative flex ${
         pageViewMode === 'continuous'
           ? 'flex-col items-center gap-5'
           : pageViewMode === 'two-page'
             ? 'flex-row flex-wrap items-start justify-center gap-4'
             : 'items-start justify-center'
-      } min-h-full py-4 px-2 sm:p-6 select-none`}
+      } [overflow-anchor:none] shrink-0 min-h-full py-4 px-2 sm:p-6 select-none`}
     >
       {pagesToDisplay.map((pNum) => (
         <SinglePageSheet

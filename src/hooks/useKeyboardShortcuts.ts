@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import type { ZoomPoint } from './useKeepPlace';
 import { resolveShortcut, type ShortcutCommand, type ShortcutContext } from '../services/shortcuts';
 
 export interface ShortcutHandlers {
@@ -7,7 +8,7 @@ export interface ShortcutHandlers {
   paused: boolean;
   run: (command: ShortcutCommand) => void;
   /** Ctrl + mouse wheel, or a trackpad pinch (sent by browsers as Ctrl + wheel). `delta` is the scale change. */
-  zoomByWheel: (delta: number) => void;
+  zoomByWheel: (delta: number, about: ZoomPoint) => void;
 }
 
 /**
@@ -49,7 +50,11 @@ export function useKeyboardShortcuts(handlers: ShortcutHandlers): void {
       event.preventDefault();
       // Proportional to the gesture: a trackpad pinch sends many tiny deltas, a mouse wheel a few big ones.
       const pixels = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
-      latest.current.zoomByWheel(Math.max(-0.25, Math.min(0.25, -pixels * 0.0015)));
+      latest.current.zoomByWheel(Math.max(-0.25, Math.min(0.25, -pixels * 0.0015)), {
+        x: event.clientX,
+        y: event.clientY,
+        at: performance.now(),
+      });
     };
 
     window.addEventListener('keydown', onKeyDown);
