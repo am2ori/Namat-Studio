@@ -12,6 +12,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Marks, page numbers, the watermark and form answers are saved where they are seen on the screen also when a page's
+  crop box or media box does not begin at its corner. Before, they could land in the wrong place or off the page.
 - A filled form keeps its answers in its fields. Before, they were only a picture on the page and the app's own data:
   programs that read forms got nothing, and a box with a background looked empty in other viewers. Arabic reads back
   letter for letter, the frames and backgrounds of the boxes stay in final, printed and shared copies, and an answer

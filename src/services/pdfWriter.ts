@@ -29,6 +29,7 @@ import {
   type TextBoxLayout,
 } from './markLayout';
 import { stampWidgets, writeFormAnswers } from './formAnswers';
+import { viewBoxOf } from './editablePdf';
 import { visualOrderRtl } from './textLayout';
 import { NAMAT_OVERLAY_KEY } from './editsMarker';
 import { InvalidPdfOutputError } from './pdfOutputError';
@@ -486,7 +487,8 @@ export async function exportPdfBytes(
   for (let i = 0; i < totalPages; i++) {
     const pageNumber = i + 1;
     const page = pages[i];
-    const { width, height } = page.getSize();
+    const box = viewBoxOf(page);
+    const { width, height } = box;
     const angle = ((page.getRotation().angle % 360) + 360) % 360;
     const isSideways = angle === 90 || angle === 270;
     const visualWidth = isSideways ? height : width;
@@ -511,8 +513,8 @@ export async function exportPdfBytes(
       const embeddedImage = await pdfDoc.embedPng(overlayPngBytes);
       if (angle === 0) {
         page.drawImage(embeddedImage, {
-          x: 0,
-          y: 0,
+          x: box.x,
+          y: box.y,
           width,
           height,
         });
@@ -520,16 +522,16 @@ export async function exportPdfBytes(
         // The page is shown turned 90° clockwise, so the picture (made in the shown orientation) is
         // turned 90° counter-clockwise about the page's bottom-right corner to sit on it upright.
         page.drawImage(embeddedImage, {
-          x: width,
-          y: 0,
+          x: box.x + width,
+          y: box.y,
           width: visualWidth,
           height: visualHeight,
           rotate: degrees(90),
         });
       } else if (angle === 180) {
         page.drawImage(embeddedImage, {
-          x: width,
-          y: height,
+          x: box.x + width,
+          y: box.y + height,
           width,
           height,
           rotate: degrees(180),
@@ -538,8 +540,8 @@ export async function exportPdfBytes(
         // Shown turned 270° clockwise (90° counter-clockwise): turn the picture 90° clockwise about
         // the page's top-left corner.
         page.drawImage(embeddedImage, {
-          x: 0,
-          y: height,
+          x: box.x,
+          y: box.y + height,
           width: visualWidth,
           height: visualHeight,
           rotate: degrees(-90),
@@ -770,7 +772,7 @@ export async function insertBlankPageBytes(
 ): Promise<Uint8Array> {
   const doc = await openUnlocked(pdfBytes, password);
   const refPage = doc.getPage(Math.max(0, Math.min(doc.getPageCount() - 1, afterPageNumber - 1)));
-  const { width, height } = refPage.getSize();
+  const { width, height } = viewBoxOf(refPage); // as large as what is seen of it
   doc.insertPage(afterPageNumber, [width, height]);
   return await saveWithoutLeftovers(doc);
 }

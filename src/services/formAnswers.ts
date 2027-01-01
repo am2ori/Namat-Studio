@@ -9,7 +9,7 @@
 import type { PDFDict, PDFDocument, PDFName, PDFRef } from 'pdf-lib';
 import type { PdfFormField } from '../types/pdf';
 import type { DrawOverlay } from './pdfWriter';
-import { comparableAnswer, visualBoxToPdfRect } from './editablePdf';
+import { comparableAnswer, viewBoxOf, visualBoxToPdfRect } from './editablePdf';
 
 type Lib = typeof import('pdf-lib');
 
@@ -88,7 +88,7 @@ function match(lib: Lib, doc: PDFDocument, widgets: Widget[], formFields: PdfFor
   const free = new Set(formFields);
   for (const widget of widgets) {
     const page = doc.getPage(widget.page - 1);
-    const crop = page.getCropBox();
+    const seen = viewBoxOf(page);
     const angle = page.getRotation().angle;
     const rect = rectOf(lib, doc, widget.dict);
     let nearest: PdfFormField | undefined;
@@ -100,13 +100,13 @@ function match(lib: Lib, doc: PDFDocument, widgets: Widget[], formFields: PdfFor
         field.y,
         field.width,
         field.height,
-        crop.width,
-        crop.height,
+        seen.width,
+        seen.height,
         angle
       );
       const distance = Math.hypot(
-        (x1 + x2) / 2 + crop.x - (rect.x + rect.width / 2),
-        (y1 + y2) / 2 + crop.y - (rect.y + rect.height / 2)
+        (x1 + x2) / 2 + seen.x - (rect.x + rect.width / 2),
+        (y1 + y2) / 2 + seen.y - (rect.y + rect.height / 2)
       );
       if (distance < least) [nearest, least] = [field, distance];
     }
