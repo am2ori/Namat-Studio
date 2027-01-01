@@ -654,18 +654,33 @@ class DocumentsTest {
             // web view asks once, when its process begins, who is listening: so the listener first, then a new process.
             var cold = 0
             var attempt = 0
+            /** What the system says of its accessibility services, for the record of a try that failed. */
+            fun services() = phone.shell("dumpsys accessibility").lines().map { it.trim() }
+                .filter { line -> listOf("Bound", "Binding", "Crashed", "Enabled").any { line.startsWith("$it services") } }
+                .joinToString(" ")
             while (cold == 0 && attempt < 3) {
                 attempt++
-                phone.shell("am force-stop $APP")
-                phone.shell("settings delete secure enabled_accessibility_services")
-                phone.shell("settings put secure accessibility_enabled 0")
-                phone.until("no listener is bound") { !bound() }
-                phone.shell("logcat -c")
-                device.executeShellCommand(
-                    "settings put secure enabled_accessibility_services $SENDER/studio.namat.testsender.Listener"
-                )
-                phone.shell("settings put secure accessibility_enabled 1")
-                phone.until("the listener listens") { heard().any { it == "listening" } && bound() }
+                try {
+                    phone.shell("am force-stop $APP")
+                    phone.shell("settings delete secure enabled_accessibility_services")
+                    phone.shell("settings put secure accessibility_enabled 0")
+                    phone.until("no listener is bound") { !bound() }
+                    // off and on at once, the system may see one change and bind nothing anew
+                    SystemClock.sleep(3_000)
+                    phone.shell("logcat -c")
+                    device.executeShellCommand(
+                        "settings put secure enabled_accessibility_services $SENDER/studio.namat.testsender.Listener"
+                    )
+                    phone.shell("settings put secure accessibility_enabled 1")
+                    phone.until("the listener listens") { heard().any { it == "listening" } && bound() }
+                } catch (failure: AssertionError) {
+                    Log.w(
+                        "namat-e2e",
+                        "FINDING: try $attempt: ${failure.message?.lines()?.first()}; " +
+                            "said listening ${heard().any { it == "listening" }}, bound ${bound()}; ${services()}"
+                    )
+                    continue
+                }
                 phone.start()
                 cold = control("cold, try $attempt")
                 Log.i("namat-e2e", "FINDING: the control after a cold start, try $attempt: heard $cold")
