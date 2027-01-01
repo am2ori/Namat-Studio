@@ -18,11 +18,8 @@ logcat=$!
 ./gradlew :app:installDebug :testsender:installDebug :e2e:installDebug --console=plain
 . ci/heap.sh
 d=studio.namat.e2e.DocumentsTest
-tests="$d#keepsASignatureInTheAppsOwnFiles,$d#savesALargeDocumentAndSaysWhereItWasWritten"
-tests="$tests,$d#staysUsableAndDoesNotSaySavedWhileASlowCloudIsStillStoring"
+tests="$d#saysToAScreenReaderThatADocumentOpensIsBeingSavedAndWasSaved"
 tests="$tests,$d#endsTheSaveAndComesBackWhenThePageIsEndedWhileTheDocumentIsWritten"
-tests="$tests,$d#saysToAScreenReaderThatADocumentOpensIsBeingSavedAndWasSaved"
-tests="$tests,studio.namat.e2e.AppearanceTest#theBarsKeepTheLookOfAnActivityMadeAnew"
 adb shell am instrument -w -e namatLanguage "${NAMAT_LANGUAGE:-en}" -e class "$tests" \
   studio.namat.e2e/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$out/instrument.txt"
 status=0

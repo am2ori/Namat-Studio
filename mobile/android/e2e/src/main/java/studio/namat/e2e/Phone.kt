@@ -494,7 +494,7 @@ class Phone {
     fun saveState(): String =
         describe().lines()
             .filter { line ->
-                listOf(Words.UNSAVED, Words.NOTHING_TO_SAVE, Words.SAVING, Words.SAVED_IN_PLACE).any { it in line }
+                listOf(Words.UNSAVED, Words.NO_CHANGES, Words.SAVING, Words.SAVED_IN_PLACE).any { it in line }
             }
             .distinct().joinToString(" / ").ifEmpty { "nothing about saving" }
 

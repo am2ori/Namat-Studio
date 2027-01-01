@@ -25,7 +25,10 @@ object Words {
     val UNSAVED get() = say("تعديلات غير محفوظة", "Unsaved changes")
     val SAVING get() = say("جارٍ الحفظ", "Saving")
     val OPENING get() = say("جارٍ الفتح", "Opening")
-    val NOTHING_TO_SAVE get() = say("لا تعديلات للحفظ", "Nothing to save")
+    /** What the head of a document says of it. */
+    val SAVED get() = say("محفوظ", "Saved")
+    val NO_CHANGES get() = say("بلا تعديلات", "No changes")
+    val COMMA get() = say("، ", ", ")
     val SAVE_CONFIRMED get() = say("تأكد الحفظ", "The save is confirmed")
     val SAVED_IN_PLACE get() = say("حُفظ في الملف", "Saved into the file")
     val RECENT get() = say("الملفات الأخيرة", "Recent files")

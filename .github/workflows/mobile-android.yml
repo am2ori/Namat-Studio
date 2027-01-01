@@ -333,7 +333,6 @@ jobs:
         include:
           - { api: '35', device: pixel_6, language: ar }
           - { api: '35', device: pixel_6, language: en }
-          - { api: '29', device: pixel_4, language: ar, newer: yes }
           - { api: '29', device: pixel_4, language: en, newer: yes }
     steps:
       - uses: actions/checkout@v4

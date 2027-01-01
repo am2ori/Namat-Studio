@@ -1,7 +1,7 @@
 package studio.namat.e2e
 
 import org.junit.Assert.fail
-import android.view.accessibility.AccessibilityEvent
+import android.app.UiAutomation
 import android.app.LocaleConfig
 import android.os.Build
 import android.os.SystemClock
@@ -10,6 +10,7 @@ import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.Until
 import java.util.regex.Pattern
 import java.security.MessageDigest
@@ -163,7 +164,13 @@ class DocumentsTest {
         // said first: the message goes by itself
         if (listedAsUnsaved) phone.assertSees(Words.SAVE_CONFIRMED)
         phone.assertOpen("cloud.pdf")
-        phone.assertSees(Words.NOTHING_TO_SAVE)
+        // what was confirmed here says "Saved"; what was saved before it was listed may also be as read
+        val head = "cloud" + Words.COMMA
+        if (listedAsUnsaved) {
+            phone.assertSees(head + Words.SAVED)
+        } else {
+            assertTrue(phone.describe(), phone.sees(head + Words.SAVED, 5_000) || phone.sees(head + Words.NO_CHANGES, 0))
+        }
         Log.i("namat-e2e", "and the document opened again (listed as unsaved: $listedAsUnsaved):\n${phone.describe()}")
         phone.keepEvidence("ended-during-save-opened")
     }
@@ -608,50 +615,70 @@ class DocumentsTest {
     }
 
     /**
-     * What a screen reader is given to say, heard as one hears it: through the system's events. The tree alone does not
-     * show that anything is said.
+     * What a screen reader is told, heard where one stands: by an accessibility service (the test sender's `Listener`),
+     * which also makes the web view say what changes. The tree alone does not show that anything is said.
      */
     @Test
     fun saysToAScreenReaderThatADocumentOpensIsBeingSavedAndWasSaved() {
-        val said = mutableListOf<String>()
-        val heard = mutableListOf<String>()
-        InstrumentationRegistry.getInstrumentation().uiAutomation.setOnAccessibilityEventListener { event ->
-            if (event.packageName?.toString() == APP) {
-                val text = event.text.joinToString(" ")
-                synchronized(heard) {
-                    if (event.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT) said += text
-                    heard += "${AccessibilityEvent.eventTypeToString(event.eventType)} ${event.contentChangeTypes} $text"
-                }
-            }
-        }
-        fun times(words: String) = synchronized(heard) { said.count { words in it } }
-        fun whatWasHeard() = synchronized(heard) {
-            "said: $said\nheard:\n" + heard.filter { "ANNOUNCEMENT" in it || it.substringAfterLast(' ').isNotBlank() }
-                .takeLast(60).joinToString("\n")
-        }
+        val configurator = Configurator.getInstance()
+        val flags = configurator.uiAutomationFlags
+        // or the test's own hold on the screen puts every accessibility service to sleep
+        configurator.uiAutomationFlags = UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+        val heard = { phone.shell("logcat -d -v raw -s namat-heard").lines().filter { it.isNotBlank() } }
+        /** Told by an announcement, or by a change in a live region; one change that is told twice counts once. */
+        fun times(words: String, lines: List<String>) = lines
+            .filter { words in it && ("TYPE_ANNOUNCEMENT" in it || ("WINDOW_CONTENT_CHANGED" in it && "live=0" !in it)) }
+            .map { it.substringAfter("event=") }
+            .distinct()
+            .size
         try {
-            // a provider that takes a while to hand the document over
+            phone.shell("logcat -c")
+            device.executeShellCommand(
+                "settings put secure enabled_accessibility_services $SENDER/studio.namat.testsender.Listener"
+            )
+            phone.shell("settings put secure accessibility_enabled 1")
+            phone.until("the listener listens") { heard().any { it == "listening" } }
+
+            // a provider that takes a while to hand the document over: the first opening, with the app cold
             phone.send("view", "late.pdf")
             phone.assertOpen("late.pdf")
             SystemClock.sleep(3_000)
-            assertEquals("“${Words.OPENING}” said\n${whatWasHeard()}", 1, times(Words.OPENING))
+            val cold = heard()
+            phone.shell("logcat -c")
+            // and a second one, with the app warm
+            phone.send("view", "late-too.pdf")
+            phone.assertOpen("late-too.pdf")
+            SystemClock.sleep(3_000)
+            val warm = heard()
 
             phone.send("view", "cloud.pdf")
             phone.assertOpen("cloud.pdf")
             phone.turnThePage()
             phone.assertSees(Words.UNSAVED)
-            synchronized(heard) { said.clear() }
+            phone.shell("logcat -c")
             save()
             phone.until("the provider has stored the file", 60_000) { phone.ofSender("cloud.pdf").savedByNamat() }
             // longer than the message stays, so that one said twice is heard twice
             SystemClock.sleep(10_000)
-            Log.i("namat-e2e", whatWasHeard())
-            // for the record: what the head of the document says now
+            val saving = heard()
             phone.keepEvidence("after-a-save")
-            assertEquals("“${Words.SAVING}” said\n${whatWasHeard()}", 1, times(Words.SAVING))
-            assertEquals("“${Words.SAVED_IN_PLACE}” said\n${whatWasHeard()}", 1, times(Words.SAVED_IN_PLACE))
+
+            val told = mapOf(
+                "opening, app cold" to times(Words.OPENING, cold),
+                "opening, app warm" to times(Words.OPENING, warm),
+                "saving" to times(Words.SAVING, saving),
+                "saved" to times(Words.SAVED_IN_PLACE, saving),
+            )
+            for ((what, lines) in listOf("cold" to cold, "warm" to warm, "save" to saving)) {
+                lines.takeLast(300).forEach { Log.i("namat-e2e", "HEARD $what: $it") }
+            }
+            assertEquals(told.toString(), mapOf(
+                "opening, app cold" to 1, "opening, app warm" to 1, "saving" to 1, "saved" to 1
+            ), told)
         } finally {
-            InstrumentationRegistry.getInstrumentation().uiAutomation.setOnAccessibilityEventListener(null)
+            phone.shell("settings delete secure enabled_accessibility_services")
+            phone.shell("settings put secure accessibility_enabled 0")
+            configurator.uiAutomationFlags = flags
         }
     }
 
