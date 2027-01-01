@@ -22,6 +22,8 @@ export async function installNative(page) {
     drafts: new Map(),
     /** What `keep` was given. */
     kept: new Map(),
+    /** The memory the device says it has, in bytes. */
+    memory: 8 * 1024 ** 3,
     /** What the page said about "back". */
     canGoBack: true,
     /** The system's "back" (Android): reaches the page only while it said it has something to close. */
@@ -133,6 +135,7 @@ export async function installNative(page) {
         ? { status: 'missing' }
         : { status: 'opened', document: handOver(ref) },
     forget: () => undefined,
+    deviceMemory: () => ({ bytes: phone.memory }),
     received: () => undefined,
     release: ({ url }) => void copies.delete(url.split('/').pop()),
     beginStage: () => {

@@ -107,6 +107,12 @@ export interface NativeDocumentPlugin {
     ref: string;
   }): Promise<{ status: 'opened'; document: NativeDocument } | { status: 'missing' }>;
 
+  /**
+   * How much memory the device has, as its system says it (Android `ActivityManager.MemoryInfo.totalMem`, iOS
+   * `ProcessInfo.physicalMemory`). An app without this call: the page takes it as unknown.
+   */
+  deviceMemory(): Promise<{ bytes: number }>;
+
   /** The user removed documents from "Recent files" (`null`: all). Access to them is given back to the system. */
   forget(options: { refs: string[] | null }): Promise<void>;
 

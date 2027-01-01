@@ -97,6 +97,25 @@ Saving takes a little longer (300 MB: 18.8 → 19.9 s), because the file is read
 the app, so the time to open has to be measured there. These figures did not show the fault with
 Android's long answers either: only the measurement on devices counts for the limits.
 
+## Large files
+
+Reading has no limit. What writes the whole file anew may fail on a large one, so the person is told once, at the first
+change, that saving may not succeed (`mobile/useLargeFileNotice.ts`). Nothing is refused. The limits
+(`services/sizeLimit.ts`) go by the memory the native side reports (`deviceMemory`), rounded to the nearest GB:
+
+| Memory of the device | Large from |
+| -------------------- | ---------- |
+| up to 2 GB           | 100 MB     |
+| 3 GB                 | 200 MB     |
+| 4 GB                 | 300 MB     |
+| 6 GB and more        | 500 MB     |
+| not said             | 150 MB     |
+
+Measured peaks of the page's process while saving, Android emulators, three rounds: 50 MB up to 294 MB, 150 MB 630,
+300 MB 1114, 500 MB 1701. 300 MB was saved with 2, 3 and 4 GB; 500 MB was ended with 2 GB, and once in three rounds
+with 3 GB. iPhone simulator: 300 MB saved, peak 1197 MB. The limits are set lower, as real phones run other apps too.
+No real device was measured.
+
 ## Open, and not tried
 
 - "Back", links, the picture picker and the kept signatures go through `MobileShell` (`mobileNative.ts`). Here they are
