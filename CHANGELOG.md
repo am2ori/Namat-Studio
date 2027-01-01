@@ -15,8 +15,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - The sample form is in the language of the interface, asks for harmless things and names no other program.
-- The small lines of two ready stamps say "PRIVATE" and "CHECKED" instead of "TOP SECRET" and "VERIFIED". An own stamp
-  without a second line stays without one.
+- An Arabic ready stamp has the same in English below it ("CONFIDENTIAL", "REVIEWED" instead of "TOP SECRET",
+  "VERIFIED"); an English one says it once. An own stamp without a second line stays without one.
 
 ### Fixed
 

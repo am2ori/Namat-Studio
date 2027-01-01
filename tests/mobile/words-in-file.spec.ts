@@ -19,7 +19,7 @@ for (const lang of LANGS) {
     await page.getByRole('button', { name: /^(Save|حفظ)/ }).click();
     await expect.poll(() => phoneOf(page).saved.length).toBe(1);
     const words = await textOf(page, phoneOf(page).saved[0].bytes);
-    expect(words).toContain('APPROVED');
-    expect(words).toContain(lang === 'ar' ? 'معتمد ✓' : 'APPROVED ✓');
+    for (const line of lang === 'ar' ? ['معتمد ✓', 'APPROVED'] : ['APPROVED ✓'])
+      expect(words).toContain(line);
   });
 }

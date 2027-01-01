@@ -204,7 +204,7 @@ Namat PDF works fully offline and needs no account.
 To try it without a file of your own: Settings > Open a sample document. It is a form with fields to fill in, in the language of the app (Settings > Language).
 
 What to look at:
-1. Files: "Open a file" uses the system's document picker. Tap Comment in the bar below, draw something, then Save: the change is in the original file.
+1. Files: "Open a file" uses the system's document picker. Tap Comment in the bar below, draw something, tap Done, then Save: the change is in the original file.
 2. From another app: choose a PDF there, then Share > Namat PDF, or Open with.
 3. Sign > Signature: draw one, place it, move it, resize it.
 4. Pages: select several, turn or move them, undo.

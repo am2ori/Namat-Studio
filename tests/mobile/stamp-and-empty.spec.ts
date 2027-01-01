@@ -20,7 +20,8 @@ test('the date inside an English stamp is written in the digits of English', asy
   await page.getByRole('button', { name: 'Stamp', exact: true }).click();
   await page.getByRole('button', { name: /APPROVED/ }).click();
   const words = await page.evaluate(() => (window as unknown as { drawnWords: string[] }).drawnWords);
-  expect(words.find((w) => w.startsWith('APPROVED •'))).toMatch(/\d{2}\/\d{2}\/\d{4}/);
+  expect(words).toContain('APPROVED ✓');
+  expect(words.some((w) => /^\d{2}\/\d{2}\/\d{4}$/.test(w))).toBe(true);
 });
 
 test('an empty file is not said to have been moved or deleted', async ({ page, errors }) => {

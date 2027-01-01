@@ -346,7 +346,7 @@ const PIXEL = Buffer.from(
 const CLOSES =
   /إغلاق|إلغاء|رجوع|خروج|إنهاء|Close|Cancel|Back|Exit|حفظ النص على الورقة|Save Text on Page|^report\.pdf|ملاءمة عرض الشاشة|Fit to Screen Width|^\d+%$/i;
 /** Words that are meant for the paper, whatever the language of the app. */
-const ON_PAPER = '\\b(?:APPROVED|PRIVATE|CHECKED|PRIORITY|PAID|DRAFT)\\b|صفحة \\d من \\d(?: \\(Arabic\\))?';
+const ON_PAPER = '\\b(?:APPROVED|CONFIDENTIAL|REVIEWED|URGENT|PAID IN FULL|DRAFT COPY)\\b|صفحة \\d من \\d(?: \\(Arabic\\))?';
 
 function describeChange(before: Look, after: Look): string {
   const added = after.lines.filter((line) => !before.lines.includes(line));
