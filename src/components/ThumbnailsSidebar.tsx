@@ -4,6 +4,7 @@ import { FilePlus2, RotateCw, X } from 'lucide-react';
 import { getTranslations } from '../i18n/translations';
 import { AppLanguage, PdfAnnotation } from '../types/pdf';
 import { LazyThumbFrame } from './LazyThumbFrame';
+import { PageThumb } from './PageThumb';
 import { OutlinePanel } from './OutlinePanel';
 import { currentOutlineEntry, loadOutline, type OutlineEntry } from '../services/outline';
 
@@ -182,7 +183,12 @@ export const ThumbnailsSidebar: React.FC<ThumbnailsSidebarProps> = ({
                   className="relative bg-white rounded-lg overflow-hidden shadow-sm flex items-center justify-center min-h-[96px]"
                 >
                   {thumb ? (
-                    <img src={thumb} alt={`Page ${pNum}`} className="w-full h-auto object-contain" />
+                    <PageThumb
+                      pageNumber={pNum}
+                      src={thumb}
+                      alt={`Page ${pNum}`}
+                      className="w-full h-auto object-contain"
+                    />
                   ) : (
                     <span className="text-[11px] text-slate-400">...</span>
                   )}

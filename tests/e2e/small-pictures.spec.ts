@@ -1,0 +1,37 @@
+import { expect, test } from '@playwright/test';
+import { PDFDocument } from 'pdf-lib';
+import { openPdf } from './helpers';
+
+// The page list and the page grid show what was put on a page, as the page does.
+
+async function formOfTwo() {
+  const doc = await PDFDocument.create();
+  const [first] = [1, 2].map(() => doc.addPage([595, 842]));
+  doc.getForm().createTextField('answer').addToPage(first, { x: 50, y: 300, width: 500, height: 200 });
+  return Buffer.from(await doc.save());
+}
+
+test('an answer typed into a form shows in the page list and the page grid, on its page only', async ({
+  page,
+}) => {
+  await openPdf(page, await formOfTwo(), 'form.pdf', 2);
+  await page.keyboard.press('F4');
+  const listed = (n: number) => page.getByTestId(`thumbnail-page-${n}`).locator('img');
+  if (!(await listed(1).isVisible())) await page.keyboard.press('F4');
+  await expect(listed(2)).toBeVisible();
+  const untouched = await listed(2).getAttribute('src');
+  const before = await listed(1).getAttribute('src');
+  await expect(listed(1)).not.toHaveAttribute('data-edited', '');
+
+  await page.locator('main input, main textarea').first().fill('WWWWWWWW');
+  await expect(listed(1)).toHaveAttribute('data-edited', '');
+  expect(await listed(1).getAttribute('src')).not.toBe(before);
+  expect(await listed(2).getAttribute('src')).toBe(untouched);
+
+  // Emptied again, it is the page's own picture.
+  await page.locator('main input, main textarea').first().fill('');
+  await expect(listed(1)).not.toHaveAttribute('data-edited', '');
+  await page.locator('main input, main textarea').first().fill('WWWWWWWW');
+  await page.getByRole('button', { name: 'الصفحات' }).first().click();
+  await expect(page.getByRole('img', { name: /1/ }).first()).toHaveAttribute('data-edited', '');
+});

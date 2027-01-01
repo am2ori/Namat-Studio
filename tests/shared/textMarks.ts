@@ -104,7 +104,9 @@ export async function spyOnWriting(page: Page) {
     w.__written = [];
     const fill = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (text, x, y, max) {
-      w.__written.push({ text, size: Number(/([\d.]+)px/.exec(this.font)?.[1]) });
+      // The file is painted at more than a pixel to a point; the small pictures in the lists of pages at far less.
+      if (this.getTransform().a >= 1)
+        w.__written.push({ text, size: Number(/([\d.]+)px/.exec(this.font)?.[1]) });
       return fill.call(this, text, x, y, max);
     };
   });
