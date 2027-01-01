@@ -34,6 +34,8 @@ for device in "$device"; do
   xcrun simctl status_bar "$udid" override --time "9:41" --batteryState discharging --batteryLevel 100 \
     --cellularMode active --cellularBars 4 --wifiMode active --wifiBars 3 --dataNetwork wifi
   xcrun simctl ui "$udid" appearance light
+  # NAMAT_SCENES: the ids of the scenes to take, where not all of them are wanted.
+  env ${NAMAT_SCENES:+TEST_RUNNER_NAMAT_SCENES="$NAMAT_SCENES"} \
   TEST_RUNNER_NAMAT_OUT="$out" TEST_RUNNER_NAMAT_DEVICE="$folder" TEST_RUNNER_NAMAT_PICTURES="$PWD/mobile/store-pictures" \
     xcodebuild test -project mobile/ios/tests/NamatTests.xcodeproj -scheme NamatUITests -destination "id=$udid" \
     -derivedDataPath "${RUNNER_TEMP:-/tmp}/dd-tests" -only-testing:NamatUITests/StorePictures 2>&1 |
