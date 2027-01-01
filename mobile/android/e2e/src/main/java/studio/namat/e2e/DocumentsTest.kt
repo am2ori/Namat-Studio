@@ -617,9 +617,14 @@ class DocumentsTest {
     /**
      * What a screen reader is told, heard where one stands: by an accessibility service (the test sender's `Listener`),
      * which also makes the web view say what changes. The tree alone does not show that anything is said.
+     *
+     * Before anything counts, the listener has to be shown to hear. A debug build is given words on a bare page (the
+     * control). A release build has no such hook, and it is where listening is worth most: there the app's own first
+     * opening is what has to be heard.
      */
     @Test
     fun saysToAScreenReaderThatADocumentOpensIsBeingSavedAndWasSaved() {
+        val debuggable = phone.shell("dumpsys package $APP").lines().any { "lags=[" in it && " DEBUGGABLE " in it }
         val configurator = Configurator.getInstance()
         val flags = configurator.uiAutomationFlags
         // or the test's own hold on the screen puts every accessibility service to sleep
@@ -650,15 +655,16 @@ class DocumentsTest {
             return times("Heard control", lines)
         }
         try {
-            // First the control has to be heard: where it is not, nothing after it would say anything about the app. A
-            // web view asks once, when its process begins, who is listening: so the listener first, then a new process.
-            var cold = 0
-            var attempt = 0
+            // A web view asks once, when its process begins, who is listening: so the listener first, then a new
+            // process.
             /** What the system says of its accessibility services, for the record of a try that failed. */
             fun services() = phone.shell("dumpsys accessibility").lines().map { it.trim() }
                 .filter { line -> listOf("Bound", "Binding", "Crashed", "Enabled").any { line.startsWith("$it services") } }
                 .joinToString(" ")
-            while (cold == 0 && attempt < 3) {
+            var proof = 0
+            var attempt = 0
+            var first = emptyList<String>()
+            while (proof == 0 && attempt < 3) {
                 attempt++
                 try {
                     phone.shell("am force-stop $APP")
@@ -681,19 +687,34 @@ class DocumentsTest {
                     )
                     continue
                 }
-                phone.start()
-                cold = control("cold, try $attempt")
-                Log.i("namat-e2e", "FINDING: the control after a cold start, try $attempt: heard $cold")
+                if (debuggable) {
+                    phone.start()
+                    proof = control("cold, try $attempt")
+                } else {
+                    // a document of its own each time, so that the count stays one for each opening
+                    val late = "late-$attempt.pdf"
+                    phone.shell("logcat -c") // past the listener's "listening", which is looked for further down
+                    phone.send("view", late)
+                    phone.assertOpen(late)
+                    SystemClock.sleep(3_000)
+                    first = heard()
+                    proof = times(Words.OPENING, first)
+                }
+                Log.i("namat-e2e", "FINDING: the proof after a cold start, try $attempt: heard $proof")
             }
-            if (cold == 0) fail("the listener hears nothing on this device")
-            val control = listOf(cold, control("warm"))
-            phone.shell("am force-stop $APP")
-
-            // a provider that takes a while to hand the document over: the first opening, with the app cold
-            phone.send("view", "late.pdf")
-            phone.assertOpen("late.pdf")
-            SystemClock.sleep(3_000)
-            val first = heard()
+            if (proof == 0) {
+                fail("the listener hears nothing on this device" + if (debuggable) "" else " (release build)")
+            }
+            val controls = if (debuggable) mapOf("control, cold" to proof, "control, warm" to control("warm")) else emptyMap()
+            if (debuggable) {
+                phone.shell("am force-stop $APP")
+                phone.shell("logcat -c")
+                // a provider that takes a while to hand the document over: the first opening, with the app cold
+                phone.send("view", "late.pdf")
+                phone.assertOpen("late.pdf")
+                SystemClock.sleep(3_000)
+                first = heard()
+            }
             phone.shell("logcat -c")
             // and a second one, with the app warm
             phone.send("view", "late-too.pdf")
@@ -722,9 +743,7 @@ class DocumentsTest {
             // a listener that was connected anew meanwhile may have missed anything
             assertFalse("the listener was connected anew", (first + warm + saving).any { it == "listening" })
 
-            val told = mapOf(
-                "control, cold" to control[0],
-                "control, warm" to control[1],
+            val told = controls + mapOf(
                 "opening, app cold" to times(Words.OPENING, first),
                 "opening, app warm" to times(Words.OPENING, warm),
                 "saving" to times(Words.SAVING, saving),
@@ -733,10 +752,7 @@ class DocumentsTest {
             for ((what, lines) in listOf("cold" to first, "warm" to warm, "save" to saving)) {
                 lines.takeLast(300).forEach { Log.i("namat-e2e", "HEARD $what: $it") }
             }
-            assertEquals(told.toString(), mapOf(
-                "control, cold" to 1, "control, warm" to 1,
-                "opening, app cold" to 1, "opening, app warm" to 1, "saving" to 1, "saved" to 1
-            ), told)
+            assertEquals(told.toString(), told.mapValues { 1 }, told)
         } finally {
             phone.shell("settings delete secure enabled_accessibility_services")
             phone.shell("settings put secure accessibility_enabled 0")
