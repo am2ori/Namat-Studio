@@ -32,7 +32,7 @@ import type { usePageOperations } from '../hooks/usePageOperations';
 import { closeAllSheets, openSheet, styleOfTool, useMobileStore, type Strip } from './mobileStore';
 import { DRAWING_TOOLS, useGestures } from './useGestures';
 import { useLayer } from './back';
-import { useShortLayout, useWideLayout } from './useLayout';
+import { useKeyboardUp, useShortLayout, useWideLayout } from './useLayout';
 import { EditBars } from './EditBars';
 import { MarkBar } from './MarkBar';
 import { SearchRow } from './SearchRow';
@@ -91,6 +91,7 @@ export function ReaderScreen({
   useMobileStore((s) => s.styles);
   const wide = useWideLayout();
   const short = useShortLayout();
+  const keyboardUp = useKeyboardUp();
 
   const { pdfDoc, currentPage, totalPages, annotations, selectedAnnotationId, setSelectedAnnotationId } =
     session;
@@ -513,7 +514,8 @@ export function ReaderScreen({
       </div>
 
       {/* On a phone on its side a sheet takes the tools' place while it is open: the page stays wide enough to judge. */}
-      <div className={short && sheetCount > 0 ? 'hidden' : 'contents'}>
+      {/* Nor do the tools stand on the keyboard while something is typed: none of them belongs to the typing. */}
+      <div className={(short && sheetCount > 0) || (!short && keyboardUp) ? 'hidden' : 'contents'}>
         {editing ? (
           <EditBars
             side={short}
