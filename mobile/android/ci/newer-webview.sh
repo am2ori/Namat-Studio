@@ -7,7 +7,32 @@ out="$PWD/ci-results"
 mkdir -p "$out"
 adb shell getprop ro.build.type | tee "$out/webview.txt"
 git log -1 --format='commit: %H' | tee -a "$out/webview.txt"
-adb install -r -d "$RUNNER_TEMP/SystemWebView.apk" 2>&1 | tee -a "$out/webview.txt"
+# Some images start their services anew shortly after they report having booted, and what is asked then is lost.
+# Waited for: the same process of the system for 20 s, with what is used here answering.
+settled() {
+  local first now since end=$((SECONDS + 300))
+  first=''
+  since=$SECONDS
+  while [ "$SECONDS" -lt "$end" ]; do
+    now=$(adb shell pidof system_server 2>/dev/null | tr -d '\r')
+    if [ -z "$now" ] || [ "$now" != "$first" ] ||
+      ! adb shell 'service check package && service check webviewupdate && service check activity' 2>/dev/null |
+        awk '/: found/ { n++ } END { exit n != 3 }'; then
+      first=$now
+      since=$SECONDS
+    elif [ $((SECONDS - since)) -ge 20 ]; then
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+settled || echo "the system's services did not come to rest" | tee -a "$out/webview.txt"
+if ! adb install -r -d "$RUNNER_TEMP/SystemWebView.apk" 2>&1 | tee -a "$out/webview.txt"; then
+  echo "the web view was not installed: one more try" | tee -a "$out/webview.txt"
+  settled
+  adb install -r -d "$RUNNER_TEMP/SystemWebView.apk" 2>&1 | tee -a "$out/webview.txt"
+fi
 adb shell cmd webviewupdate set-webview-implementation com.android.webview 2>&1 | tee -a "$out/webview.txt"
 adb shell dumpsys webviewupdate | grep -iE "current webview|com\.android\.webview" | tee -a "$out/webview.txt"
 
