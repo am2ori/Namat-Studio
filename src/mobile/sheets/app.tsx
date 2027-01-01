@@ -4,6 +4,7 @@ import { FileText, FolderOpen, Globe, Info, LifeBuoy, ScrollText, Shield, Trash2
 import { getPlatform } from '../../platform';
 import { uiActions, useUiStore } from '../../state/uiStore';
 import { APP_VERSION } from '../../version';
+import { chooseLook } from '../keptChoices';
 import { privacyUrl, supportUrl } from '../links';
 import { closeAllSheets, openSheet } from '../mobileStore';
 import { Choices, PRIMARY, Row, Sheet } from '../ui';
@@ -29,7 +30,7 @@ export function SettingsSheet({ session }: SheetContext) {
       <Choices
         label={t.theme}
         value={dark ? 'dark' : 'light'}
-        onChange={(v) => uiActions.setDarkMode(v === 'dark')}
+        onChange={(v) => chooseLook(v === 'dark')}
         options={[
           { id: 'light', label: t.light },
           { id: 'dark', label: t.dark },
