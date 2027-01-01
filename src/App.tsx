@@ -257,6 +257,7 @@ export function App() {
               onSelectMatch={session.selectMatch}
               onClose={() => setShowSearchBar(false)}
               focusRequest={session.searchFocusRequest}
+              reading={session.pagesTextMap.size < session.totalPages}
             />
           )}
 

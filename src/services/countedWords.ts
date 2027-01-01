@@ -1,4 +1,4 @@
-/** Phones: the sentences that count something, with the noun in the form Arabic gives each count. */
+/** The sentences that count something, with the noun in the form Arabic gives each count. */
 import { arabicCount } from './searchSummary';
 import type { AppLanguage } from '../types/pdf';
 
@@ -20,6 +20,13 @@ export const countedOpenDocuments = (n: number, lang: AppLanguage): string =>
     : n === 1
       ? '1 document open'
       : `${n} documents open`;
+
+/** Each of them has a tab of its own; on phones they are in the list of open documents. */
+export const openedFiles = (n: number, lang: AppLanguage): string => {
+  if (lang === 'en') return `Opened ${n} PDF files${__MOBILE__ ? '' : ' in tabs'}`;
+  const files = arabicCount(n, { one: 'ملف واحد', two: 'ملفين', few: 'ملفات', many: 'ملفًا' });
+  return `تم فتح ${files}${__MOBILE__ ? '' : ' في تبويبات'}`;
+};
 
 /** Asked before closing; `names` are those of the `n` files, already quoted. */
 export const unsavedInFiles = (n: number, names: string, lang: AppLanguage): string => {
