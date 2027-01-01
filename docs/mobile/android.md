@@ -74,6 +74,15 @@ sentence about the device's backup is shown on iOS only. Read from the manifest,
 - Android 16 QPR2 adds a transfer to iOS, which an app takes part in by naming its iOS app in the rules
   (`cross-platform-transfer`). This app names none.
 
+## What holds the app's own thread
+
+Every wait of the debug build's main thread over 150 ms was logged with its stacks (53092179871, six emulators, without
+the tests' own holds). They are slow machines: about 2000 such waits, 289 over 0.7 s, the longest 2.9 s. 1748 were while
+a frame was drawn (software drawing), about 300 in the start of the activity and of the web view. The app's own Kotlin
+shows only at the start (`MainActivity.load` reading the web view's version, the plugin's `load`), in single samples
+inside longer waits that the web view's start takes. The page's scripts run in another process and do not hold this
+thread. A real phone has not been measured.
+
 ## Large files
 
 Android 15 emulators with 2, 3 and 4 GB, scans of 2 MB a page. "Now" is run 53057835217 (aa217f4): the page reads the
@@ -132,13 +141,15 @@ that does not say its size is stopped when the room runs out. What was just save
   signature, the accessibility tree the test read stayed as the sheet was before, while the picture showed the new one.
   Emptying the test's cache brought the name box (53066958644), so the web view had the right tree when asked anew.
   Whether TalkBack is left with the old one too is **not looked at**.
-- Twice a press did nothing, cause **unknown**. Both in the release build, shortly after a document had arrived from
-  another app, on a slow emulator: "Save" on Android 11 with a newer web view (53072356685,
-  `opensWithFromAColdStartAndSavesIntoIt`, nothing was handed to the app) and "More" on the Android 15 tablet
-  (53077841231, `readsOnAndSavesAfterTheSameDocumentArrivedAgain`, half a second after the second arrival, no sheet).
-  The log shows no dropped input, and release cannot tell whether the web view got the touch. The lead tried it in the
-  page alone, 24 times with a slowed processor: 24 saves. A test that meets it still fails, and now says whether a
-  second press worked.
+- Three presses did nothing, cause **unknown**. All in the release build on a slow emulator, each the first press of its
+  run of the app, all in paths that had passed before: "Save" on Android 11 with a newer web view (53072356685), "More"
+  on the Android 15 tablet (53077841231), and "Save" of a read-only document on Android 10 with a newer web view
+  (53084246499). The first came 0.7 s before a vibration, as a long press would; one job of 303 presses is all that says
+  so, and the tablet job has vibrations after presses that worked. Looked at and not it:
+  - the app's own guard against a second press: it needs a press before it;
+  - the app's thread held up under the finger: held 1.5 s from the touch, and already held when the touch came, the press
+    still acted on every emulator (53087483778, 53092179871, `aPressMadeWhileTheAppIsBusyStillActs`);
+  - the page alone, with the processor slowed: 24 saves of 24 (the lead).
 - "Recent files" drops the oldest of 16 entries only among those without unsaved edits; with 16 unsaved ones it grows.
 - A picture chosen when the system ends the app is lost; the person picks again (agreed).
 - A save whose page is ended while the system's "save here" picker is open: the file is written and shown, but the old
