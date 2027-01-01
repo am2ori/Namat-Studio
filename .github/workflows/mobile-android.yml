@@ -6,7 +6,7 @@ name: Android app
 # signed: a desktop release pushes there too and has nothing to do with it.
 #
 # Words in the newest commit's message ask for more than the usual jobs: "[emulators]" the newer web view on Android 10
-# and 11, "[newweb]" those two alone, "[measure]" large files and memory, "[drafts]" only the keeping of drafts,
+# and 11, "[newweb]" those two alone, "[android17]" the Android 17 phone besides, "[measure]" large files and memory, "[drafts]" only the keeping of drafts,
 # "[pictures]" the store pictures alone (ci/pictures.sh).
 
 on:
@@ -162,7 +162,10 @@ jobs:
           retention-days: 90
 
   emulator:
-    if: ${{ !contains(github.event.head_commit.message, '[newweb]') && (!contains(github.event.head_commit.message, '[pictures]') || contains(github.event.head_commit.message, '[emulators]')) }}
+    # "[android17]" adds the Android 17 phone alone to whatever else was asked for.
+    if: >-
+      contains(github.event.head_commit.message, '[android17]') || (!contains(github.event.head_commit.message, '[newweb]') &&
+      (!contains(github.event.head_commit.message, '[pictures]') || contains(github.event.head_commit.message, '[emulators]')))
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
@@ -170,26 +173,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Android 10 as it comes: its web view is too old, so this is the test of that message.
-          - { name: 'Android 10, phone', api: '29', target: google_apis, device: pixel_4, ram: 3072 }
-          - {
-              name: 'Android 15, phone, Arabic',
-              api: '35',
-              target: google_apis,
-              device: pixel_6,
-              ram: 3072,
-              language: ar,
-            }
-          - { name: 'Android 15, tablet', api: '35', target: google_apis, device: pixel_tablet, ram: 3072 }
-          # with 3 GB this system spends its time ending its own apps, and the tests measure that instead
-          - {
-              name: 'Android 17, phone, 16 KB pages',
-              api: '37.0',
-              target: google_apis_ps16k,
-              device: pixel_8,
-              ram: 4096,
-            }
+        # Android 10 as it comes has a web view too old for the app, so it is the test of that message. Android 17 gets
+        # 4 GB: with 3 this system spends its time ending its own apps, and the tests measure that instead.
+        include: >-
+          ${{ fromJSON(contains(github.event.head_commit.message, '[android17]')
+          && !contains(github.event.head_commit.message, '[emulators]')
+          && '[{"name":"Android 17, phone, 16 KB pages","api":"37.0","target":"google_apis_ps16k","device":"pixel_8","ram":4096}]'
+          || '[
+              {"name":"Android 10, phone","api":"29","target":"google_apis","device":"pixel_4","ram":3072},
+              {"name":"Android 15, phone, Arabic","api":"35","target":"google_apis","device":"pixel_6","ram":3072,"language":"ar"},
+              {"name":"Android 15, tablet","api":"35","target":"google_apis","device":"pixel_tablet","ram":3072},
+              {"name":"Android 17, phone, 16 KB pages","api":"37.0","target":"google_apis_ps16k","device":"pixel_8","ram":4096}
+          ]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
