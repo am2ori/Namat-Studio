@@ -115,7 +115,9 @@ Apple Pencil (needs the interface's drawing screen):
 
 - `testSentFromAnotherAppAtAColdStartAndWhileRunning` on iOS 27: the first share did not arrive on three of its last four
   tries. The app's own notes of that launch say that its scene was handed no address and no activity, and was not asked
-  to open one afterwards. Why this test and not the sixty shares of `ColdStartTests` is not known. It ends the app about
-  half a minute before it shares; the others end it right before.
+  to open one afterwards. A probe that repeats the test's way did not miss once: 12 of 12 on iOS 27 and 12 of 12 on iOS
+  17, in three ways (app ended half a minute before or right before, other app started anew or kept; run 53097774968,
+  `ShareProbeTests`). It differs from the test in that each file has a name of its own and that it runs first, on a fresh
+  installation. The cause is not known; whether it is the simulator's is not shown.
 - Once, on the iPad simulator, the app could not be ended after a save (run 53076991485). It did not happen again.
 - "Open in" from the Files app, signing with a real team, a real device, iCloud, a Pencil: not tried.
