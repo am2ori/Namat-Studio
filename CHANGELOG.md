@@ -12,6 +12,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Typed text is no longer cut off. A text box or note grows to hold what is typed, and moves up at the lower edge of the
+  page; in a form field the letters get smaller until the text fits. The screen and the saved, printed or shared file
+  break the lines at the same words at every zoom. When a text is longer than a page, or than its field even in small
+  letters, the app says so. Text that was hidden in documents saved before shows again.
 - A picture, signature or stamp put on a page keeps its shape in the saved, printed and shared file. It was right on the
   screen, but the file had it stretched to fill its frame: an upright photo came out much too wide. Files saved before
   are put right when they are opened and saved again, unless the edits were made permanent.
@@ -21,6 +25,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
   outside the page.
 - When the kept copy of a recent file cannot be read, the app says so and leaves the entry in the list, with its unsaved
   edits. Before, it took the file from the disk without a word.
+- Zooming in a long document keeps the page that is being read. One step of zoom on page 80 used to show page 74, because
+  only the scroll position was kept. The same goes for "Fit width", a panel that opens beside the page, a smaller window
+  and a turned tablet, where "Go to page 150" could show page 101. Zooming with Control and the wheel, or with two
+  fingers, keeps the place under the mouse or between the fingers.
 - Zooming with two fingers no longer stops halfway when the fingers rest on text.
 - A quick stroke or box drawn while the computer is busy is kept whole. Its end could be missing, or all of it.
 - The storage note beside "Recent files" has enough contrast to be read easily.
