@@ -313,7 +313,8 @@ export const PageOrganizerView: React.FC<PageOrganizerViewProps> = ({
                   <button
                     type="button"
                     disabled={thumbnails.length <= 1}
-                    onClick={() => onDeletePage(pageNum)}
+                    // The second half of a double click would hit the page that moved up in the meantime.
+                    onClick={(e) => e.detail < 2 && onDeletePage(pageNum)}
                     className="p-1.5 sm:p-2 rounded-lg hover:bg-red-50 dark:hover:bg-slate-800 disabled:opacity-30 flex items-center justify-center text-red-600"
                     title={tx.deletePage}
                   >
