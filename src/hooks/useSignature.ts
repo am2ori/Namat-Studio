@@ -5,6 +5,19 @@ import { showToast, useUiStore } from '../state/uiStore';
 
 export type { SignatureStore };
 
+/** In pixels of the picture, which is 600 by 220. */
+const PEN_WIDTH = 4.5;
+
+interface Stroke {
+  id: number;
+  type: string;
+  /** The picture before a finger came down, to give it back should a pen follow. */
+  before: ImageData | null;
+  last: { x: number; y: number };
+  /** Where the drawn line ends. */
+  from: { x: number; y: number };
+}
+
 interface SignatureDeps {
   /** Left out: the web view's storage, as on the desktop and the web. Must be the same object on every render. */
   store?: SignatureStore;
@@ -59,7 +72,8 @@ export function useSignature({ isOpen, onClose, onSelectSignature, store }: Sign
   };
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [isDrawing, setIsDrawing] = useState(false);
+  /** The one pointer that draws, and where its line has got to. A ref: a move must not wait for a render. */
+  const stroke = useRef<Stroke | null>(null);
   const [hasDrawn, setHasDrawn] = useState(false);
 
   useEffect(() => {
@@ -75,49 +89,78 @@ export function useSignature({ isOpen, onClose, onSelectSignature, store }: Sign
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    stroke.current = null;
     setHasDrawn(false);
   };
 
-  const getCanvasPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current!;
+  /** Where the pointer is, in the pixels of the picture. */
+  const pointsOf = (canvas: HTMLCanvasElement, events: { clientX: number; clientY: number }[]) => {
     const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    return {
-      x: (e.clientX - rect.left) * scaleX,
-      y: (e.clientY - rect.top) * scaleY,
-    };
+    const [x, y] = [canvas.width / rect.width, canvas.height / rect.height];
+    return events.map((e) => ({ x: (e.clientX - rect.left) * x, y: (e.clientY - rect.top) * y }));
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const ctx = canvas.getContext('2d')!;
-    const pt = getCanvasPoint(e);
+    // What comes while a line is drawn, the palm of the hand, is not drawn along. A pen wins over a finger: what the
+    // finger drew since it came down goes.
+    const other = stroke.current;
+    if (other) {
+      if (e.pointerType !== 'pen' || other.type !== 'touch') return;
+      if (other.before) ctx.putImageData(other.before, 0, 0);
+    }
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const [at] = pointsOf(canvas, [e]);
+    const before = e.pointerType === 'touch' ? ctx.getImageData(0, 0, canvas.width, canvas.height) : null;
+    stroke.current = { id: e.pointerId, type: e.pointerType, before, last: at, from: at };
 
     ctx.strokeStyle = penColor;
-    ctx.lineWidth = 4.5;
+    ctx.fillStyle = penColor;
+    ctx.lineWidth = PEN_WIDTH;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    // A dot at once, as wide as the pen: the dots of letters are taps.
     ctx.beginPath();
-    ctx.moveTo(pt.x, pt.y);
-    setIsDrawing(true);
+    ctx.arc(at.x, at.y, PEN_WIDTH / 2, 0, Math.PI * 2);
+    ctx.fill();
     setHasDrawn(true);
   };
 
+  /**
+   * Only the new piece: a curve from the middle of the last two points to the middle of the next two, bent by the point
+   * between, so that a fast line has no corners.
+   */
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!isDrawing) return;
+    const line = stroke.current;
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || !line || line.id !== e.pointerId) return;
     const ctx = canvas.getContext('2d')!;
-    const pt = getCanvasPoint(e);
-    ctx.lineTo(pt.x, pt.y);
-    ctx.stroke();
+    // The places passed since the last event, where the system tells of them.
+    const passed = e.nativeEvent.getCoalescedEvents?.() ?? [];
+    for (const to of pointsOf(canvas, passed.length ? passed : [e])) {
+      const middle = { x: (line.last.x + to.x) / 2, y: (line.last.y + to.y) / 2 };
+      ctx.beginPath();
+      ctx.moveTo(line.from.x, line.from.y);
+      ctx.quadraticCurveTo(line.last.x, line.last.y, middle.x, middle.y);
+      ctx.stroke();
+      line.from = middle;
+      line.last = to;
+    }
   };
 
-  const handlePointerUp = () => {
-    setIsDrawing(false);
+  /** Also when the system takes the pointer away: what is drawn stays. */
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const line = stroke.current;
+    const canvas = canvasRef.current;
+    if (!canvas || !line || line.id !== e.pointerId) return;
+    const ctx = canvas.getContext('2d')!;
+    ctx.beginPath();
+    ctx.moveTo(line.from.x, line.from.y);
+    ctx.lineTo(line.last.x, line.last.y);
+    ctx.stroke();
+    stroke.current = null;
   };
 
   const saveAndUse = (dataUrl: string) => {
