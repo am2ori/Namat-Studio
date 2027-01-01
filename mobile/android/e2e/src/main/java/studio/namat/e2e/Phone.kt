@@ -506,6 +506,12 @@ class Phone {
     /** The "More" sheet closes by itself after this one of its rows. */
     fun turnThePage() {
         press(Words.MORE)
+        if (waitLabel(exactly(Words.TURN_PAGE)) == null) {
+            // Still a failure. Told with it: whether a second press does what the first did not.
+            press(Words.MORE)
+            fail("the first press on “${Words.MORE}” opened nothing; a second one " +
+                (if (waitLabel(exactly(Words.TURN_PAGE), 10_000) == null) "did not either" else "did") + "\n${describe()}")
+        }
         press(Words.TURN_PAGE)
         assertGone(Words.TURN_PAGE, "the sheet")
         assertSees(Words.UNSAVED)
@@ -742,9 +748,14 @@ class Phone {
                 condition().also { done -> if (!done) said += describe().lines().filterNot { it in before } }
             }
         } catch (failure: AssertionError) {
+            // Still a failure. Told with it: whether a second press does what the first did not.
+            val again = runCatching {
+                save()
+                until("the second press saves", 10_000, condition)
+            }.isSuccess
             // where the button stands now, to hold against where the press landed (UiObject2's line in the log)
             throw AssertionError(
-                "${failure.message}\nSaid while waiting: $said\nSave stands at ${whereSaveIs()}\nThe plugin:\n${pluginLog()}",
+                "${failure.message}\nA second press ${if (again) "saved" else "did not save either"}\nSaid while waiting: $said\nSave stands at ${whereSaveIs()}\nThe plugin:\n${pluginLog()}",
                 failure
             )
         }
