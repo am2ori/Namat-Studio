@@ -24,8 +24,10 @@ final class IconLookTests: NamatTestCase {
     func testTheIconInEachLookOfTheHomeScreen() {
         XCUIDevice.shared.press(.home)
         let icon = board.icons["Namat PDF"].firstMatch
-        for _ in 1...4 where !icon.isHittable { board.swipeLeft() }
-        XCTAssertTrue(icon.isHittable, "The app's icon is on no page of the Home Screen")
+        // Asked by where it lies: for an icon of another page, asking whether it can be pressed is itself a failure.
+        func shows() -> Bool { icon.exists && board.frame.insetBy(dx: 1, dy: 1).contains(icon.frame) && !icon.frame.isEmpty }
+        for _ in 1...4 where !shows() { board.swipeLeft() }
+        XCTAssertTrue(shows(), "The app's icon is on no page of the Home Screen")
         keepScreen("ordinary")
         // A long press beside the icons puts the Home Screen into its editing state.
         board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)).press(forDuration: 2)
