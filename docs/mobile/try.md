@@ -11,9 +11,10 @@ npx playwright test -c tests/mobile/try/playwright.config.ts --trace off    # ne
 
 ## Still open
 
-| How bad    | Steps → expected → what came                                                                                                                                                                                             | Where                                                                                                             | Desktop | Test                  |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | ------- | --------------------- |
-| Wrong file | Type an Arabic line with a Latin word and a number behind it ("ISO 9001", "iPhone 15", "ABC-12"), Save. The page shows it right. Came: **other programs read "9001 ISO" and "12-ABC"**, so a search there finds nothing. | `visualOrder.ts`: a number after Latin in a right-to-left line, and what stands between them, belong to the Latin | code    | `words-order.spec.ts` |
+| How bad     | Steps → expected → what came                                                                                                                                                                                             | Where                                                                                                             | Desktop | Test                  |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | ------- | --------------------- |
+| Wrong file  | Type an Arabic line with a Latin word and a number behind it ("ISO 9001", "iPhone 15", "ABC-12"), Save. The page shows it right. Came: **other programs read "9001 ISO" and "12-ABC"**, so a search there finds nothing. | `visualOrder.ts`: a number after Latin in a right-to-left line, and what stands between them, belong to the Latin | code    | `words-order.spec.ts` |
+| Looks wrong | Draw a circle much wider than it is high. The page shows two half circles joined by straight lines; the saved file, and every other program, an ellipse. Also in 2.2.6.                                                  | `PdfPageWorkspace.tsx`: a radius in pixels (`rounded-full`) instead of 50%                                        | code    | `circle.spec.ts`      |
 
 ## What the app changes that nobody asked it to
 
@@ -32,6 +33,15 @@ asked about first.
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | --------------------------------------------------------------- |
 | "Extract pages"     | A **layer that is off is shown**. The form is no longer a form (answers become drawing). Bookmarks, page labels, named destinations (links by name go nowhere), attachments, XMP, title, author, dates, custom info, language, tags, viewer settings, document scripts, output intent. | No    | Yes: hidden words appear, the form, the links, the bookmarks    |
 | "Merge a file"      | Of the **second file**: a layer that is off is shown; bookmarks, attachments, named destinations (its links by name and to its pages go nowhere), its totals are no longer calculated, tags, document scripts. Page labels run on from the first file.                                 | No    | Yes: hidden words appear, links, bookmarks, attachments, totals |
+
+## Files of 2.2.6 in the new version
+
+Made by the writer of the tag `v2.2.6`: every kind of mark, watermark and page numbers, a filled form, a password, and a
+file of another program with a mark and a changed field. Each opened, marked and saved three times over: every mark comes
+back and can be changed, every answer is there (and now shows in other programs too), the password stays, and from the
+first save to the third only the new check mark is added (same fonts, pictures, streams and attachments). The same three
+saves of `theirs-a.pdf` lose nothing but the name of the producer. Pictures that 2.2.6 drew stretched to their box are
+now drawn as its screen showed them.
 
 ## Mended since
 
