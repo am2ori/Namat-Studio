@@ -74,21 +74,22 @@ if [ -n "${NAMAT_ONLY:-}" ]; then
   [ "${#failed[@]}" = 0 ] || { printf 'FAILED: %s\n' "${failed[@]}"; exit 1; }
   exit 0
 fi
-# The test of another app's folder runs by itself: the picker remembers that folder, and a later test would be given
-# the other app's file of the same name.
+# The test of another app's folder runs by itself, at the end.
 owner=NamatUITests/DocumentTests/testAnotherAppsFolderOpenSaveInPlaceAndReopen
 skip=(-skip-testing:NamatUITests/RealPageTests "-skip-testing:$owner")
 tests "$apps/test/App.app" ui.log "${skip[@]}" || failed+=("tests with the test page")
-if [ "$ios" = 17 ]; then
-  tests "$apps/test/App.app" ui-owner.log "-only-testing:$owner" || failed+=("the other app's folder")
-else
-  echo "NAMAT-RESULT not run here: another app's folder, which the Files app of this iOS $ios simulator does not open" | tee -a "$out/ui.log"
-fi
 # After the app has been ended and started again many times: is the mark on the web view's storage still there?
 xcrun simctl terminate "$udid" studio.namat.pdf 2>/dev/null
 mobile/ios/tests/storage-report.sh "$udid" | tee -a "$out/ui.log"
 tests "$apps/real/App.app" ui-real.log -only-testing:NamatUITests/RealPageTests || failed+=("tests of the app's own interface")
 
+# Last of all: on iOS 17 the picker remembers that folder also after the app is installed anew, and a later test
+# would be given the other app's file of the same name.
+if [ "$ios" = 17 ]; then
+  tests "$apps/test/App.app" ui-owner.log "-only-testing:$owner" || failed+=("the other app's folder")
+else
+  echo "NAMAT-RESULT not run here: another app's folder, which the Files app of this iOS $ios simulator does not open" | tee -a "$out/ui.log"
+fi
 if [ "${#failed[@]}" != 0 ]; then
   printf 'FAILED: %s\n' "${failed[@]}"
   exit 1

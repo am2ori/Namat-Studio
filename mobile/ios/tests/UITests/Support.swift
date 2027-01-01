@@ -195,7 +195,8 @@ class NamatTestCase: XCTestCase {
         // on iOS 27, on a folder's name too.
         file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
         // A lost tap leaves the picker open. It is tapped once more, and the log says that it was needed.
-        if !several && !file.waitForNonExistence(timeout: 5) {
+        // The picker of a slow machine may go in the very moment the five seconds end: then there is nothing to tap.
+        if !several && !file.waitForNonExistence(timeout: 5) && file.exists && file.isHittable {
             print("NAMAT-RESULT \(self.name): the first tap on \(name) (its picture) was lost, tapped its middle")
             file.tap()
         }
