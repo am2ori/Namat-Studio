@@ -5,7 +5,8 @@
  *
  * One kept text holds at most 1 MB, so each signature has a key of its own, and one more holds their order. A key does
  * not change while its signature is kept: the new ones are written first, then the order, then what left it is removed.
- * Wherever the app ends in between, the order still names signatures that are there.
+ * Wherever the app ends in between, the order still names signatures that are there; one written and not yet named, or
+ * let go of and not yet removed, is removed at the next reading: a signature nobody can see is not left on the device.
  */
 import type { MobileShell } from '../platform/types';
 import { cleanPicture, SIGNATURE_PICTURE } from '../services/cleanPicture';
@@ -51,6 +52,10 @@ export function signatureStore(shell: Pick<MobileShell, 'keep' | 'kept'>): Signa
       if (value) found.set(value, key);
     }
     keys = found;
+    const named = new Set(found.values());
+    for (const key of SIGNATURE_KEYS) {
+      if (!named.has(key) && (await shell.kept(key)) !== null) await shell.keep(key, null);
+    }
     return [...found.keys()];
   };
 

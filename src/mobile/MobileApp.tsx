@@ -20,10 +20,12 @@ import { useShortLayout, useWideLayout, watchKeyboard } from './useLayout';
 import { FilesScreen } from './FilesScreen';
 import { ReaderScreen } from './ReaderScreen';
 import { SheetsHost } from './SheetsHost';
-import { ConfirmHost, PasswordDialog, PrintDialog, Toast } from './Dialogs';
+import { ConfirmHost, PasswordDialog, PrintDialog } from './Dialogs';
+import { Toast } from './Toast';
 import { OpeningAnnouncement } from './OpeningAnnouncement';
 import { useStrings } from './strings';
 import { useLargeFileNotice } from './useLargeFileNotice';
+import { keepChoices } from './keptChoices';
 
 const PagesScreen = lazy(() => import('./PagesScreen'));
 const Presentation = lazy(() => import('./Presentation'));
@@ -51,6 +53,11 @@ export function MobileApp() {
       if (state.darkMode !== before.darkMode)
         localStorage.setItem(THEME_KEY, state.darkMode ? 'dark' : 'light');
     });
+  }, []);
+  // After the look the page starts with is set, so that only what is chosen is kept.
+  useEffect(() => {
+    const shell = getPlatform().mobile;
+    return shell && keepChoices(shell);
   }, []);
   useEffect(watchKeyboard, []);
   useEffect(() => {
@@ -252,7 +259,7 @@ export function MobileApp() {
           </div>
         )}
         {/* In the screen's own column: a panel beside the screen is not covered. */}
-        <Toast />
+        <Toast session={session} />
       </div>
 
       {/* There before it has something to say, so that screen readers hear it. */}

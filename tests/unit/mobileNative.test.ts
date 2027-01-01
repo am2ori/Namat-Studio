@@ -548,6 +548,16 @@ describe('what only a phone does', () => {
     await expect(platform.mobile.keep('k', 'v')).rejects.toMatchObject({ code: 'NO_SPACE' });
   });
 
+  it("tells the look to the app and to Capacitor's own part for the bars", async () => {
+    const said: unknown[] = [];
+    vi.stubGlobal('window', {
+      Capacitor: { Plugins: { SystemBars: { setStyle: async (o: unknown) => void said.push(o) } } },
+    });
+    const native = { ...fake.native, setAppearance: async (o: unknown) => void said.push(o) };
+    await new MobileNativePlatform(native).mobile.setAppearance(true);
+    expect(said).toEqual([{ dark: true }, { style: 'DARK' }]);
+  });
+
   it('leaves "back" to the system until the interface has something to close', async () => {
     const switched: boolean[] = [];
     const listeners: (() => void)[] = [];

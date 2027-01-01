@@ -175,6 +175,8 @@ export interface OpenPdfDocumentTab {
   metadata: PdfDocumentMetadata;
   /** `editSignature()` of the state when the tab was opened or last saved; differs => unsaved changes. */
   savedSignature?: string;
+  /** The document itself was written from this tab (a share or a copy is no such thing). */
+  savedHere?: boolean;
   /** That state itself: what stays in "Recent files" when the tab is closed without saving. */
   savedState: KeptEdits;
   /** Fingerprint of the file at `desktopFilePath` when it was read or written here. */

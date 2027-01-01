@@ -1719,8 +1719,12 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
     return map;
   }, [formFields]);
 
+  // On phones and tablets two pages are as small as it takes to stand side by side.
+  const smallestOfPair = __MOBILE__ ? 0 : 0.32;
   const effectiveScale =
-    pageViewMode === 'two-page' ? Math.max(0.32, +(scale * TWO_PAGE_SCALE_FACTOR).toFixed(2)) : scale;
+    pageViewMode === 'two-page'
+      ? Math.max(smallestOfPair, +(scale * TWO_PAGE_SCALE_FACTOR).toFixed(2))
+      : scale;
   const { column, jumpTo, isStill } = useKeepPlace(
     scrollContainerRef,
     pageRefsMap,

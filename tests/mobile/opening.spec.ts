@@ -224,7 +224,7 @@ test('a document sent to the app is named while it comes, over an open one too',
   await expect(title(page)).toHaveText('first');
   await phone.send([{ name: 'second.pdf', bytes: samples.en }]);
   await expect(title(page)).toHaveText('second');
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('No changes');
   await expect(said(page)).toHaveText('');
 });
 
@@ -247,7 +247,7 @@ test('what waited when the app started, and a file of last time, say so too', as
   delete phone.holds.reopen;
   reopen.release();
   await expect(title(page)).toHaveText('kept');
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('No changes');
 });
 
 test('another file can be asked for while one opens; they open in turn', async ({ page, samples }) => {
@@ -267,5 +267,5 @@ test('another file can be asked for while one opens; they open in turn', async (
   phone.holdReads = null;
   reads.release();
   await expect(title(page)).toHaveText('three');
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('No changes');
 });
