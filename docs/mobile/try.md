@@ -11,23 +11,41 @@ npx playwright test -c tests/mobile/try/playwright.config.ts --trace off    # ne
 
 ## Still open
 
-| How bad      | Steps → expected → what came                                                                                                                                                                                                                                                   | Where                                                 | Desktop | Test                        |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- | ------- | --------------------------- |
-| Wrong file   | Form on a page with `/Rotate 90`, fields with no turn of their own: fill and Save. Came: **the answers are cut** ("07/04/2026" shows as "07/04/2", also a read-only one), and the app says a short text is too long. Other programs write them along the page, in full.        | writer and page overlay draw along the turned view    | code    | `forms-hard.spec.ts`        |
-| Wrong file   | Calculated field (product of two others, total 12): fill 5 and 6, Save. **The total stays 12** and nothing is said.                                                                                                                                                            | scripts are not run                                   | code    | `forms-hard.spec.ts`        |
-| Wrong file   | List that takes several, with two chosen: only one is shown and can be chosen; after a save the page and the final copy **draw only the first**.                                                                                                                               | `pdfEngine.ts`, `FormsSheet`: one value               | code    | `forms-hard.spec.ts`        |
-| Wrong file   | One field with two boxes: typing in one leaves the other with the old words on screen; the file has one answer in both.                                                                                                                                                        | a value is kept for each box                          | code    | `forms-hard.spec.ts`        |
-| Work lost    | Put together two files that were each saved here with marks (`qpdf --pages`, or append with pypdf). Open it here, Share or Save. Expected: both files' marks. Came: **the marks of the second file are erased**, and nothing is said. Also when the second was saved by 2.2.6. | the attached data of the first file only is read back | code    | `changed-elsewhere.spec.ts` |
-| Cannot do it | Words typed on a page and the words of stamps are pictures in the file: **pdftotext finds none**, other apps cannot search or copy them. Planned for a later version.                                                                                                          | `pdfWriter.ts` overlay                                | code    | `text-box.spec.ts`          |
+| How bad    | Steps → expected → what came                                                                                                                                                                                             | Where                                                                                                             | Desktop | Test                  |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | ------- | --------------------- |
+| Wrong file | Type an Arabic line with a Latin word and a number behind it ("ISO 9001", "iPhone 15", "ABC-12"), Save. The page shows it right. Came: **other programs read "9001 ISO" and "12-ABC"**, so a search there finds nothing. | `visualOrder.ts`: a number after Latin in a right-to-left line, and what stands between them, belong to the Latin | code    | `words-order.spec.ts` |
+
+## What the app changes that nobody asked it to
+
+Tried with two files that have the things below (`tests/mobile/try/theirs-a.pdf`, `theirs-b.pdf`), a signed copy and a
+copy marked as PDF 2.0, each written by the app and compared with what went in. The desktop uses the same writer; only
+the phone page was run. Failing tests: `keeps.spec.ts`.
+
+**Open, add a mark, save** and **open, turn, save** keep: PDF version, author and creation date, the XMP record, a custom
+info entry, bookmarks, page labels, named destinations, links, layers and which are off, attachments, comments,
+highlights, replies and popups, fields with their scripts, tooltips and order of calculation, document scripts, open
+action, viewer preferences, page layout and mode, language, output intent, tags, all page boxes, tab order, thumbnails.
+Title, subject, keywords and creator were replaced; they stay now, and only the producer is written. A signed file is
+asked about first.
+
+| What the person did | What goes                                                                                                                                                                                                                                                                              | Told? | Would a person miss it                                          |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | --------------------------------------------------------------- |
+| "Extract pages"     | A **layer that is off is shown**. The form is no longer a form (answers become drawing). Bookmarks, page labels, named destinations (links by name go nowhere), attachments, XMP, title, author, dates, custom info, language, tags, viewer settings, document scripts, output intent. | No    | Yes: hidden words appear, the form, the links, the bookmarks    |
+| "Merge a file"      | Of the **second file**: a layer that is off is shown; bookmarks, attachments, named destinations (its links by name and to its pages go nowhere), its totals are no longer calculated, tags, document scripts. Page labels run on from the first file.                                 | No    | Yes: hidden words appear, links, bookmarks, attachments, totals |
 
 ## Mended since
 
 The apps as the stores would see them: [review.md](review.md).
 
 - A filled form is no longer blank elsewhere (forms from LibreOffice, reportlab and made by hand, with an XFA part, on an offset page). Tried again on phone and tablet: pypdf reads every answer, poppler and mutool show them, an answer changed by another program is shown and kept, and the final copy keeps the boxes.
+- Answers cut on turned pages, calculated totals, lists that take several answers, one field with several boxes; the
+  answers of a 2.2.6 file whose pages another program changed; "Smaller file" and the protected copy turning the form
+  into drawing.
 - Marks on pages whose boxes do not begin at 0,0; a signed file written over without a word; permissions lost with a password; a page 5 m wide.
 - Two pages deleted by a double "Delete"; a ✗ added by a double "Done"; "Duplicate", "Blank page", "Check mark" and "Date" doing it twice.
 - Marks moving to other pages after another program changed the pages.
+- Marks of the second file erased when two files saved here were put together, in another program or with "Merge a file" (also in 2.2.6). Tried with qpdf (either file first), pypdf and mutool, current and 2.2.6 files on either side, forms in both: nothing drawn is lost.
+- Typed words and the words of stamps were pictures only. Tried with pdftotext and mutool on turned and cropped pages: every word lies on its ink, and three saves add no font, picture or stream. (mutool gives Arabic in the order it stands on the page, as it does for a browser's own PDF.)
 - Text cut off in a text box and lines breaking differently in the file; "go to page" landing on another page on tablets; "Page by page" and back losing the place.
 - Marks could not be reached with a screen reader; search saying "No results" while still reading; choices of one group with one name; tools over each other in large text; editing going on in a document that had just arrived; Arabic digits in an English stamp; an empty file said to be missing; two files of one name looking the same.
 

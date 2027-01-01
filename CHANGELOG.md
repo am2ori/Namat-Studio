@@ -15,15 +15,22 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - The sample form is in the language of the interface, asks for harmless things and names no other program.
-- The small lines of two ready stamps say "PRIVATE" and "CHECKED" instead of "TOP SECRET" and "VERIFIED". An own stamp
-  without a second line stays without one.
+- An Arabic ready stamp has the same in English below it ("CONFIDENTIAL", "REVIEWED" instead of "TOP SECRET",
+  "VERIFIED"); an English one says it once. An own stamp without a second line stays without one.
 
 ### Fixed
 
 - "Merge a file" and "Extract pages" take along what belongs to the pages. A layer that is switched off stays off, so its
   words are not shown. Links and bookmarks lead to their pages, and page numbers stay as printed. Form fields of an added
   file are fields of the whole form, with a new name where one was taken, and its attachments come too. Extracted pages
-  carry nothing of the pages left behind.
+  keep their form, and carry nothing of the pages left behind.
+- A save leaves the title, author, subject, keywords and program of a document as its maker wrote them, and changes only
+  what was changed under "Document properties". Before, it wrote the file's name as the title and the author of this app
+  as the author over them, into every document. What earlier versions put there is taken out at the next save.
+- The lighter copy, the copy with a password and the modified copy of a form can still be filled in. Before, its fields
+  were turned into drawing without a word; that is now left to the final copy. A copy of a signed file shows the
+  signature and no longer carries it as a broken one.
+- The hint in an empty field, text box or note stands on the right in the Arabic interface.
 - Totals and other fields that a form calculates with the standard sum, product, average, smallest and largest are
   worked out as the form is filled, with its decimals and separators. No script of a file is run. Where a form calculates
   in any other way, the app says so once and lets those fields be filled by hand. Before, they kept their old values.
@@ -33,10 +40,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
   fields has it once.
 - A form field on a turned page takes its answer whole, written along the page as other programs write it. Before, it was
   cut to a few tiny letters and the app said the text was too long.
-- The hint in an empty field, text box or note stands on the right in the Arabic interface.
 - Marks stay with their pages when another program removes, adds, sorts, copies or turns pages of a file saved here.
-  Before, they came back by page number, onto the wrong pages. Where a file of an older version cannot tell which page
-  was which, its marks stay as they are seen, and the app says so.
+  Before, they came back by page number, onto the wrong pages. Files of older versions are known by their marks and form
+  fields; where that cannot tell which page was which, the marks stay as they are seen, and the app says so.
 - Marks of a file saved here are no longer lost when it is added to another file. Before, they were on the pages at
   first and gone once the merged file was opened and saved again. Merged in this app, they now come along and can be
   changed, with the form answers; put together by another program, they stay on their pages as they are, and the app

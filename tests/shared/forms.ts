@@ -83,11 +83,11 @@ export async function fill(page: Page, lang: 'ar' | 'en') {
   await turned.fill(a.turned);
 }
 
-const open = (bytes: Uint8Array) => PDFDocument.load(bytes);
+const open = (bytes: Uint8Array, password?: string) => PDFDocument.load(bytes, { password });
 
 /** What the fields of a file hold, read without this app. */
-export async function valuesOf(bytes: Uint8Array) {
-  const form = (await open(bytes)).getForm();
+export async function valuesOf(bytes: Uint8Array, password?: string) {
+  const form = (await open(bytes, password)).getForm();
   const text = (name: string) => form.getTextField(name).getText() ?? '';
   return {
     name: text('name'),

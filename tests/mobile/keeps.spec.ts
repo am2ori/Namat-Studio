@@ -56,4 +56,17 @@ for (const lang of LANGS) {
     expect(parts.bookmarks(out)).toEqual([['A chapter 1', 1]]);
     expect(parts.everything(out)).not.toContain('A page 2');
   });
+
+  test(`extracted pages keep their form with what was typed into it (${lang})`, async ({ page }) => {
+    await openA(page, lang);
+    await drawn(page);
+    await page.locator('[title$=": their tooltip"] input').fill('7');
+    await press(page, /^(Tools|أدوات)$/);
+    await press(page, /(Extract pages|استخراج صفحات)/);
+    await page.getByRole('dialog').getByRole('textbox').fill('2');
+    await press(page, /(Extract into a new file|استخراج إلى ملف جديد)/);
+    const out = await written(page);
+    expect(parts.form(out).fields).toEqual(['qtyA', 'totalA']);
+    expect(out.getForm().getTextField('qtyA').getText()).toBe('7');
+  });
 }

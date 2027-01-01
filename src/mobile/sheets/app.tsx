@@ -1,6 +1,7 @@
 /** Sheets about the app and its files: settings, about, licences, privacy, support, a recent file. */
 import { useState } from 'react';
 import { FileText, FolderOpen, Globe, Info, LifeBuoy, ScrollText, Shield, Trash2 } from 'lucide-react';
+import { getPlatform } from '../../platform';
 import { uiActions, useUiStore } from '../../state/uiStore';
 import { APP_VERSION } from '../../version';
 import { privacyUrl, supportUrl } from '../links';
@@ -66,6 +67,7 @@ export function PrivacySheet() {
       {t.privacyText.map((p) => (
         <p key={p}>{p}</p>
       ))}
+      {getPlatform().mobile?.recentInBackup && <p>{t.privacyBackup}</p>}
       <Link href={privacyUrl(lang)} label={t.privacyLink} />
     </Sheet>
   );

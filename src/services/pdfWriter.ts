@@ -5,7 +5,7 @@
  * `scripts/check-bundle-size.mjs`).
  */
 import { carryPages } from './carryPages';
-import type { PDFDocument, PDFObject, SaveOptions } from 'pdf-lib';
+import type { PDFDocument, SaveOptions } from 'pdf-lib';
 import type {
   PdfAnnotation,
   PdfFormField,
@@ -31,7 +31,8 @@ import {
   textFont,
   type TextBoxLayout,
 } from './markLayout';
-import { stampWidgets, writeFormAnswers } from './formAnswers';
+import { formIntoPages, writeFormAnswers } from './formAnswers';
+import { readDetails, writeDetails } from './docDetails';
 import {
   viewBoxOf,
   visualToPdfPoint,
@@ -619,6 +620,8 @@ export const drawOverlayOnPage: DrawOverlay = async (...args) => {
 
 export interface ExportPdfOptions {
   mode?: 'editable' | 'flattened';
+  /** With `flattened`: the marks become part of the page, the form stays one that can be filled in. */
+  keepForm?: boolean;
   password?: string;
   /** Where the writer runs without a page of its own (`writerWorker.ts`). */
   drawOverlay?: DrawOverlay;
@@ -642,23 +645,11 @@ export async function exportPdfBytes(
   options: ExportPdfOptions = {}
 ): Promise<Uint8Array> {
   const mode = options.mode ?? 'flattened';
-  const { PDFName, PDFDict, PDFArray, PDFBool, PDFStream, PDFRawStream, degrees } = await loadPdfLib();
+  const { PDFName, PDFArray, PDFBool, PDFStream, PDFRawStream, degrees } = await loadPdfLib();
   const drawOverlay = options.drawOverlay ?? drawOverlayOnPage;
   const pdfDoc = await openUnlocked(originalBytes, options.password);
 
-  if (metadata.title) pdfDoc.setTitle(metadata.title);
-  if (metadata.author) pdfDoc.setAuthor(metadata.author);
-  if (metadata.subject) pdfDoc.setSubject(metadata.subject);
-  if (metadata.keywords) {
-    pdfDoc.setKeywords(
-      metadata.keywords
-        .split(',')
-        .map((k) => k.trim())
-        .filter(Boolean)
-    );
-  }
-  pdfDoc.setProducer('Namat Studio');
-  pdfDoc.setCreator('Namat Studio');
+  await writeDetails(pdfDoc, metadata);
 
   const pages = pdfDoc.getPages();
   const totalPages = pages.length;
@@ -667,41 +658,9 @@ export async function exportPdfBytes(
   // The answers go into the fields themselves, with appearances of their own, before anything else is drawn.
   const answers = formFields.length > 0 ? await writeFormAnswers(pdfDoc, formFields, drawOverlay) : undefined;
 
-  // In flattened mode, strip `/Widget` annotations and `/AcroForm` so old/garbled widget appearance
-  // streams never conflict with the crisp Arabic/English rendered form values.
-  if (mode === 'flattened' && formFields.length > 0) {
-    await stampWidgets(pdfDoc); // what each box shows stays on the page
-    for (const page of pages) {
-      try {
-        const annotsRef = page.node.get(PDFName.of('Annots'));
-        const annotsArray = pdfDoc.context.lookupMaybe(annotsRef, PDFArray);
-        if (annotsArray) {
-          const kept: PDFObject[] = [];
-          for (let idx = 0; idx < annotsArray.size(); idx++) {
-            const itemRef = annotsArray.get(idx);
-            const dict = pdfDoc.context.lookupMaybe(itemRef, PDFDict);
-            const subtype = dict?.get(PDFName.of('Subtype'));
-            if (subtype && subtype.toString() === '/Widget') {
-              continue;
-            }
-            kept.push(itemRef);
-          }
-          if (kept.length === 0) {
-            page.node.delete(PDFName.of('Annots'));
-          } else {
-            page.node.set(PDFName.of('Annots'), pdfDoc.context.obj(kept));
-          }
-        }
-      } catch {
-        // Ignore non-standard Annots
-      }
-    }
-    try {
-      pdfDoc.catalog.delete(PDFName.of('AcroForm'));
-    } catch {
-      // Ignore
-    }
-  }
+  // What a copy has no fields for stays on its pages, as it looks.
+  const formStays = mode === 'editable' || options.keepForm === true;
+  if (mode === 'flattened') await formIntoPages(pdfDoc, formStays ? 'signatures' : 'all');
 
   // Pages that came from another file of ours may have a drawing of that file: it belongs to the page here, and must
   // not go with the drawing of this save when the file is opened again.
@@ -728,10 +687,9 @@ export async function exportPdfBytes(
     const pageFields = formFields.filter((f) => f.pageNumber === pageNumber && !answers?.written.has(f.id));
 
     // A final copy has no fields any more: the words of what stood in them go with the page's.
-    const stamped =
-      mode === 'flattened'
-        ? (answers?.fields ?? []).filter((f) => f.pageNumber === pageNumber && answers?.written.has(f.id))
-        : [];
+    const stamped = !formStays
+      ? (answers?.fields ?? []).filter((f) => f.pageNumber === pageNumber && answers?.written.has(f.id))
+      : [];
 
     const overlay = await drawOverlay(
       visualWidth,
@@ -1064,6 +1022,7 @@ export async function extractPagesBytes(
   }
 
   carryPages(lib, newDoc, srcDoc, validIndices, { attachments: false });
+  await writeDetails(newDoc, await readDetails(srcDoc));
   return await saveWithoutLeftovers(newDoc);
 }
 

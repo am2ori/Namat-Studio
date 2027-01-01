@@ -143,9 +143,10 @@ const ar = {
   privacyText: [
     'لا يغادر جهازك أي شيء. ملفاتك ومحتواها وتعديلاتك وتواقيعك تبقى على جهازك.',
     'التطبيق لا يحتاج إلى حساب، ولا يجمع أي بيانات، وليس فيه إعلانات ولا أدوات تتبع، ولا يتصل بالإنترنت.',
-    'قائمة الملفات الأخيرة وتواقيعك المحفوظة تُخزَّن داخل التطبيق، ويمكنك مسحها من داخله، وتُمحى معه إذا حذفته. وقد تكون القائمة ضمن النسخة الاحتياطية التي يأخذها جهازك.',
+    'قائمة الملفات الأخيرة وتواقيعك المحفوظة تُخزَّن داخل التطبيق، ويمكنك مسحها من داخله، وتُمحى معه إذا حذفته.',
     'حين تشارك ملفاً أو تطبعه يذهب إلى التطبيق أو الطابعة التي تختارها أنت.',
   ],
+  privacyBackup: 'قد تكون قائمة الملفات الأخيرة ضمن النسخة الاحتياطية التي يأخذها جهازك.',
   supportText: 'للمساعدة أو للإبلاغ عن خطأ، راسلنا من صفحة الدعم.',
   supportLink: 'صفحة الدعم',
   privacyLink: 'صفحة سياسة الخصوصية',
@@ -322,9 +323,10 @@ const en: typeof ar = {
   privacyText: [
     'Nothing leaves your device. Your files, what is in them, your changes and your signatures stay on it.',
     'The app needs no account, collects no data, has no advertising and no tracking, and does not connect to the internet.',
-    'The list of recent files and your saved signatures are kept inside the app. You can clear them there, and they are deleted with the app. The list may be part of the backup your device makes.',
+    'The list of recent files and your saved signatures are kept inside the app. You can clear them there, and they are deleted with the app.',
     'When you share or print a file, it goes to the app or printer that you choose.',
   ],
+  privacyBackup: 'The list of recent files may be part of the backup your device makes.',
   supportText: 'For help, or to report a fault, write to us from the support page.',
   supportLink: 'Support page',
   privacyLink: 'Privacy policy page',

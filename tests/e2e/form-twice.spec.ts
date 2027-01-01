@@ -19,7 +19,7 @@ test('typing in one box shows in the other at once, and the file has the one ans
     mimeType: 'application/pdf',
     buffer: Buffer.from(await doc.save()),
   });
-  const boxes = page.locator('[title$=": twice"] input');
+  const boxes = page.locator('input[type=text][dir]');
   await boxes.first().fill('NEW ANSWER');
   for (const n of [1, 2]) await expect(boxes.nth(n)).toHaveValue('NEW ANSWER');
   await boxes.nth(1).fill('LAST ANSWER');
