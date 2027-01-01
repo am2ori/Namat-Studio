@@ -17,8 +17,9 @@ describe('fit', () => {
   it('fits on a phone, rounded down, and what was kept stays as small', () => {
     vi.stubGlobal('__MOBILE__', true);
     const scale = pair();
-    expect(scale).toBe(0.24);
-    expect(scale * (2 * A4 + 24)).toBeLessThanOrEqual(300);
+    expect(scale).toBe(0.23);
+    // Two pages and the gap between them, which is the same at every zoom.
+    expect(scale * 2 * A4 + 16).toBeLessThanOrEqual(300);
     expect(kept()).toBe(0.2);
   });
   it('makes room for the widest page that is shown', () => {

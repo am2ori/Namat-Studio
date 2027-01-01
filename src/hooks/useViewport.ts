@@ -7,7 +7,10 @@ import type { ZoomPoint } from './useKeepPlace';
 const MIN_SCALE = 0.35;
 const MAX_SCALE = 2.6;
 const MAX_AUTO_FIT_SCALE = 1.35;
-/** In the two-page view each page is drawn at this share of the zoom, so the pair sits like an open book. */
+/**
+ * In the two-page view of the computer each page is drawn at this share of the zoom, so the pair sits like an open book.
+ * On phones and tablets the pair fills the width, as one page does.
+ */
 export const TWO_PAGE_SCALE_FACTOR = 0.78;
 
 /*
@@ -24,6 +27,15 @@ const fitted = (scale: number) =>
   );
 const widthRoom = (room: number) => Math.max(onPhone() ? 1 : 260, room);
 
+/** What "fit width" has to hold and in how much of the reading area. The gap of a pair does not grow with the zoom. */
+function across(pageWidthPt: number, mode: PageViewMode, containerWidth: number, windowWidth: number) {
+  const padding = windowWidth < 640 ? 20 : 52;
+  const pair = mode === 'two-page';
+  const gap = pair && onPhone() ? 16 : 0;
+  const pages = pair ? pageWidthPt * 2 + (onPhone() ? 0 : 24) : pageWidthPt;
+  return widthRoom(containerWidth - padding - gap) / Math.max(1, pages);
+}
+
 /**
  * The scale that makes a page (or a two-page spread) fill the width of the reading area, kept within sane
  * limits. Pure so it can be tested; `containerWidth` is the reading area, `windowWidth` the window.
@@ -34,9 +46,7 @@ export function fitScaleForWidth(
   containerWidth: number,
   windowWidth: number
 ): number {
-  const horizontalPadding = windowWidth < 640 ? 20 : 52;
-  const divisor = mode === 'two-page' ? pageWidthPt * 2 + 24 : pageWidthPt;
-  return fitted(widthRoom(containerWidth - horizontalPadding) / Math.max(1, divisor));
+  return fitted(across(pageWidthPt, mode, containerWidth, windowWidth));
 }
 
 /**
@@ -54,10 +64,8 @@ export function fitScaleForPage(
   windowWidth: number
 ): number {
   const verticalPadding = windowWidth < 640 ? 36 : 52;
-  const horizontalPadding = windowWidth < 640 ? 20 : 52;
-  const divisor = mode === 'two-page' ? pageWidthPt * 2 + 24 : pageWidthPt;
-  const widthScale = widthRoom(containerWidth - horizontalPadding) / Math.max(1, divisor);
-  const heightFactor = mode === 'two-page' ? TWO_PAGE_SCALE_FACTOR : 1;
+  const widthScale = across(pageWidthPt, mode, containerWidth, windowWidth);
+  const heightFactor = mode === 'two-page' && !onPhone() ? TWO_PAGE_SCALE_FACTOR : 1;
   const heightScale =
     Math.max(200, containerHeight - verticalPadding) / (Math.max(1, pageHeightPt) * heightFactor);
   return fitted(Math.min(widthScale, heightScale));
