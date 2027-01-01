@@ -21,7 +21,7 @@ import {
 import type { ToolType } from '../types/pdf';
 import { openSheet, setStyle, useMobileStore, type Strip } from './mobileStore';
 import { DRAWING_TOOLS } from './useGestures';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLowRoom } from './useLowRoom';
 import { FOCUS, SidewaysRow, TileButton, Toggle } from './ui';
 import { useStrings, type Strings } from './strings';
 
@@ -130,31 +130,16 @@ export function EditBars({ strip, activeTool, onTool, onQuickInsert, onPickImage
   const entries = STRIPS[strip].filter((entry) => entry.run !== 'image' || onPickImage);
   const half = Math.ceil(entries.length / 2);
 
-  // Rows under each other, unless they would take more than half of what is under the head: then each is one row that
-  // is pushed sideways. They are measured as rows first, before anything is painted, whenever the room changes.
-  const section = useRef<HTMLElement | null>(null);
-  const letter = useRef<HTMLDivElement | null>(null);
-  const [room, setRoom] = useState('');
   const hasSettings = useMobileStore((s) => Boolean(s.styles[activeTool]));
-  const asked = `${room} ${strip} ${entries.length} ${hasSettings} ${penSeen && DRAWING_TOOLS.has(activeTool)}`;
-  const [verdict, setVerdict] = useState({ asked: '', low: false });
-  const low = !side && verdict.asked === asked && verdict.low;
-  useEffect(() => {
-    const column = section.current?.closest<HTMLElement>('[data-reader-column]');
-    if (!column) return;
-    const look = () => setRoom(`${column.clientWidth}x${column.clientHeight}@${letter.current!.offsetWidth}`);
-    const sizes = new ResizeObserver(look);
-    sizes.observe(column);
-    sizes.observe(letter.current!); // as wide as a letter is high: the system's text size
-    return () => sizes.disconnect();
-  }, [side]);
-  useLayoutEffect(() => {
-    const own = section.current;
-    const column = own?.closest<HTMLElement>('[data-reader-column]');
-    if (side || !own || !column || verdict.asked === asked) return;
-    const head = column.querySelector('header')?.offsetHeight ?? 0;
-    setVerdict({ asked, low: own.offsetHeight > (column.clientHeight - head) / 2 });
-  }, [side, asked, verdict]);
+  // Rows under each other, unless they would take more than half of what is under the head.
+  const {
+    bar: section,
+    letter,
+    low,
+  } = useLowRoom<HTMLElement>(
+    `${strip} ${entries.length} ${hasSettings} ${penSeen && DRAWING_TOOLS.has(activeTool)}`,
+    side
+  );
 
   const settings = (
     <>

@@ -210,3 +210,35 @@ test('another way of showing the pages and back stays at the page that was read'
   await expect.poll(() => topPage(page)).toBe(read);
   await expect(page.getByTestId('page-chip')).toContainText(`${read} / 200`);
 });
+
+test('the browser pushing the view back sideways does not move the current page on', async ({ page }) => {
+  // What happens while a panel narrows or widens the reading area, made to happen by itself: sideways room that is gone
+  // in the moment the pages change their height, so the browser scrolls back to the new end.
+  await page.setViewportSize({ width: 834, height: 1194 });
+  await start(page, 'en');
+  await openFiles(page, 'en', [await long('slides.pdf', [960, 540])]);
+  const area = page.getByTestId('reading-area');
+  await goTo(page, 10);
+  await expect.poll(() => topPage(page)).toBe(10);
+  await area.evaluate((el) => {
+    const room = document.createElement('div');
+    room.id = 'room';
+    room.style.width = `${el.clientWidth + 200}px`;
+    el.firstElementChild!.append(room);
+    el.scrollLeft = el.scrollWidth;
+  });
+  await page.waitForTimeout(300);
+  await goTo(page, 50);
+  await expect.poll(() => topPage(page)).toBe(50);
+  await page.waitForTimeout(300);
+  await expect(page.getByTestId('page-chip')).toContainText('50 / 200');
+  await area.evaluate((el) => {
+    // The column of pages is the first thing in what is scrolled; a little higher, and the sideways room gone.
+    (el.firstElementChild!.firstElementChild as HTMLElement).style.paddingBottom = '60px';
+    document.getElementById('room')!.remove();
+  });
+  await expect.poll(() => area.evaluate((el) => el.scrollLeft)).toBe(0);
+  await page.waitForTimeout(500); // whatever still comes must not move it
+  await expect(page.getByTestId('page-chip')).toContainText('50 / 200');
+  expect(await topPage(page)).toBe(50);
+});
