@@ -62,6 +62,11 @@ async function step(page, phone, lang, s) {
     await drawn(page);
   } else if (s.do === 'waitQuiet') {
     await page.getByTestId('toast').waitFor({ state: 'detached', timeout: 12000 });
+    // The page number at the corner fades by itself: a picture with it half gone looks broken.
+    await page.waitForFunction(() => {
+      const chip = document.querySelector('[data-testid="page-chip"]');
+      return !chip || getComputedStyle(chip).opacity === '0';
+    });
     await page.waitForTimeout(500);
   } else if (s.do === 'draw') {
     const pad = await page.getByRole('dialog').last().locator('canvas').first().boundingBox();

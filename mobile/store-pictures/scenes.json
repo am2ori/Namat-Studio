@@ -5,7 +5,7 @@
     "steps": {
       "press": "The button, by its name as a screen reader says it (words); 'shown' is what is written on it on a phone where that differs. The same name may stand on other things behind an open panel: the one in front is meant.",
       "open": "Open documents/<language>/<name> as a person would: 'Open a file' and the system's picker, or 'Open with'.",
-      "waitQuiet": "Wait until no message stands on the screen.",
+      "waitQuiet": "Wait until no message stands on the screen and the page number at the corner has faded away.",
       "draw": "Strokes in the drawing area of the panel named 'on'; points as parts of that area (left to right, top to bottom).",
       "placeMark": "Drag the mark just placed so that its middle lies at 'middle': parts of the page as it is shown.",
       "tapPage": "Tap the page at these parts of it.",
@@ -449,9 +449,6 @@
             "ar": "النعناع",
             "en": "mint"
           }
-        },
-        {
-          "do": "enter"
         },
         {
           "do": "hideKeyboard"
