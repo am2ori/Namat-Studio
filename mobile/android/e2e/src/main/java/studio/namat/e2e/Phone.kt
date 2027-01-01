@@ -481,8 +481,9 @@ class Phone {
     }
 
     /**
-     * Presses what bears the name once it stands where it stood a moment before: a button that a sheet is still pushing
-     * down (a preview that appears above it) is otherwise missed, and the press lands on what came into its place.
+     * Presses what bears the name once it can be pressed and stands where it stood a moment before. A button may be grey
+     * until what it acts on is there (a typed signature's picture), and that may then push it down: pressed too soon,
+     * nothing comes of it, as a person who sees it grey would expect.
      */
     private fun tapLabel(pattern: Pattern, what: String) {
         for (attempt in 1..5) {
@@ -498,7 +499,10 @@ class Phone {
         asAPerson { label.click() }
     }
 
-    /** Found in the same place twice, a quarter of a second apart; as found last where it never rests. */
+    /**
+     * Found enabled and in the same place twice, a quarter of a second apart; as found last where it never is, which the
+     * log then says.
+     */
     private fun standingStill(pattern: Pattern): UiObject2? {
         var label = waitLabel(pattern) ?: return null
         var place = label.visibleBounds
@@ -506,10 +510,13 @@ class Phone {
             SystemClock.sleep(250)
             label = waitLabel(pattern) ?: return null
             val now = label.visibleBounds
-            if (now == place) return label
+            if (now == place && label.isEnabled) return label
             place = now
         }
-        Log.w("namat-e2e", "FINDING: ${pattern.pattern()} never stood still")
+        Log.w(
+            "namat-e2e",
+            "FINDING: pressed though ${pattern.pattern()} never " + if (label.isEnabled) "stood still" else "was enabled"
+        )
         return label
     }
 
