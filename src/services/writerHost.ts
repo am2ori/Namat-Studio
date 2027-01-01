@@ -28,9 +28,12 @@ export interface PageHelp {
   onProgress?: (done: number, total: number) => void;
 }
 
+/** What the page made for the worker. */
+export type Drawn = Uint8Array | Writer.OverlayTile[] | null;
+
 export type ToWriter =
-  { type: 'run'; name: Job; args: unknown[] } | { type: 'drawn'; id: number; png: Uint8Array | null };
-// `drawn` answers both `draw` and `raster`: a picture for a number.
+  { type: 'run'; name: Job; args: unknown[] } | { type: 'drawn'; id: number; png: Drawn };
+// `drawn` answers both `draw` and `raster`: the tiles of a page, or one picture, for a number.
 
 export type FromWriter =
   | { type: 'ready' }
@@ -137,9 +140,10 @@ export function runWriter(
               : // A picture that cannot be handled keeps its original data.
                 await help!.rasterize(...data.args).catch(() => null);
           if (over) return;
+          const pictures = Array.isArray(png) ? png.map((tile) => tile.png) : png ? [png] : [];
           worker.postMessage(
             { type: 'drawn', id: data.id, png } satisfies ToWriter,
-            png ? [png.buffer as ArrayBuffer] : []
+            pictures.map((picture) => picture.buffer as ArrayBuffer)
           );
         } else {
           end();
