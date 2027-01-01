@@ -29,6 +29,17 @@ async function forWriter(content: PdfContent): Promise<[Uint8Array, Uint8Array[]
  */
 type Output = 'editable' | 'copy' | 'flattened';
 
+/** Said for a file made from one that asks for a password: it does not ask, and none is set by itself. */
+const noPasswordOnCopy = (lang: AppLanguage): string => {
+  // By the words of the button that does it.
+  if (lang === 'ar') {
+    const button = __MOBILE__ ? 'نسخة محمية بكلمة سر' : 'حفظ نسخة محمية بكلمة سر';
+    return `الملف الجديد بلا كلمة مرور. لوضعها افتحه واختر «${button}»`;
+  }
+  const button = __MOBILE__ ? 'Password-protected copy' : 'Save a password-protected copy';
+  return `The new file has no password. To set one, open it and use “${button}”`;
+};
+
 const buildPdfBytes = async (
   { pdfBytes, annotations, formFields, watermark, pageNumbers, metadata }: DocEdits,
   output: Output,
@@ -360,21 +371,29 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
     return saved !== null;
   };
 
+  /** Says that a copy was saved; from a document with a password also that the copy has none, and for longer. */
+  const sayCopied = (said: string, from: OpenPdfDocumentTab) =>
+    from.password
+      ? showToast(`${said.replace(/[.!]$/, '')}. ${noPasswordOnCopy(lang)}`, 'problem')
+      : showToast(said);
+
   /** Hands over a copy of the document that is not the document itself (a picture, some of its pages...). */
   const handOver = async (
     tab: OpenPdfDocumentTab,
     bytes: Uint8Array,
     name: string,
-    message: string
+    message: string,
+    say: (said: string, from: OpenPdfDocumentTab) => void = sayCopied
   ): Promise<void> => {
     const result = await platform.download(bytes, name, sourceOf(tab));
     if (result.status !== 'saved') return;
-    showToast(
+    say(
       result.how === 'picker'
         ? lang === 'ar'
           ? `تم حفظ "${result.name}"`
           : `Saved "${result.name}"`
-        : message
+        : message,
+      tab
     );
   };
 
@@ -405,10 +424,11 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
         const flattenedName = `${baseName(tab)}${lang === 'ar' ? '-نهائي.pdf' : '-flattened.pdf'}`;
         const result = await platform.saveAs(finalBytes, flattenedName, sourceOf(tab));
         if (result.status !== 'saved') return;
-        showToast(
+        sayCopied(
           lang === 'ar'
             ? 'تم تصدير النسخة المسطّحة النهائية (غير قابلة للتعديل) بنجاح'
-            : 'Exported final flattened PDF successfully'
+            : 'Exported final flattened PDF successfully',
+          tab
         );
       }
     );
@@ -522,10 +542,11 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
         sourceOf(tab)
       );
       if (saved.status !== 'saved') return summary;
-      showToast(
+      sayCopied(
         lang === 'ar'
           ? `تم حفظ نسخة أخف: من ${formatFileSize(result.before)} إلى ${formatFileSize(result.after)}`
-          : `Saved a lighter copy: ${formatFileSize(result.before)} → ${formatFileSize(result.after)}`
+          : `Saved a lighter copy: ${formatFileSize(result.before)} → ${formatFileSize(result.after)}`,
+        tab
       );
       return { ...summary, saved: true };
     });
@@ -540,7 +561,8 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
         tab,
         picture,
         `${baseName(tab)}-page-${page}.png`,
-        lang === 'ar' ? `تم حفظ الصفحة ${page} كصورة عالية الدقة` : `Saved page ${page} as high-res PNG`
+        lang === 'ar' ? `تم حفظ الصفحة ${page} كصورة عالية الدقة` : `Saved page ${page} as high-res PNG`,
+        (said) => showToast(said) // a picture never has a password
       );
     });
 

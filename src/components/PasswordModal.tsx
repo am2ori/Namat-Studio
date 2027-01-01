@@ -81,8 +81,8 @@ export function PasswordModal({ isOpen, fileName, incorrect, lang, onSubmit, onC
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
             {lang === 'ar'
-              ? 'أدخل كلمة المرور لفتح المستند محلياً. لا يتم حفظ كلمة المرور على جهازك؛ وعند حفظ الملف ستُنشأ نسخة مفتوحة غير مشفّرة.'
-              : 'Enter the password to open this document locally. Your password is never saved; saving the document creates an unlocked copy.'}
+              ? 'أدخل كلمة المرور لفتح المستند. لا تُحفظ كلمة المرور على جهازك. حفظ الملف يُبقيها عليه، أما النسخ الأخرى منه فتخرج بلا كلمة مرور.'
+              : 'Enter the password to open this document. It is never stored on this device. Saving the file keeps its password; other copies of it come without one.'}
           </p>
 
           <div className="relative">

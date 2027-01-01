@@ -1117,7 +1117,8 @@ const SinglePageSheet = memo(function SinglePageSheet({
                     style={{
                       fontSize: `${hintSize ?? computedFontSize}px`,
                       letterSpacing:
-                        field.comb && field.maxLen && field.maxLen > 1
+                        // One letter to a cell: for what is typed, not for the hint.
+                        !hint && field.comb && field.maxLen && field.maxLen > 1
                           ? `${Math.max(1, pixelWidth / field.maxLen - computedFontSize * 0.62)}px`
                           : undefined,
                       paddingInline: sidePadding,

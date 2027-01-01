@@ -268,8 +268,8 @@ export function ExtractSheet({ session, saveOps }: SheetContext) {
       >
         <label className="flex flex-col gap-[4px] font-bold">
           {w(
-            `أرقام أو نطاقات، مثل 1-3, 5 (من 1 إلى ${session.totalPages})`,
-            `Pages or ranges, like 1-3, 5 (1 to ${session.totalPages})`
+            `أرقام أو نطاقات بالترتيب المطلوب، مثل 5, 1-3 (من 1 إلى ${session.totalPages})`,
+            `Pages or ranges in the order you want, like 5, 1-3 (1 to ${session.totalPages})`
           )}
           <input
             className={FIELD}

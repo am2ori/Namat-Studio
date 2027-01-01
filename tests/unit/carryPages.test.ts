@@ -265,3 +265,73 @@ it('extracted pages keep the language and the reading direction of their documen
   expect(plain.catalog.has(N('Lang'))).toBe(false);
   expect(plain.catalog.has(N('ViewerPreferences'))).toBe(false);
 });
+
+/** Two pages, each drawn by a form; both forms point at one list with both pictures. */
+async function twoForms(names: [string, string], holder: 'form' | 'mask' | 'pattern' = 'form') {
+  const doc = await lib.PDFDocument.create();
+  const { context } = doc;
+  const pictures = context.obj({}) as lib.PDFDict;
+  const shared = context.register(context.obj({ XObject: context.register(pictures) }));
+  for (let i = 0; i < 2; i++) {
+    const page = doc.addPage([200, 200]);
+    const picture = await doc.embedPng(Buffer.from(DOT, 'base64'));
+    await picture.embed();
+    pictures.set(N(names[i]), picture.ref);
+    const draws = `q 90 0 0 90 9 9 cm /${names[i]} Do Q`;
+    const frame = { BBox: [0, 0, 200, 200], Resources: shared };
+    const own = context.obj({}) as lib.PDFDict;
+    let content: string;
+    if (holder === 'pattern') {
+      const tile = { Type: 'Pattern', PatternType: 1, PaintType: 1, TilingType: 1, XStep: 200, YStep: 200 };
+      own.set(
+        N('Pattern'),
+        context.obj({ P: context.register(context.flateStream(draws, { ...tile, ...frame })) })
+      );
+      content = '/Pattern cs /P scn 0 0 200 200 re f';
+    } else {
+      const group = { Type: 'XObject', Subtype: 'Form', Group: { S: 'Transparency', CS: 'DeviceGray' } };
+      const form = context.register(context.flateStream(draws, { ...group, ...frame }));
+      if (holder === 'mask') {
+        own.set(N('ExtGState'), context.obj({ G: { SMask: { S: 'Alpha', G: form } } }));
+        content = '/G gs 1 0 0 rg 0 0 200 200 re f';
+      } else {
+        // The same name as a picture of the shared list: it must not bring that picture along.
+        own.set(N('XObject'), context.obj({ Im0: form }));
+        content = '/Im0 Do';
+      }
+    }
+    page.node.set(N('Resources'), context.register(own));
+    page.node.set(N('Contents'), context.register(context.flateStream(content)));
+  }
+  return doc.save();
+}
+
+for (const holder of ['form', 'mask', 'pattern'] as const) {
+  it(`a ${holder} with a shared list of its own brings only what it draws`, async () => {
+    for (const names of [
+      ['Im0', 'Im1'],
+      ['Im1', 'Im0'],
+    ] as [string, string][]) {
+      const made = await twoForms(names, holder);
+      const one = pictures(await extracted(made, [1]));
+      expect(one).toBeGreaterThan(0);
+      expect(pictures(await extracted(made, [2]))).toBe(one);
+      expect(pictures(await parts.load(made))).toBe(2 * one);
+    }
+  });
+}
+
+it('a soft mask that takes a picture from the list of the page keeps it', async () => {
+  const doc = await parts.load(await twoForms(['Im0', 'Im1'], 'mask'));
+  const mask = doc.getPage(0).node.Resources()!.lookup(N('ExtGState'), lib.PDFDict);
+  const form = mask.lookup(N('G'), lib.PDFDict).lookup(N('SMask'), lib.PDFDict).lookup(N('G'), lib.PDFStream);
+  // The mask's form has no list: the picture stands in the page's.
+  const listed = form.dict.lookup(N('Resources'), lib.PDFDict).lookup(N('XObject'), lib.PDFDict);
+  form.dict.delete(N('Resources'));
+  doc
+    .getPage(0)
+    .node.Resources()!
+    .set(N('XObject'), doc.context.obj({ Im0: listed.get(N('Im0'))! }));
+  const out = await extracted(await doc.save(), [1]);
+  expect(pictures(out)).toBe(pictures(await extracted(await twoForms(['Im0', 'Im1']), [1])));
+});

@@ -1,4 +1,4 @@
-import { mergedFiles } from '../services/countedWords';
+import { mergedFiles, signaturesNotHeld } from '../services/countedWords';
 import { isSecondPress } from '../services/pressedTwice';
 import { flushSync } from 'react-dom';
 import type { AppLanguage, DocSnapshot, PdfFormField } from '../types/pdf';
@@ -6,6 +6,7 @@ import {
   destroyPdfDocument,
   extractAllFormFields,
   loadPdfJsDocument,
+  passwordAsked,
   loadWriterHost,
   remapAnnotationsOnPageDuplicate,
   remapAnnotationsOnPageInsert,
@@ -27,6 +28,8 @@ interface PageChange {
   /** The page to show afterwards; the current one stays when it is left out. */
   goToPage?: number;
   message: string;
+  /** `problem` where the message says something the person should read: it stays longer. */
+  tone?: 'problem';
 }
 
 export interface PageOperationsDeps {
@@ -83,7 +86,7 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
         if (!shown) return;
         flushSync(() => recordHistory(before)); // an undo that waits in the queue has to know about it
         if (next.goToPage) jumpToPage(next.goToPage);
-        showToast(next.message);
+        showToast(next.message, next.tone);
       } catch (err) {
         console.error('Page operation error:', err);
         showToast(lang === 'ar' ? failure.ar : failure.en, 'problem');
@@ -182,6 +185,31 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
           message: lang === 'ar' ? 'تم إضافة صفحة بيضاء جديدة' : 'Inserted blank page',
         }));
 
+  /**
+   * For each file what it asks for when opened, with the dialog of opening one; null when the person gives up. A file
+   * that only limits what may be done with it asks for nothing. What else is wrong with a file is left to the merge.
+   */
+  const passwordsOf = async (files: Uint8Array[], chosen: File[]): Promise<(string | undefined)[] | null> => {
+    const passwords: (string | undefined)[] = [];
+    for (const [nth, bytes] of files.entries()) {
+      let password: string | undefined;
+      for (;;) {
+        try {
+          await destroyPdfDocument(await loadPdfJsDocument(bytes, useVectorFontEngine, password));
+          break;
+        } catch (error) {
+          const asked = passwordAsked(error);
+          if (!asked) break;
+          const entered = await session.promptForPassword(chosen[nth].name, asked.wrong || Boolean(password));
+          if (entered === null) return null;
+          password = entered;
+        }
+      }
+      passwords.push(password);
+    }
+    return passwords;
+  };
+
   const handleMergeFiles = (files: FileList | File[]) => {
     // Taken now: the list empties itself when the file box is cleared for the next choice.
     const chosen = Array.from(files);
@@ -191,11 +219,14 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
         const extraBuffers = await Promise.all(
           chosen.map(async (file) => new Uint8Array(await file.arrayBuffer()))
         );
+        const passwords = await passwordsOf(extraBuffers, chosen);
+        if (!passwords) return null; // given up: nothing is merged, and nothing went wrong
         const {
           bytes: merged,
           added,
           someKeptAsSeen,
-        } = await writer.mergePdfFilesBytes(pdfBytes, extraBuffers, password);
+          signed,
+        } = await writer.mergePdfFilesBytes(pdfBytes, extraBuffers, password, passwords);
         // Ids come from other files and could clash with ours, so they get a prefix of their own.
         const ownId = <T extends { id: string }>(item: T, nth: number): T => ({
           ...item,
@@ -228,20 +259,26 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
             annotations: [...annotations, ...marks],
             formFields: [...formFields, ...incoming],
           }),
+          tone: signed.length > 0 ? 'problem' : undefined, // stays longer: there is something to read
           message: [
             mergedFiles(chosen.length, lang),
             someKeptAsSeen &&
               (lang === 'ar'
                 ? 'بعض علاماتها تُرى ولا تُعدّل'
                 : 'Some of their marks can be seen but not changed'),
+            signed.length > 0 &&
+              signaturesNotHeld(
+                signed.map((nth) => chosen[nth].name),
+                lang
+              ),
           ]
             .filter(Boolean)
             .join('. '),
         };
       },
       {
-        ar: 'تعذر دمج الملف، تأكد أنه ملف PDF سليم وغير محمي بكلمة مرور',
-        en: 'Could not merge file. Make sure it is a valid, unlocked PDF',
+        ar: 'تعذر دمج الملف، تأكد أنه ملف PDF سليم',
+        en: 'Could not merge file. Make sure it is a valid PDF',
       }
     );
   };
