@@ -53,3 +53,12 @@ export function placeIn(
     atPoint: Boolean(point),
   };
 }
+
+/** Kept by `useKeepPlace` for each reading area. */
+export const settlers = new WeakMap<HTMLElement, () => void>();
+
+/**
+ * Puts the reading area where it belongs now, without waiting for the browser to tell of a scroll or of pages that
+ * changed their size. To be called before the place is read from the screen.
+ */
+export const settlePlace = (view: HTMLElement) => settlers.get(view)?.();

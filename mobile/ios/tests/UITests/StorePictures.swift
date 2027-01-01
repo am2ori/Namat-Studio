@@ -195,11 +195,28 @@ final class StorePictures: NamatTestCase {
         const dialogs = document.querySelectorAll('[role="dialog"]');
         return dialogs.length ? dialogs[dialogs.length - 1].querySelector('canvas') : null;
         """)
+        // Counted on the pad itself: a line with corners comes from few of these, and this says how many there were.
+        _ = try ask("""
+        const dialogs = document.querySelectorAll('[role="dialog"]');
+        const canvas = dialogs[dialogs.length - 1].querySelector('canvas');
+        window.namatMoves = { events: 0, points: 0 };
+        canvas.addEventListener('pointermove', (e) => {
+          if (!e.buttons) return;
+          window.namatMoves.events += 1;
+          window.namatMoves.points += e.getCoalescedEvents ? e.getCoalescedEvents().length : 1;
+        });
+        return '';
+        """)
+        var sent = 0
         for stroke in strokes where stroke.count > 1 {
             let corners = stroke.map { CGPoint(x: pad.minX + pad.width * $0[0], y: pad.minY + pad.height * $0[1]) }
-            try alongOneLine(Self.smooth(corners, every: 9))
+            let curve = Self.smooth(corners, every: 9)
+            sent += curve.count
+            try alongOneLine(curve)
             pause(0.3)
         }
+        let seen = try ask("return window.namatMoves.events + ' events, ' + window.namatMoves.points + ' points';")
+        print("NAMAT-STROKE sent \(sent) points, the pad was told of \(seen)")
     }
 
     /// A smooth curve through the points (Catmull-Rom), with a point about every `every` points of the way.

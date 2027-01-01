@@ -567,7 +567,7 @@ test('unsaved work on a file that is gone opens from the draft', async ({ page, 
   await expect(page.getByTestId('page-chip')).toBeVisible();
 });
 
-test('a change is in the draft as soon as the app is put away, and removing the file drops it', async ({
+test('a change is in the draft as soon as the app is put away, and goes with the file only after a yes', async ({
   page,
   samples,
 }) => {
@@ -592,7 +592,18 @@ test('a change is in the draft as soon as the app is put away, and removing the 
   await press(page, 'Back to files');
   await page.getByRole('button', { name: /^Options for/ }).click();
   await press(page, 'Remove from the list');
+  await expect(page.getByRole('dialog').last()).toContainText('unsaved changes');
+  await page.getByTestId('confirm-cancel').click();
+  await expect(page.locator('main li')).toHaveCount(1);
+  expect(phone.drafts.size).toBe(1);
+
+  // Asked as well when the app was ended and only the list knows of the changes.
+  await page.reload();
+  await page.getByRole('button', { name: /^Options for/ }).click();
+  await press(page, 'Remove from the list');
+  await page.getByTestId('confirm-ok').click();
   await expect.poll(() => phone.drafts.size).toBe(0);
+  await expect(page.locator('main li')).toHaveCount(0);
 });
 
 /** A document another app sent, which cannot be reached again: the list and the drafts are all the app has of it. */

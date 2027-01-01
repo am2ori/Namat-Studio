@@ -18,6 +18,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { LazyThumbFrame } from '../components/LazyThumbFrame';
+import { PageThumb } from '../components/PageThumb';
 import { PresentationModeModal, type SlideShowControls } from '../components/PresentationModeModal';
 import type { DocumentSession } from '../hooks/useDocumentSession';
 import { useUiStore } from '../state/uiStore';
@@ -61,7 +62,12 @@ function Dock({ c, session }: { c: SlideShowControls; session: DocumentSession }
                   className="w-full h-[96px] flex items-center justify-center"
                 >
                   {session.thumbnails[i] && (
-                    <img src={session.thumbnails[i]} alt="" className="max-w-full max-h-full" />
+                    <PageThumb
+                      pageNumber={i + 1}
+                      src={session.thumbnails[i]}
+                      alt=""
+                      className="max-w-full max-h-full"
+                    />
                   )}
                 </LazyThumbFrame>
                 <span aria-hidden="true" className="text-xs font-bold">

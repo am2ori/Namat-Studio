@@ -6,7 +6,7 @@ import {
   type MutableRefObject,
   type RefObject,
 } from 'react';
-import { placeIn, type Place, type ZoomPoint } from '../services/placeIn';
+import { placeIn, settlers, type Place, type ZoomPoint } from '../services/placeIn';
 
 export type { Place, ZoomPoint };
 
@@ -109,14 +109,18 @@ export function useKeepPlace(
       remember();
       return;
     }
-    // Scrolled while pages were changing their size: the place moves on by as much. At the end of a document that
-    // became shorter it was not a person who scrolled.
-    const atEnd = view.scrollTop + view.clientHeight >= view.scrollHeight - 1;
-    if (!(atEnd && dy < 0)) {
+    // Scrolled while pages were changing their size: the place moves on by as much. Where the content became smaller
+    // the browser itself scrolls back to its new end, downwards or sideways: that was not a person.
+    const atBottom = view.scrollTop + view.clientHeight >= view.scrollHeight - 1;
+    // Right to left the position goes below zero.
+    const atSide = Math.abs(view.scrollLeft) >= view.scrollWidth - view.clientWidth - 1;
+    const down = atBottom && dy < 0 ? 0 : dy;
+    const across = atSide && Math.abs(view.scrollLeft) < Math.abs(left) ? 0 : dx;
+    if (Math.abs(down) >= 1 || Math.abs(across) >= 1) {
       place.current = {
         ...place.current,
-        top: place.current.top - dy,
-        left: place.current.left - dx,
+        top: place.current.top - down,
+        left: place.current.left - across,
         still: false,
       };
     }
@@ -125,9 +129,17 @@ export function useKeepPlace(
 
   useEffect(() => {
     const view = area?.current;
-    view?.addEventListener('scroll', scrolled, { passive: true });
-    return () => view?.removeEventListener('scroll', scrolled);
-  }, [area, scrolled]);
+    if (!view) return;
+    settlers.set(view, () => {
+      scrolled();
+      keep();
+    });
+    view.addEventListener('scroll', scrolled, { passive: true });
+    return () => {
+      settlers.delete(view);
+      view.removeEventListener('scroll', scrolled);
+    };
+  }, [area, scrolled, keep]);
 
   useEffect(() => {
     const element = column.current;
@@ -156,8 +168,11 @@ export function useKeepPlace(
     if (place.current) place.current.still = true;
   }, [scale, zoomAbout, keep, remember]);
 
-  /** Has nobody scrolled since somebody asked for a page, or since the pages changed their size? */
-  const isStill = useCallback(() => place.current?.still ?? false, []);
+  /**
+   * Has nobody scrolled since somebody asked for a page, or since the pages changed their size? Two fingers that bring
+   * other pages into view are as good as a scroll.
+   */
+  const isStill = useCallback(() => Boolean(place.current?.still && !place.current.atPoint), []);
 
   return { column, jumpTo, isStill };
 }

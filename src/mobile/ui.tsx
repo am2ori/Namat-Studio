@@ -3,7 +3,7 @@
  * system font makes the words larger, not the gaps), with 8 pixels to its neighbours.
  */
 import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { ChevronDown, X, type LucideIcon } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, X, type LucideIcon } from 'lucide-react';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { closeSheet, useMobileStore, type SheetName } from './mobileStore';
 import { useStrings } from './strings';
@@ -203,6 +203,63 @@ export function useOutsidePress(close: () => void) {
       if (began.current === e.currentTarget && e.target === e.currentTarget) close();
     },
   };
+}
+
+/**
+ * One row that is pushed sideways, for where rows under each other would take the page's room. An edge fades and points
+ * onwards for as long as there is more behind it.
+ */
+export function SidewaysRow({ children }: { children: ReactNode }) {
+  const scroller = useRef<HTMLDivElement | null>(null);
+  const [more, setMore] = useState({ before: false, after: false });
+  const look = useCallback(() => {
+    const box = scroller.current;
+    if (!box) return;
+    // Right to left, the scroll position goes below zero.
+    const gone = Math.abs(box.scrollLeft);
+    const next = { before: gone > 1, after: box.scrollWidth - box.clientWidth - gone > 1 };
+    setMore((was) => (was.before === next.before && was.after === next.after ? was : next));
+  }, []);
+  useEffect(() => {
+    const box = scroller.current!;
+    const sizes = new ResizeObserver(look);
+    sizes.observe(box);
+    for (const child of box.children) sizes.observe(child);
+    return () => sizes.disconnect();
+  });
+
+  const hint =
+    'pointer-events-none absolute inset-y-0 w-[32px] flex items-center from-[#FAF9F6] from-40% to-transparent dark:from-[#14161D]';
+  return (
+    <div className="relative min-w-0">
+      <div
+        ref={scroller}
+        onScroll={look}
+        data-pushed-sideways
+        className="overflow-x-auto overscroll-contain flex gap-[8px] items-center [&>*]:shrink-0 [scrollbar-width:none]"
+      >
+        {children}
+      </div>
+      {more.before && (
+        <div
+          aria-hidden="true"
+          data-testid="more-before"
+          className={`${hint} start-0 justify-start bg-gradient-to-r rtl:bg-gradient-to-l`}
+        >
+          <ChevronLeft className="w-6 h-6 rtl:-scale-x-100" />
+        </div>
+      )}
+      {more.after && (
+        <div
+          aria-hidden="true"
+          data-testid="more-after"
+          className={`${hint} end-0 justify-end bg-gradient-to-l rtl:bg-gradient-to-r`}
+        >
+          <ChevronRight className="w-6 h-6 rtl:-scale-x-100" />
+        </div>
+      )}
+    </div>
+  );
 }
 
 /**

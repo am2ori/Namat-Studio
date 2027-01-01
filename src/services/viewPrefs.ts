@@ -28,6 +28,11 @@ const STORAGE_KEY = 'namat_view_prefs';
 export const MAX_VIEW_PREFS = 64;
 const MIN_SCALE = 0.35;
 const MAX_SCALE = 2.6;
+/**
+ * On phones and tablets the continuous view of a document with a page much wider than the others goes further, by as
+ * much as that page is drawn smaller. What is kept is held to that end once the pages are read (`useViewport`).
+ */
+const PHONE_MAX_SCALE = 100;
 
 const VIEW_MODES: readonly PageViewMode[] = ['continuous', 'single', 'two-page'];
 const ZOOM_MODES: readonly ZoomMode[] = ['width', 'page', 'custom'];
@@ -57,7 +62,10 @@ export function sanitizePrefs(raw: unknown): FileViewPrefs | null {
     // A phone may have zoomed out further, to fit wide pages: what it kept is not made larger again.
     scale: Math.max(
       typeof __MOBILE__ === 'boolean' && __MOBILE__ ? 0.05 : MIN_SCALE,
-      Math.min(MAX_SCALE, +numeric.toFixed(2))
+      Math.min(
+        typeof __MOBILE__ === 'boolean' && __MOBILE__ ? PHONE_MAX_SCALE : MAX_SCALE,
+        +numeric.toFixed(2)
+      )
     ),
   };
 }

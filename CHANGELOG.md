@@ -44,6 +44,24 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - The small pictures of the pages show marks, signatures and the answers of a form, and are dark with a dark page.
 - The thin edge of a page shows on all four sides.
 - Back in a document that is still open, the same lines are on the screen, not the top of its page.
+- "Fit page" with two pages side by side shows the whole of both, also where one is higher than the other.
+- After "Fit width" the pages cannot be slid sideways by the old size of a page that is out of sight.
+- Page numbers can be "Page 1 of 5" as well, and switched on in the English interface they are. Before, English pages got
+  them in Arabic words.
+- A found word is not marked any more once the search is closed.
+- After zooming with the mouse or the fingers to another page, "Rotate this page" turns the page that is seen. Before, it
+  turned the one that was seen before the zoom.
+- The place where a document was read is still there after another file was opened.
+- A highlight that is not level looks the same in Firefox and the readers of Linux. They drew an oval over it.
+- A signature is drawn as the hand makes it: a tap or a click is a dot, a fast line is a curve without corners, and the
+  palm of the hand is not drawn along. Before, a tap drew nothing and still let an empty signature be placed.
+- A long typed signature, a long text on one's own stamp and a long watermark are whole: their letters get smaller, or they
+  take two lines. Before, both ends were cut off. The typed signature is shown as it will be placed.
+- The title of a narrow note stays on its one line, inside the note.
+- A key pressed the moment the slideshow appears is not undone.
+- A look at "Type name" or the picture leaves what was drawn as a signature.
+- Removing a file with unsaved changes from the recent files asks first.
+- Extracted pages get a name in the language of the interface.
 - Totals and other fields that a form calculates with the standard sum, product, average, smallest and largest are
   worked out as the form is filled, with its decimals and separators. No script of a file is run. Where a form calculates
   in any other way, the app says so once and lets those fields be filled by hand. Before, they kept their old values.

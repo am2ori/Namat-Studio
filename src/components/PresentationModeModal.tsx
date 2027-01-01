@@ -43,8 +43,11 @@ import { shortcutKey } from '../services/shortcuts';
 import { isFullscreen as isFullscreenNow, setFullscreen } from '../services/fullscreen';
 import { computeArrowGeometry, getArrowEndpoints } from '../services/annotationGeometry';
 import { LazyThumbFrame } from './LazyThumbFrame';
+import { PageThumb, ThumbEdits } from './PageThumb';
 import { getTranslations } from '../i18n/translations';
 import { scrollSideways } from '../services/scrollSideways';
+import { pageNumberDir, pageNumberText } from '../services/pageNumberText';
+import { WATERMARK_TURN, watermarkSize } from '../services/fitText';
 
 /** What a row of controls can ask of the running slideshow. */
 export interface SlideShowControls {
@@ -157,13 +160,17 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
     }
   }, [currentPage, onChangePage]);
 
-  // Fill the screen when opened (only if the user wasn't already in fullscreen).
-  useEffect(() => {
+  // Begun anew before the first slide is painted: done later, it would undo a key pressed at once.
+  useLayoutEffect(() => {
     if (!isOpen) return;
     setElapsedSeconds(0);
     setZoomOffset(0);
     setIsBlackScreen(false);
+  }, [isOpen]);
 
+  // Fill the screen when opened (only if the user wasn't already in fullscreen).
+  useEffect(() => {
+    if (!isOpen) return;
     const wasAlreadyFullscreen = isFullscreenNow();
     enteredFullscreenRef.current = !wasAlreadyFullscreen;
     if (!wasAlreadyFullscreen) {
@@ -523,8 +530,8 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                 style={{
                   color: watermark.color,
                   opacity: watermark.opacity,
-                  fontSize: `${watermark.fontSize * slideScale}px`,
-                  transform: watermark.diagonal ? 'rotate(-35deg)' : 'none',
+                  fontSize: `${watermarkSize(watermark, pagePoints.width, pagePoints.height) * slideScale}px`,
+                  transform: watermark.diagonal ? `rotate(${WATERMARK_TURN}deg)` : 'none',
                 }}
               >
                 {watermark.text}
@@ -546,9 +553,9 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
               }`}
               style={{ fontSize: `${Math.max(10, 12 * slideScale)}px` }}
             >
-              {pageNumbers.format === 'arabic'
-                ? `صفحة ${currentPage} من ${totalPages}`
-                : `${currentPage} / ${totalPages}`}
+              <bdi dir={pageNumberDir(pageNumbers.format)}>
+                {pageNumberText(pageNumbers.format, currentPage, totalPages)}
+              </bdi>
             </div>
           )}
 
@@ -681,8 +688,8 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                       className="bg-yellow-300 shrink-0 overflow-hidden px-2 flex items-center gap-1 text-yellow-900 font-extrabold"
                       style={{ height: `${NOTE_HEADER * slideScale}px`, fontSize: `${11 * slideScale}px` }}
                     >
-                      <MessageSquare className="w-3 h-3" />
-                      <span>{ann.noteTitle || (lang === 'ar' ? 'ملاحظة' : 'Note')}</span>
+                      <MessageSquare className="w-3 h-3 shrink-0" />
+                      <span className="truncate">{ann.noteTitle || (lang === 'ar' ? 'ملاحظة' : 'Note')}</span>
                     </div>
                     <MarkLines box={box} scale={slideScale} color="#1e293b" />
                   </div>
@@ -750,54 +757,63 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
       </div>
 
       {/* Filmstrip Slide Picker Popup */}
-      {showFilmstrip && !dock && (
-        <div
-          onWheel={scrollSideways}
-          className="fixed bottom-20 inset-x-4 max-w-4xl mx-auto bg-slate-900/95 backdrop-blur-md border border-slate-700 rounded-2xl p-3 z-50 flex items-center gap-2.5 overflow-x-auto shadow-2xl"
-        >
-          {thumbnails.map((thumb, idx) => {
-            const pNum = idx + 1;
-            const active = pNum === currentPage;
-            return (
-              <button
-                key={pNum}
-                aria-current={active ? 'page' : undefined}
-                type="button"
-                onClick={() => {
-                  onChangePage(pNum);
-                  setShowFilmstrip(false);
-                }}
-                className={`shrink-0 flex flex-col items-center p-1.5 rounded-xl border-2 transition ${
-                  active
-                    ? 'border-blue-500 bg-blue-500/20'
-                    : 'border-transparent hover:border-slate-600 bg-slate-800/70'
-                }`}
-              >
-                <LazyThumbFrame
-                  pageNumber={pNum}
-                  hasThumb={!!thumb}
-                  requestThumbnail={requestThumbnail}
-                  cancelThumbnail={cancelThumbnail}
-                  className="w-20 h-28 bg-white rounded overflow-hidden flex items-center justify-center"
+      <ThumbEdits
+        pdfDoc={pdfDoc}
+        annotations={annotations}
+        formFields={formFields}
+        watermark={watermark}
+        pageNumbers={pageNumbers}
+      >
+        {showFilmstrip && !dock && (
+          <div
+            onWheel={scrollSideways}
+            className="fixed bottom-20 inset-x-4 max-w-4xl mx-auto bg-slate-900/95 backdrop-blur-md border border-slate-700 rounded-2xl p-3 z-50 flex items-center gap-2.5 overflow-x-auto shadow-2xl"
+          >
+            {thumbnails.map((thumb, idx) => {
+              const pNum = idx + 1;
+              const active = pNum === currentPage;
+              return (
+                <button
+                  key={pNum}
+                  aria-current={active ? 'page' : undefined}
+                  type="button"
+                  onClick={() => {
+                    onChangePage(pNum);
+                    setShowFilmstrip(false);
+                  }}
+                  className={`shrink-0 flex flex-col items-center p-1.5 rounded-xl border-2 transition ${
+                    active
+                      ? 'border-blue-500 bg-blue-500/20'
+                      : 'border-transparent hover:border-slate-600 bg-slate-800/70'
+                  }`}
                 >
-                  {thumb ? (
-                    <img
-                      src={thumb}
-                      alt={`${t.slideWord} ${pNum}`}
-                      className="w-full h-full object-contain"
-                    />
-                  ) : (
-                    <span className="text-slate-400 text-xs">{pNum}</span>
-                  )}
-                </LazyThumbFrame>
-                <span className="text-[11px] font-extrabold mt-1">
-                  {t.slideWord} {pNum}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+                  <LazyThumbFrame
+                    pageNumber={pNum}
+                    hasThumb={!!thumb}
+                    requestThumbnail={requestThumbnail}
+                    cancelThumbnail={cancelThumbnail}
+                    className="w-20 h-28 bg-white rounded overflow-hidden flex items-center justify-center"
+                  >
+                    {thumb ? (
+                      <PageThumb
+                        pageNumber={pNum}
+                        src={thumb}
+                        alt={`${t.slideWord} ${pNum}`}
+                        className="w-full h-full object-contain"
+                      />
+                    ) : (
+                      <span className="text-slate-400 text-xs">{pNum}</span>
+                    )}
+                  </LazyThumbFrame>
+                  <span className="text-[11px] font-extrabold mt-1">
+                    {t.slideWord} {pNum}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </ThumbEdits>
 
       {dock?.({
         currentPage,

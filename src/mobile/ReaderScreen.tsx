@@ -34,8 +34,10 @@ import { DRAWING_TOOLS, useGestures } from './useGestures';
 import { useLayer } from './back';
 import { useKeyboardUp, useShortLayout, useWideLayout } from './useLayout';
 import { EditBars } from './EditBars';
+import { FitTitle } from './FitTitle';
 import { MarkBar } from './MarkBar';
 import { SearchRow } from './SearchRow';
+import { useLowRoom } from './useLowRoom';
 import { PageStrip } from './PageStrip';
 import { FOCUS, IconButton, TileButton } from './ui';
 import { useOpening } from './useOpening';
@@ -214,6 +216,13 @@ export function ReaderScreen({
     ? (contextMenus.contextMenu?.items.filter((i) => i.id.endsWith('-selection')) ?? [])
     : [];
 
+  // With large letters on a small phone the bar would leave no room for the word that was found.
+  const counting = showSearchBar && session.searchQuery.trim() !== '';
+  const { bar, letter, low } = useLowRoom<HTMLElement>(
+    `${showSearchBar} ${counting} ${editing || hidden || selectionItems.length > 0 || keyboardUp}`,
+    short
+  );
+
   const touch = useMemo<PageTouchOptions>(
     () => ({
       lockMarks: !editing,
@@ -264,7 +273,8 @@ export function ReaderScreen({
   const pageStrip = wide && thumbsOpen && !hidden && (sheetCount === 0 || window.innerWidth >= 900);
   const toolsBeside = short && sheetCount === 0 && (editing || (!hidden && selectionItems.length === 0));
   return (
-    <div className={`h-full flex min-h-0 ${short ? 'flex-row' : 'flex-col'}`}>
+    <div data-bar-column className={`h-full flex min-h-0 ${short ? 'flex-row' : 'flex-col'}`}>
+      <div ref={letter} aria-hidden="true" className="absolute w-[1rem] h-0" />
       {/* What stands at the edge of the screen leaves the room for the system's bar there; its neighbour does not. */}
       <div className={`flex-1 min-w-0 min-h-0 flex flex-col ${toolsBeside ? '[--safe-end:0px]' : ''}`}>
         {!hidden && (
@@ -285,7 +295,7 @@ export function ReaderScreen({
                     {t.done}
                   </span>
                 </button>
-                <h1 className="flex-1 min-w-0 text-center font-bold truncate">{busy ?? t.editing}</h1>
+                <FitTitle className="text-center font-bold" text={busy ?? t.editing} />
                 <IconButton
                   icon={Undo2}
                   label={t.undo}
@@ -411,8 +421,9 @@ export function ReaderScreen({
                     watermark={session.watermark}
                     pageNumbers={session.pageNumbers}
                     defaultColor={DEFAULT_COLOR}
-                    searchQuery={session.searchQuery}
-                    activeSearchMatch={session.activeSearchMatch}
+                    // Closing the search ends it on the page; what was typed is there when it is opened again.
+                    searchQuery={showSearchBar ? session.searchQuery : ''}
+                    activeSearchMatch={showSearchBar ? session.activeSearchMatch : null}
                     onPageContextMenu={(payload) => {
                       contextMenus.openPageContextMenu(payload);
                       if (!payload.selectedText) openSheet('context');
@@ -533,8 +544,9 @@ export function ReaderScreen({
           !hidden &&
           selectionItems.length === 0 && (
             <nav
+              ref={bar}
               aria-label={t.toolStrip}
-              className={`shrink-0 flex gap-[8px] justify-center bg-[#FAF9F6] dark:bg-[#14161D] border-stone-200 dark:border-white/10 pe-[max(8px,var(--safe-end))] pb-[max(4px,var(--safe-bottom))] ${
+              className={`shrink-0 ${low && showSearchBar ? 'hidden' : 'flex'} gap-[8px] justify-center bg-[#FAF9F6] dark:bg-[#14161D] border-stone-200 dark:border-white/10 pe-[max(8px,var(--safe-end))] pb-[max(4px,var(--safe-bottom))] ${
                 short
                   ? 'flex-col items-stretch w-[96px] box-content border-s ps-[8px] pt-[max(4px,var(--safe-top))] overflow-y-auto [&>button]:flex-none [&>button]:basis-auto [&>button]:max-w-none'
                   : 'flex-wrap border-t ps-[max(8px,var(--safe-start))] pt-[4px]'

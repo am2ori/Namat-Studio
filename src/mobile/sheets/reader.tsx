@@ -411,7 +411,7 @@ export function PageTextSheet({ session }: SheetContext) {
   return (
     <Sheet name="pageText" title={t.pageText}>
       <Choices
-        label={t.view}
+        label={t.whichPages}
         value={scope}
         onChange={setScope}
         options={[

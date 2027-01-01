@@ -4,7 +4,9 @@
  */
 import type { Locator, Page } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
-import { drawn, expect, LANGS, openFiles, start, test, button } from './helpers';
+import { ANSWERS, SIGNATURE, signedForm } from '../shared/signedForm';
+import { blackPicture, countPictures, inkIn, picturesMade } from '../shared/smallPictures';
+import { button, drawn, expect, LANGS, openFiles, start, test, touch } from './helpers';
 
 async function formOfThree() {
   const doc = await PDFDocument.create();
@@ -85,3 +87,107 @@ for (const lang of LANGS) {
     await expect(first).toHaveClass(/\binvert\b/);
   });
 }
+
+const PAGE_ONE = '[data-page-card="1"] img';
+const inkAt = async (page: Page, n: number, part: readonly [number, number, number, number]) =>
+  inkIn(page.locator(`[data-page-card="${n}"] img`), part);
+
+async function openSigned(page: Page) {
+  await start(page, 'en');
+  const bytes = await signedForm(await blackPicture(page));
+  await openFiles(page, 'en', [{ name: 'signed.pdf', bytes }]);
+  await drawn(page);
+}
+
+test('a signature and the answers of a form show on the pages screen, each on its page', async ({ page }) => {
+  await openSigned(page);
+  await button(page, 'Pages', 'Pages', 'en').click();
+  await expect.poll(() => inkAt(page, 1, SIGNATURE)).toBeGreaterThan(50);
+  for (const answer of ANSWERS) await expect.poll(() => inkAt(page, 2, answer)).toBeGreaterThan(3);
+  await expect(page.locator('[data-page-card="3"] img')).not.toHaveAttribute('data-edited', '');
+  // One picture for a screen reader as before: none of its own, named or not.
+  await expect(page.locator('[data-page-card="1"]').getByRole('img')).toHaveCount(0);
+  await expect(page.locator('[data-page-card="1"] img')).toHaveCount(1);
+});
+
+test('a turned and a moved page take what is on them along, also after undo', async ({ page }) => {
+  await openSigned(page);
+  await button(page, 'Pages', 'Pages', 'en').click();
+  // The signature's part of the page as it is, and after a quarter turn to the right.
+  const [left, top, right, bottom] = SIGNATURE;
+  const turned = [1 - bottom, left, 1 - top, right] as const;
+  const first = page.locator(PAGE_ONE);
+  await expect.poll(() => inkAt(page, 1, SIGNATURE)).toBeGreaterThan(50);
+  await page.getByRole('button', { name: /^Select/ }).click();
+  await page.locator('[data-page-card="1"] button').click();
+  await page.getByRole('button', { name: /^(Turn|Rotate) right/ }).click();
+  await expect
+    .poll(() => first.evaluate((el: HTMLImageElement) => el.naturalWidth > el.naturalHeight))
+    .toBe(true);
+  await expect.poll(() => inkAt(page, 1, turned)).toBeGreaterThan(50);
+  expect(await inkAt(page, 1, [0.6, 0.05, 0.95, 0.3])).toBe(0);
+  await button(page, 'Undo', 'Undo', 'en').click();
+  await expect
+    .poll(() => first.evaluate((el: HTMLImageElement) => el.naturalWidth < el.naturalHeight))
+    .toBe(true);
+  await expect.poll(() => inkAt(page, 1, SIGNATURE)).toBeGreaterThan(50);
+
+  await page.getByRole('button', { name: /^(Move later|Later)/ }).click();
+  await expect.poll(() => inkAt(page, 2, SIGNATURE)).toBeGreaterThan(50);
+  await expect(first).toHaveAttribute('data-edited', ''); // the form is first now
+  await expect.poll(() => inkAt(page, 1, ANSWERS[2])).toBeGreaterThan(3);
+  expect(await inkAt(page, 1, SIGNATURE)).toBe(0);
+  await button(page, 'Undo', 'Undo', 'en').click();
+  await expect.poll(() => inkAt(page, 1, SIGNATURE)).toBeGreaterThan(50);
+  await expect.poll(() => inkAt(page, 2, ANSWERS[2])).toBeGreaterThan(3);
+});
+
+test('only the changed page is painted, and not while somebody types or drags', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openSigned(page);
+  const strip = page.getByRole('navigation', { name: 'Page pictures' }).locator('img');
+  await expect(strip.nth(0)).toHaveAttribute('data-edited', '');
+  await expect(strip.nth(1)).toHaveAttribute('data-edited', '');
+  await expect(strip.nth(2)).toBeVisible();
+  await expect.poll(() => inkIn(strip.nth(0), SIGNATURE)).toBeGreaterThan(50);
+  await countPictures(page);
+  const signed = await strip.nth(0).getAttribute('src');
+  const filled = await strip.nth(1).getAttribute('src');
+
+  const field = page.locator('[title$=": name"] input');
+  await field.scrollIntoViewIfNeeded();
+  await field.click();
+  await field.press('End');
+  await field.pressSequentially('abcdefghij', { delay: 60 });
+  expect(await picturesMade(page)).toBe(0);
+  await expect.poll(() => strip.nth(1).getAttribute('src')).not.toBe(filled);
+  expect(await picturesMade(page)).toBe(1);
+  expect(await strip.nth(0).getAttribute('src')).toBe(signed);
+
+  await button(page, 'Fill & sign', 'Fill & sign', 'en').click();
+  await button(page, 'Select', 'Select', 'en').click();
+  const mark = page.locator('[data-testid="reading-area"] [data-annotation-id]');
+  await mark.scrollIntoViewIfNeeded();
+  await countPictures(page);
+  const at = (await mark.boundingBox())!;
+  const from = { x: at.x + at.width / 2, y: at.y + at.height / 2 };
+  const finger = await touch(page);
+  await finger.send('touchStart', [from]);
+  for (let i = 1; i <= 10; i++) {
+    await finger.send('touchMove', [{ x: from.x + i * 12, y: from.y }]);
+    await page.waitForTimeout(60); // a finger that goes on moving
+  }
+  expect(await picturesMade(page)).toBe(0);
+  await finger.send('touchEnd', []);
+  await expect.poll(() => strip.nth(0).getAttribute('src')).not.toBe(signed);
+  expect(await picturesMade(page)).toBe(1);
+});
+
+test('the slideshow’s own pictures of the pages show it too', async ({ page }) => {
+  await openSigned(page);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: /^(Slideshow|Presentation|Present)/ }).click();
+  await button(page, 'Page pictures', 'Page pictures', 'en').click();
+  const first = page.getByTestId('slideshow-controls').locator('li img').first();
+  await expect.poll(() => inkIn(first, SIGNATURE)).toBeGreaterThan(50);
+});

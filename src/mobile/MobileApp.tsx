@@ -181,7 +181,13 @@ export function MobileApp() {
 
   const { pdfDoc, annotations, formFields, watermark, pageNumbers } = session;
   return (
-    <ThumbEdits.Provider value={{ pdfDoc, annotations, formFields, watermark, pageNumbers }}>
+    <ThumbEdits
+      pdfDoc={pdfDoc}
+      annotations={annotations}
+      formFields={formFields}
+      watermark={watermark}
+      pageNumbers={pageNumbers}
+    >
       <div
         translate="no"
         className="notranslate relative flex h-[100dvh] w-full overflow-hidden bg-[#FAF9F6] dark:bg-[#0B0C0F] text-[#111216] dark:text-stone-100 select-none"
@@ -288,6 +294,6 @@ export function MobileApp() {
         <PrintDialog />
         <ConfirmHost />
       </div>
-    </ThumbEdits.Provider>
+    </ThumbEdits>
   );
 }

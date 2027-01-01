@@ -296,8 +296,21 @@ export function useRecentFiles(
   }, [activeDoc, firstThumbnail, rememberTab, refreshRecentFiles]);
 
   const removeRecent = useCallback(
-    async (id: string) => {
-      const path = latestList.current.find((rec) => rec.id === id)?.desktopFilePath;
+    async (id: string, hasUnsavedEdits = false) => {
+      const entry = latestList.current.find((rec) => rec.id === id);
+      if (entry && (hasUnsavedEdits || entry.hasUnsavedEdits)) {
+        const ar = useUiStore.getState().lang === 'ar';
+        const confirmed = await requestConfirm(
+          ar
+            ? `في «${entry.fileName}» تعديلات غير محفوظة، وإزالته من القائمة تحذفها. هل تريد إزالته؟`
+            : `"${entry.fileName}" has unsaved changes, and removing it from the list deletes them. Remove it?`,
+          ar
+            ? { title: 'إزالة من القائمة', action: 'إزالة' }
+            : { title: 'Remove from the list', action: 'Remove' }
+        );
+        if (!confirmed) return;
+      }
+      const path = entry?.desktopFilePath;
       await removeRecentFileRecord(id);
       if (__MOBILE__) await drafts.drop([id]);
       removeViewPrefs(id);
@@ -308,10 +321,14 @@ export function useRecentFiles(
   );
 
   const clearRecent = useCallback(async () => {
+    const ar = useUiStore.getState().lang === 'ar';
     const confirmed = await requestConfirm(
-      useUiStore.getState().lang === 'ar'
-        ? 'مسح سجل الملفات الأخيرة؟ ملفاتك في جهازك لا تتأثر، لكن النسخ والتعديلات المحفوظة داخل البرنامج تُحذف'
-        : 'Clear the recent files list? The files on your device stay, but the copies and edits kept inside the app are deleted'
+      ar
+        ? `ملفاتك في جهازك لا تتأثر، لكن النسخ والتعديلات المحفوظة داخل ${__MOBILE__ ? 'التطبيق' : 'البرنامج'} تُحذف.`
+        : 'The files on your device stay, but the copies and edits kept inside the app are deleted.',
+      ar
+        ? { title: 'مسح قائمة الملفات الأخيرة؟', action: 'مسح القائمة' }
+        : { title: 'Clear the recent files list?', action: 'Clear the list' }
     );
     if (!confirmed) return;
     await clearAllRecentFiles();

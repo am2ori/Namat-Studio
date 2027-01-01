@@ -4,6 +4,7 @@ import { Download, FileCheck, FileImage, Printer, Save } from 'lucide-react';
 import type { PageNumberSettings } from '../../types/pdf';
 import { type CompressionLevel, type CompressionSummary } from '../../services/compressPdf';
 import { formatFileSize, percentSaved } from '../../services/fileSize';
+import { formatAtFirst, pageNumberText } from '../../services/pageNumberText';
 import { useUiStore } from '../../state/uiStore';
 import { closeAllSheets } from '../mobileStore';
 import { Choices, FIELD, PRIMARY, Row, Sheet, Toggle } from '../ui';
@@ -90,18 +91,21 @@ export function NumbersSheet({ session }: SheetContext) {
   const t = useStrings();
   const w = useWords();
   const { pageNumbers, setPageNumbers } = session;
+  const lang = useUiStore((s) => s.lang);
+  const format = pageNumbers.enabled ? pageNumbers.format : formatAtFirst(pageNumbers.format, lang);
   const change = (patch: Partial<PageNumberSettings>) =>
-    setPageNumbers({ ...pageNumbers, enabled: true, ...patch });
+    setPageNumbers({ ...pageNumbers, format, enabled: true, ...patch });
   return (
     <Sheet name="numbers" title={t.numbers}>
       <Toggle label={t.numbers} checked={pageNumbers.enabled} onChange={(enabled) => change({ enabled })} />
       <Choices
         label={w('الصيغة', 'Format')}
-        value={pageNumbers.format}
-        onChange={(format) => change({ format })}
+        value={format}
+        onChange={(chosen) => change({ format: chosen })}
         options={[
-          { id: 'arabic', label: 'صفحة 1 من 5' },
-          { id: 'numeric', label: '1 / 5' },
+          { id: 'arabic', label: pageNumberText('arabic', 1, 5) },
+          { id: 'english', label: pageNumberText('english', 1, 5) },
+          { id: 'numeric', label: pageNumberText('numeric', 1, 5) },
         ]}
       />
       <Choices

@@ -120,7 +120,7 @@ export interface WatermarkSettings {
 export interface PageNumberSettings {
   enabled: boolean;
   position: 'bottom-center' | 'bottom-right' | 'bottom-left' | 'top-center';
-  format: 'arabic' | 'numeric'; // 'صفحة 1 من 5' vs '1 / 5'
+  format: 'arabic' | 'english' | 'numeric'; // 'صفحة 1 من 5', 'Page 1 of 5', '1 / 5'; up to 2.2.6 without 'english'
 }
 
 export interface PdfDocumentMetadata {

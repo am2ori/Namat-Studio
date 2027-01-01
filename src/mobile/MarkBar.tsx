@@ -5,7 +5,7 @@ import type { PdfAnnotation } from '../types/pdf';
 import { resizeAnnotationPatch } from '../services/annotationGeometry';
 import { openSheet } from './mobileStore';
 import { IconButton } from './ui';
-import { INK_COLORS } from './EditBars';
+import { HIGHLIGHT_COLORS, INK_COLORS } from './EditBars';
 import { useStrings } from './strings';
 
 export interface MarkBarProps {
@@ -81,8 +81,10 @@ export function MarkBar({ area, mark, onUpdate, onDuplicate, onDelete }: MarkBar
     onUpdate(mark.id, resizeAnnotationPatch(mark, width, height));
   };
   const nextColor = () => {
-    const at = INK_COLORS.indexOf(mark.color);
-    onUpdate(mark.id, { color: INK_COLORS[(at + 1) % INK_COLORS.length] });
+    // A line under or through the words is ink; what lies over them has to let them through.
+    const over = mark.type === 'highlight' && !mark.markStyle;
+    const colors = over ? HIGHLIGHT_COLORS : INK_COLORS;
+    onUpdate(mark.id, { color: colors[(colors.indexOf(mark.color) + 1) % colors.length] });
   };
 
   return (

@@ -81,6 +81,7 @@ export function StampsSheet({ annotationOps }: SheetContext) {
         {w('السطر الثاني', 'Second line')}
         <input className={FIELD} dir="auto" value={subtitle} onChange={(e) => setSubtitle(e.target.value)} />
       </label>
+      {custom && <img src={custom} alt="" className="w-[280px] max-w-full self-center" />}
       <button type="button" className={PRIMARY} disabled={!custom} onClick={() => custom && insert(custom)}>
         {w('وضع الختم', 'Place stamp')}
       </button>
@@ -117,7 +118,6 @@ export function SignatureSheet({ annotationOps }: SheetContext) {
   drawn.current = s.hasDrawn;
   const { canvasRef } = s;
   useEffect(() => {
-    if (s.mode !== 'draw') return;
     if (drawingDraft) {
       const picture = new Image();
       picture.onload = () => canvasRef.current?.getContext('2d')?.drawImage(picture, 0, 0);
@@ -127,7 +127,7 @@ export function SignatureSheet({ annotationOps }: SheetContext) {
     return () => {
       if (canvas && drawn.current && !used.current) drawingDraft = canvas.toDataURL('image/png');
     };
-  }, [s.mode, canvasRef]);
+  }, [canvasRef]);
 
   const shell = getPlatform().mobile;
   const choose = async () => {
@@ -146,7 +146,7 @@ export function SignatureSheet({ annotationOps }: SheetContext) {
     else if (drawingDraft) s.keepAndInsert(drawingDraft);
   };
   return (
-    <Sheet name="signature" title={w('توقيعك المرسوم', 'Your signature')}>
+    <Sheet name="signature" title={w('توقيعك', 'Your signature')}>
       {s.savedSignatures.length > 0 && (
         <ul aria-label={w('تواقيعك المحفوظة', 'Saved signatures')} className="flex flex-col gap-[8px]">
           {s.savedSignatures.map((sig, i) => (
@@ -191,35 +191,33 @@ export function SignatureSheet({ annotationOps }: SheetContext) {
           ]}
         />
       )}
-      {s.mode === 'draw' && (
-        <>
-          <canvas
-            ref={s.canvasRef}
-            width={600}
-            height={220}
-            role="img"
-            aria-label={w('ارسم توقيعك هنا', 'Draw your signature here')}
-            onPointerDown={s.handlePointerDown}
-            onPointerMove={s.handlePointerMove}
-            onPointerUp={s.handlePointerUp}
-            onPointerCancel={s.handlePointerUp}
-            className="w-full aspect-[600/220] shrink-0 rounded-xl border-2 border-dashed border-stone-400 bg-white touch-none"
-          />
-          <Row
-            icon={Trash2}
-            label={w('مسح الرسم', 'Clear drawing')}
-            disabled={!canUse}
-            onClick={() => {
-              drawingDraft = null;
-              setRestored(false);
-              s.initCanvas();
-            }}
-          />
-          <button type="button" className={PRIMARY} disabled={!canUse} onClick={placeDrawing}>
-            {w('وضع التوقيع على الصفحة', 'Place signature on the page')}
-          </button>
-        </>
-      )}
+      <div className={`${s.mode === 'draw' ? 'flex' : 'hidden'} flex-col gap-[12px]`}>
+        <canvas
+          ref={s.canvasRef}
+          width={600}
+          height={220}
+          role="img"
+          aria-label={w('ارسم توقيعك هنا', 'Draw your signature here')}
+          onPointerDown={s.handlePointerDown}
+          onPointerMove={s.handlePointerMove}
+          onPointerUp={s.handlePointerUp}
+          onPointerCancel={s.handlePointerUp}
+          className="w-full aspect-[600/220] shrink-0 rounded-xl border-2 border-dashed border-stone-400 bg-white touch-none"
+        />
+        <Row
+          icon={Trash2}
+          label={w('مسح الرسم', 'Clear drawing')}
+          disabled={!canUse}
+          onClick={() => {
+            drawingDraft = null;
+            setRestored(false);
+            s.initCanvas();
+          }}
+        />
+        <button type="button" className={PRIMARY} disabled={!canUse} onClick={placeDrawing}>
+          {w('وضع التوقيع على الصفحة', 'Place signature on the page')}
+        </button>
+      </div>
       {s.mode === 'type' && (
         <form
           className="flex flex-col gap-[12px]"
@@ -237,7 +235,14 @@ export function SignatureSheet({ annotationOps }: SheetContext) {
               onChange={(e) => s.setTypedName(e.target.value)}
             />
           </label>
-          <button type="submit" className={PRIMARY} disabled={!s.typedName.trim()}>
+          {s.typedPicture && (
+            <img
+              src={s.typedPicture}
+              alt=""
+              className="w-full aspect-[600/220] shrink-0 rounded-xl border border-stone-300 bg-white"
+            />
+          )}
+          <button type="submit" className={PRIMARY} disabled={!s.typedPicture}>
             {w('وضع التوقيع على الصفحة', 'Place signature on the page')}
           </button>
         </form>

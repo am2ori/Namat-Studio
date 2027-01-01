@@ -1,7 +1,7 @@
 /** What is being read stays where it is while the pages change their size: a side panel, a turned device, a zoom. */
 import { PDFDocument } from 'pdf-lib';
 import type { Page } from '@playwright/test';
-import { button, expect, openFiles, start, test, touch } from './helpers';
+import { button, drawn, expect, inArea, openFiles, start, test, touch } from './helpers';
 
 const press = (page: Page, name: string) => button(page, name, name, 'en').click();
 
@@ -209,4 +209,120 @@ test('another way of showing the pages and back stays at the page that was read'
   await look('Continuous');
   await expect.poll(() => topPage(page)).toBe(read);
   await expect(page.getByTestId('page-chip')).toContainText(`${read} / 200`);
+});
+
+test('the browser pushing the view back sideways does not move the current page on', async ({ page }) => {
+  // What happens while a panel narrows or widens the reading area, made to happen by itself: sideways room that is gone
+  // in the moment the pages change their height, so the browser scrolls back to the new end.
+  await page.setViewportSize({ width: 834, height: 1194 });
+  await start(page, 'en');
+  await openFiles(page, 'en', [await long('slides.pdf', [960, 540])]);
+  const area = page.getByTestId('reading-area');
+  await goTo(page, 10);
+  await expect.poll(() => topPage(page)).toBe(10);
+  await area.evaluate((el) => {
+    const room = document.createElement('div');
+    room.id = 'room';
+    room.style.width = `${el.clientWidth + 200}px`;
+    el.firstElementChild!.append(room);
+    el.scrollLeft = el.scrollWidth;
+  });
+  await page.waitForTimeout(300);
+  await goTo(page, 50);
+  await expect.poll(() => topPage(page)).toBe(50);
+  await page.waitForTimeout(300);
+  await expect(page.getByTestId('page-chip')).toContainText('50 / 200');
+  await area.evaluate((el) => {
+    // The column of pages is the first thing in what is scrolled; a little higher, and the sideways room gone.
+    (el.firstElementChild!.firstElementChild as HTMLElement).style.paddingBottom = '60px';
+    document.getElementById('room')!.remove();
+  });
+  await expect.poll(() => area.evaluate((el) => el.scrollLeft)).toBe(0);
+  await page.waitForTimeout(500); // whatever still comes must not move it
+  await expect(page.getByTestId('page-chip')).toContainText('50 / 200');
+  expect(await topPage(page)).toBe(50);
+});
+
+test('the page number and "Rotate this page" follow the fingers', async ({ page }) => {
+  const doc = await PDFDocument.create();
+  for (let n = 1; n <= 4; n++) doc.addPage([595, 842]).drawText(`Page ${n}`, { x: 60, y: 760, size: 30 });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await start(page, 'en');
+  await openFiles(page, 'en', [{ name: 'four.pdf', bytes: Buffer.from(await doc.save()) }]);
+  await drawn(page);
+  await page.waitForTimeout(600);
+  const fingers = await touch(page);
+  const pinch = async (down: number, from: number, to: number) => {
+    const at = await inArea(page, 0.5, down);
+    const two = (apart: number) => [
+      { x: at.x - apart, y: at.y, id: 1 },
+      { x: at.x + apart, y: at.y, id: 2 },
+    ];
+    await fingers.send('touchStart', two(from));
+    for (let i = 1; i <= 6; i++) await fingers.send('touchMove', two(from + ((to - from) * i) / 6));
+    await fingers.send('touchEnd', []);
+    await page.waitForTimeout(500);
+  };
+  await pinch(0.5, 150, 30);
+  await pinch(0.75, 30, 150);
+  await pinch(0.75, 30, 150);
+  // Only page 2 is on the screen now. Nobody has scrolled.
+  const seen = await page.getByTestId('reading-area').evaluate((area) => {
+    const view = area.getBoundingClientRect();
+    return [...area.querySelectorAll<HTMLElement>('[data-page-number]')]
+      .filter((sheet) => {
+        const box = sheet.getBoundingClientRect();
+        return box.bottom > view.top && box.top < view.bottom;
+      })
+      .map((sheet) => sheet.dataset.pageNumber);
+  });
+  expect(seen).toEqual(['2']);
+  await expect(page.getByTestId('page-chip')).toContainText('2 / 4');
+  await press(page, 'More');
+  await page.getByRole('button', { name: /^Rotate this page/ }).click();
+  const shape = async (number: number) => {
+    const box = (await page.locator(`[data-page-number="${number}"]`).boundingBox())!;
+    return box.width / box.height;
+  };
+  await expect.poll(() => shape(2)).toBeGreaterThan(1);
+  expect(await shape(1)).toBeLessThan(1);
+});
+
+async function pages(name: string, count: number) {
+  const doc = await PDFDocument.create();
+  for (let n = 1; n <= count; n++) doc.addPage([595, 842]).drawText(`Page ${n}`, { x: 60, y: 760, size: 30 });
+  return { name, bytes: Buffer.from(await doc.save()) };
+}
+
+// The browser tells of a scroll only with its next picture; the new file may be open before.
+test('the place is still there after another file was opened', async ({ page }) => {
+  await page.setViewportSize({ width: 834, height: 1194 });
+  await start(page, 'en');
+  await openFiles(page, 'en', [await pages('long.pdf', 420)]);
+  await drawn(page);
+  const title = page.getByRole('heading', { level: 1 });
+  const top = () =>
+    page.getByTestId('reading-area').evaluate((area) => {
+      const line = area.getBoundingClientRect().top + area.clientHeight * 0.1;
+      const sheet = [...area.querySelectorAll<HTMLElement>('[data-page-number]')].find(
+        (s) => s.getBoundingClientRect().bottom > line
+      );
+      return Number(sheet?.dataset.pageNumber);
+    });
+  for (let i = 1; i <= 3; i++) {
+    await page.getByTestId('page-chip').focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('dialog').getByRole('textbox').fill('200');
+    await page.getByRole('dialog').getByRole('textbox').press('Enter');
+    await expect.poll(top).toBe(200);
+    await page.getByTestId('reading-area').evaluate((area) => area.scrollBy(0, 333));
+    await page.waitForTimeout(600);
+    await openFiles(page, 'en', [await pages(`short-${i}.pdf`, 4)]);
+    await expect(title).toContainText(`short-${i}`);
+    await page.waitForTimeout(1500);
+    await title.getByRole('button').click();
+    await page.getByRole('dialog').getByRole('button', { name: /^long/ }).first().click();
+    await page.waitForTimeout(2000);
+    expect(await top(), `return ${i}`).toBe(200);
+  }
 });

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { DocumentToolsCard } from './DocumentToolsCard';
 import type { CompressionLevel, CompressionSummary } from '../services/compressPdf';
+import { formatAtFirst, pageNumberDir, pageNumberText } from '../services/pageNumberText';
 import { AppLanguage, WatermarkSettings, PageNumberSettings, PdfDocumentMetadata } from '../types/pdf';
 
 interface ToolsAndSaveViewProps {
@@ -43,6 +44,8 @@ interface ToolsAndSaveViewProps {
   lang: AppLanguage;
 }
 
+const NUMBER_FORMATS = ['arabic', 'english', 'numeric'] as const;
+
 const TEXT = {
   ar: {
     localBadge: 'معالجة محلية آمنة 100% على جهازك',
@@ -67,8 +70,6 @@ const TEXT = {
     pgTitle: 'ترقيم الصفحات التلقائي',
     pgSub: 'إضافة رقم الصفحة تلقائياً على كل الصفحات',
     pgFormatLabel: 'صيغة الترقيم:',
-    pgFormatArabic: 'صفحة 1 من 5',
-    pgFormatNumeric: '1 / 5',
     pgPosLabel: 'مكان الرقم في الصفحة:',
     pgPositions: [
       { id: 'bottom-center', label: 'أسفل وسط الصفحة' },
@@ -109,8 +110,6 @@ const TEXT = {
     pgTitle: 'Automatic Page Numbering',
     pgSub: 'Automatically stamp page numbers across all pages',
     pgFormatLabel: 'Numbering Format:',
-    pgFormatArabic: 'صفحة 1 من 5 (Arabic)',
-    pgFormatNumeric: '1 / 5 (Numeric)',
     pgPosLabel: 'Position on Page:',
     pgPositions: [
       { id: 'bottom-center', label: 'Bottom Center' },
@@ -153,6 +152,11 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
   lang,
 }) => {
   const tx = TEXT[lang];
+  const numbers = pageNumbers.enabled
+    ? pageNumbers
+    : { ...pageNumbers, format: formatAtFirst(pageNumbers.format, lang) };
+  const changeNumbers = (patch: Partial<PageNumberSettings>) =>
+    onChangePageNumbers({ ...numbers, enabled: true, ...patch });
 
   return (
     <div
@@ -433,7 +437,7 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
                 type="checkbox"
                 aria-label={tx.pgTitle}
                 checked={pageNumbers.enabled}
-                onChange={(e) => onChangePageNumbers({ ...pageNumbers, enabled: e.target.checked })}
+                onChange={(e) => changeNumbers({ enabled: e.target.checked })}
                 className="w-5 h-5 accent-emerald-600 rounded cursor-pointer"
               />
             </div>
@@ -443,31 +447,22 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
                 <label className="text-xs font-bold text-slate-600 dark:text-slate-300 block mb-1.5">
                   {tx.pgFormatLabel}
                 </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    aria-pressed={pageNumbers.enabled && pageNumbers.format === 'arabic'}
-                    onClick={() => onChangePageNumbers({ ...pageNumbers, format: 'arabic', enabled: true })}
-                    className={`py-2 px-3 rounded-xl text-xs font-bold border transition ${
-                      pageNumbers.format === 'arabic'
-                        ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
-                        : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
-                    }`}
-                  >
-                    {tx.pgFormatArabic}
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={pageNumbers.enabled && pageNumbers.format === 'numeric'}
-                    onClick={() => onChangePageNumbers({ ...pageNumbers, format: 'numeric', enabled: true })}
-                    className={`py-2 px-3 rounded-xl text-xs font-bold border transition ${
-                      pageNumbers.format === 'numeric'
-                        ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
-                        : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
-                    }`}
-                  >
-                    {tx.pgFormatNumeric}
-                  </button>
+                <div className="grid grid-cols-3 gap-2">
+                  {NUMBER_FORMATS.map((format) => (
+                    <button
+                      key={format}
+                      type="button"
+                      aria-pressed={pageNumbers.enabled && numbers.format === format}
+                      onClick={() => changeNumbers({ format })}
+                      className={`py-2 px-2 rounded-xl text-xs font-bold border transition ${
+                        numbers.format === format
+                          ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      <bdi dir={pageNumberDir(format)}>{pageNumberText(format, 1, 5)}</bdi>
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -480,13 +475,7 @@ export const ToolsAndSaveView: React.FC<ToolsAndSaveViewProps> = ({
                     <button
                       key={pos.id}
                       type="button"
-                      onClick={() =>
-                        onChangePageNumbers({
-                          ...pageNumbers,
-                          position: pos.id as PageNumberSettings['position'],
-                          enabled: true,
-                        })
-                      }
+                      onClick={() => changeNumbers({ position: pos.id as PageNumberSettings['position'] })}
                       className={`py-2 px-2.5 rounded-xl text-xs font-bold border transition ${
                         pageNumbers.position === pos.id
                           ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'

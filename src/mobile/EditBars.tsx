@@ -21,10 +21,11 @@ import {
 import type { ToolType } from '../types/pdf';
 import { openSheet, setStyle, useMobileStore, type Strip } from './mobileStore';
 import { DRAWING_TOOLS } from './useGestures';
-import { FOCUS, TileButton, Toggle } from './ui';
+import { useLowRoom } from './useLowRoom';
+import { FOCUS, SidewaysRow, TileButton, Toggle } from './ui';
 import { useStrings, type Strings } from './strings';
 
-const HIGHLIGHT_COLORS = ['#facc15', '#4ade80', '#f472b6', '#38bdf8'];
+export const HIGHLIGHT_COLORS = ['#facc15', '#4ade80', '#f472b6', '#38bdf8'];
 export const INK_COLORS = ['#0f172a', '#1d4ed8', '#dc2626', '#047857'];
 
 interface Entry {
@@ -62,7 +63,7 @@ const STRIPS: Record<Strip, Entry[]> = {
   ],
 };
 
-export function ToolSettings({ tool }: { tool: ToolType }) {
+export function ToolSettings({ tool, inRow }: { tool: ToolType; inRow?: boolean }) {
   const t = useStrings();
   const style = useMobileStore((s) => s.styles[tool]);
   if (!style) return null;
@@ -71,7 +72,7 @@ export function ToolSettings({ tool }: { tool: ToolType }) {
     <div
       role="group"
       aria-label={t.settingsOfTool}
-      className="flex flex-wrap items-center justify-center gap-[8px]"
+      className={`flex items-center justify-center gap-[8px] ${inRow ? '' : 'flex-wrap'}`}
     >
       {colors.map((color) => (
         <button
@@ -128,9 +129,21 @@ export function EditBars({ strip, activeTool, onTool, onQuickInsert, onPickImage
   };
   const entries = STRIPS[strip].filter((entry) => entry.run !== 'image' || onPickImage);
   const half = Math.ceil(entries.length / 2);
+
+  const hasSettings = useMobileStore((s) => Boolean(s.styles[activeTool]));
+  // Rows under each other, unless they would take more than half of what is under the head.
+  const {
+    bar: section,
+    letter,
+    low,
+  } = useLowRoom<HTMLElement>(
+    `${strip} ${entries.length} ${hasSettings} ${penSeen && DRAWING_TOOLS.has(activeTool)}`,
+    side
+  );
+
   const settings = (
     <>
-      <ToolSettings tool={activeTool} />
+      <ToolSettings tool={activeTool} inRow={low} />
       {penSeen && DRAWING_TOOLS.has(activeTool) && (
         <Toggle
           label={t.fingerDraws}
@@ -140,8 +153,20 @@ export function EditBars({ strip, activeTool, onTool, onQuickInsert, onPickImage
       )}
     </>
   );
+  const button = (entry: Entry) => (
+    <TileButton
+      key={entry.id}
+      icon={entry.icon}
+      label={(entry.short ?? entry.word)(t)}
+      full={entry.short && entry.word(t)}
+      aria-pressed={entry.tool ? activeTool === entry.tool : undefined}
+      onClick={() => (entry.tool ? onTool(entry.tool) : run(entry.run!))}
+      className={side ? undefined : 'max-w-[96px]'}
+    />
+  );
   return (
     <section
+      ref={section}
       aria-label={t.editing}
       className={`shrink-0 bg-[#FAF9F6] dark:bg-[#14161D] border-stone-200 dark:border-white/10 flex gap-[8px] p-[8px] pb-[max(8px,var(--safe-bottom))] pe-[max(8px,var(--safe-end))] ${
         side
@@ -149,46 +174,52 @@ export function EditBars({ strip, activeTool, onTool, onQuickInsert, onPickImage
           : 'flex-col border-t ps-[max(8px,var(--safe-start))]'
       }`}
     >
-      <div className={side ? 'w-[104px] flex flex-col items-center gap-[8px] empty:hidden' : 'contents'}>
-        {settings}
-      </div>
-      <div className={side ? undefined : '[container-type:inline-size]'}>
-        <div
-          role="toolbar"
-          aria-label={t.toolStrip}
-          aria-orientation={side ? 'vertical' : undefined}
-          className={
-            // Beside the page the two columns are as wide as their words, also in large text.
-            side
-              ? 'grid grid-cols-[repeat(2,minmax(72px,auto))] gap-[8px]'
-              : 'flex flex-wrap justify-center gap-[8px]'
-          }
-        >
-          {/* Where they do not fit into one row: two of the same length, not a full one and what is left of it. */}
-          {[entries.slice(0, half), entries.slice(half)].map((part) => (
+      <div ref={letter} aria-hidden="true" className="absolute w-[1rem] h-0" />
+      {low ? (
+        <>
+          {(hasSettings || (penSeen && DRAWING_TOOLS.has(activeTool))) && (
+            <SidewaysRow>{settings}</SidewaysRow>
+          )}
+          <SidewaysRow>
+            <div role="toolbar" aria-label={t.toolStrip} className="flex gap-[8px] [&>*]:shrink-0">
+              {entries.map(button)}
+            </div>
+          </SidewaysRow>
+        </>
+      ) : (
+        <>
+          <div className={side ? 'w-[104px] flex flex-col items-center gap-[8px] empty:hidden' : 'contents'}>
+            {settings}
+          </div>
+          <div className={side ? undefined : '[container-type:inline-size]'}>
             <div
-              key={part[0].id}
+              role="toolbar"
+              aria-label={t.toolStrip}
+              aria-orientation={side ? 'vertical' : undefined}
               className={
+                // Beside the page the two columns are as wide as their words, also in large text.
                 side
-                  ? 'contents'
-                  : 'basis-full flex flex-wrap justify-center gap-[8px] [@container_(min-width:640px)]:contents'
+                  ? 'grid grid-cols-[repeat(2,minmax(72px,auto))] gap-[8px]'
+                  : 'flex flex-wrap justify-center gap-[8px]'
               }
             >
-              {part.map((entry) => (
-                <TileButton
-                  key={entry.id}
-                  icon={entry.icon}
-                  label={(entry.short ?? entry.word)(t)}
-                  full={entry.short && entry.word(t)}
-                  aria-pressed={entry.tool ? activeTool === entry.tool : undefined}
-                  onClick={() => (entry.tool ? onTool(entry.tool) : run(entry.run!))}
-                  className={side ? undefined : 'max-w-[96px]'}
-                />
+              {/* Where they do not fit into one row: two of the same length, not a full one and what is left of it. */}
+              {[entries.slice(0, half), entries.slice(half)].map((part) => (
+                <div
+                  key={part[0].id}
+                  className={
+                    side
+                      ? 'contents'
+                      : 'basis-full flex flex-wrap justify-center gap-[8px] [@container_(min-width:640px)]:contents'
+                  }
+                >
+                  {part.map(button)}
+                </div>
               ))}
             </div>
-          ))}
-        </div>
-      </div>
+          </div>
+        </>
+      )}
     </section>
   );
 }

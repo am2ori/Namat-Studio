@@ -1,17 +1,20 @@
 /** A saved page as a program that is not ours shows it: PDF.js, served to the page from node_modules. */
 import type { Page } from '@playwright/test';
 
-/**
- * Where the pure green of a mark is on a page (the first), as parts of its width and height, with the part of the page it
- * covers. `null`: there is none.
- */
-export async function greenOn(page: Page, bytes: Uint8Array, pageNumber = 1) {
-  await page.route('**/__pdfjs/*', (route) =>
+const servePdfjs = (page: Page) =>
+  page.route('**/__pdfjs/*', (route) =>
     route.fulfill({
       path: `node_modules/pdfjs-dist/build/${route.request().url().split('/').pop()}`,
       contentType: 'text/javascript',
     })
   );
+
+/**
+ * Where the pure green of a mark is on a page (the first), as parts of its width and height, with the part of the page it
+ * covers. `null`: there is none.
+ */
+export async function greenOn(page: Page, bytes: Uint8Array, pageNumber = 1) {
+  await servePdfjs(page);
   return page.evaluate(
     async ([data, number]) => {
       const url = '/__pdfjs/pdf.min.mjs';
@@ -65,12 +68,7 @@ export function placeOnScreen(page: Page, bytes: Uint8Array) {
 
 /** The lines of text of the first page, as PDF.js (and so this app's search) reads them. */
 export async function textOf(page: Page, bytes: Uint8Array): Promise<string[]> {
-  await page.route('**/__pdfjs/*', (route) =>
-    route.fulfill({
-      path: `node_modules/pdfjs-dist/build/${route.request().url().split('/').pop()}`,
-      contentType: 'text/javascript',
-    })
-  );
+  await servePdfjs(page);
   return page.evaluate(async (data) => {
     const url = '/__pdfjs/pdf.min.mjs';
     const pdfjs = await import(/* @vite-ignore */ url);
@@ -86,5 +84,50 @@ export async function textOf(page: Page, bytes: Uint8Array): Promise<string[]> {
     }
     await task.destroy();
     return [...lines.values()].map((line) => line.trim());
+  }, Array.from(bytes));
+}
+
+/** How far the blue of a watermark reaches from side to side of the first page, as parts of its width. */
+export async function blueReach(page: Page, bytes: Uint8Array) {
+  await servePdfjs(page);
+  return page.evaluate(async (data) => {
+    const url = '/__pdfjs/pdf.min.mjs';
+    const pdfjs = await import(/* @vite-ignore */ url);
+    pdfjs.GlobalWorkerOptions.workerSrc = '/__pdfjs/pdf.worker.min.mjs';
+    const task = pdfjs.getDocument({ data: new Uint8Array(data) });
+    const first = await (await task.promise).getPage(1);
+    const viewport = first.getViewport({ scale: 2 });
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [viewport.width, viewport.height];
+    const context = canvas.getContext('2d')!;
+    await first.render({ canvasContext: context, viewport }).promise;
+    const { data: pixels } = context.getImageData(0, 0, canvas.width, canvas.height);
+    let [left, right] = [canvas.width, 0];
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 2] < pixels[i] + 15) continue;
+      const x = (i / 4) % canvas.width;
+      left = Math.min(left, x);
+      right = Math.max(right, x + 1);
+    }
+    await task.destroy();
+    return { left: left / canvas.width, right: right / canvas.width };
+  }, Array.from(bytes));
+}
+
+/** Where the topmost words of the first page begin, as a part of its width. */
+export async function firstWordsBegin(page: Page, bytes: Uint8Array): Promise<number> {
+  await servePdfjs(page);
+  return page.evaluate(async (data) => {
+    const url = '/__pdfjs/pdf.min.mjs';
+    const pdfjs = await import(/* @vite-ignore */ url);
+    pdfjs.GlobalWorkerOptions.workerSrc = '/__pdfjs/pdf.worker.min.mjs';
+    const task = pdfjs.getDocument({ data: new Uint8Array(data) });
+    const first = await (await task.promise).getPage(1);
+    const { items } = (await first.getTextContent()) as { items: { str: string; transform: number[] }[] };
+    const words = items.filter((item) => item.str.trim());
+    const top = Math.max(...words.map((item) => item.transform[5]));
+    const begin = Math.min(...words.filter((w) => top - w.transform[5] < 1).map((w) => w.transform[4]));
+    await task.destroy();
+    return begin / first.getViewport({ scale: 1 }).width;
   }, Array.from(bytes));
 }

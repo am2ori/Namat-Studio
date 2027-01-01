@@ -94,7 +94,7 @@ export function useContextMenus({
           items.push(
             {
               id: 'highlight-selection',
-              label: lang === 'ar' ? 'تمييز النص المحدد' : 'Highlight Selection',
+              label: lang === 'ar' ? 'تظليل النص المحدد' : 'Highlight Selection',
               icon: createElement(Highlighter, { className: 'w-3.5 h-3.5 text-amber-500' }),
               onSelect: () => markSelection({ color: '#facc15', opacity: 0.38 }),
             },

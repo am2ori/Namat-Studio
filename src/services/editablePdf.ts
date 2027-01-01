@@ -431,7 +431,9 @@ function pagesStillMatch(
  * Attaches standard PDF `/Annots` (Highlight, Ink, Line with arrow endings, Square, Circle, Text,
  * FreeText) for external reader interoperability, plus the schema-versioned Namat Studio JSON file.
  * Annotations carry an empty normal appearance stream so PDF viewers list them in their comments
- * pane without double-drawing over the crisp Arabic/vector overlay layer.
+ * pane without double-drawing over the crisp Arabic/vector overlay layer. PDF.js (Firefox) and poppler
+ * take the appearance of a highlight only if its resources have an `ExtGState`, and draw their own over
+ * ours otherwise.
  */
 export async function attachEditableMetadataToPdf(
   pdfDoc: PDFDocument,
@@ -446,6 +448,7 @@ export async function attachEditableMetadataToPdf(
 
   const emptyAp = pdfDoc.context.formXObject([], {
     BBox: pdfDoc.context.obj([0, 0, 1, 1]),
+    Resources: pdfDoc.context.obj({ ExtGState: { G0: { Type: 'ExtGState', BM: 'Multiply' } } }),
   });
   const emptyApRef = pdfDoc.context.register(emptyAp);
   const apDict = pdfDoc.context.obj({ N: emptyApRef });

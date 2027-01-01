@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { PDFArray, PDFBool, PDFDict, PDFDocument, PDFName, StandardFonts, degrees } from 'pdf-lib';
+import {
+  PDFArray,
+  PDFBool,
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFRawStream,
+  StandardFonts,
+  degrees,
+} from 'pdf-lib';
 import {
   attachEditableMetadataToPdf,
   buildEditsEnvelope,
@@ -189,6 +198,9 @@ describe('editablePdf (Phase 2.2 standard /Annots + embedded JSON + clean restor
     expect(annots.size()).toBe(4);
     const subtypes = annots.asArray().map((ref) => {
       const dict = inspected.context.lookup(ref, PDFDict);
+      // Without it PDF.js and poppler draw a highlight of their own over ours, a slanting one as an oval.
+      const look = dict.lookup(PDFName.of('AP'), PDFDict).lookup(PDFName.of('N'), PDFRawStream);
+      expect(look.dict.lookup(PDFName.of('Resources'), PDFDict).has(PDFName.of('ExtGState'))).toBe(true);
       expect(dict.get(PDFName.of('NM'))?.toString()).toContain(NAMAT_ANNOT_PREFIX);
       return dict.get(PDFName.of('Subtype'))?.toString();
     });

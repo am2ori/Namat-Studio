@@ -1,9 +1,24 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { cleanPicture, needsCleaning, plainDataUrl, SIGNATURE_PICTURE } from '../services/cleanPicture';
 import { signatureList, type SignatureStore } from '../services/signatureList';
+import { typedSignature } from '../services/typedSignature';
 import { showToast, useUiStore } from '../state/uiStore';
+import { useFontsReady } from './useFontsReady';
 
 export type { SignatureStore };
+
+/** In pixels of the picture, which is 600 by 220. */
+const PEN_WIDTH = 4.5;
+
+interface Stroke {
+  id: number;
+  type: string;
+  /** The picture before a finger came down, to give it back should a pen follow. */
+  before: ImageData | null;
+  last: { x: number; y: number };
+  /** Where the drawn line ends. */
+  from: { x: number; y: number };
+}
 
 interface SignatureDeps {
   /** Left out: the web view's storage, as on the desktop and the web. Must be the same object on every render. */
@@ -59,15 +74,15 @@ export function useSignature({ isOpen, onClose, onSelectSignature, store }: Sign
   };
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [isDrawing, setIsDrawing] = useState(false);
+  /** The one pointer that draws, and where its line has got to. A ref: a move must not wait for a render. */
+  const stroke = useRef<Stroke | null>(null);
   const [hasDrawn, setHasDrawn] = useState(false);
 
   useEffect(() => {
-    if (isOpen && mode === 'draw') {
-      // The canvas is new and blank. Clearing it a moment later could wipe a stroke that was already made.
-      setHasDrawn(false);
-    }
-  }, [isOpen, mode]);
+    // The canvas is new and blank. Clearing it a moment later could wipe a stroke that was already made. It stays while
+    // a name is typed or a picture chosen, out of sight, and what is drawn on it with it.
+    if (isOpen) setHasDrawn(false);
+  }, [isOpen]);
 
   const initCanvas = () => {
     const canvas = canvasRef.current;
@@ -75,50 +90,93 @@ export function useSignature({ isOpen, onClose, onSelectSignature, store }: Sign
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    stroke.current = null;
     setHasDrawn(false);
   };
 
-  const getCanvasPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current!;
+  /** The line being drawn here. One that was cut off by closing the pad does not hold this canvas, and is over. */
+  const lineOn = (canvas: HTMLCanvasElement) =>
+    stroke.current && canvas.hasPointerCapture(stroke.current.id) ? stroke.current : null;
+
+  /** Where the pointer is, in the pixels of the picture. */
+  const pointsOf = (canvas: HTMLCanvasElement, events: { clientX: number; clientY: number }[]) => {
     const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    return {
-      x: (e.clientX - rect.left) * scaleX,
-      y: (e.clientY - rect.top) * scaleY,
-    };
+    const [x, y] = [canvas.width / rect.width, canvas.height / rect.height];
+    return events.map((e) => ({ x: (e.clientX - rect.left) * x, y: (e.clientY - rect.top) * y }));
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const ctx = canvas.getContext('2d')!;
-    const pt = getCanvasPoint(e);
+    // What comes while a line is drawn, the palm of the hand, is not drawn along. A pen wins over a finger: what the
+    // finger drew since it came down goes.
+    const other = lineOn(canvas);
+    if (other) {
+      if (e.pointerType !== 'pen' || other.type !== 'touch') return;
+      if (other.before) ctx.putImageData(other.before, 0, 0);
+    }
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const [at] = pointsOf(canvas, [e]);
+    const before = e.pointerType === 'touch' ? ctx.getImageData(0, 0, canvas.width, canvas.height) : null;
+    stroke.current = { id: e.pointerId, type: e.pointerType, before, last: at, from: at };
 
     ctx.strokeStyle = penColor;
-    ctx.lineWidth = 4.5;
+    ctx.fillStyle = penColor;
+    ctx.lineWidth = PEN_WIDTH;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    // A dot at once, as wide as the pen: the dots of letters are taps.
     ctx.beginPath();
-    ctx.moveTo(pt.x, pt.y);
-    setIsDrawing(true);
+    ctx.arc(at.x, at.y, PEN_WIDTH / 2, 0, Math.PI * 2);
+    ctx.fill();
     setHasDrawn(true);
   };
 
+  /**
+   * Only the new piece: a curve from the middle of the last two points to the middle of the next two, bent by the point
+   * between, so that a fast line has no corners.
+   */
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!isDrawing) return;
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    const line = canvas && lineOn(canvas);
+    if (!line || line.id !== e.pointerId) return;
     const ctx = canvas.getContext('2d')!;
-    const pt = getCanvasPoint(e);
-    ctx.lineTo(pt.x, pt.y);
-    ctx.stroke();
+    // The places passed since the last event, where the system tells of them.
+    const passed = e.nativeEvent.getCoalescedEvents?.() ?? [];
+    for (const to of pointsOf(canvas, passed.length ? passed : [e])) {
+      const middle = { x: (line.last.x + to.x) / 2, y: (line.last.y + to.y) / 2 };
+      ctx.beginPath();
+      ctx.moveTo(line.from.x, line.from.y);
+      ctx.quadraticCurveTo(line.last.x, line.last.y, middle.x, middle.y);
+      ctx.stroke();
+      line.from = middle;
+      line.last = to;
+    }
   };
 
-  const handlePointerUp = () => {
-    setIsDrawing(false);
+  /** Also when the system takes the pointer away: what is drawn stays. */
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    const line = canvas && lineOn(canvas);
+    if (!line || line.id !== e.pointerId) return;
+    const ctx = canvas.getContext('2d')!;
+    ctx.beginPath();
+    ctx.moveTo(line.from.x, line.from.y);
+    ctx.lineTo(line.last.x, line.last.y);
+    ctx.stroke();
+    stroke.current = null;
   };
+
+  const fontsReady = useFontsReady();
+  const name = mode === 'type' ? typedName.trim() : '';
+  /** The typed name as it will lie on the page, to be seen before it is placed. */
+  const typedPicture = useMemo(
+    () => (name ? typedSignature(name, penColor) : null),
+    // Drawn again with the right letters once they are there.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [name, penColor, fontsReady]
+  );
 
   const saveAndUse = (dataUrl: string) => {
     change((current) => [dataUrl, ...current.filter((s) => s !== dataUrl)].slice(0, 4));
@@ -132,28 +190,7 @@ export function useSignature({ isOpen, onClose, onSelectSignature, store }: Sign
   };
 
   const handleConfirmTyped = () => {
-    if (!typedName.trim()) return;
-    const canvas = document.createElement('canvas');
-    canvas.width = 600;
-    canvas.height = 220;
-    const ctx = canvas.getContext('2d')!;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    ctx.fillStyle = penColor;
-    ctx.font = 'italic 800 58px "Cairo", "Tajawal", cursive, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(typedName.trim(), canvas.width / 2, canvas.height / 2 - 10);
-
-    ctx.strokeStyle = penColor;
-    ctx.lineWidth = 3.5;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(140, canvas.height / 2 + 42);
-    ctx.quadraticCurveTo(canvas.width / 2, canvas.height / 2 + 62, 460, canvas.height / 2 + 34);
-    ctx.stroke();
-
-    saveAndUse(plainDataUrl(canvas.toDataURL('image/png')));
+    if (typedPicture) saveAndUse(typedPicture);
   };
 
   /** A signature from a picture: drawn anew, without what the camera wrote into it, then kept and placed. */
@@ -227,6 +264,7 @@ export function useSignature({ isOpen, onClose, onSelectSignature, store }: Sign
     setPenColor,
     typedName,
     setTypedName,
+    typedPicture,
     savedSignatures: shownSignatures,
     canvasRef,
     hasDrawn,

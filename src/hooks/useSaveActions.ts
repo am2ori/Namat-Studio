@@ -457,7 +457,7 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
         await handOver(
           tab,
           checked,
-          `${baseName(tab)}-extracted.pdf`,
+          `${baseName(tab)}${lang === 'ar' ? '-مستخرج.pdf' : '-extracted.pdf'}`,
           lang === 'ar'
             ? 'تم استخراج وتحميل الصفحات المحددة بنجاح!'
             : 'Extracted selected pages successfully!'
@@ -562,7 +562,7 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
       await handOver(
         tab,
         picture,
-        `${baseName(tab)}-page-${page}.png`,
+        `${baseName(tab)}${lang === 'ar' ? '-صفحة-' : '-page-'}${page}.png`,
         lang === 'ar' ? `تم حفظ الصفحة ${page} كصورة عالية الدقة` : `Saved page ${page} as high-res PNG`,
         (said) => showToast(said) // a picture never has a password
       );
