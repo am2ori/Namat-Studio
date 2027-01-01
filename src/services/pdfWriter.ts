@@ -14,7 +14,20 @@ import type {
 } from '../types/pdf';
 import { ensureArabicFontsLoaded } from './fonts';
 import { computeArrowGeometry, getArrowEndpoints } from './annotationGeometry';
-import { detectTextDirection, wrapTextLines } from './textLayout';
+import {
+  cutText,
+  FIELD_LINE_HEIGHT,
+  FIELD_TOP,
+  fieldFont,
+  fitFieldText,
+  layoutTextBox,
+  measureOnCanvas,
+  NOTE_HEADER,
+  noteFont,
+  shownFieldText,
+  textFont,
+  type TextBoxLayout,
+} from './markLayout';
 import { NAMAT_OVERLAY_KEY } from './editsMarker';
 import { InvalidPdfOutputError } from './pdfOutputError';
 
@@ -35,41 +48,24 @@ export function dataUrlToUint8Array(dataUrl: string): Uint8Array {
 }
 
 /**
- * Helper to wrap multiline text to fit inside a given width on a 2D canvas
+ * Draws the lines of a text box or note where `markLayout` put them, as the screen shows them. The block runs
+ * right-to-left or left-to-right by its first letter. The caller sets font, colour and baseline.
  */
-function wrapCanvasTextLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
-  return wrapTextLines(text, maxWidth, (line) => ctx.measureText(line).width);
-}
-
-/**
- * Draws text wrapped inside a box, like the text boxes and notes on screen: lines break at the
- * box width, the block runs right-to-left or left-to-right by its first letter, and whatever does
- * not fit is cut off at the box edge (the screen clips it the same way).
- * The caller sets font, colour and baseline.
- */
-function drawWrappedTextBlock(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  box: { x: number; y: number; w: number; h: number },
-  padding: number,
-  fontSize: number,
-  lineHeightFactor = 1.375
-): void {
-  const direction = detectTextDirection(text);
-  const isRtl = direction === 'rtl';
-  ctx.direction = direction;
+function drawTextBox(ctx: CanvasRenderingContext2D, box: TextBoxLayout): void {
+  const isRtl = box.direction === 'rtl';
+  ctx.direction = box.direction;
   ctx.textAlign = isRtl ? 'right' : 'left';
   ctx.textBaseline = 'top';
 
-  const lines = wrapCanvasTextLines(ctx, text, Math.max(10, box.w - padding * 2));
-  const textX = isRtl ? box.x + box.w - padding : box.x + padding;
+  const textX = isRtl ? box.x + box.width - box.padding : box.x + box.padding;
+  const textY = box.y + box.header + box.padding;
 
   ctx.save();
   ctx.beginPath();
-  ctx.rect(box.x, box.y, box.w, box.h);
+  ctx.rect(box.x, box.y, box.width, box.height);
   ctx.clip();
-  lines.forEach((line, idx) => {
-    ctx.fillText(line, textX, box.y + padding + idx * fontSize * lineHeightFactor);
+  box.lines.forEach((line, idx) => {
+    ctx.fillText(line, textX, textY + idx * box.lineHeight);
   });
   ctx.restore();
 }
@@ -156,11 +152,7 @@ async function renderAnnotationsOverlayToPng(
         ctx.fill();
       }
     } else if (field.fieldType === 'text' || field.fieldType === 'select') {
-      let textVal = String(field.value ?? '');
-      if (field.fieldType === 'select' && field.options && field.options.length > 0) {
-        const found = field.options.find((o) => o.exportValue === textVal || o.displayValue === textVal);
-        if (found) textVal = found.displayValue;
-      }
+      const textVal = shownFieldText(field);
 
       if (textVal.trim().length > 0) {
         ctx.beginPath();
@@ -171,14 +163,11 @@ async function renderAnnotationsOverlayToPng(
         ctx.direction = isRtl ? 'rtl' : 'ltr';
         ctx.fillStyle = '#0f172a';
 
-        const computedFontSize =
-          field.fontSize && field.fontSize > 0
-            ? Math.min(field.fontSize, fh * 0.78)
-            : field.multiline
-              ? 12
-              : Math.max(8.5, Math.min(15, fh * 0.6));
+        const fit = fitFieldText(field, textVal, fw, fh, measureOnCanvas);
+        if (fit.cut) cutText.pages.add(currentPage);
+        const computedFontSize = fit.fontSize;
 
-        ctx.font = `700 ${computedFontSize}px "Tajawal", "Cairo", "Arial", sans-serif`;
+        ctx.font = fieldFont(computedFontSize);
 
         if (field.comb && field.maxLen && field.maxLen > 0 && !field.multiline) {
           const cellW = fw / field.maxLen;
@@ -200,10 +189,9 @@ async function renderAnnotationsOverlayToPng(
           ctx.textAlign = align;
           ctx.textBaseline = 'top';
           const textX = align === 'center' ? fx + fw / 2 : align === 'right' ? fx + fw - 4 : fx + 4;
-          const wrappedLines = wrapCanvasTextLines(ctx, textVal, Math.max(20, fw - 8));
-          const lineHeight = computedFontSize * 1.32;
-          wrappedLines.forEach((line, idx) => {
-            ctx.fillText(line, textX, fy + 3 + idx * lineHeight);
+          const lineHeight = computedFontSize * FIELD_LINE_HEIGHT;
+          fit.lines.forEach((line, idx) => {
+            ctx.fillText(line, textX, fy + FIELD_TOP + idx * lineHeight);
           });
         }
       }
@@ -306,28 +294,31 @@ async function renderAnnotationsOverlayToPng(
       ctx.closePath();
       ctx.fill();
     } else if (ann.type === 'text') {
+      const box = layoutTextBox(ann, visualWidthPt, visualHeightPt, measureOnCanvas);
+      if (box.cut) cutText.pages.add(currentPage);
       if (ann.backgroundColor && ann.backgroundColor !== 'transparent') {
         ctx.fillStyle = ann.backgroundColor;
         ctx.beginPath();
-        ctx.roundRect(x, y, w, h, 6);
+        ctx.roundRect(x, box.y, w, box.height, 6);
         ctx.fill();
       }
       ctx.fillStyle = ann.color || '#0f172a';
-      const fontSize = ann.fontSize || 18;
-      ctx.font = `700 ${fontSize}px "Tajawal", "Cairo", sans-serif`;
-      drawWrappedTextBlock(ctx, ann.text || '', { x, y, w, h }, 4, fontSize);
+      ctx.font = textFont(box.fontSize);
+      drawTextBox(ctx, box);
     } else if (ann.type === 'note') {
+      const box = layoutTextBox(ann, visualWidthPt, visualHeightPt, measureOnCanvas);
+      if (box.cut) cutText.pages.add(currentPage);
       ctx.fillStyle = '#fef08a';
       ctx.strokeStyle = '#eab308';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(x, y, w, h, 8);
+      ctx.roundRect(x, box.y, w, box.height, 8);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = '#fde047';
       ctx.beginPath();
-      ctx.roundRect(x, y, w, 24, [8, 8, 0, 0]);
+      ctx.roundRect(x, box.y, w, NOTE_HEADER, [8, 8, 0, 0]);
       ctx.fill();
 
       ctx.direction = 'rtl';
@@ -335,12 +326,11 @@ async function renderAnnotationsOverlayToPng(
       ctx.font = `700 11px "Tajawal", sans-serif`;
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
-      ctx.fillText(ann.noteTitle || 'ملاحظة', x + w - 8, y + 12);
+      ctx.fillText(ann.noteTitle || 'ملاحظة', x + w - 8, box.y + NOTE_HEADER / 2);
 
       ctx.fillStyle = '#1e293b';
-      const fontSize = ann.fontSize || 13;
-      ctx.font = `700 ${fontSize}px "Tajawal", sans-serif`;
-      drawWrappedTextBlock(ctx, ann.text || '', { x, y: y + 24, w, h: Math.max(0, h - 24) }, 6, fontSize);
+      ctx.font = noteFont(box.fontSize);
+      drawTextBox(ctx, box);
     } else if (
       (ann.type === 'signature' || ann.type === 'stamp' || ann.type === 'image') &&
       ann.imageDataUrl

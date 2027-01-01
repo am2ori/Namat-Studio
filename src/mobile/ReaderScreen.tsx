@@ -150,28 +150,11 @@ export function ReaderScreen({
     return () => watcher.disconnect();
   }, [area]);
 
+  // The tapped place stays under the finger.
   const doubleTap = (x: number, y: number) => {
-    const viewport = area.current;
-    if (!viewport) return;
-    if (session.zoomMode === 'custom') {
-      session.fitWidth();
-      return;
-    }
-    const box = viewport.getBoundingClientRect();
-    const at = { x: x - box.left, y: y - box.top };
-    const content = { x: viewport.scrollLeft + at.x, y: viewport.scrollTop + at.y };
-    const before = viewport.scrollWidth;
-    session.zoomBy(session.scale);
-    // The tapped place stays under the finger once the pages have their new size.
-    const watcher = new ResizeObserver(() => {
-      if (viewport.scrollWidth === before) return;
-      const factor = 2;
-      viewport.scrollLeft = content.x * factor - at.x;
-      viewport.scrollTop = content.y * factor - at.y;
-      watcher.disconnect();
-    });
-    if (viewport.firstElementChild) watcher.observe(viewport.firstElementChild);
-    window.setTimeout(() => watcher.disconnect(), 1500);
+    session.zoomAbout.current = { x, y, at: performance.now() };
+    if (session.zoomMode === 'custom') session.fitWidth();
+    else session.zoomBy(session.scale);
   };
 
   const askAbout = (x: number, y: number, target: Element) => {
@@ -394,6 +377,7 @@ export function ReaderScreen({
                     onPageVisibleInScroll={session.setCurrentPage}
                     onJumpToPage={session.jumpToPage}
                     scale={session.scale}
+                    zoomAbout={session.zoomAbout}
                     nightPaperMode={nightPaperMode}
                     activeTool={tool}
                     onResetToolToSelect={() => {
