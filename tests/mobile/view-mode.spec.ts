@@ -1,7 +1,7 @@
 /** Looking at the pages another way and back again does not move the reader to an earlier page. */
 import type { Page } from '@playwright/test';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
-import { drawn, expect, start, test } from '../helpers';
+import { drawn, expect, start, test } from './helpers';
 
 /** The page at the upper edge of the reading area. */
 const first = (page: Page) =>

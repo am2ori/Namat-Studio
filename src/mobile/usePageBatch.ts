@@ -2,6 +2,7 @@
  * Turning, copying and deleting several chosen pages: one change and one undo step, however many pages. The pages are
  * changed by the same means as one page at a time, and the file is written once.
  */
+import { isSecondPress } from '../services/pressedTwice';
 import { readContent } from '../services/pdfContent';
 import { pageNow, pagesMoved, pagesSeen } from '../services/pageNumbers';
 import { flushSync } from 'react-dom';
@@ -74,8 +75,9 @@ export function usePageBatch(session: DocumentSession, recordHistory: (before: D
         message: [`تم تدوير الصفحات: ${pages.length}`, `Turned pages: ${pages.length}`],
       })),
 
-    duplicate: (chosen: number[]) =>
-      run(chosen, (pages) => ({
+    duplicate: (chosen: number[]) => {
+      if (isSecondPress('duplicate-pages')) return Promise.resolve();
+      return run(chosen, (pages) => ({
         edit: { kind: 'duplicate', pages },
         remap: (edits) =>
           fromEnd(pages).reduce(
@@ -86,8 +88,8 @@ export function usePageBatch(session: DocumentSession, recordHistory: (before: D
             edits
           ),
         message: [`تم تكرار الصفحات: ${pages.length}`, `Duplicated pages: ${pages.length}`],
-      })),
-
+      }));
+    },
     remove: (chosen: number[]) =>
       run(chosen, (pages, pageCount) => {
         if (pages.length >= pageCount) return null; // a document keeps at least one page

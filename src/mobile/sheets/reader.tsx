@@ -300,7 +300,13 @@ export function FormsSheet({ session, annotationOps }: SheetContext) {
       {oncePerField(session.formFields).map((field) => {
         const name = field.label || field.fieldName;
         const off = locked || field.readOnly;
-        const caption = `${name} · ${t.page(field.pageNumber)}`;
+        // The buttons of one choice share the field's name: each says which of them it is.
+        const group =
+          field.fieldType === 'radio'
+            ? session.formFields.filter((f) => f.fieldType === 'radio' && f.fieldName === field.fieldName)
+            : [];
+        const which = group.length > 1 ? t.choice(name, group.indexOf(field) + 1, group.length) : name;
+        const caption = `${which} · ${t.page(field.pageNumber)}`;
         if (field.fieldType === 'checkbox' || field.fieldType === 'radio') {
           return (
             <Toggle

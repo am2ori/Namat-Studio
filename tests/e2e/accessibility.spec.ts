@@ -3,6 +3,8 @@ import { expect, test } from '@playwright/test';
 import { makeSamplePdf, openPdf } from './helpers';
 
 async function expectNoCriticalOrSeriousViolations(page: import('@playwright/test').Page) {
+  // Colours on their way from one look to the other are not what is meant.
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished)));
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();
