@@ -45,6 +45,14 @@ Do not put the key or its passwords anywhere but the GitHub environment below.
   failed.
 - "Can be written" = the system grants writing and, for documents, the provider says it supports it.
 
+- "Open with" takes `content:` PDFs with the category `DEFAULT` alone, not `BROWSABLE`. No opener read sends it: Chrome's
+  "open" of a download (`DownloadIntentUtils.createViewIntentForUri`), the Downloads provider's
+  (`OpenHelper.buildViewIntent`), the Files app's (`AbstractActionHandler.buildViewIntent`). It is what a web page's
+  `intent:` link needs, and such a link cannot grant the reading of a `content:` file. Not looked at: mail apps; one
+  that added the category would no longer be offered the app.
+- The launcher icon has a one-colour layer for themed icons (Android 13 and later): the same shapes with their own
+  opacities, made by `scripts/generate-icons.mjs`, which also remakes the colour layer byte for byte.
+
 ## Answers (section 1 of the plan)
 
 Run artifacts are deleted after 7 days, so the figures are written out here. 53016133215 (4ab8b6f) used every device:

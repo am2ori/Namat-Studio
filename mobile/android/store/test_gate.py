@@ -113,12 +113,15 @@ class GateTest(unittest.TestCase):
             return gate.check_pages(addresses, list(files), files.__getitem__, status)
 
         def there(address):
-            return 200, 'Privacy policy | X' if 'privacy' in address else 'الدعم | X'
+            return 200, 'Privacy policy | Namat PDF' if 'privacy' in address else 'الدعم | تطبيق نمط PDF'
 
         self.assertEqual(pages(there), [])
         self.one(pages(lambda a: (404, '') if 'support' in a else there(a)), 'https://example.org/support/ (404)')
         self.one(pages(lambda _: ('no such host', '')), 'no such host')
         self.one(pages(lambda _: (200, 'The home page')), 'titled “The home page”')
+        # the website's own page of that kind is not the app's
+        self.one(pages(lambda a: (200, 'Privacy policy | Namat Studio') if 'privacy' in a else there(a)),
+                 'titled “Privacy policy | Namat Studio”')
         self.one(pages(there, {'base/assets/public/assets/index-1.js': b''}), 'does not lead')
 
     def test_the_trial_key_signs_no_release(self):

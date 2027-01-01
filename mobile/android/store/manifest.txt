@@ -53,8 +53,6 @@ N: android=http://schemas.android.com/apk/res/android
                     A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.intent.action.VIEW" (Raw: "android.intent.action.VIEW")
                   E: category
                     A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.intent.category.DEFAULT" (Raw: "android.intent.category.DEFAULT")
-                  E: category
-                    A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.intent.category.BROWSABLE" (Raw: "android.intent.category.BROWSABLE")
                   E: data
                     A: http://schemas.android.com/apk/res/android:scheme(0x01010027)="content" (Raw: "content")
                   E: data

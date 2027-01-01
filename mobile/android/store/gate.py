@@ -207,7 +207,9 @@ def visit(address):
         return str(getattr(error, 'reason', error)), ''
 
 
-# What the title of each page says. A site that answers every address with its home page would pass a status check.
+# What the title of each page says. A site that answers every address with its home page would pass a status check, and
+# the website's own privacy and support pages are not these: a phone app's page names the app.
+APP_NAMES = ('Namat PDF', 'نمط PDF')
 TITLES = {'privacy': ('Privacy policy', 'سياسة الخصوصية'), 'support': ('Support', 'الدعم')}
 
 
@@ -224,7 +226,7 @@ def check_pages(addresses, names, read, fetch=visit):
         words = TITLES[address.rstrip('/').rsplit('/', 1)[1]]
         if answer != 200:
             faults.append(f'no page at {address} ({answer})')
-        elif not any(word in title for word in words):
+        elif not (any(word in title for word in words) and any(name in title for name in APP_NAMES)):
             faults.append(f'no page at {address}: what answers is titled “{title}”')
     return faults
 
