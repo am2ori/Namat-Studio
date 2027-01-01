@@ -256,6 +256,10 @@ export function ReaderScreen({
   if (!pdfDoc) return null;
 
   const documents = session.openDocs.length;
+  const stateWords =
+    busy ?? (opening !== null ? t.opening : unsaved ? t.unsaved : savedHere ? t.saved : t.noChanges);
+  /** What the head says, whole, to a screen reader. */
+  const headName = `${session.fileName.replace(/\.pdf$/i, '')}${t.comma}${stateWords}${documents > 1 ? t.documents(documents) : t.documentMenu}`;
   const pageStrip = wide && thumbsOpen && !hidden && (sheetCount === 0 || window.innerWidth >= 900);
   const toolsBeside = short && sheetCount === 0 && (editing || (!hidden && selectionItems.length === 0));
   return (
@@ -299,7 +303,8 @@ export function ReaderScreen({
             ) : (
               <div className="flex items-center gap-[8px] px-[4px] py-[4px]">
                 <IconButton icon={ArrowLeft} mirrored label={t.back} onClick={onBack} />
-                <h1 className="flex-1 min-w-0">
+                {/* Named outright: Android's web view went on saying "no changes" of the heading after a save. */}
+                <h1 aria-label={headName} className="flex-1 min-w-0">
                   <button
                     type="button"
                     onClick={() => openSheet('documents')}
@@ -319,16 +324,7 @@ export function ReaderScreen({
                       <span
                         className={`block text-xs font-bold ${unsaved ? 'text-rose-700 dark:text-rose-300' : 'text-stone-600 dark:text-stone-400'}`}
                       >
-                        <span data-testid="save-state">
-                          {busy ??
-                            (opening !== null
-                              ? t.opening
-                              : unsaved
-                                ? t.unsaved
-                                : savedHere
-                                  ? t.saved
-                                  : t.noChanges)}
-                        </span>
+                        <span data-testid="save-state">{stateWords}</span>
                         <span className="text-[0px]">
                           {documents > 1 ? t.documents(documents) : t.documentMenu}
                         </span>

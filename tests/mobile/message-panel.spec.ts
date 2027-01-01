@@ -13,6 +13,11 @@ const FOUND = { ar: /تم اكتشاف حقلين|تم اكتشاف/, en: /Found
 const press = (page: Page, name: RegExp) => page.getByRole('button', { name }).first().click();
 const toast = (page: Page) => page.getByTestId('toast');
 const told = (page: Page) => page.getByTestId('message-said');
+/** What is told of a message that has to wait before it was ever seen. */
+const toldWaiting = (page: Page) => page.getByTestId('message-waits');
+/** How many live regions hold these words. */
+const regions = (page: Page, words: RegExp) =>
+  page.locator('[role="status"], [role="alert"], [aria-live]').filter({ hasText: words }).count();
 const panel = (page: Page) => page.getByRole('dialog').last();
 const close = (page: Page) =>
   panel(page)
@@ -57,7 +62,7 @@ for (const lang of LANGS) {
       await close(page);
       // It has its time now, and a screen reader, which heard it, is not told it twice.
       await expect(toast(page)).toContainText(FOUND[lang]);
-      await expect(told(page)).toBeEmpty();
+      expect(await regions(page, FOUND[lang])).toBe(0);
     });
 
     test(`a message that comes by itself waits too (${size.name}, ${lang})`, async ({ page }) => {
@@ -66,12 +71,18 @@ for (const lang of LANGS) {
       await press(page, /^(Settings|الإعدادات)$/);
       await expect(panel(page)).toBeVisible();
       await phoneOf(page).send([{ name: 'form.pdf', bytes: await fullForm() }]);
-      await expect(told(page)).toContainText(FOUND[lang]);
-      if (beside) return offTheHead(page);
+      if (beside) {
+        await expect(told(page)).toContainText(FOUND[lang]);
+        return offTheHead(page);
+      }
+      // Told at once, by one region, though it is not seen yet.
+      await expect(toldWaiting(page)).toContainText(FOUND[lang]);
+      expect(await regions(page, FOUND[lang])).toBe(1);
       await expect(panel(page)).toBeVisible();
       await expect(toast(page)).toHaveCount(0);
       await close(page);
       await expect(toast(page)).toContainText(FOUND[lang]);
+      expect(await regions(page, FOUND[lang])).toBe(0);
     });
 
     // Only a panel from the bottom makes a message wait.
