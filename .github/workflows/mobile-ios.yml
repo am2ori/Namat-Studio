@@ -262,7 +262,7 @@ jobs:
 
   # "[pictures]" in the message of the pushed commit: the pictures of the store page, and no other tests.
   pictures:
-    name: Store pictures
+    name: Store pictures, ${{ matrix.device }}
     # After the iPad's tests where both are asked for, so that fewer Macs are wanted at once.
     # "[all]" beside it: every test too.
     needs: [build, ios27]
@@ -270,6 +270,12 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 100
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
+    # One device after the other: each has its own time, and no more than one Mac is asked for.
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        device: [iphone, iphone-large, ipad]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -286,26 +292,48 @@ jobs:
 
       - name: Take the pictures
         timeout-minutes: 90
-        run: mobile/ios/scripts/pictures.sh "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out"
+        run: mobile/ios/scripts/pictures.sh "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out" ${{ matrix.device }}
 
       - name: Result
         if: always()
         run: |
           {
             echo "### Store pictures: ${{ job.status }}"
-            grep -h "NAMAT-RESULT" "$RUNNER_TEMP"/out/pictures-*.log "$RUNNER_TEMP"/out/appearance-*.log || echo "None was taken"
+            grep -h "NAMAT-RESULT" "$RUNNER_TEMP"/out/pictures-*.log || echo "None was taken"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: store-pictures
+          name: store-pictures-${{ matrix.device }}
           path: ${{ runner.temp }}/out/store
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: store-pictures-logs
+          name: store-pictures-logs-${{ matrix.device }}
           path: |
             ${{ runner.temp }}/out
             !${{ runner.temp }}/out/store
+
+  # All pictures in one artifact, and every one checked for its size and that nothing in it is see-through.
+  pictures-together:
+    name: Store pictures together
+    needs: pictures
+    if: ${{ !cancelled() && contains(github.event.head_commit.message, '[pictures]') }}
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ github.ref != 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: store-pictures-i{phone,phone-large,pad}
+          merge-multiple: true
+          path: store
+      - name: Check the files
+        run: python3 mobile/ios/scripts/check-pictures.py store | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store-pictures
+          path: store

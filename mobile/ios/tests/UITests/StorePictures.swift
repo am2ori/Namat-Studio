@@ -5,6 +5,8 @@ import XCTest
 /// system's picker are real; where something lies on the page is asked of the page itself (a debug build's hook).
 final class StorePictures: NamatTestCase {
     private let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["NAMAT_PICTURES"] ?? "")
+    /// The name of the device's folder of pictures: "iphone", "iphone-large" or "ipad".
+    private let device = ProcessInfo.processInfo.environment["NAMAT_DEVICE"] ?? "iphone"
     private var plan: [String: Any] = [:]
     private var language = "en"
 
@@ -23,7 +25,6 @@ final class StorePictures: NamatTestCase {
         let data = try Data(contentsOf: folder.appendingPathComponent("scenes.json"))
         plan = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         let scenes = try XCTUnwrap(plan["scenes"] as? [[String: Any]])
-        let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
         let wanted = ProcessInfo.processInfo.environment["NAMAT_SCENES"]?.split(separator: " ").map(String.init)
         var failed: [String] = []
         for language in ["ar", "en"] {
@@ -100,7 +101,7 @@ final class StorePictures: NamatTestCase {
         case "press":
             try pressNamed(words(step))
         case "switch":
-            try pressNamed(words(step), among: .any)
+            try pressNamed(words(step))
         case "open":
             let documents = plan["documents"] as? [String: [String: String]] ?? [:]
             let file = documents[step["document"] as? String ?? ""]?[language] ?? ""
@@ -162,18 +163,15 @@ final class StorePictures: NamatTestCase {
 
     /// By the name a screen reader says, which may go on after a comma. Where the name stands twice, the one in front:
     /// the last that can be pressed.
-    private func pressNamed(_ name: String, among type: XCUIElement.ElementType = .button) throws {
+    private func pressNamed(_ name: String) throws {
         let pattern = "label == %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@"
-        // A choice of two, like light and dark, is a switch to the system, not a button.
-        var wanted = NSPredicate(format: pattern, name, name + ",", name + " ,", name + "،", name + " ،")
-        if type == .button {
-            let kinds = NSPredicate(format: "elementType == %lu OR elementType == %lu",
-                                    XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.switch.rawValue)
-            wanted = NSCompoundPredicate(andPredicateWithSubpredicates: [wanted, kinds])
-        }
-        let found = app.descendants(matching: type == .button ? .any : type).matching(wanted)
+        // By name, whatever the system calls its type: a choice of two is a switch to it, not a button. Something that
+        // can be pressed goes before a text of the same words.
+        let named = NSPredicate(format: pattern, name, name + ",", name + " ,", name + "،", name + " ،")
+        let found = app.descendants(matching: .any).matching(named)
         if !found.firstMatch.waitForExistence(timeout: 20) { throw Fault("no '\(name)'") }
-        guard let front = found.allElementsBoundByIndex.last(where: { $0.isHittable }) else {
+        let able = found.allElementsBoundByIndex.filter { $0.isHittable }
+        guard let front = able.last(where: { $0.elementType != .staticText && $0.elementType != .other }) ?? able.last else {
             throw Fault("'\(name)' cannot be pressed")
         }
         front.tap()
@@ -181,37 +179,60 @@ final class StorePictures: NamatTestCase {
 
     private func type(into name: String, _ text: String) throws {
         let field = app.descendants(matching: .any).matching(
-            NSPredicate(format: "(label == %@ OR placeholderValue == %@) AND (elementType == %lu OR elementType == %lu)",
-                        name, name, XCUIElement.ElementType.searchField.rawValue, XCUIElement.ElementType.textField.rawValue)
-        ).firstMatch
+            NSPredicate(format: "(label == %@ OR placeholderValue == %@) AND elementType != %lu",
+                        name, name, XCUIElement.ElementType.staticText.rawValue)).firstMatch
         if !field.waitForExistence(timeout: 20) { throw Fault("no field '\(name)'") }
         field.tap()
         field.typeText(text)
     }
 
-    /// A drag of the system draws one straight line, and a chain of them comes out in pieces. So each stroke is given to
-    /// the signature's pad as one movement, by the events a finger would cause, from within the page.
+    /// A drag of the system draws one straight line, and a chain of them comes out in pieces. A finger that goes along a
+    /// whole stroke without lifting is put together from the classes XCTest itself synthesises events with. They are not
+    /// public; the tests are never shipped, and a scene says so when they are not there.
     private func draw(_ strokes: [[[Double]]]) throws {
-        let json = String(decoding: try JSONSerialization.data(withJSONObject: strokes), as: UTF8.self)
-        let answer = try ask("""
+        let pad = try rect("""
         const dialogs = document.querySelectorAll('[role="dialog"]');
-        const pad = dialogs.length ? dialogs[dialogs.length - 1].querySelector('canvas') : null;
-        if (!pad) return 'no pad';
-        pad.setPointerCapture = () => {};  // there is no real pointer to hold on to
-        const box = pad.getBoundingClientRect();
-        const drawnAnew = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-        for (const stroke of \(json)) {
-          const send = (type, [x, y]) => pad.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1,
-            pointerType: 'touch', isPrimary: true, clientX: box.x + box.width * x, clientY: box.y + box.height * y }));
-          send('pointerdown', stroke[0]);
-          await drawnAnew();
-          for (const point of stroke.slice(1)) send('pointermove', point);
-          send('pointerup', stroke[stroke.length - 1]);
-          await drawnAnew();
-        }
-        return 'drawn';
+        return dialogs.length ? dialogs[dialogs.length - 1].querySelector('canvas') : null;
         """)
-        if answer != "drawn" { throw Fault(answer) }
+        for stroke in strokes where stroke.count > 1 {
+            try alongOneLine(stroke.map { CGPoint(x: pad.minX + pad.width * $0[0], y: pad.minY + pad.height * $0[1]) })
+            pause(0.3)
+        }
+    }
+
+    private func make(_ name: String) throws -> AnyObject {
+        guard let type = NSClassFromString(name), let made = class_createInstance(type, 0) else { throw Fault("no \(name)") }
+        return made as AnyObject
+    }
+
+    private func method<T>(_ object: AnyObject, _ name: String, as type: T.Type) throws -> (T, Selector) {
+        let selector = NSSelectorFromString(name)
+        guard let found = class_getInstanceMethod(object_getClass(object), selector) else { throw Fault("no \(name)") }
+        return (unsafeBitCast(method_getImplementation(found), to: type), selector)
+    }
+
+    private func alongOneLine(_ points: [CGPoint]) throws {
+        typealias InitPath = @convention(c) (AnyObject, Selector, CGPoint, Double) -> Unmanaged<AnyObject>
+        typealias Move = @convention(c) (AnyObject, Selector, CGPoint, Double) -> Void
+        typealias Lift = @convention(c) (AnyObject, Selector, Double) -> Void
+        typealias InitRecord = @convention(c) (AnyObject, Selector, NSString, Int) -> Unmanaged<AnyObject>
+        typealias Add = @convention(c) (AnyObject, Selector, AnyObject) -> Void
+        typealias Synthesise = @convention(c) (AnyObject, Selector, UnsafeMutableRawPointer?) -> Bool
+        let step = 0.012
+        let unmade = try make("XCPointerEventPath")
+        let (start, startName) = try method(unmade, "initForTouchAtPoint:offset:", as: InitPath.self)
+        let path = start(unmade, startName, points[0], 0).takeUnretainedValue()
+        let (move, moveName) = try method(path, "moveToPoint:atOffset:", as: Move.self)
+        for (number, point) in points.enumerated().dropFirst() { move(path, moveName, point, Double(number) * step) }
+        let (lift, liftName) = try method(path, "liftUpAtOffset:", as: Lift.self)
+        lift(path, liftName, Double(points.count) * step)
+        let blank = try make("XCSynthesizedEventRecord")
+        let (begin, beginName) = try method(blank, "initWithName:interfaceOrientation:", as: InitRecord.self)
+        let record = begin(blank, beginName, "one stroke", 1).takeUnretainedValue()
+        let (add, addName) = try method(record, "addPointerEventPath:", as: Add.self)
+        add(record, addName, path)
+        let (go, goName) = try method(record, "synthesizeWithError:", as: Synthesise.self)
+        if !go(record, goName, nil) { throw Fault("the stroke was not drawn") }
     }
 
     // MARK: - Asking the page

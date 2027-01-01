@@ -1,12 +1,12 @@
 """Checks the store pictures by their files: the size of each device and no transparency, 7 scenes in each language.
 
-    python3 check-pictures.py <folder with iphone/ and ipad/>
+    python3 check-pictures.py <folder with iphone/, iphone-large/ and ipad/>
 """
 import pathlib
 import struct
 import sys
 
-SIZES = {'iphone': (1206, 2622), 'ipad': (2064, 2752)}
+SIZES = {'iphone': (1206, 2622), 'iphone-large': (1320, 2868), 'ipad': (2064, 2752)}
 
 
 def faults(folder):
