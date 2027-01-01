@@ -411,16 +411,30 @@ class Phone {
         return found
     }
 
+    private var pressed = 0L
+
+    /**
+     * Presses no faster than a person. Where a press closes a dialog, a sheet or a menu, the app leaves that place
+     * covered for 350 ms, so that the second half of a double press goes nowhere.
+     */
+    private fun asAPerson(press: () -> Unit) {
+        SystemClock.sleep((pressed + 400 - SystemClock.uptimeMillis()).coerceAtLeast(0))
+        press()
+        pressed = SystemClock.uptimeMillis()
+    }
+
     private fun tapLabel(pattern: Pattern, what: String) {
         for (attempt in 1..5) {
             try {
-                (waitLabel(pattern) ?: break).click()
+                val label = waitLabel(pattern) ?: break
+                asAPerson { label.click() }
                 return
             } catch (redrawn: StaleObjectException) {
                 device.waitForIdle()
             }
         }
-        (waitLabel(pattern) ?: run { fail("$what is not on the screen:\n${describe()}"); error("unreachable") }).click()
+        val label = waitLabel(pattern) ?: run { fail("$what is not on the screen:\n${describe()}"); error("unreachable") }
+        asAPerson { label.click() }
     }
 
     fun press(label: String) = tapLabel(exactly(label), "“$label”")
@@ -570,10 +584,22 @@ class Phone {
 
     fun find(selector: androidx.test.uiautomator.BySelector, what: String, timeout: Long = LONG): UiObject2 =
         device.wait(Until.findObject(selector), timeout)
-            ?: (if (putAwayNotResponding()) device.wait(Until.findObject(selector), timeout) else null) ?: run {
+            ?: (if (putAwayNotResponding()) device.wait(Until.findObject(selector), timeout) else null)
+            ?: readAnew(selector, what) ?: run {
             fail("$what is not on the screen:\n${describe()}")
             error("unreachable")
         }
+
+    /**
+     * The test reads the screen through a cache of what the system told it, which has been seen to hold a sheet as it
+     * was before it changed, long after the picture showed the new one. Emptied, and looked once more.
+     */
+    private fun readAnew(selector: androidx.test.uiautomator.BySelector, what: String): UiObject2? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
+        InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
+        return device.wait(Until.findObject(selector), 5_000)
+            ?.also { Log.w("namat-e2e", "FINDING: $what was found only after the test's cache of the screen was emptied") }
+    }
 
     fun ctrl(key: Int, shift: Boolean = false) {
         device.waitForIdle()
