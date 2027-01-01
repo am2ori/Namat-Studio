@@ -48,3 +48,19 @@ test('a signature and the answers of a form show in the page list, each on its p
   for (const answer of ANSWERS) await expect.poll(() => inkIn(listed(2), answer)).toBeGreaterThan(3);
   await expect(listed(3)).not.toHaveAttribute('data-edited', '');
 });
+
+test('the slideshow’s own pictures of the pages show it too', async ({ page }) => {
+  await page.goto('/');
+  const bytes = await signedForm(await blackPicture(page));
+  await openPdf(page, bytes, 'signed.pdf', 3);
+  await page
+    .getByRole('button', { name: /عرض الشرائح|العرض التقديمي/ })
+    .first()
+    .click();
+  await page
+    .getByTestId('slideshow-controls')
+    .getByRole('button', { name: /1 \/ 3/ })
+    .click();
+  const first = page.getByRole('img', { name: /1$/ }).last();
+  await expect.poll(() => inkIn(first, SIGNATURE)).toBeGreaterThan(50);
+});

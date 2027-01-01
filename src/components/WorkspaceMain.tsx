@@ -214,8 +214,14 @@ export function WorkspaceMain({
   }
 
   return (
-    <ThumbEdits.Provider value={{ pdfDoc, annotations, formFields, watermark, pageNumbers }}>
+    <ThumbEdits
+      pdfDoc={pdfDoc}
+      annotations={annotations}
+      formFields={formFields}
+      watermark={watermark}
+      pageNumbers={pageNumbers}
+    >
       <div className="flex-1 flex overflow-hidden relative">{content}</div>
-    </ThumbEdits.Provider>
+    </ThumbEdits>
   );
 }

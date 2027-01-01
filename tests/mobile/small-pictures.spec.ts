@@ -182,3 +182,12 @@ test('only the changed page is painted, and not while somebody types or drags', 
   await expect.poll(() => strip.nth(0).getAttribute('src')).not.toBe(signed);
   expect(await picturesMade(page)).toBe(1);
 });
+
+test('the slideshow’s own pictures of the pages show it too', async ({ page }) => {
+  await openSigned(page);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: /^(Slideshow|Presentation|Present)/ }).click();
+  await button(page, 'Page pictures', 'Page pictures', 'en').click();
+  const first = page.getByTestId('slideshow-controls').locator('li img').first();
+  await expect.poll(() => inkIn(first, SIGNATURE)).toBeGreaterThan(50);
+});
