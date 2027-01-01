@@ -269,6 +269,7 @@ export function useDocumentSession() {
     setBasePageHeight,
     computeFitScale,
     zoomBy,
+    zoomAbout,
     fitWidth,
     fitPage,
   } = useViewport({ pdfDoc, currentPage, pageViewMode, showThumbnailsSidebar, activeTab });
@@ -522,11 +523,8 @@ export function useDocumentSession() {
     setMetadata(tab.metadata);
     resetSearch();
 
-    if (tab.currentPage > 1) {
-      setTimeout(() => {
-        setScrollToPageSignal({ page: tab.currentPage, seq: Date.now() });
-      }, 120);
-    }
+    // Also for the first page: the reading area is still scrolled to where the document before was read.
+    setScrollToPageSignal({ page: tab.currentPage, seq: Date.now() + Math.random() });
   };
 
   const showNothing = () => {
@@ -1377,6 +1375,7 @@ export function useDocumentSession() {
     zoomMode,
     isAutoFit,
     zoomBy,
+    zoomAbout,
     fitWidth,
     fitPage,
   };

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type * as pdfjsLib from 'pdfjs-dist';
 import type { AppWorkspaceTab, PageViewMode } from '../types/pdf';
 import type { ZoomMode } from '../services/viewPrefs';
+import type { ZoomPoint } from './useKeepPlace';
 
 const MIN_SCALE = 0.35;
 const MAX_SCALE = 2.6;
@@ -92,6 +93,8 @@ export function useViewport({
   scaleRef.current = scale;
   const [zoomMode, setZoomMode] = useState<ZoomMode>('width');
   const isAutoFit = zoomMode !== 'custom';
+  /** What the next zoom is about; without it the upper edge of what is shown stays where it is. */
+  const zoomAbout = useRef<ZoomPoint | null>(null);
 
   const computeFitScaleForWidth = useCallback(
     (pageWidthPt: number, mode: PageViewMode = pageViewMode) =>
@@ -210,6 +213,12 @@ export function useViewport({
         e.preventDefault();
         const curDist = touchDistance(e.touches[0], e.touches[1]);
         const next = pinchScale(pinchStartScale, pinchStartDist, curDist);
+        const [a, b] = [e.touches[0], e.touches[1]];
+        zoomAbout.current = {
+          x: (a.clientX + b.clientX) / 2,
+          y: (a.clientY + b.clientY) / 2,
+          at: performance.now(),
+        };
         setZoomMode('custom');
         setScale(next);
       }
@@ -262,6 +271,7 @@ export function useViewport({
     setBasePageHeight,
     computeFitScale,
     zoomBy,
+    zoomAbout,
     fitWidth,
     fitPage,
   };
