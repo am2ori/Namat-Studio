@@ -52,7 +52,9 @@ export async function checkScreen(page: Page, state: string) {
       const r = el.getBoundingClientRect();
       if (r.width < 47.5 || r.height < 47.5)
         found.push(`smaller than 48: ${describe(el)} ${Math.round(r.width)}x${Math.round(r.height)}`);
-      if (r.left < -0.5 || r.right > vw + 0.5) found.push(`outside the width: ${describe(el)}`);
+      // A row that is pushed sideways says so with an arrow (marking-room.spec.ts); what is further on is not lost.
+      if (!el.closest('[data-pushed-sideways]') && (r.left < -0.5 || r.right > vw + 0.5))
+        found.push(`outside the width: ${describe(el)}`);
     }
     for (let i = 0; i < controls.length; i++) {
       for (let j = i + 1; j < controls.length; j++) {
@@ -68,7 +70,8 @@ export async function checkScreen(page: Page, state: string) {
     }
     // Nothing is pushed sideways, except the pages themselves.
     for (const el of [document.documentElement, ...root.querySelectorAll('*')]) {
-      if (el.closest('[data-testid="reading-area"]') || !shown(el)) continue;
+      if (el.closest('[data-testid="reading-area"]') || el.hasAttribute('data-pushed-sideways') || !shown(el))
+        continue;
       const s = getComputedStyle(el);
       const scrolls = s.overflowX === 'auto' || s.overflowX === 'scroll' || el === document.documentElement;
       if (scrolls && el.scrollWidth > el.clientWidth + 1 && !/^(INPUT|TEXTAREA|PRE)$/.test(el.tagName))
@@ -91,7 +94,9 @@ export async function checkScreen(page: Page, state: string) {
     for (const el of root.querySelectorAll<HTMLElement>('*')) {
       if (
         !shown(el) ||
-        el.closest('[data-page-number], .sr-only, pre, input, textarea, select, [data-may-shorten]')
+        el.closest(
+          '[data-page-number], .sr-only, pre, input, textarea, select, [data-may-shorten], [data-pushed-sideways]'
+        )
       )
         continue;
       const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());

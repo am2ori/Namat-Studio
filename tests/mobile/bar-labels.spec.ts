@@ -14,14 +14,16 @@ const faults = (page: Page) =>
         range.selectNodeContents(el);
         return {
           text: el.textContent!,
+          // Further on in a row that is pushed sideways is not off the screen.
+          pushed: Boolean(el.closest('[data-pushed-sideways]')),
           box: range.getBoundingClientRect(),
           button: el.closest('button')!.getBoundingClientRect(),
         };
       });
     const found: string[] = [];
     words.forEach((a, i) => {
-      const { box, button } = a;
-      if (box.left < 0 || box.right > innerWidth || box.top < 0 || box.bottom > innerHeight)
+      const { box, button, pushed } = a;
+      if ((!pushed && (box.left < 0 || box.right > innerWidth)) || box.top < 0 || box.bottom > innerHeight)
         found.push(`leaves the screen: ${a.text}`);
       if (box.left < button.left - 0.5 || box.right > button.right + 0.5)
         found.push(`leaves its button: ${a.text}`);

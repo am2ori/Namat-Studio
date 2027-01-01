@@ -21,7 +21,8 @@ import {
 import type { ToolType } from '../types/pdf';
 import { openSheet, setStyle, useMobileStore, type Strip } from './mobileStore';
 import { DRAWING_TOOLS } from './useGestures';
-import { FOCUS, TileButton, Toggle } from './ui';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { FOCUS, SidewaysRow, TileButton, Toggle } from './ui';
 import { useStrings, type Strings } from './strings';
 
 const HIGHLIGHT_COLORS = ['#facc15', '#4ade80', '#f472b6', '#38bdf8'];
@@ -62,7 +63,7 @@ const STRIPS: Record<Strip, Entry[]> = {
   ],
 };
 
-export function ToolSettings({ tool }: { tool: ToolType }) {
+export function ToolSettings({ tool, inRow }: { tool: ToolType; inRow?: boolean }) {
   const t = useStrings();
   const style = useMobileStore((s) => s.styles[tool]);
   if (!style) return null;
@@ -71,7 +72,7 @@ export function ToolSettings({ tool }: { tool: ToolType }) {
     <div
       role="group"
       aria-label={t.settingsOfTool}
-      className="flex flex-wrap items-center justify-center gap-[8px]"
+      className={`flex items-center justify-center gap-[8px] ${inRow ? '' : 'flex-wrap'}`}
     >
       {colors.map((color) => (
         <button
@@ -128,9 +129,36 @@ export function EditBars({ strip, activeTool, onTool, onQuickInsert, onPickImage
   };
   const entries = STRIPS[strip].filter((entry) => entry.run !== 'image' || onPickImage);
   const half = Math.ceil(entries.length / 2);
+
+  // Rows under each other, unless they would take more than half of what is under the head: then each is one row that
+  // is pushed sideways. They are measured as rows first, before anything is painted, whenever the room changes.
+  const section = useRef<HTMLElement | null>(null);
+  const letter = useRef<HTMLDivElement | null>(null);
+  const [room, setRoom] = useState('');
+  const hasSettings = useMobileStore((s) => Boolean(s.styles[activeTool]));
+  const asked = `${room} ${strip} ${entries.length} ${hasSettings} ${penSeen && DRAWING_TOOLS.has(activeTool)}`;
+  const [verdict, setVerdict] = useState({ asked: '', low: false });
+  const low = !side && verdict.asked === asked && verdict.low;
+  useEffect(() => {
+    const column = section.current?.closest<HTMLElement>('[data-reader-column]');
+    if (!column) return;
+    const look = () => setRoom(`${column.clientWidth}x${column.clientHeight}@${letter.current!.offsetWidth}`);
+    const sizes = new ResizeObserver(look);
+    sizes.observe(column);
+    sizes.observe(letter.current!); // as wide as a letter is high: the system's text size
+    return () => sizes.disconnect();
+  }, [side]);
+  useLayoutEffect(() => {
+    const own = section.current;
+    const column = own?.closest<HTMLElement>('[data-reader-column]');
+    if (side || !own || !column || verdict.asked === asked) return;
+    const head = column.querySelector('header')?.offsetHeight ?? 0;
+    setVerdict({ asked, low: own.offsetHeight > (column.clientHeight - head) / 2 });
+  }, [side, asked, verdict]);
+
   const settings = (
     <>
-      <ToolSettings tool={activeTool} />
+      <ToolSettings tool={activeTool} inRow={low} />
       {penSeen && DRAWING_TOOLS.has(activeTool) && (
         <Toggle
           label={t.fingerDraws}
@@ -140,8 +168,20 @@ export function EditBars({ strip, activeTool, onTool, onQuickInsert, onPickImage
       )}
     </>
   );
+  const button = (entry: Entry) => (
+    <TileButton
+      key={entry.id}
+      icon={entry.icon}
+      label={(entry.short ?? entry.word)(t)}
+      full={entry.short && entry.word(t)}
+      aria-pressed={entry.tool ? activeTool === entry.tool : undefined}
+      onClick={() => (entry.tool ? onTool(entry.tool) : run(entry.run!))}
+      className={side ? undefined : 'max-w-[96px]'}
+    />
+  );
   return (
     <section
+      ref={section}
       aria-label={t.editing}
       className={`shrink-0 bg-[#FAF9F6] dark:bg-[#14161D] border-stone-200 dark:border-white/10 flex gap-[8px] p-[8px] pb-[max(8px,var(--safe-bottom))] pe-[max(8px,var(--safe-end))] ${
         side
@@ -149,46 +189,52 @@ export function EditBars({ strip, activeTool, onTool, onQuickInsert, onPickImage
           : 'flex-col border-t ps-[max(8px,var(--safe-start))]'
       }`}
     >
-      <div className={side ? 'w-[104px] flex flex-col items-center gap-[8px] empty:hidden' : 'contents'}>
-        {settings}
-      </div>
-      <div className={side ? undefined : '[container-type:inline-size]'}>
-        <div
-          role="toolbar"
-          aria-label={t.toolStrip}
-          aria-orientation={side ? 'vertical' : undefined}
-          className={
-            // Beside the page the two columns are as wide as their words, also in large text.
-            side
-              ? 'grid grid-cols-[repeat(2,minmax(72px,auto))] gap-[8px]'
-              : 'flex flex-wrap justify-center gap-[8px]'
-          }
-        >
-          {/* Where they do not fit into one row: two of the same length, not a full one and what is left of it. */}
-          {[entries.slice(0, half), entries.slice(half)].map((part) => (
+      <div ref={letter} aria-hidden="true" className="absolute w-[1rem] h-0" />
+      {low ? (
+        <>
+          {(hasSettings || (penSeen && DRAWING_TOOLS.has(activeTool))) && (
+            <SidewaysRow>{settings}</SidewaysRow>
+          )}
+          <SidewaysRow>
+            <div role="toolbar" aria-label={t.toolStrip} className="flex gap-[8px] [&>*]:shrink-0">
+              {entries.map(button)}
+            </div>
+          </SidewaysRow>
+        </>
+      ) : (
+        <>
+          <div className={side ? 'w-[104px] flex flex-col items-center gap-[8px] empty:hidden' : 'contents'}>
+            {settings}
+          </div>
+          <div className={side ? undefined : '[container-type:inline-size]'}>
             <div
-              key={part[0].id}
+              role="toolbar"
+              aria-label={t.toolStrip}
+              aria-orientation={side ? 'vertical' : undefined}
               className={
+                // Beside the page the two columns are as wide as their words, also in large text.
                 side
-                  ? 'contents'
-                  : 'basis-full flex flex-wrap justify-center gap-[8px] [@container_(min-width:640px)]:contents'
+                  ? 'grid grid-cols-[repeat(2,minmax(72px,auto))] gap-[8px]'
+                  : 'flex flex-wrap justify-center gap-[8px]'
               }
             >
-              {part.map((entry) => (
-                <TileButton
-                  key={entry.id}
-                  icon={entry.icon}
-                  label={(entry.short ?? entry.word)(t)}
-                  full={entry.short && entry.word(t)}
-                  aria-pressed={entry.tool ? activeTool === entry.tool : undefined}
-                  onClick={() => (entry.tool ? onTool(entry.tool) : run(entry.run!))}
-                  className={side ? undefined : 'max-w-[96px]'}
-                />
+              {/* Where they do not fit into one row: two of the same length, not a full one and what is left of it. */}
+              {[entries.slice(0, half), entries.slice(half)].map((part) => (
+                <div
+                  key={part[0].id}
+                  className={
+                    side
+                      ? 'contents'
+                      : 'basis-full flex flex-wrap justify-center gap-[8px] [@container_(min-width:640px)]:contents'
+                  }
+                >
+                  {part.map(button)}
+                </div>
               ))}
             </div>
-          ))}
-        </div>
-      </div>
+          </div>
+        </>
+      )}
     </section>
   );
 }
