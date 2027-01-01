@@ -147,7 +147,7 @@ test('reading: search, go to page, outline, the ways of showing a page, lock', a
 test('comment tools, the chosen mark, undo, save and open again', async ({ page, samples }) => {
   await start(page, lang);
   await openSample(page, lang, samples);
-  await expect(saveState(page)).toHaveText('Nothing to save');
+  await expect(saveState(page)).toHaveText('No changes');
   await press(page, 'Comment');
 
   let count = 0;
@@ -205,7 +205,7 @@ test('comment tools, the chosen mark, undo, save and open again', async ({ page,
   await expect(saveState(page)).toHaveText('Unsaved changes');
   const saved = await downloaded(page, () => page.getByRole('button', { name: /^Save/ }).click());
   await toast(page, /Saved into the file you opened/);
-  await expect(saveState(page)).toHaveText('Nothing to save');
+  await expect(saveState(page)).toHaveText('Saved');
   expect(await pageCount(saved.bytes)).toBe(4);
   await openFiles(page, lang, [{ name: 'again.pdf', bytes: saved.bytes }]);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('again');

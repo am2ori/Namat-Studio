@@ -175,8 +175,8 @@ for (const lang of ['en', 'ar'] as const) {
     const heading = page.getByRole('heading', { level: 1 }).getByRole('button');
     await expect(heading).toHaveAccessibleName(
       lang === 'ar'
-        ? `fixture${comma} لا تعديلات للحفظ${comma} المستندات المفتوحة`
-        : `fixture${comma} Nothing to save${comma} open documents`
+        ? `fixture${comma} بلا تعديلات${comma} المستندات المفتوحة`
+        : `fixture${comma} No changes${comma} open documents`
     );
     await button(page, 'توقيع وتعبئة', 'Fill & sign', lang).click();
     await button(page, 'علامة صح', 'Check mark', lang).click();

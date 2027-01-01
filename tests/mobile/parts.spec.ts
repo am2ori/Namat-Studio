@@ -94,14 +94,14 @@ test('pages are changed, undone, shared, printed and saved on a document read in
   await press(page, 'Fill & sign');
   await press(page, 'Undo');
   await press(page, 'Done');
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('No changes');
   await drawn(page);
 
   await press(page, 'More');
   await press(page, 'Rotate this page');
   await expect(state(page)).toHaveText('Unsaved changes');
   await page.getByRole('button', { name: /^Save/ }).click();
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('Saved');
   expect(await pageCount(phone.saved[0].bytes)).toBe(12);
   expect((await PDFDocument.load(phone.saved[0].bytes)).getPage(0).getRotation().angle).toBe(90);
 });
@@ -217,7 +217,7 @@ test('a second save asks the native side what the file holds, and reads it only 
     const before = phone.reads.whole;
     await page.getByRole('button', { name: /^Save/ }).click();
     await expect.poll(() => phone.saved.length).toBe(saves);
-    await expect(state(page)).toHaveText('Nothing to save');
+    await expect(state(page)).toHaveText('Saved');
     expect(phone.reads.whole - before).toBe(1);
   }
 });

@@ -2,8 +2,8 @@
  * The building blocks. Everything that can be pressed is at least 48 by 48 CSS pixels (given in pixels, so that a large
  * system font makes the words larger, not the gaps), with 8 pixels to its neighbours.
  */
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { X, type LucideIcon } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { ChevronDown, X, type LucideIcon } from 'lucide-react';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { closeSheet, useMobileStore, type SheetName } from './mobileStore';
 import { useStrings } from './strings';
@@ -94,7 +94,7 @@ export function Row({
   return (
     <button
       type="button"
-      className={`${BLEED} min-h-[52px] rounded-xl py-[8px] flex items-center gap-[12px] text-start font-bold active:bg-black/10 dark:active:bg-white/15 disabled:opacity-35 aria-pressed:bg-rose-100 aria-pressed:text-rose-800 dark:aria-pressed:bg-rose-950 dark:aria-pressed:text-rose-200 ${danger ? 'text-rose-700 dark:text-rose-300' : ''} ${FOCUS} ${className}`}
+      className={`${BLEED} min-h-[52px] [@media(max-height:700px)]:min-h-[48px] rounded-xl py-[8px] [@media(max-height:700px)]:py-[4px] flex items-center gap-[12px] text-start font-bold active:bg-black/10 dark:active:bg-white/15 disabled:opacity-35 aria-pressed:bg-rose-100 aria-pressed:text-rose-800 dark:aria-pressed:bg-rose-950 dark:aria-pressed:text-rose-200 ${danger ? 'text-rose-700 dark:text-rose-300' : ''} ${FOCUS} ${className}`}
       {...rest}
     >
       {Icon && <Icon aria-hidden="true" className="w-6 h-6 shrink-0" />}
@@ -127,7 +127,7 @@ export function Toggle({
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`${BLEED} min-h-[52px] rounded-xl py-[8px] flex items-center gap-[12px] text-start font-bold disabled:opacity-35 ${FOCUS}`}
+      className={`${BLEED} min-h-[52px] [@media(max-height:700px)]:min-h-[48px] rounded-xl py-[8px] [@media(max-height:700px)]:py-[4px] flex items-center gap-[12px] text-start font-bold disabled:opacity-35 ${FOCUS}`}
     >
       <span className="flex-1 min-w-0 break-words">
         <bdi>{label}</bdi>
@@ -209,6 +209,57 @@ export function useOutsidePress(close: () => void) {
  * A sheet: from the bottom on phones, where it covers the page and keeps the focus; beside the page on wide windows,
  * where the page stays usable.
  */
+/**
+ * What a sheet holds. Where it does not all fit, its lower edge fades and points down for as long as there is more: a
+ * list that happens to end at a row's edge would look complete.
+ */
+function SheetBody({ titleId, children }: { titleId: string; children: ReactNode }) {
+  const scroller = useRef<HTMLDivElement | null>(null);
+  const column = useRef<HTMLDivElement | null>(null);
+  const [more, setMore] = useState(false);
+  const look = useCallback(() => {
+    const box = scroller.current;
+    if (box) setMore(box.scrollHeight - box.clientHeight - box.scrollTop > 1);
+  }, []);
+  useEffect(() => {
+    // Told at once when observing starts, and again when the window or what is held changes its size.
+    const sizes = new ResizeObserver(look);
+    sizes.observe(scroller.current!);
+    sizes.observe(column.current!);
+    return () => sizes.disconnect();
+  }, [look]);
+
+  return (
+    <div className="relative min-h-0 flex flex-col">
+      {/* Also reachable with a keyboard: some sheets hold nothing but words. */}
+      <div
+        ref={scroller}
+        onScroll={look}
+        tabIndex={0}
+        role="group"
+        aria-labelledby={titleId}
+        className="overflow-y-auto overscroll-contain min-h-0 scroll-pb-[44px] focus-visible:outline focus-visible:outline-[3px] focus-visible:-outline-offset-2 focus-visible:outline-rose-600"
+      >
+        <div
+          ref={column}
+          className="p-[16px] [@media(max-height:700px)]:pt-[8px] pb-[max(16px,var(--safe-bottom))] flex flex-col gap-[8px]"
+        >
+          {children}
+        </div>
+      </div>
+      {more && (
+        <div
+          aria-hidden="true"
+          data-testid="more-below"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[44px] flex items-end justify-center bg-gradient-to-t from-[#FAF9F6] from-40% to-transparent dark:from-[#14161D]"
+        >
+          <ChevronDown className="w-6 h-6 text-stone-700 dark:text-stone-300" />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Sheet({ name, title, children }: { name: SheetName; title: string; children: ReactNode }) {
   const wideWindow = useWideLayout();
   const shortWindow = useShortLayout();
@@ -261,21 +312,13 @@ export function Sheet({ name, title, children }: { name: SheetName; title: strin
             : 'max-h-[85%] rounded-t-3xl ps-[var(--safe-start)] pe-[var(--safe-end)]'
         }`}
       >
-        <div className="flex items-center gap-[8px] ps-[16px] pe-[8px] py-[8px] border-b border-stone-200 dark:border-white/10 shrink-0">
+        <div className="flex items-center gap-[8px] ps-[16px] pe-[8px] py-[8px] [@media(max-height:700px)]:py-[4px] border-b border-stone-200 dark:border-white/10 shrink-0">
           <h2 id={titleId} className="flex-1 min-w-0 text-lg font-extrabold break-words">
             {title}
           </h2>
           <IconButton icon={X} label={t.close} onClick={close} />
         </div>
-        {/* Also reachable with a keyboard: some sheets hold nothing but words. */}
-        <div
-          tabIndex={0}
-          role="group"
-          aria-labelledby={titleId}
-          className="overflow-y-auto overscroll-contain min-h-0 p-[16px] pb-[max(16px,var(--safe-bottom))] flex flex-col gap-[8px] focus-visible:outline focus-visible:outline-[3px] focus-visible:-outline-offset-2 focus-visible:outline-rose-600"
-        >
-          {children}
-        </div>
+        <SheetBody titleId={titleId}>{children}</SheetBody>
       </div>
     </div>
   );

@@ -29,7 +29,7 @@ test('save writes into the file, or asks for a place when it may not', async ({ 
   await change(page);
   await save(page);
   await expect.poll(() => phone.saved.map((s) => s.how)).toEqual(['overwrite', 'saveAs']);
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('Saved');
 });
 
 test('a slow save says so, the document stays usable, and what is changed meanwhile stays unsaved', async ({
@@ -54,7 +54,7 @@ test('a slow save says so, the document stays usable, and what is changed meanwh
   const first = (await extractEditablePdfState(new Uint8Array(phone.saved[0].bytes)))!;
   expect(first.envelope.annotations).toHaveLength(1);
   await save(page);
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('Saved');
 });
 
 test('a save that is not confirmed yet is no error, and the document stays unsaved', async ({
@@ -308,7 +308,7 @@ test('no copy of a file is kept that can be opened again from where it is', asyn
   await expect(marks(page)).toHaveCount(1);
   await expect(state(page)).toHaveText('Unsaved changes');
   await save(page);
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('Saved');
   expect(await copies(page)).toEqual([]);
 });
 
@@ -327,7 +327,7 @@ test('changed pages that are not saved are kept until they are in the file', asy
   await page.locator('main li > button').first().click();
   await expect(state(page)).toHaveText('Unsaved changes');
   await save(page);
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('Saved');
   const [first] = (await PDFDocument.load(phoneOf(page).saved[0].bytes)).getPages();
   expect(first.getRotation().angle).toBe(90);
 });
@@ -388,7 +388,7 @@ test('unsaved work that cannot be read stays listed, and the file is shown as it
   await page.reload();
   await page.locator('main li > button').first().click();
   await expect(toast(page)).toContainText('could not be read');
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('No changes');
   await expect.poll(async () => (await copies(page)).length).toBe(1);
   await expect.poll(() => unsavedEntry(page)).toBe(true);
 });
@@ -413,7 +413,7 @@ test('a save that arrives late counts when the app comes back', async ({ page, s
   const phone = await unconfirmed(page, samples);
   phone.arrive();
   await comeBack(page);
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('Saved');
   expect(phone.saved).toEqual([]);
   errors.length = 0;
 });
@@ -426,14 +426,14 @@ test('saving again after a late arrival writes nothing and asks nothing', async 
   const phone = await unconfirmed(page, samples);
   phone.arrive();
   await save(page);
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('Saved');
   await expect(question(page)).toHaveCount(0);
   expect(phone.saved).toEqual([]);
 
   // What is changed afterwards is saved over it as usual.
   await change(page);
   await save(page);
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('Saved');
   await expect(question(page)).toHaveCount(0);
   expect(phone.saved.map((s) => s.how)).toEqual(['overwrite']);
   errors.length = 0;
@@ -444,7 +444,7 @@ test('changed since and then arrived: saved over without a question', async ({ p
   await change(page);
   phone.arrive();
   await save(page);
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('Saved');
   await expect(question(page)).toHaveCount(0);
   expect(phone.saved.map((s) => s.how)).toEqual(['overwrite']);
   errors.length = 0;
@@ -455,7 +455,7 @@ test('a save that never arrives is simply saved again', async ({ page, samples, 
   await comeBack(page);
   await expect(state(page)).toHaveText('Unsaved changes');
   await save(page);
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('Saved');
   expect(phone.saved.map((s) => s.how)).toEqual(['overwrite']);
   errors.length = 0;
 });
@@ -480,7 +480,7 @@ test('a save that arrives after the app was closed is known as our own', async (
   await page.reload();
   await page.locator('main li > button').first().click();
   await expect(marks(page)).toHaveCount(1);
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('Saved');
   await change(page);
   await save(page);
   await expect(question(page)).toHaveCount(0);
@@ -497,7 +497,7 @@ test('a share says that it is preparing, not saving', async ({ page, samples }) 
   await press(page, 'Share');
   await expect(state(page)).toHaveText('Preparing…');
   shared();
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('No changes');
 });
 
 /** The system empties the web view's storage, or the person's "clear cache" does more than it says. */
@@ -525,7 +525,7 @@ test('unsaved work comes back after the web view’s storage was emptied', async
   await expect(marks(page)).toHaveCount(1);
   await expect(state(page)).toHaveText('Unsaved changes');
   await save(page);
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('Saved');
   await expect.poll(() => phone.drafts.size).toBe(0);
 });
 
@@ -546,7 +546,7 @@ test('changed pages come back from the draft too, though the file itself can sti
   await page.locator('main li > button').first().click();
   await expect(state(page)).toHaveText('Unsaved changes');
   await save(page);
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('Saved');
   const [first] = (await PDFDocument.load(phone.saved[0].bytes)).getPages();
   expect(first.getRotation().angle).toBe(90);
 });
@@ -623,7 +623,7 @@ const undo = async (page: Page) => {
 test('a change that is undone leaves a sent document openable', async ({ page, samples }) => {
   const phone = await sent(page, samples);
   await undo(page);
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('No changes');
   await expect.poll(() => phone.drafts.size).toBe(0);
   await opensFromTheList(page);
   await expect(marks(page)).toHaveCount(0);
@@ -632,7 +632,7 @@ test('a change that is undone leaves a sent document openable', async ({ page, s
 test('saving a copy of a sent document leaves the one in the list openable', async ({ page, samples }) => {
   const phone = await sent(page, samples);
   await save(page);
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('Saved');
   await expect.poll(() => phone.drafts.size).toBe(0);
   await opensFromTheList(page, 2);
   await expect(marks(page)).toHaveCount(0);
@@ -696,7 +696,7 @@ test('where the content cannot be written back, the draft stays', async ({ page,
     };
   });
   await undo(page);
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('No changes');
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
   await opensFromTheList(page);
   expect(phone.drafts.size).toBe(1);
@@ -730,14 +730,14 @@ test('a save the app finished after the page was ended is our own', async ({ pag
   await phone.newPage();
   await openFirst(page);
   await expect(toast(page)).toHaveText('The save is confirmed');
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('Saved');
   await expect(marks(page)).toHaveCount(1);
   await expect.poll(() => unsavedEntry(page)).toBe(false);
   delete phone.answers.overwrite;
   await change(page);
   await save(page);
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('Saved');
 });
 
 test('a chosen document that was shown does not come again when the page starts anew', async ({
@@ -749,14 +749,14 @@ test('a chosen document that was shown does not come again when the page starts 
   await openSample(page, 'en', samples, 'cloud.pdf');
   await change(page);
   await save(page);
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('Saved');
   await phone.newPage();
   await expect(page.locator('main li > button').first()).toBeVisible();
   await page.waitForTimeout(500);
   await expect(page.getByTestId('reading-area')).toHaveCount(0);
   await openFirst(page);
   await expect(marks(page)).toHaveCount(1);
-  await expect(state(page)).toHaveText('Nothing to save');
+  await expect(state(page)).toHaveText('No changes');
 });
 
 test('a save that had not arrived when the page was ended: the edits come back unsaved', async ({

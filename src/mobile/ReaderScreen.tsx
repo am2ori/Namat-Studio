@@ -98,6 +98,8 @@ export function ReaderScreen({
   const tool = editing ? activeTool : 'hand';
   const drawing = editing && DRAWING_TOOLS.has(activeTool);
   const unsaved = session.unsavedTabIds.has(session.activeDocId);
+  // "Saved" only for what was written from here: a file that was just opened may be kept nowhere.
+  const savedHere = session.openDocs.find((d) => d.id === session.activeDocId)?.savedHere;
   const selected = editing ? annotations.find((a) => a.id === selectedAnnotationId) : undefined;
   const area = session.mainViewportRef;
   const hidden = barsHidden && !editing && !showSearchBar;
@@ -317,7 +319,14 @@ export function ReaderScreen({
                         className={`block text-xs font-bold ${unsaved ? 'text-rose-700 dark:text-rose-300' : 'text-stone-600 dark:text-stone-400'}`}
                       >
                         <span data-testid="save-state">
-                          {busy ?? (opening !== null ? t.opening : unsaved ? t.unsaved : t.saved)}
+                          {busy ??
+                            (opening !== null
+                              ? t.opening
+                              : unsaved
+                                ? t.unsaved
+                                : savedHere
+                                  ? t.saved
+                                  : t.noChanges)}
                         </span>
                         <span className="text-[0px]">
                           {documents > 1 ? t.documents(documents) : t.documentMenu}

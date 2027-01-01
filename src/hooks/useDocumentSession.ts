@@ -85,6 +85,8 @@ export interface OpenDocumentOptions {
   restored?: Partial<Omit<DocEdits, 'pdfBytes'>>;
   /** False when `restored` is what the user last saved. Left out by entries of older versions, which did not know. */
   restoredIsUnsaved?: boolean;
+  /** A save from here of what is being opened has just been found to have arrived. */
+  savedHere?: boolean;
   /** Key in "Recent files" when reopening one of its entries (keeps the same entry). */
   recentId?: string;
   /** Where the entry says the file is, when it is not there any more. */
@@ -670,6 +672,7 @@ export function useDocumentSession() {
         // already part of `workingBytes`): no state is equal to an empty signature.
         savedSignature: options.restoredIsUnsaved ? '' : editSignature(savedState),
         diskFingerprint: options.diskFingerprint,
+        savedHere: options.savedHere,
         password,
         permissions: password ? await doc.getPermissions() : undefined,
         contentInFile: options.lasting && options.fullPath ? versionOf(workingBytes) : undefined,
@@ -926,6 +929,7 @@ export function useDocumentSession() {
       ...source,
       recentId: await ownEntry(options.recentId),
       diskFingerprint: fingerprint,
+      savedHere: confirmed,
     });
     if (__MOBILE__ && confirmed) showToast(lang === 'ar' ? 'تأكد الحفظ' : 'The save is confirmed');
   };
@@ -1146,7 +1150,7 @@ export function useDocumentSession() {
       place: Partial<
         Pick<
           OpenPdfDocumentTab,
-          'fileName' | 'desktopFilePath' | 'fileHandle' | 'diskFingerprint' | 'contentInFile'
+          'fileName' | 'desktopFilePath' | 'fileHandle' | 'diskFingerprint' | 'contentInFile' | 'savedHere'
         >
       >,
       lockedFile?: Uint8Array
