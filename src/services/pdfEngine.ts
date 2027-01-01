@@ -764,14 +764,18 @@ export function generateStampDataUrl(options: {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = '800 44px "Tajawal", "Cairo", sans-serif';
-  ctx.fillText(options.titleAr, canvas.width / 2, options.includeDate ? 86 : 100);
+  ctx.fillText(
+    options.titleAr,
+    canvas.width / 2,
+    options.includeDate ? 86 : options.subtitleText ? 100 : 120
+  );
 
   const dateStr = new Date().toLocaleDateString(options.locale || 'ar-SA', {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
   });
-  const sub = options.includeDate ? `${options.subtitleText} • ${dateStr}` : options.subtitleText;
+  const sub = [options.subtitleText, options.includeDate && dateStr].filter(Boolean).join(' • ');
 
   ctx.font = '700 22px "Tajawal", "Cairo", sans-serif';
   ctx.fillText(sub, canvas.width / 2, 148);

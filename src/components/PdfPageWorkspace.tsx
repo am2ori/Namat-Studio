@@ -298,6 +298,8 @@ const SinglePageSheet = memo(function SinglePageSheet({
   // Only the phone apps have it: in the desktop's build everything that depends on it falls away.
   const touch = __MOBILE__ ? touchOptions : undefined;
   const tx = TEXT[lang];
+  // An empty box stands as its hint is read: "auto" goes by what is typed, and would put an Arabic hint on the left.
+  const emptyDir = lang === 'ar' ? 'rtl' : 'ltr';
   const sheetContainerRef = useRef<HTMLDivElement | null>(null);
   const pdfCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
@@ -1038,7 +1040,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
               <div className={turned ? 'flex items-center justify-center' : 'contents'} style={turned}>
                 {field.fieldType === 'text' && field.multiline && (
                   <textarea
-                    dir="auto"
+                    dir={field.value ? 'auto' : emptyDir}
                     value={String(field.value ?? '')}
                     readOnly={isDisabled}
                     maxLength={field.maxLen}
@@ -1057,7 +1059,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
                 {field.fieldType === 'text' && !field.multiline && (
                   <input
                     type="text"
-                    dir="auto"
+                    dir={field.value ? 'auto' : emptyDir}
                     value={String(field.value ?? '')}
                     readOnly={isDisabled}
                     maxLength={field.maxLen}
@@ -1446,7 +1448,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
                   {isSelected && !touch ? (
                     <textarea
                       autoFocus={chosenByKey !== ann.id}
-                      dir="auto"
+                      dir={ann.text ? 'auto' : emptyDir}
                       value={ann.text || ''}
                       onChange={(e) => onUpdateAnnotation(ann.id, { text: e.target.value })}
                       onPointerDown={(e) => e.stopPropagation()}
@@ -1503,7 +1505,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
                   {isSelected && !touch ? (
                     <textarea
                       autoFocus={chosenByKey !== ann.id}
-                      dir="auto"
+                      dir={ann.text ? 'auto' : emptyDir}
                       value={ann.text || ''}
                       onChange={(e) => onUpdateAnnotation(ann.id, { text: e.target.value })}
                       onPointerDown={(e) => e.stopPropagation()}
