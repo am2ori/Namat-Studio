@@ -43,7 +43,7 @@ import { PdfTextLayer } from './PdfTextLayer';
 import { selectedText as pageSelection } from '../services/selectedText';
 import { PdfLinkLayer } from './PdfLinkLayer';
 import { TWO_PAGE_SCALE_FACTOR, typicalWidth, wideShare } from '../hooks/useViewport';
-import { useKeepPlace, type ZoomPoint } from '../hooks/useKeepPlace';
+import { useKeepPlace, type Place, type ZoomPoint } from '../hooks/useKeepPlace';
 import { useLiveState } from '../hooks/useLiveState';
 
 const EMPTY_ANNOTATIONS: PdfAnnotation[] = [];
@@ -112,7 +112,7 @@ interface PdfPageWorkspaceProps {
   currentPage: number;
   totalPages: number;
   pageViewMode: PageViewMode;
-  scrollToPageSignal: { page: number; seq: number } | null;
+  scrollToPageSignal: { page: number; seq: number; left?: Place } | null;
   onPageVisibleInScroll: (pageNumber: number) => void;
   onJumpToPage: (page: number) => void;
   scale: number;
@@ -1742,12 +1742,14 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
   useEffect(() => {
     const isNewSignal = scrollToPageSignal !== shown.current.signal || isFirstLook.current;
     const isOtherMode = pageViewMode !== shown.current.pageViewMode;
+    // Back in a document that was left: to the same lines, page by page too.
+    const left = scrollToPageSignal !== shown.current.signal ? scrollToPageSignal?.left : undefined;
     isFirstLook.current = false;
     shown.current = { signal: scrollToPageSignal, pageViewMode };
     const page = isNewSignal ? scrollToPageSignal?.page : isOtherMode ? currentPageRef.current : undefined;
-    if (pageViewMode !== 'continuous' || !page) return;
+    if (!page || (pageViewMode !== 'continuous' && !left)) return;
     isProgrammaticScrollRef.current = true;
-    jumpTo(page);
+    jumpTo(page, left);
 
     const t = window.setTimeout(() => {
       isProgrammaticScrollRef.current = false;

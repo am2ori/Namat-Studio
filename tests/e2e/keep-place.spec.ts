@@ -125,3 +125,24 @@ test('"fit width" after zooming out with the wheel stays at the start of the doc
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   expect(await top()).toBe(0);
 });
+
+test('back in a document after another, the same lines are at the upper edge', async ({ page }) => {
+  await openPdf(page, await makeSamplePdf(5), 'first.pdf', 5);
+  await page
+    .locator('input[type=file][accept="application/pdf"][multiple]')
+    .first()
+    .setInputFiles({ name: 'second.pdf', mimeType: 'application/pdf', buffer: await makeSamplePdf(5) });
+  await expect(page.locator('[data-testid^="doc-tab-"]')).toHaveCount(2);
+  const tab = (name: string) => page.locator('[data-testid^="doc-tab-"]').getByRole('button', { name });
+  const top = () => area(page).evaluate((view) => Math.round(view.scrollTop));
+  await tab('first.pdf').click();
+  await expect(tab('first.pdf')).toHaveAttribute('aria-current', 'page');
+  await area(page).evaluate((view) => view.scrollTo(0, 1450));
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const read = await top();
+  expect(read).toBeGreaterThan(1000);
+  await tab('second.pdf').click();
+  await expect.poll(top).toBe(0);
+  await tab('first.pdf').click();
+  await expect.poll(async () => Math.abs((await top()) - read)).toBeLessThanOrEqual(2);
+});
