@@ -282,6 +282,9 @@ const actions = {
     await native.forget({ refs: null });
     log('forgotten');
   },
+  memory: async () => {
+    log(`memory bytes=${(await native.deviceMemory()).bytes}`);
+  },
   window: async () => {
     log(`window ${window.innerWidth}x${window.innerHeight} dark=${matchMedia('(prefers-color-scheme: dark)').matches}`);
   },

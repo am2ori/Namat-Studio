@@ -76,4 +76,12 @@ final class PageTests: NamatTestCase {
         killThePageAndWaitForANewOne()
         keep("back")
     }
+
+    func testTheDevicesMemoryIsTold() {
+        startApp()
+        press("memory")
+        let line = waitFor("memory ")
+        print("NAMAT-RESULT \(line)")
+        XCTAssertGreaterThan(Int(value("bytes", in: line)) ?? 0, 1 << 30, line)
+    }
 }

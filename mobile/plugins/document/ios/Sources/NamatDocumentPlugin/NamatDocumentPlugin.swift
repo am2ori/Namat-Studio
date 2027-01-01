@@ -12,7 +12,7 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "NamatDocument"
     public let pluginMethods: [CAPPluginMethod] = [
         "pick", "pickImage", "takeWaiting", "reopen", "forget", "release", "received", "beginStage", "stageCopy", "appendStage", "dropStage",
-        "overwrite", "saveAs", "share", "print", "keepDraft", "drafts", "dropDrafts", "keep", "kept", "openExternal"
+        "overwrite", "saveAs", "share", "print", "keepDraft", "drafts", "dropDrafts", "keep", "kept", "deviceMemory", "openExternal"
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private var documents: NamatDocuments { NamatDocuments.shared }
@@ -399,6 +399,11 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     // MARK: - Kept texts
+
+    /// How much memory the device has, so that the page knows what it can take on.
+    @objc func deviceMemory(_ call: CAPPluginCall) {
+        call.resolve(["bytes": ProcessInfo.processInfo.physicalMemory])
+    }
 
     @objc func keep(_ call: CAPPluginCall) {
         let value = call.getString("value")
