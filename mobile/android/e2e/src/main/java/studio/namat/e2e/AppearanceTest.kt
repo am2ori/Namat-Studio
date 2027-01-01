@@ -76,6 +76,8 @@ class AppearanceTest {
         phone.start()
         phone.press(Words.SETTINGS)
         phone.press(if (other) "العربية" else "English")
+        // until the app has taken the press: ended before that, nothing was chosen
+        phone.assertSees(if (other) "إغلاق" else "Close")
         phone.shell("am force-stop $APP")
         phone.start(other)
         assertFalse("the old language is there too", phone.sees(Words.openFile(!other), 1_000))

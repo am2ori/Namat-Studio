@@ -553,10 +553,13 @@ class Phone {
      */
     fun homeScreenAnswers() {
         home()
+        // asked of the system: a test app cannot see for itself which app is the home screen (Android 11 and later)
+        val launcher = shell("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME")
+            .trim().lines().last().substringBefore('/')
         var quietSince = SystemClock.uptimeMillis()
         until("the home screen answers again", 120_000) {
             if (putAwayNotResponding()) quietSince = SystemClock.uptimeMillis()
-            SystemClock.uptimeMillis() - quietSince > 3_000 && device.hasObject(By.pkg(device.launcherPackageName))
+            SystemClock.uptimeMillis() - quietSince > 3_000 && device.hasObject(By.pkg(launcher))
         }
     }
 
