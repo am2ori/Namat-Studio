@@ -15,13 +15,14 @@ no_error_windows
 adb logcat -c
 adb logcat -v threadtime > "$out/logcat.txt" &
 logcat=$!
-node ci/ax.mjs "$out" &
-ax=$!
 ./gradlew :app:installDebug :testsender:installDebug :e2e:installDebug --console=plain
 . ci/heap.sh
 d=studio.namat.e2e.DocumentsTest
-tests="$d#saysToAScreenReaderThatADocumentOpensIsBeingSavedAndWasSaved"
+tests="$d#keepsASignatureInTheAppsOwnFiles,$d#savesALargeDocumentAndSaysWhereItWasWritten"
+tests="$tests,$d#staysUsableAndDoesNotSaySavedWhileASlowCloudIsStillStoring"
 tests="$tests,$d#endsTheSaveAndComesBackWhenThePageIsEndedWhileTheDocumentIsWritten"
+tests="$tests,$d#saysToAScreenReaderThatADocumentOpensIsBeingSavedAndWasSaved"
+tests="$tests,studio.namat.e2e.AppearanceTest#theBarsKeepTheLookOfAnActivityMadeAnew"
 adb shell am instrument -w -e namatLanguage "${NAMAT_LANGUAGE:-en}" -e class "$tests" \
   studio.namat.e2e/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$out/instrument.txt"
 status=0
@@ -37,6 +38,6 @@ if [ -f "$RUNNER_TEMP/SystemWebView.apk" ]; then
   done
 fi
 our_faults
-kill "$logcat" "$ax"
+kill "$logcat"
 adb pull /sdcard/namat-e2e "$out/evidence" >/dev/null 2>&1 || true
 exit "$status"

@@ -1,6 +1,5 @@
 package studio.namat.e2e
 
-import android.view.accessibility.AccessibilityNodeInfo
 import android.content.ContentValues
 import android.graphics.Color
 import android.graphics.Point
@@ -44,6 +43,7 @@ class Phone {
 
     /** A picture and the tree of what a failed test saw, where the workflow collects them. */
     fun keepEvidence(name: String) {
+        freshen()
         shell("mkdir -p $EVIDENCE")
         shell("screencap -p $EVIDENCE/$name.png")
         val tree = java.io.File(context.getExternalFilesDir(null), "window.xml")
@@ -166,6 +166,7 @@ class Phone {
             // a measure that finds no bar at all would let everything pass
             val screen = device.takeScreenSize()
             assertTrue("no navigation bar was found $where", clear.width() < screen.x || clear.height() < screen.y)
+            freshen()
             val buttons = device.findObjects(By.pkg(APP).clazz("android.widget.Button"))
             under = try {
                 if (buttons.isEmpty()) {
@@ -373,20 +374,13 @@ class Phone {
     /** The first thing of the app named like `pattern`, asked for again and again; null when none comes. */
     private fun waitLabel(pattern: Pattern, timeout: Long = LONG): UiObject2? {
         val end = SystemClock.uptimeMillis() + timeout
-        var ask = SystemClock.uptimeMillis() + 2_000
         while (true) {
+            freshen()
             val found = device.findObject(By.pkg(APP).text(pattern)) ?: device.findObject(By.pkg(APP).desc(pattern))
             if (found != null) return found
-            if (timeout == LONG && SystemClock.uptimeMillis() > ask) {
-                compareReadings(pattern)
-                ask = SystemClock.uptimeMillis() + 1_500
-            }
             // Behind such a window nothing of the app can be read: that says nothing about what is there.
             if (putAwayNotResponding()) continue
             if (SystemClock.uptimeMillis() > end) {
-                if (timeout == LONG) compareReadings(pattern) // and at the failure itself
-                if (timeout == LONG) readAnew(By.pkg(APP).text(pattern), pattern.pattern())?.let { return it }
-                if (timeout == LONG) readAnew(By.pkg(APP).desc(pattern), pattern.pattern(), 0)?.let { return it }
                 if (timeout == LONG && !leftAndCameBack && saysNothingOfWhatItShows()) {
                     leftAndCameBack = true
                     return leaveComeBackAndLook(pattern)
@@ -398,23 +392,18 @@ class Phone {
     }
 
     /**
-     * For the record, while something is waited for and not found: whether a reading of the tree that takes nothing from
-     * the test's own cache has it, and (asked of `ci/ax.mjs` on the host) whether the web view holds it.
+     * Empties the test's own copy of the screen, so that what is looked at next is asked for anew. The copy has been
+     * seen to stay as it was for half a minute after the app and the web view had changed: `uiautomator` only hears of
+     * changes through events, and not every change of a web view reaches it.
      */
-    private fun compareReadings(pattern: Pattern) {
+    private fun freshen() {
         val automation = instrumentation.uiAutomation
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) automation.clearCache()
-        fun has(node: AccessibilityNodeInfo, depth: Int): Boolean {
-            node.refresh()
-            val words = listOfNotNull(node.text, node.contentDescription)
-            if (node.packageName?.toString() == APP && words.any { pattern.matcher(it).matches() }) return true
-            if (depth > 40) return false
-            return (0 until node.childCount).any { at -> node.getChild(at)?.let { has(it, depth + 1) } == true }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            automation.clearCache()
+        } else {
+            // before Android 14 there is no call for it; setting what the automation listens to empties the copy
+            automation.serviceInfo?.let { automation.serviceInfo = it }
         }
-        val fresh = automation.rootInActiveWindow?.let { has(it, 0) } == true
-        val plain = pattern.pattern().replace(".*", "").replace("\\Q", "").replace("\\E", "")
-        if (fresh) Log.w("namat-e2e", "FINDING: a fresh reading has “$plain”, which the cached one did not")
-        Log.i("namat-ax", plain)
     }
 
     private var leftAndCameBack = false
@@ -530,8 +519,9 @@ class Phone {
             .distinct().joinToString(" / ").ifEmpty { "nothing about saving" }
 
     /** A message of the app that something could not be done. */
-    fun saysItFailed(): Boolean =
+    fun saysItFailed(): Boolean = freshen().let {
         listOf("تعذر", "Could not", "Error saving").any { device.hasObject(By.pkg(APP).textContains(it)) }
+    }
 
     /** The document is on the screen, its pages counted. */
     fun assertOpen(name: String) {
@@ -676,29 +666,24 @@ class Phone {
     }
 
     /** Every text on the screen, for the log. */
-    fun describe(): String =
+    fun describe(): String = freshen().let {
         (device.findObjects(By.textContains("")).mapNotNull { runCatching { it.text }.getOrNull() } +
             device.findObjects(By.descContains("")).mapNotNull { runCatching { it.contentDescription }.getOrNull() })
             // what was drawn anew while it was read is left out
             .joinToString("\n").take(3000)
+    }
 
-    fun find(selector: androidx.test.uiautomator.BySelector, what: String, timeout: Long = LONG): UiObject2 =
-        device.wait(Until.findObject(selector), timeout)
-            ?: (if (putAwayNotResponding()) device.wait(Until.findObject(selector), timeout) else null)
-            ?: readAnew(selector, what) ?: run {
-            fail("$what is not on the screen:\n${describe()}")
-            error("unreachable")
+    fun find(selector: androidx.test.uiautomator.BySelector, what: String, timeout: Long = LONG): UiObject2 {
+        val end = SystemClock.uptimeMillis() + timeout
+        while (true) {
+            freshen()
+            device.findObject(selector)?.let { return it }
+            if (putAwayNotResponding()) continue
+            if (SystemClock.uptimeMillis() > end) break
+            SystemClock.sleep(200)
         }
-
-    /**
-     * The test reads the screen through a cache of what the system told it, which has been seen to hold a sheet as it
-     * was before it changed, long after the picture showed the new one. Emptied, and looked once more.
-     */
-    private fun readAnew(selector: androidx.test.uiautomator.BySelector, what: String, wait: Long = 5_000): UiObject2? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
-        InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
-        return device.wait(Until.findObject(selector), wait)
-            ?.also { Log.w("namat-e2e", "FINDING: $what was found only after the test's cache of the screen was emptied") }
+        fail("$what is not on the screen:\n${describe()}")
+        error("unreachable")
     }
 
     /**
@@ -821,7 +806,9 @@ class Phone {
     /** Waits until `condition` holds, asking again and again. */
     fun until(what: String, timeout: Long = LONG, condition: () -> Boolean) {
         val end = SystemClock.uptimeMillis() + timeout
-        while (!condition()) {
+        while (true) {
+            freshen()
+            if (condition()) break
             putAwayNotResponding()
             if (SystemClock.uptimeMillis() > end) fail("Not in time: $what\n${describe()}")
             SystemClock.sleep(200)
