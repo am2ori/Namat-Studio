@@ -265,7 +265,7 @@ export function ReaderScreen({
   const pageStrip = wide && thumbsOpen && !hidden && (sheetCount === 0 || window.innerWidth >= 900);
   const toolsBeside = short && sheetCount === 0 && (editing || (!hidden && selectionItems.length === 0));
   return (
-    <div data-reader-column className={`h-full flex min-h-0 ${short ? 'flex-row' : 'flex-col'}`}>
+    <div data-bar-column className={`h-full flex min-h-0 ${short ? 'flex-row' : 'flex-col'}`}>
       {/* What stands at the edge of the screen leaves the room for the system's bar there; its neighbour does not. */}
       <div className={`flex-1 min-w-0 min-h-0 flex flex-col ${toolsBeside ? '[--safe-end:0px]' : ''}`}>
         {!hidden && (

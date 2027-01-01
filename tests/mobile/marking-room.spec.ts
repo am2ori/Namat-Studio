@@ -7,7 +7,7 @@ import { drawn, expect, LANGS, openSample, start, test } from './helpers';
 
 const room = (page: Page) =>
   page.evaluate(() => {
-    const head = document.querySelector('[data-reader-column] header')!.getBoundingClientRect();
+    const head = document.querySelector('[data-bar-column] header')!.getBoundingClientRect();
     const page = document.querySelector('[data-testid="reading-area"]')!.getBoundingClientRect();
     return page.height / (innerHeight - head.bottom);
   });
@@ -55,5 +55,32 @@ for (const lang of LANGS) {
     await page.getByRole('button', { name: lang === 'ar' ? 'تعليق' : 'Comment', exact: true }).click();
     await expect.poll(() => room(page)).toBeGreaterThanOrEqual(0.5);
     await expect(page.locator('[data-pushed-sideways]')).toHaveCount(0);
+  });
+}
+
+for (const lang of LANGS) {
+  test(`chosen pages can be pressed and deleted with the largest letters on 320x568 (${lang})`, async ({
+    page,
+    samples,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await start(page, lang, 2);
+    await openSample(page, lang, samples);
+    await page.getByRole('button', { name: lang === 'ar' ? 'الصفحات' : 'Pages', exact: true }).click();
+    const cards = page.locator('[data-page-card]');
+    await cards.first().waitFor(); // the screen's code arrives on its own
+    const count = await cards.count();
+    const pageRoom = () =>
+      page.evaluate(() => {
+        const list = document.querySelector('[data-page-card]')!.closest('main')!.getBoundingClientRect();
+        const head = list.top;
+        return list.height / (innerHeight - head);
+      });
+    await expect.poll(pageRoom).toBeGreaterThanOrEqual(0.5);
+    await page.getByRole('button', { name: /^(Select pages|تحديد الصفحات)$/ }).click();
+    await expect.poll(pageRoom).toBeGreaterThanOrEqual(0.5);
+    await cards.first().getByRole('button').click();
+    await page.getByRole('button', { name: /^(Delete|حذف)$/ }).click();
+    await expect(cards).toHaveCount(count - 1);
   });
 }
