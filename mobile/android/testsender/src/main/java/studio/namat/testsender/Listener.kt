@@ -17,7 +17,9 @@ class Listener : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        if (event.packageName?.toString() != "studio.namat.pdf") return
+        // an announcement of web view 124 names no package at all: heard whatever it says of that
+        val announced = event.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT
+        if (!announced && event.packageName?.toString() != "studio.namat.pdf") return
         val source = event.source
         var live = 0
         var at = source
@@ -29,7 +31,7 @@ class Listener : AccessibilityService() {
         Log.i(
             TAG,
             "${AccessibilityEvent.eventTypeToString(event.eventType)} changes=${event.contentChangeTypes} " +
-                "live=$live event=[${event.text.joinToString(" ")}] node=[$node]"
+                "live=$live package=${event.packageName} event=[${event.text.joinToString(" ")}] node=[$node]"
         )
     }
 

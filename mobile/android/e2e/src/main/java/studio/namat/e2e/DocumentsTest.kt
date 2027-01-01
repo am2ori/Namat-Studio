@@ -625,12 +625,19 @@ class DocumentsTest {
         // or the test's own hold on the screen puts every accessibility service to sleep
         configurator.uiAutomationFlags = UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
         val heard = { phone.shell("logcat -d -v raw -s namat-heard").lines().filter { it.isNotBlank() } }
-        /** Told by an announcement, or by a change in a live region; one change that is told twice counts once. */
-        fun times(words: String, lines: List<String>) = lines
-            .filter { words in it && ("TYPE_ANNOUNCEMENT" in it || ("WINDOW_CONTENT_CHANGED" in it && "live=0" !in it)) }
-            .map { it.substringAfter("event=") }
-            .distinct()
-            .size
+        /**
+         * How often the words are said: every announcement is one saying. Where there is none, a change in a live region
+         * says them, and a web view tells of one change several times over.
+         */
+        fun times(words: String, lines: List<String>): Int {
+            val with = lines.filter { words in it }
+            val announced = with.count { "TYPE_ANNOUNCEMENT" in it }
+            if (announced > 0) return announced
+            return with.filter { "WINDOW_CONTENT_CHANGED" in it && "live=0" !in it }
+                .map { it.substringAfter("event=") }
+                .distinct()
+                .size
+        }
         try {
             phone.shell("logcat -c")
             device.executeShellCommand(
