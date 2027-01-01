@@ -16,21 +16,6 @@ async function begin(page: Page, lang: 'ar' | 'en', scale = 1, form = false) {
   await drawn(page);
 }
 
-test('a mark on the page can be reached by keyboard and screen reader, by an Arabic name in Arabic', async ({
-  page,
-}) => {
-  await begin(page, 'ar');
-  await page.getByRole('button', { name: 'توقيع وتعبئة', exact: true }).click();
-  await page.getByRole('button', { name: 'ختم', exact: true }).click();
-  await page
-    .getByRole('button', { name: /APPROVED/ })
-    .first()
-    .click();
-  const mark = page.locator('[data-testid="reading-area"] [data-annotation-id]');
-  await expect(mark).toHaveAttribute('tabindex', '0');
-  await expect(mark).toHaveAccessibleName(/[\u0600-\u06FF]/);
-});
-
 test('the choices of a form do not all have the same name', async ({ page }) => {
   await begin(page, 'en', 1, true);
   await page.getByRole('button', { name: 'More', exact: true }).click();

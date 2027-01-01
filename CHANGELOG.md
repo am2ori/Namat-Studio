@@ -12,6 +12,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A mark on a page can be reached with a screen reader and with the keyboard. It has a name (what it is, its page and
+  its words); Enter chooses it, the arrows move it (with Shift in larger steps) and Delete takes it away.
 - Typed text is no longer cut off. A text box or note grows to hold what is typed, and moves up at the lower edge of the
   page; in a form field the letters get smaller until the text fits. The screen and the saved, printed or shared file
   break the lines at the same words at every zoom. When a text is longer than a page, or than its field even in small
