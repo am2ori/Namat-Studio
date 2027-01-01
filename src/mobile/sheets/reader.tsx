@@ -23,6 +23,8 @@ import {
 } from 'lucide-react';
 import { OutlineList } from './OutlineList';
 import { splitSnippet } from '../../services/searchSummary';
+import { formatFileSize } from '../../services/fileSize';
+import { tellApart } from '../../services/sameName';
 import { copyText } from '../../services/clipboard';
 import { showToast, uiActions, useUiStore } from '../../state/uiStore';
 import type { SheetContext } from './context';
@@ -30,7 +32,6 @@ import { closeAllSheets, closeSheet, openSheet, useMobileStore } from '../mobile
 import { useWideLayout } from '../useLayout';
 import { Choices, FIELD, FOCUS, IconButton, PRIMARY, Row, Sheet, Toggle } from '../ui';
 import { useStrings } from '../strings';
-import { tellApart } from '../tellApart';
 
 export function MoreSheet({ session, pageOps, saveOps }: SheetContext) {
   const t = useStrings();
@@ -201,20 +202,26 @@ export function GoToSheet({ session }: SheetContext) {
 
 export function DocumentsSheet({ session, closeOps }: SheetContext) {
   const t = useStrings();
-  const lang = useUiStore((s) => s.lang);
-  const when = tellApart(
-    session.openDocs.map((doc) => ({ name: doc.fileName, at: doc.openedAt ?? 0 })),
-    lang
-  );
+  const apart = tellApart(session.openDocs, (doc) => doc.fileName, [
+    (doc) => formatFileSize(doc.pdfBytes.byteLength),
+    (doc) => t.pages(doc.totalPages),
+  ]);
   return (
     <Sheet name="documents" title={t.documentsTitle}>
       <ul className="flex flex-col gap-[8px]">
-        {session.openDocs.map((doc, i) => (
+        {session.openDocs.map((doc) => (
           <li key={doc.id} className="flex items-center gap-[8px]">
             <Row
               icon={FileIcon}
               label={doc.fileName}
-              detail={[when[i], session.unsavedTabIds.has(doc.id) ? t.unsaved : t.pages(doc.totalPages)]
+              detail={[
+                session.unsavedTabIds.has(doc.id)
+                  ? t.unsaved
+                  : apart.has(doc.id)
+                    ? ''
+                    : t.pages(doc.totalPages),
+                apart.get(doc.id),
+              ]
                 .filter(Boolean)
                 .join(' · ')}
               aria-current={doc.id === session.activeDocId ? 'true' : undefined}
@@ -227,7 +234,7 @@ export function DocumentsSheet({ session, closeOps }: SheetContext) {
             />
             <IconButton
               icon={X}
-              label={t.closeDoc([doc.fileName, when[i]].filter(Boolean).join(t.comma))}
+              label={t.closeDoc([doc.fileName, apart.get(doc.id)].filter(Boolean).join(' '))}
               onClick={() => void closeOps.closeTab(doc.id)}
             />
           </li>

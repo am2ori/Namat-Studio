@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type * as pdfjsLib from 'pdfjs-dist';
 import type {
@@ -327,46 +327,47 @@ export function useDocumentSession() {
     void writeInTurnRef.current?.(async () => releaseUnused(new Set([...now, ...inUseRef.current])));
   }, [pdfBytes, history, openDocs]);
 
-  // Keep active tab synced inside openDocs array whenever active state changes
-  useEffect(() => {
-    if (!activeDocId || !pdfBytes) return;
-    setOpenDocs((prev) =>
-      prev.map((doc) =>
-        doc.id === activeDocId
-          ? {
-              ...doc,
-              fileName,
-              desktopFilePath,
-              fileHandle,
-              pdfBytes,
-              currentPage,
-              totalPages,
-              annotations,
-              formFields,
-              history,
-              watermark,
-              pageNumbers,
-              metadata,
-            }
-          : doc
-      )
+  // The active document among the open ones is what is on the screen, from the moment it is there: a save reads it
+  // here, and one that is pressed at once must not leave out the newest mark. Those who draw the list get it a moment
+  // later, so that the change itself is not held up.
+  const shown = useMemo(
+    () => ({
+      fileName,
+      desktopFilePath,
+      fileHandle,
+      pdfBytes,
+      currentPage,
+      totalPages,
+      annotations,
+      formFields,
+      history,
+      watermark,
+      pageNumbers,
+      metadata,
+    }),
+    [
+      fileName,
+      desktopFilePath,
+      fileHandle,
+      pdfBytes,
+      currentPage,
+      totalPages,
+      annotations,
+      formFields,
+      history,
+      watermark,
+      pageNumbers,
+      metadata,
+    ]
+  );
+  useLayoutEffect(() => {
+    const { pdfBytes: bytes } = shown;
+    if (!activeDocId || !bytes) return;
+    openDocsRef.current = openDocsRef.current.map((doc) =>
+      doc.id === activeDocId ? { ...doc, ...shown, pdfBytes: bytes } : doc
     );
-  }, [
-    setOpenDocs,
-    activeDocId,
-    fileName,
-    desktopFilePath,
-    fileHandle,
-    pdfBytes,
-    currentPage,
-    totalPages,
-    annotations,
-    formFields,
-    history,
-    watermark,
-    pageNumbers,
-    metadata,
-  ]);
+  }, [activeDocId, shown]);
+  useEffect(() => showOpenDocs(openDocsRef.current), [activeDocId, shown]);
 
   const {
     recentFiles,
@@ -659,7 +660,6 @@ export function useDocumentSession() {
         signed,
         ...edits,
         id: `doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        openedAt: Date.now(),
         fileName: name,
         desktopFilePath: options.fullPath,
         fileHandle: options.handle,

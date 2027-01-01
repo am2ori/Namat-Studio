@@ -64,6 +64,29 @@ test('a photo added to a page is saved without its place, the right way up', asy
   expect(await sizeOf(page, picture)).toEqual([20, 40]);
 });
 
+test('a save at the very moment a signature comes onto the page holds the signature', async ({ page }) => {
+  await openPdf(page, await makeSamplePdf(2), 'a.pdf', 2);
+  const jpeg = await photo(page);
+  await page.getByTitle('تعديل وتوقيع').click();
+  await page.getByRole('button', { name: 'توقيعي' }).first().click();
+  await page.getByRole('button', { name: 'رفع صورة' }).click();
+  await page.evaluate(() => {
+    const looking = new MutationObserver(() => {
+      if (!document.querySelector('main img[alt="signature"]')) return;
+      looking.disconnect();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: true }));
+    });
+    looking.observe(document.body, { childList: true, subtree: true });
+  });
+  await page
+    .getByRole('dialog')
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'sign.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+  await expect.poll(async () => (await readSaves(page)).length).toBe(1);
+  const state = (await extractEditablePdfState(new Uint8Array((await readSaves(page))[0])))!;
+  expect(state.envelope.annotations).toHaveLength(1);
+});
+
 /** Where on a page of the saved file something was drawn over it, in parts of the page's width and height. */
 async function drawnOver(saved: Buffer, pageIndex = 0) {
   const doc = await PDFDocument.load(saved);
