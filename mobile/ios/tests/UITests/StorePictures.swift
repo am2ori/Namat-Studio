@@ -240,7 +240,7 @@ final class StorePictures: NamatTestCase {
         typealias Add = @convention(c) (AnyObject, Selector, AnyObject) -> Void
         typealias Synthesise = @convention(c) (AnyObject, Selector, UnsafeMutableRawPointer?) -> Bool
         let step = 0.012
-        // The finger rests before it moves: the pad starts a line only once it has taken in the touch.
+        // The finger rests a moment before it moves. A precaution for the picture; not shown to be needed.
         let rest = 0.15
         let unmade = try make("XCPointerEventPath")
         let (start, startName) = try method(unmade, "initForTouchAtPoint:offset:", as: InitPath.self)
