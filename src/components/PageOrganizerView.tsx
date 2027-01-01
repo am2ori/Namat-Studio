@@ -16,6 +16,7 @@ import {
 import { AppLanguage } from '../types/pdf';
 import { countedPages } from '../services/countedWords';
 import { LazyThumbFrame } from './LazyThumbFrame';
+import { PageThumb } from './PageThumb';
 
 interface PageOrganizerViewProps {
   thumbnails: string[];
@@ -244,7 +245,8 @@ export const PageOrganizerView: React.FC<PageOrganizerViewProps> = ({
                   className="relative flex-1 bg-slate-100 dark:bg-slate-950 rounded-xl overflow-hidden flex items-center justify-center min-h-[150px] sm:min-h-[210px] p-1.5 sm:p-2 cursor-pointer border border-slate-200/70 dark:border-slate-800"
                 >
                   {thumb ? (
-                    <img
+                    <PageThumb
+                      pageNumber={pageNum}
                       src={thumb}
                       alt={tx.pageLabel(pageNum)}
                       className="max-h-44 sm:max-h-56 w-auto object-contain rounded shadow-sm transition group-hover:scale-[1.02]"

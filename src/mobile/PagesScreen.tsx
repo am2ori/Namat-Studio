@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { LazyThumbFrame } from '../components/LazyThumbFrame';
+import { PageThumb } from '../components/PageThumb';
 import type { DocumentSession } from '../hooks/useDocumentSession';
 import type { usePageOperations } from '../hooks/usePageOperations';
 import type { useAnnotationActions } from '../hooks/useAnnotationActions';
@@ -217,7 +218,8 @@ export function PagesScreen({
                     className="w-full aspect-[3/4] flex items-center justify-center pointer-events-none"
                   >
                     {picture && (
-                      <img
+                      <PageThumb
+                        pageNumber={page}
                         src={picture}
                         alt=""
                         draggable={false}

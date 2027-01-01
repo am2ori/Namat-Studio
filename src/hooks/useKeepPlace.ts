@@ -27,6 +27,8 @@ interface Place {
   /** Nobody has scrolled since somebody asked for this page, or since the pages changed their size: the current page
    * stays what it was. */
   still: boolean;
+  /** It is where the fingers or the mouse were at a zoom: good for that gesture, not for a later "fit width". */
+  atPoint: boolean;
 }
 
 /** A jump leaves this much above the page. */
@@ -85,6 +87,7 @@ export function useKeepPlace(
         top: from - box.top,
         left: x - box.left,
         still: false,
+        atPoint: Boolean(point),
       };
       look();
     },
@@ -122,7 +125,7 @@ export function useKeepPlace(
       if (!rect) return;
       const left = view.clientWidth / 2;
       const across = rect.width ? (box.left + left - rect.left) / rect.width : 0.5;
-      place.current = { page, down: 0, across, top: ABOVE_PAGE, left, still: true };
+      place.current = { page, down: 0, across, top: ABOVE_PAGE, left, still: true, atPoint: false };
       keep();
     },
     [area, pages, keep, remember]
@@ -173,12 +176,15 @@ export function useKeepPlace(
 
   // The pages still have their old size here, so this is the moment to see what is under the fingers.
   useLayoutEffect(() => {
+    const given = zoomAbout?.current;
+    if (zoomAbout) zoomAbout.current = null;
+    const point = given && performance.now() - given.at < POINT_LASTS_MS ? given : null;
+    // A zoom that is about no point keeps what is at the upper edge. The place left by an earlier gesture may be one
+    // that the smaller pages could not reach, at the start of the document, and would scroll away from the top.
+    if (!point && place.current?.atPoint) remember();
     if (place.current) place.current.still = true;
     keep();
-    const point = zoomAbout?.current;
     if (!point) return;
-    zoomAbout.current = null;
-    if (performance.now() - point.at >= POINT_LASTS_MS) return;
     remember(point);
     if (place.current) place.current.still = true;
   }, [scale, zoomAbout, keep, remember]);

@@ -22,6 +22,7 @@ import { ReaderScreen } from './ReaderScreen';
 import { SheetsHost } from './SheetsHost';
 import { ConfirmHost, PasswordDialog, PrintDialog } from './Dialogs';
 import { Toast } from './Toast';
+import { ThumbEdits } from '../components/PageThumb';
 import { OpeningAnnouncement } from './OpeningAnnouncement';
 import { useStrings } from './strings';
 import { useLargeFileNotice } from './useLargeFileNotice';
@@ -178,112 +179,115 @@ export function MobileApp() {
       .map((d) => session.recentIdOfTab?.(d.id) ?? '')
   );
 
+  const { pdfDoc, annotations, formFields, watermark, pageNumbers } = session;
   return (
-    <div
-      translate="no"
-      className="notranslate relative flex h-[100dvh] w-full overflow-hidden bg-[#FAF9F6] dark:bg-[#0B0C0F] text-[#111216] dark:text-stone-100 select-none"
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => {
-        e.preventDefault();
-        if (e.dataTransfer.files.length) void session.handleOpenFilesIntoTabs(e.dataTransfer.files);
-      }}
-    >
-      {/* Only the development server has file fields; the apps use the system's own pickers. */}
-      {import.meta.env.DEV && (
-        <>
-          <input
-            ref={imageInput}
-            type="file"
-            accept="image/*"
-            onChange={annotationOps.handleUploadImageAnnotation}
-            className="hidden"
-          />
-          <input
-            ref={session.newTabFileInputRef}
-            type="file"
-            accept="application/pdf"
-            multiple
-            onChange={(e) => {
-              if (e.target.files?.length) void session.handleOpenFilesIntoTabs(e.target.files);
-              e.target.value = '';
-            }}
-            className="hidden"
-          />
-        </>
-      )}
-
-      <div className={`relative flex-1 min-w-0 h-full ${sheetBeside ? '[--safe-end:0px]' : ''}`}>
-        {/* The document stays in place under the other screens, so that it comes back as it was left. */}
-        {hasDocument && (
-          <div className={`absolute inset-0 ${reading && !showPages ? '' : 'invisible'}`}>
-            <ReaderScreen
-              session={session}
-              annotationOps={annotationOps}
-              pageOps={pageOps}
-              contextMenus={contextMenus}
-              onBack={toFiles}
-              busy={busy}
-              onSave={() => void save()}
-              onShare={() => void saveOps.handleSharePdf()}
-              onPickImage={canPickImage ? () => void pickImage() : undefined}
+    <ThumbEdits.Provider value={{ pdfDoc, annotations, formFields, watermark, pageNumbers }}>
+      <div
+        translate="no"
+        className="notranslate relative flex h-[100dvh] w-full overflow-hidden bg-[#FAF9F6] dark:bg-[#0B0C0F] text-[#111216] dark:text-stone-100 select-none"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          if (e.dataTransfer.files.length) void session.handleOpenFilesIntoTabs(e.dataTransfer.files);
+        }}
+      >
+        {/* Only the development server has file fields; the apps use the system's own pickers. */}
+        {import.meta.env.DEV && (
+          <>
+            <input
+              ref={imageInput}
+              type="file"
+              accept="image/*"
+              onChange={annotationOps.handleUploadImageAnnotation}
+              className="hidden"
             />
-          </div>
+            <input
+              ref={session.newTabFileInputRef}
+              type="file"
+              accept="application/pdf"
+              multiple
+              onChange={(e) => {
+                if (e.target.files?.length) void session.handleOpenFilesIntoTabs(e.target.files);
+                e.target.value = '';
+              }}
+              className="hidden"
+            />
+          </>
         )}
-        {showPages && (
-          <div className="absolute inset-0 bg-[#FAF9F6] dark:bg-[#0B0C0F]">
-            <Suspense fallback={null}>
-              <PagesScreen
+
+        <div className={`relative flex-1 min-w-0 h-full ${sheetBeside ? '[--safe-end:0px]' : ''}`}>
+          {/* The document stays in place under the other screens, so that it comes back as it was left. */}
+          {hasDocument && (
+            <div className={`absolute inset-0 ${reading && !showPages ? '' : 'invisible'}`}>
+              <ReaderScreen
                 session={session}
-                pageOps={pageOps}
                 annotationOps={annotationOps}
-                onExtract={(pages) => void saveOps.handleExtractPages(pages)}
-                onView={(page) => {
-                  uiActions.setActiveTab('read');
-                  session.jumpToPage(page);
-                }}
-                onDone={() => uiActions.setActiveTab('read')}
+                pageOps={pageOps}
+                contextMenus={contextMenus}
+                onBack={toFiles}
                 busy={busy}
+                onSave={() => void save()}
+                onShare={() => void saveOps.handleSharePdf()}
+                onPickImage={canPickImage ? () => void pickImage() : undefined}
               />
-            </Suspense>
-          </div>
+            </div>
+          )}
+          {showPages && (
+            <div className="absolute inset-0 bg-[#FAF9F6] dark:bg-[#0B0C0F]">
+              <Suspense fallback={null}>
+                <PagesScreen
+                  session={session}
+                  pageOps={pageOps}
+                  annotationOps={annotationOps}
+                  onExtract={(pages) => void saveOps.handleExtractPages(pages)}
+                  onView={(page) => {
+                    uiActions.setActiveTab('read');
+                    session.jumpToPage(page);
+                  }}
+                  onDone={() => uiActions.setActiveTab('read')}
+                  busy={busy}
+                />
+              </Suspense>
+            </div>
+          )}
+          {!reading && (
+            <div className="absolute inset-0">
+              <FilesScreen
+                recentFiles={session.recentFiles}
+                unsavedIds={unsavedIds}
+                onOpen={() => void session.handleTriggerOpenFilePicker()}
+                onNew={() => void session.handleCreateBlankPdf()}
+                onOpenRecent={(file) => void session.handleOpenRecentFile(file)}
+              />
+            </div>
+          )}
+          {/* In the screen's own column: a panel beside the screen is not covered. */}
+          <Toast session={session} />
+        </div>
+
+        {/* There before it has something to say, so that screen readers hear it. */}
+        <p role="status" data-testid="saving-announcement" className="sr-only !m-0 top-0 left-0">
+          {busy ?? ''}
+        </p>
+        <OpeningAnnouncement />
+
+        <SheetsHost
+          session={session}
+          annotationOps={annotationOps}
+          pageOps={pageOps}
+          saveOps={saveOps}
+          closeOps={closeOps}
+          contextMenus={contextMenus}
+        />
+        {presenting && reading && (
+          <Suspense fallback={null}>
+            <Presentation session={session} />
+          </Suspense>
         )}
-        {!reading && (
-          <div className="absolute inset-0">
-            <FilesScreen
-              recentFiles={session.recentFiles}
-              unsavedIds={unsavedIds}
-              onOpen={() => void session.handleTriggerOpenFilePicker()}
-              onNew={() => void session.handleCreateBlankPdf()}
-              onOpenRecent={(file) => void session.handleOpenRecentFile(file)}
-            />
-          </div>
-        )}
-        {/* In the screen's own column: a panel beside the screen is not covered. */}
-        <Toast session={session} />
+        <PasswordDialog session={session} />
+        <PrintDialog />
+        <ConfirmHost />
       </div>
-
-      {/* There before it has something to say, so that screen readers hear it. */}
-      <p role="status" data-testid="saving-announcement" className="sr-only">
-        {busy ?? ''}
-      </p>
-      <OpeningAnnouncement />
-
-      <SheetsHost
-        session={session}
-        annotationOps={annotationOps}
-        pageOps={pageOps}
-        saveOps={saveOps}
-        closeOps={closeOps}
-        contextMenus={contextMenus}
-      />
-      {presenting && reading && (
-        <Suspense fallback={null}>
-          <Presentation session={session} />
-        </Suspense>
-      )}
-      <PasswordDialog session={session} />
-      <PrintDialog />
-      <ConfirmHost />
-    </div>
+    </ThumbEdits.Provider>
   );
 }

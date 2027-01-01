@@ -1,5 +1,6 @@
 /** Wide windows: the page pictures at the side of the page. */
 import { LazyThumbFrame } from '../components/LazyThumbFrame';
+import { PageThumb } from '../components/PageThumb';
 import type { DocumentSession } from '../hooks/useDocumentSession';
 import { FOCUS } from './ui';
 import { useStrings } from './strings';
@@ -32,7 +33,8 @@ export function PageStrip({ session }: { session: DocumentSession }) {
               className="w-full min-h-[120px] flex items-center justify-center"
             >
               {picture && (
-                <img
+                <PageThumb
+                  pageNumber={page}
                   src={picture}
                   alt=""
                   className="max-w-full max-h-[150px] shadow border border-stone-200"

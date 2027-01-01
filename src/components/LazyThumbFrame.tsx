@@ -29,19 +29,25 @@ export const LazyThumbFrame: React.FC<LazyThumbFrameProps> = ({
   useEffect(() => {
     const el = ref.current;
     if (hasThumb || !el || !requestThumbnail) return;
+    // The queue counts who asks, so this frame withdraws only what it asked for itself.
+    let asked = false;
+    const ask = (wanted: boolean) => {
+      if (wanted === asked) return;
+      asked = wanted;
+      if (wanted) requestThumbnail(pageNumber);
+      else cancelThumbnail?.(pageNumber);
+    };
     const obs = new IntersectionObserver(
       (entries) => {
         const last = entries[entries.length - 1];
-        if (!last) return;
-        if (last.isIntersecting) requestThumbnail(pageNumber);
-        else cancelThumbnail?.(pageNumber);
+        if (last) ask(last.isIntersecting);
       },
       { rootMargin: '300px' }
     );
     obs.observe(el);
     return () => {
       obs.disconnect();
-      cancelThumbnail?.(pageNumber);
+      ask(false);
     };
   }, [hasThumb, pageNumber, requestThumbnail, cancelThumbnail]);
 
