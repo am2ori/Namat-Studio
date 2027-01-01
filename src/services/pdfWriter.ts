@@ -137,8 +137,8 @@ const isBlank = (pixels: Uint8ClampedArray) => {
 
 /**
  * Render an entire page's interactive form fields + custom annotations + watermark + page numbers
- * onto offscreen high-DPI transparent PNGs, one for each part of the page that has something on it, taking into account the visual rotation of the PDF page
- * so exported and printed PDFs match the screen 100% with full Arabic shaping!
+ * onto offscreen high-DPI transparent PNGs, one for each part of the page that has something on it, taking into account
+ * the visual rotation of the PDF page so exported and printed PDFs match the screen 100% with full Arabic shaping!
  */
 async function renderOverlay(
   visualWidthPt: number,

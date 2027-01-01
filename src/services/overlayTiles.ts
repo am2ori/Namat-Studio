@@ -9,8 +9,11 @@ export interface Area {
   height: number;
 }
 
-/** No side of a tile is longer, in pixels. */
-export const TILE_SIDE = 2048;
+/**
+ * No side of a tile is longer, in pixels. Pages up to A3 stay in one piece: where two tiles meet, some programs show a
+ * fine line across a highlight or a watermark.
+ */
+export const TILE_SIDE = 3000;
 
 const touch = (a: Area, b: Area) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
