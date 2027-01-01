@@ -8,6 +8,16 @@ packages, the forms of the two stores.
 Apple's numbers are those of the [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/).
 Google numbers nothing, so the policy is named. Both are to be read again before submitting.
 
+## Third look, 2027-01-01, by somebody who had not worked on it
+
+The rules were read anew at both stores and held against the packages' settings, the texts and the code. Nothing new that
+would be refused. What was missing in the papers is now in `listing.md`: the answers about money, health, news, authorities,
+advertising ID, content of others, and Apple's two new questions; the notes for the reviewer say the purpose, the audience,
+the services and the countries. New for the owner: the laws of some states about ages (`listing.md`), and both sellers' names
+in the one value `PUBLISHER` if the accounts at Apple and at Google have different names. To be shown on the simulators: a
+long press on a picture brings no system menu ("Save to Photos" without a usage text would end the app); the code turns it
+off. Everything still open below stays open.
+
 ## Second look, 2027-01-01, after the answers to it
 
 Gone through again with the same eyes. The numbers are those of the first look.

@@ -219,18 +219,24 @@ One for each picture, at most 140 characters, named as the scene is in `scenes.j
 
 ## Answers to the forms
 
-| Question                       | Answer                                                     | True because                                                                  |
-| ------------------------------ | ---------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Category                       | Productivity                                               | –                                                                             |
-| Google, Data safety            | No data collected, none shared                             | The app may not use the internet at all on Android: the permission is missing |
-| Apple, App Privacy             | Data not collected                                         | Nothing in the app opens a connection; recorded once more in phase 5          |
-| Ads                            | None                                                       | No advertising library                                                        |
-| Sign-in needed by the reviewer | No, everything is open                                     | There are no accounts                                                         |
-| Audience                       | 13 and older                                               | Not made for children, nothing in it that is unfit for them                   |
-| Age rating                     | "No" to every question about contents                      | No contents of our own, no chat, no web browser                               |
-| Encryption                     | Yes, standard encryption, for PDF passwords; not in France | Section 4 of the plan                                                         |
-| Trader (EU)                    | The owner decides                                          | –                                                                             |
-| Copyright                      | Year and name of the holder as in Apple's account          | Section 9 of the plan                                                         |
+| Question                       | Answer                                                      | True because                                                                  |
+| ------------------------------ | ----------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Category                       | Productivity                                                | –                                                                             |
+| Google, Data safety            | No data collected, none shared                              | The app may not use the internet at all on Android: the permission is missing |
+| Apple, App Privacy             | Data not collected                                          | Nothing in the app opens a connection; recorded once more in phase 5          |
+| Ads                            | None                                                        | No advertising library                                                        |
+| Sign-in needed by the reviewer | No, everything is open                                      | There are no accounts                                                         |
+| Audience                       | 13 and older                                                | Not made for children, nothing in it that is unfit for them                   |
+| Google, financial features     | "My app doesn't provide any financial features"             | No payment, loan, bank or currency function; every app has to answer          |
+| Google, health                 | "My app doesn't provide any health features"                | No health function; every app has to answer                                   |
+| Google, news and government    | No to both                                                  | No news, not made for or by an authority                                      |
+| Google, advertising ID         | Not used                                                    | No such permission in the finished package, no advertising library            |
+| Apple, content rights          | No content of others in the app                             | The sample document and the pictures of the store page are our own            |
+| Apple, shared location; dating | No to both (to be answered by every app by 12 January 2027) | The app neither asks for a place nor connects people                          |
+| Age rating                     | "No" to every question about contents                       | No contents of our own, no chat, no web browser                               |
+| Encryption                     | Yes, standard encryption, for PDF passwords; not in France  | Section 4 of the plan                                                         |
+| Trader (EU)                    | The owner decides                                           | –                                                                             |
+| Copyright                      | Year and name of the holder as in Apple's account           | Section 9 of the plan                                                         |
 
 ## Notes for the reviewer
 
@@ -249,9 +255,32 @@ What to look at:
 5. Share, and Print from More.
 All of it also works in flight mode.
 
+Purpose: reading PDF files, filling in forms, signing, commenting, arranging pages and protecting files, in Arabic and English. For anyone aged 13 or older who works with documents.
+Services used: none. There is no server, no account, no advertising, no analytics, no purchase and no AI service; the documents stay on the device unless the user shares them.
+Countries: the app is the same everywhere.
 The app contains standard AES encryption only to open and to write PDF files with a password.
 Tried on: [devices and systems of this version]
+Recording from a device: [attached to this submission]
 ```
+
+New accounts at Apple are often asked first for the purpose, the audience, the services, the differences between countries,
+the devices tried and a recording from a real device, so all of it goes with the first submission (section 7 of the plan).
+
+Every app at Google has to answer the two forms about money and health, one without such functions too:
+<https://support.google.com/googleplay/android-developer/answer/13849271> and
+<https://support.google.com/googleplay/android-developer/answer/14738291>. Apple's two new questions about ages:
+<https://developer.apple.com/news/?id=yxkh08us>.
+
+## Ages and the law of some states
+
+Read on 1 January 2027. Neither store says that it refuses an app that does not ask for the user's age, and both say that
+the duty under the law of a state is the developer's to settle:
+<https://developer.apple.com/support/age-assurance> ("In those regions, you must check the age of the people using your
+app"; "there are no changes to the App Review process") and
+<https://developer.android.com/distribute/age-appropriate-experiences/regional-protections>. They name Texas, California,
+Brazil and, later, Alabama, Utah and Louisiana. The app asks for no age: nothing in it differs by age. **For the owner:** to
+be asked of somebody who knows the law before these places are ticked; they can be added later. Asking the two systems for
+the age range would be a change to the app and to the answer "no data collected".
 
 ## Where each statement comes from
 
