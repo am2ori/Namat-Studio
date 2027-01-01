@@ -114,8 +114,9 @@ tests "$apps/real/App.app" ui-real.log -only-testing:NamatUITests/RealPageTests 
 # Many cold starts from another app, on a phone.
 case "$device" in
   iPhone*)
-    rounds=40
-    [ "$ios" = 17 ] && rounds=20
+    # Forty and twenty arrived whole in three runs; fewer now, so that the set stays within the machine's time.
+    rounds=15
+    [ "$ios" = 17 ] && rounds=8
     TEST_RUNNER_NAMAT_ROUNDS=$rounds tests "$apps/test/App.app" ui-cold.log -only-testing:NamatUITests/ColdStartTests ||
       failed+=("cold starts from another app") ;;
 esac

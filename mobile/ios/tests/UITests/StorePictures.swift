@@ -141,8 +141,8 @@ final class StorePictures: NamatTestCase {
         case "draw":
             try draw(step["strokes"] as? [[[Double]]] ?? [])
         case "goToPage":
-            let chip = try rect("return document.querySelector('[data-testid=\"page-chip\"]');")
-            at(CGPoint(x: chip.midX, y: chip.midY)).tap()
+            // The number at the corner fades by itself and then takes no finger, so it is pressed from within the page.
+            _ = try ask("document.querySelector('[data-testid=\"page-chip\"]').click(); return 'done';")
             try type(into: language == "ar" ? "رقم الصفحة" : "Page number", "\(step["page"] as? Int ?? 1)")
             try pressNamed(language == "ar" ? "انتقال" : "Go")
             try wait("the page") { try self.ask(Self.drawn) == "true" }
@@ -164,8 +164,14 @@ final class StorePictures: NamatTestCase {
     /// the last that can be pressed.
     private func pressNamed(_ name: String, among type: XCUIElement.ElementType = .button) throws {
         let pattern = "label == %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@"
-        let found = app.descendants(matching: type).matching(
-            NSPredicate(format: pattern, name, name + ",", name + " ,", name + "،", name + " ،"))
+        // A choice of two, like light and dark, is a switch to the system, not a button.
+        var wanted = NSPredicate(format: pattern, name, name + ",", name + " ,", name + "،", name + " ،")
+        if type == .button {
+            let kinds = NSPredicate(format: "elementType == %lu OR elementType == %lu",
+                                    XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.switch.rawValue)
+            wanted = NSCompoundPredicate(andPredicateWithSubpredicates: [wanted, kinds])
+        }
+        let found = app.descendants(matching: type == .button ? .any : type).matching(wanted)
         if !found.firstMatch.waitForExistence(timeout: 20) { throw Fault("no '\(name)'") }
         guard let front = found.allElementsBoundByIndex.last(where: { $0.isHittable }) else {
             throw Fault("'\(name)' cannot be pressed")
@@ -183,23 +189,29 @@ final class StorePictures: NamatTestCase {
         field.typeText(text)
     }
 
-    /// The system's way of dragging draws one straight line at a time, so a stroke is drawn as a chain of them, through
-    /// every third of its points.
+    /// A drag of the system draws one straight line, and a chain of them comes out in pieces. So each stroke is given to
+    /// the signature's pad as one movement, by the events a finger would cause, from within the page.
     private func draw(_ strokes: [[[Double]]]) throws {
-        let pad = try rect("""
+        let json = String(decoding: try JSONSerialization.data(withJSONObject: strokes), as: UTF8.self)
+        let answer = try ask("""
         const dialogs = document.querySelectorAll('[role="dialog"]');
-        return dialogs.length ? dialogs[dialogs.length - 1].querySelector('canvas') : null;
+        const pad = dialogs.length ? dialogs[dialogs.length - 1].querySelector('canvas') : null;
+        if (!pad) return 'no pad';
+        pad.setPointerCapture = () => {};  // there is no real pointer to hold on to
+        const box = pad.getBoundingClientRect();
+        const drawnAnew = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        for (const stroke of \(json)) {
+          const send = (type, [x, y]) => pad.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1,
+            pointerType: 'touch', isPrimary: true, clientX: box.x + box.width * x, clientY: box.y + box.height * y }));
+          send('pointerdown', stroke[0]);
+          await drawnAnew();
+          for (const point of stroke.slice(1)) send('pointermove', point);
+          send('pointerup', stroke[stroke.length - 1]);
+          await drawnAnew();
+        }
+        return 'drawn';
         """)
-        func place(_ p: [Double]) -> XCUICoordinate {
-            at(CGPoint(x: pad.minX + pad.width * p[0], y: pad.minY + pad.height * p[1]))
-        }
-        for stroke in strokes where stroke.count > 1 {
-            var through = stride(from: 0, to: stroke.count, by: 3).map { stroke[$0] }
-            if through.last != stroke.last { through.append(stroke[stroke.count - 1]) }
-            for (from, to) in zip(through, through.dropFirst()) {
-                place(from).press(forDuration: 0, thenDragTo: place(to), withVelocity: .fast, thenHoldForDuration: 0)
-            }
-        }
+        if answer != "drawn" { throw Fault(answer) }
     }
 
     // MARK: - Asking the page

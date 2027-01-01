@@ -248,15 +248,20 @@ class NamatTestCase: XCTestCase {
     func browseToDevice(until target: XCUIElement) {
         if target.waitForExistence(timeout: 5) { return }
         // The picker speaks the app's language.
-        let browse = app.buttons.matching(NSPredicate(format: "label == 'Browse' OR label == 'استعراض'")).firstMatch
+        let browse = app.buttons.matching(NSPredicate(format: "label == 'Browse' OR label == 'استعراض' OR label == 'تصفح'")).firstMatch
         if browse.waitForExistence(timeout: 10) { browse.tap() }
         if target.waitForExistence(timeout: 2) { return }
+        // "On My iPhone" in the picker's language: the device's own name stays in it.
         let device = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label BEGINSWITH 'On My iP' OR label BEGINSWITH 'على iP' OR label BEGINSWITH 'على الـ iP'"))
+            .matching(NSPredicate(format: "label CONTAINS 'My iP' OR label CONTAINS 'iPhone' OR label CONTAINS 'iPad'"))
             .firstMatch
         // A second tap on "Browse" goes back to the list of places.
         if !device.waitForExistence(timeout: 5) && browse.exists { browse.tap() }
-        XCTAssertTrue(device.waitForExistence(timeout: 20), "No 'On My …' in the picker")
+        if !device.waitForExistence(timeout: 20) {
+            keep("no-device-in-the-picker-\(Int(Date().timeIntervalSince1970))")
+            XCTFail("No 'On My …' in the picker")
+            return
+        }
         device.tap()
     }
 

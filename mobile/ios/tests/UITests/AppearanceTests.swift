@@ -67,7 +67,10 @@ final class AppearanceTests: NamatTestCase {
 
     private func choose(dark: Bool) {
         for name in ["Settings", dark ? "Dark" : "Light", "Close"] {
-            let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+            // "Light" and "Dark" are a choice of two: switches to the system, not buttons.
+            let button = app.descendants(matching: .any).matching(NSPredicate(
+                format: "label BEGINSWITH %@ AND (elementType == %lu OR elementType == %lu)", name,
+                XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.switch.rawValue)).firstMatch
             XCTAssertTrue(button.waitForExistence(timeout: 30), "No '\(name)'")
             button.tap()
         }

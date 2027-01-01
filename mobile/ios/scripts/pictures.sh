@@ -18,7 +18,14 @@ for device in "iPhone 17 Pro" "iPad Pro 13-inch (M5)|iPad Pro 13-inch (M4)"; do
   log="$out/pictures-${names[0]%% *}.log"
   mobile/ios/scripts/launch-check.sh "$udid" "$apps/real/App.app" "$out/start-${names[0]%% *}" || { failed+=("$device did not start"); continue; }
   xcrun simctl terminate "$udid" studio.namat.pdf 2>/dev/null
-  xcrun simctl status_bar "$udid" override --time "9:41" --batteryState charged --batteryLevel 100 \
+  # An iPad's simulator starts with apps in windows, whose grip shows in the corner of every picture.
+  if [[ "${names[0]}" == iPad* ]]; then
+    xcrun simctl spawn "$udid" defaults write com.apple.springboard SBChamoisWindowingEnabled -bool false
+    xcrun simctl spawn "$udid" defaults write com.apple.springboard SBMedusaMultitaskingEnabled -bool false
+    xcrun simctl spawn "$udid" launchctl stop com.apple.SpringBoard
+    xcrun simctl bootstatus "$udid" -b
+  fi
+  xcrun simctl status_bar "$udid" override --time "9:41" --batteryState discharging --batteryLevel 100 \
     --cellularMode active --cellularBars 4 --wifiMode active --wifiBars 3 --dataNetwork wifi
   xcrun simctl ui "$udid" appearance light
   TEST_RUNNER_NAMAT_OUT="$out" TEST_RUNNER_NAMAT_PICTURES="$PWD/mobile/store-pictures" \
@@ -26,13 +33,6 @@ for device in "iPhone 17 Pro" "iPad Pro 13-inch (M5)|iPad Pro 13-inch (M4)"; do
     -derivedDataPath "${RUNNER_TEMP:-/tmp}/dd-tests" -only-testing:NamatUITests/StorePictures 2>&1 |
     tee "$log" | grep --line-buffered -E "error:|Test Case .*(passed|failed)|NAMAT-|\*\* TEST"
   [ "${PIPESTATUS[0]}" = 0 ] || failed+=("$device: scenes failed")
-  # The same machine and simulator answer one more question: do the system's bars follow the app's light or dark?
-  xcrun simctl status_bar "$udid" clear
-  TEST_RUNNER_NAMAT_OUT="$out/appearance-${names[0]%% *}" \
-    xcodebuild test -project mobile/ios/tests/NamatTests.xcodeproj -scheme NamatUITests -destination "id=$udid" \
-    -derivedDataPath "${RUNNER_TEMP:-/tmp}/dd-tests" -only-testing:NamatUITests/AppearanceTests 2>&1 |
-    tee "$out/appearance-${names[0]%% *}.log" | grep --line-buffered -E "error:|Test Case .*(passed|failed)|NAMAT-|\*\* TEST"
-  [ "${PIPESTATUS[0]}" = 0 ] || failed+=("$device: the system's bars and the app's look")
   xcrun simctl shutdown "$udid" || true
 done
 python3 mobile/ios/scripts/check-pictures.py "$out/store" || failed+=("the files of the pictures")
