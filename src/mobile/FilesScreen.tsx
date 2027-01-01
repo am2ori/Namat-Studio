@@ -33,7 +33,7 @@ export function FilesScreen({ recentFiles, unsavedIds, onOpen, onNew, onOpenRece
 
   return (
     <main className="h-full flex flex-col ps-[var(--safe-start)] pe-[var(--safe-end)]">
-      <header className="flex items-center gap-[8px] ps-[16px] pe-[8px] pt-[max(8px,var(--safe-top))] pb-[8px] shrink-0">
+      <header className="flex items-center gap-[8px] ps-[16px] pe-[8px] pt-[max(8px,var(--safe-top))] pb-[8px] shrink-0 dark:bg-[#14161D]">
         <h1 className="flex-1 min-w-0 min-h-[48px] flex items-center text-2xl leading-none font-extrabold break-words">
           {t.appName}
         </h1>
@@ -132,7 +132,7 @@ export function FilesScreen({ recentFiles, unsavedIds, onOpen, onNew, onOpenRece
         )}
       </section>
 
-      <div className="shrink-0 flex flex-wrap gap-[8px] p-[12px] pb-[max(12px,var(--safe-bottom))] border-t border-stone-200 dark:border-white/10 md:justify-center">
+      <div className="shrink-0 flex flex-wrap gap-[8px] p-[12px] pb-[max(12px,var(--safe-bottom))] border-t border-stone-200 dark:border-white/10 md:justify-center dark:bg-[#14161D]">
         <button type="button" onClick={onOpen} className={`${PRIMARY} !w-auto flex-[2_1_10rem] max-w-md`}>
           <FolderOpen aria-hidden="true" className="w-6 h-6" />
           {t.openFile}

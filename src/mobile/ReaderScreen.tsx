@@ -492,7 +492,7 @@ export function ReaderScreen({
               role="toolbar"
               aria-label={t.selectionActions}
               onPointerDown={(e) => e.preventDefault()}
-              className="shrink-0 flex flex-wrap justify-center gap-[8px] p-[8px] pb-[max(8px,var(--safe-bottom))] ps-[max(8px,var(--safe-start))] pe-[max(8px,var(--safe-end))] border-t border-stone-200 dark:border-white/10"
+              className="shrink-0 dark:bg-[#14161D] flex flex-wrap justify-center gap-[8px] p-[8px] pb-[max(8px,var(--safe-bottom))] ps-[max(8px,var(--safe-start))] pe-[max(8px,var(--safe-end))] border-t border-stone-200 dark:border-white/10"
             >
               {selectionItems.map((item) => (
                 <TileButton

@@ -206,10 +206,6 @@ export function useOutsidePress(close: () => void) {
 }
 
 /**
- * A sheet: from the bottom on phones, where it covers the page and keeps the focus; beside the page on wide windows,
- * where the page stays usable.
- */
-/**
  * What a sheet holds. Where it does not all fit, its lower edge fades and points down for as long as there is more: a
  * list that happens to end at a row's edge would look complete.
  */
@@ -260,6 +256,10 @@ function SheetBody({ titleId, children }: { titleId: string; children: ReactNode
   );
 }
 
+/**
+ * A sheet: from the bottom on phones, where it covers the page and keeps the focus; beside the page on wide windows,
+ * where the page stays usable.
+ */
 export function Sheet({ name, title, children }: { name: SheetName; title: string; children: ReactNode }) {
   const wideWindow = useWideLayout();
   const shortWindow = useShortLayout();

@@ -40,6 +40,8 @@ export interface UiValues {
   isDraggingFileOver: boolean;
   toastMessage: string | null;
   toastTone: ToastTone;
+  /** Counts the messages, so that the same words said twice are two messages. */
+  toastSeq: number;
   /** Pages laid out so far while a document is prepared for the printer. */
   printProgress: PrintProgress | null;
 }
@@ -92,6 +94,7 @@ export const useUiStore = create<UiValues>()(() => ({
   isDraggingFileOver: false,
   toastMessage: null,
   toastTone: 'done',
+  toastSeq: 0,
   printProgress: null,
 }));
 
@@ -152,7 +155,7 @@ export function showToast(message: string, tone: ToastTone = 'done'): void {
   if (unread && tone === 'problem') message = before.includes(message) ? before : `${before}. ${message}`;
   else toastSince = Date.now();
   clearTimeout(toastTimer);
-  useUiStore.setState({ toastMessage: message, toastTone: tone });
+  useUiStore.setState((s) => ({ toastMessage: message, toastTone: tone, toastSeq: s.toastSeq + 1 }));
   toastTimer = setTimeout(
     () => useUiStore.setState({ toastMessage: null }),
     Math.max(tone === 'problem' ? 6000 : 3400, message.length * 60)

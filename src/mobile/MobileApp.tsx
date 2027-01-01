@@ -20,7 +20,8 @@ import { useShortLayout, useWideLayout, watchKeyboard } from './useLayout';
 import { FilesScreen } from './FilesScreen';
 import { ReaderScreen } from './ReaderScreen';
 import { SheetsHost } from './SheetsHost';
-import { ConfirmHost, PasswordDialog, PrintDialog, Toast } from './Dialogs';
+import { ConfirmHost, PasswordDialog, PrintDialog } from './Dialogs';
+import { Toast } from './Toast';
 import { OpeningAnnouncement } from './OpeningAnnouncement';
 import { useStrings } from './strings';
 import { useLargeFileNotice } from './useLargeFileNotice';
@@ -252,7 +253,7 @@ export function MobileApp() {
           </div>
         )}
         {/* In the screen's own column: a panel beside the screen is not covered. */}
-        <Toast />
+        <Toast session={session} />
       </div>
 
       {/* There before it has something to say, so that screen readers hear it. */}
