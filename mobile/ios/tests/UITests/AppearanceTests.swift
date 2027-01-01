@@ -41,6 +41,20 @@ final class AppearanceTests: NamatTestCase {
         }
     }
 
+    /// The choice that is the system's own at the moment it is made is a choice too: dark pressed on a dark system
+    /// stays when the system turns light, and the other way round.
+    func testAChoiceThatMatchesTheSystemStaysWhenTheSystemChanges() {
+        for dark in [true, false] {
+            startAsNew(system: dark ? .dark : .light)
+            choose(dark: dark)
+            app.terminate()
+            XCUIDevice.shared.appearance = dark ? .light : .dark
+            app.launch()
+            XCTAssertTrue(app.buttons["Open a file"].firstMatch.waitForExistence(timeout: 30))
+            look(dark: dark, "\(dark ? "dark" : "light") chosen on the same system, which then changed, started again")
+        }
+    }
+
     private func startAsNew(system: XCUIDevice.Appearance) {
         app.terminate()
         let library = appData().appendingPathComponent("Library")
