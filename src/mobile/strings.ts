@@ -146,7 +146,7 @@ const ar = {
     'قائمة الملفات الأخيرة وتواقيعك المحفوظة تُخزَّن داخل التطبيق، ويمكنك مسحها من داخله، وتُمحى معه إذا حذفته.',
     'حين تشارك ملفاً أو تطبعه يذهب إلى التطبيق أو الطابعة التي تختارها أنت.',
   ],
-  privacyBackup: 'قد تكون قائمة الملفات الأخيرة ضمن النسخة الاحتياطية التي يأخذها جهازك.',
+  privacyBackup: 'يطلب التطبيق من جهازك أن يُبقي ما يحفظه خارج النسخ الاحتياطي. هذا توجيه للنظام وليس ضماناً.',
   supportText: 'للمساعدة أو للإبلاغ عن خطأ، راسلنا من صفحة الدعم.',
   supportLink: 'صفحة الدعم',
   privacyLink: 'صفحة سياسة الخصوصية',
@@ -326,7 +326,8 @@ const en: typeof ar = {
     'The list of recent files and your saved signatures are kept inside the app. You can clear them there, and they are deleted with the app.',
     'When you share or print a file, it goes to the app or printer that you choose.',
   ],
-  privacyBackup: 'The list of recent files may be part of the backup your device makes.',
+  privacyBackup:
+    'The app asks your device to leave what it keeps out of the backup. That is guidance to the system, not a guarantee.',
   supportText: 'For help, or to report a fault, write to us from the support page.',
   supportLink: 'Support page',
   privacyLink: 'Privacy policy page',

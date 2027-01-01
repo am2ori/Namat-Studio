@@ -15,6 +15,8 @@
 - [English home page](__SITE_URL__/en/)
 - [Privacy policy](__SITE_URL__/en/privacy/) ([Arabic](__SITE_URL__/privacy/))
 - [Support](__SITE_URL__/en/support/) ([Arabic](__SITE_URL__/support/))
+- [Privacy policy of the phone and tablet app](__SITE_URL__/en/app/privacy/) ([Arabic](__SITE_URL__/app/privacy/))
+- [Support for the phone and tablet app](__SITE_URL__/en/app/support/) ([Arabic](__SITE_URL__/app/support/))
 
 ## Facts
 - Price: free, no paid version
