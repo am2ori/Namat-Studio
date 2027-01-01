@@ -23,6 +23,8 @@ import {
 } from 'lucide-react';
 import { OutlineList } from './OutlineList';
 import { splitSnippet } from '../../services/searchSummary';
+import { formatFileSize } from '../../services/fileSize';
+import { tellApart } from '../../services/sameName';
 import { copyText } from '../../services/clipboard';
 import { showToast, uiActions, useUiStore } from '../../state/uiStore';
 import type { SheetContext } from './context';
@@ -200,6 +202,10 @@ export function GoToSheet({ session }: SheetContext) {
 
 export function DocumentsSheet({ session, closeOps }: SheetContext) {
   const t = useStrings();
+  const apart = tellApart(session.openDocs, (doc) => doc.fileName, [
+    (doc) => formatFileSize(doc.pdfBytes.byteLength),
+    (doc) => t.pages(doc.totalPages),
+  ]);
   return (
     <Sheet name="documents" title={t.documentsTitle}>
       <ul className="flex flex-col gap-[8px]">
@@ -208,7 +214,16 @@ export function DocumentsSheet({ session, closeOps }: SheetContext) {
             <Row
               icon={FileIcon}
               label={doc.fileName}
-              detail={session.unsavedTabIds.has(doc.id) ? t.unsaved : t.pages(doc.totalPages)}
+              detail={[
+                session.unsavedTabIds.has(doc.id)
+                  ? t.unsaved
+                  : apart.has(doc.id)
+                    ? ''
+                    : t.pages(doc.totalPages),
+                apart.get(doc.id),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
               aria-current={doc.id === session.activeDocId ? 'true' : undefined}
               aria-pressed={doc.id === session.activeDocId}
               className="flex-1 min-w-0 !w-auto !mx-0"
@@ -219,7 +234,7 @@ export function DocumentsSheet({ session, closeOps }: SheetContext) {
             />
             <IconButton
               icon={X}
-              label={t.closeDoc(doc.fileName)}
+              label={t.closeDoc([doc.fileName, apart.get(doc.id)].filter(Boolean).join(' '))}
               onClick={() => void closeOps.closeTab(doc.id)}
             />
           </li>
