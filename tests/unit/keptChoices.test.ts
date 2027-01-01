@@ -9,7 +9,7 @@ vi.stubGlobal('localStorage', {
 });
 vi.stubGlobal('navigator', { onLine: true, language: 'ar' });
 vi.stubGlobal('window', { innerWidth: 390 });
-const { keepChoices } = await import('../../src/mobile/keptChoices');
+const { chooseLook, keepChoices } = await import('../../src/mobile/keptChoices');
 const { uiActions, useUiStore } = await import('../../src/state/uiStore');
 
 const app = (kept: Record<string, string> = {}) => {
@@ -71,6 +71,23 @@ describe('choices kept by the app', () => {
     uiActions.setPageViewMode('single');
     expect(shell.keep).toHaveBeenCalledWith('namat_mobile_theme', 'dark');
     expect(shell.keep).toHaveBeenCalledWith('namat_view_mode', 'single');
+  });
+
+  it('keeps a press on the look that is already shown, in the page and by the app', () => {
+    const shell = app();
+    stop = keepChoices(shell);
+    chooseLook(false);
+    expect(shell.keep).toHaveBeenCalledWith('namat_mobile_theme', 'light');
+    expect(localStorage.getItem('namat_mobile_theme')).toBe('light');
+  });
+
+  it('does not put an older look over a press that changed nothing', async () => {
+    const shell = app({ namat_mobile_theme: 'dark' });
+    stop = keepChoices(shell);
+    chooseLook(false);
+    await settled();
+    expect(useUiStore.getState().darkMode).toBe(false);
+    expect(shell.store.get('namat_mobile_theme')).toBe('light');
   });
 
   it('goes on with the page when the app cannot say', async () => {
