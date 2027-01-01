@@ -55,6 +55,8 @@ class AppearanceTest {
                 }
                 // what stands at the start is said before anything is pressed
                 choose(!deviceDark)
+                // seen on the screen first, as a person would see it, and ended the moment it is
+                bands("$buttons, device ${look(deviceDark)}, app ${look(!deviceDark)} chosen", !deviceDark)
                 phone.shell("am force-stop $APP")
                 phone.start()
                 bands("$buttons, device ${look(deviceDark)}, started again with app ${look(!deviceDark)}", !deviceDark)
@@ -88,6 +90,7 @@ class AppearanceTest {
     fun theBarsKeepTheLookOfAnActivityMadeAnew() {
         phone.start()
         choose(true)
+        bands("dark chosen", true)
         phone.shell("am start -W -n $APP/.MainActivity --ez namat.test.crashPage true")
         phone.until("the app is back") { phone.sees(Words.openFile(), 2_000) }
         bands("an activity made anew", true)
