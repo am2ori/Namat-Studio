@@ -558,8 +558,10 @@ class Phone {
 
     /** Every text on the screen, for the log. */
     fun describe(): String =
-        (device.findObjects(By.textContains("")).mapNotNull { it.text } +
-            device.findObjects(By.descContains("")).mapNotNull { it.contentDescription }).joinToString("\n").take(3000)
+        (device.findObjects(By.textContains("")).mapNotNull { runCatching { it.text }.getOrNull() } +
+            device.findObjects(By.descContains("")).mapNotNull { runCatching { it.contentDescription }.getOrNull() })
+            // what was drawn anew while it was read is left out
+            .joinToString("\n").take(3000)
 
     fun find(selector: androidx.test.uiautomator.BySelector, what: String, timeout: Long = LONG): UiObject2 =
         device.wait(Until.findObject(selector), timeout)

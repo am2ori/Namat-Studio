@@ -38,5 +38,6 @@ object Words {
     val DONE get() = say("تم", "Done")
     val DELETE get() = say("حذف", "Delete")
     val CHECK_MARK get() = say("صح", "Check mark")
-    val OPEN_DOCUMENTS get() = say("مستندات مفتوحة", "documents open")
+    /** Said of the documents only where more than one is open, whatever their number. */
+    val OPEN_DOCUMENTS get() = say("للتبديل بينها", "switch between them")
 }
