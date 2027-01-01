@@ -31,6 +31,7 @@ import {
   type TextBoxLayout,
 } from './markLayout';
 import { stampWidgets, writeFormAnswers } from './formAnswers';
+import { readDetails, writeDetails } from './docDetails';
 import {
   viewBoxOf,
   visualToPdfPoint,
@@ -645,19 +646,7 @@ export async function exportPdfBytes(
   const drawOverlay = options.drawOverlay ?? drawOverlayOnPage;
   const pdfDoc = await openUnlocked(originalBytes, options.password);
 
-  if (metadata.title) pdfDoc.setTitle(metadata.title);
-  if (metadata.author) pdfDoc.setAuthor(metadata.author);
-  if (metadata.subject) pdfDoc.setSubject(metadata.subject);
-  if (metadata.keywords) {
-    pdfDoc.setKeywords(
-      metadata.keywords
-        .split(',')
-        .map((k) => k.trim())
-        .filter(Boolean)
-    );
-  }
-  pdfDoc.setProducer('Namat Studio');
-  pdfDoc.setCreator('Namat Studio');
+  await writeDetails(pdfDoc, metadata);
 
   const pages = pdfDoc.getPages();
   const totalPages = pages.length;
@@ -1067,6 +1056,7 @@ export async function extractPagesBytes(
     validIndices.map((index) => kept.indexOf(index))
   );
   copied.forEach((p) => newDoc.addPage(p));
+  await writeDetails(newDoc, await readDetails(srcDoc));
   return await saveWithoutLeftovers(newDoc);
 }
 

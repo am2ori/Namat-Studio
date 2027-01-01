@@ -115,16 +115,41 @@ for (const turn of [90, 180, 270]) {
   });
 }
 
-test('a file that does not number its pages, with pages changed: seen, not changed, and said', async ({
+/** As a file of an older version: no page says which it was. */
+async function unnumbered(bytes: Buffer, withoutNotes = false) {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const { PDFName } = await import('pdf-lib');
+  for (const page of doc.getPages()) {
+    page.node.delete(PDFName.of('NamatPage'));
+    if (withoutNotes) page.node.delete(PDFName.of('Annots'));
+  }
+  return Buffer.from(await doc.save({ useObjectStreams: false }));
+}
+
+for (const [what, order, expected] of [
+  ['sorted', [2, 0, 1], [3]],
+  ['copied', [1, 0, 1, 2], [1, 3]],
+] as const) {
+  for (const turn of [0, 90, 180, 270]) {
+    test(`pages that do not say which they were, ${what} and turned by ${turn}: known by the notes of their marks`, async ({
+      page,
+    }) => {
+      await installFakeSavePicker(page);
+      const old = await unnumbered(await elsewhere(await ours(page), [...order], turn));
+      const before = (await greenOn(page, old, expected[0]))!;
+      const marks = await marksIn(old);
+      expect(marks.map((a) => a.pageNumber)).toEqual([...expected]);
+      expect(marks[0].x + marks[0].width / 2).toBeCloseTo(before.x, 2);
+      expect(marks[0].y + marks[0].height / 2).toBeCloseTo(before.y, 2);
+    });
+  }
+}
+
+test('pages that do not say which they were, changed and without notes: seen, not changed, and said', async ({
   page,
 }) => {
   await installFakeSavePicker(page);
-  const saved = await ours(page);
-  const doc = await PDFDocument.load(await elsewhere(saved, [2, 0, 1]), { updateMetadata: false });
-  // As a file of an older version: no page says which it was.
-  const { PDFName } = await import('pdf-lib');
-  doc.getPages().forEach((p) => p.node.delete(PDFName.of('NamatPage')));
-  const old = Buffer.from(await doc.save({ useObjectStreams: false }));
+  const old = await unnumbered(await elsewhere(await ours(page), [2, 0, 1]), true);
   const read = (await extractEditablePdfState(new Uint8Array(old)))!;
   expect(read.pagesChanged).toBe(true);
   await page.addInitScript(() => localStorage.setItem('namat_lang', 'en'));

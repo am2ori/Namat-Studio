@@ -20,6 +20,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A save leaves the title, author, subject, keywords and program of a document as its maker wrote them, and changes only
+  what was changed under "Document properties". Before, it wrote the file's name as the title and the author of this app
+  as the author over them, into every document. What earlier versions put there is taken out at the next save.
 - The hint in an empty field, text box or note stands on the right in the Arabic interface.
 - Totals and other fields that a form calculates with the standard sum, product, average, smallest and largest are
   worked out as the form is filled, with its decimals and separators. No script of a file is run. Where a form calculates
@@ -31,8 +34,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - A form field on a turned page takes its answer whole, written along the page as other programs write it. Before, it was
   cut to a few tiny letters and the app said the text was too long.
 - Marks stay with their pages when another program removes, adds, sorts, copies or turns pages of a file saved here.
-  Before, they came back by page number, onto the wrong pages. Where a file of an older version cannot tell which page
-  was which, its marks stay as they are seen, and the app says so.
+  Before, they came back by page number, onto the wrong pages. Files of older versions are known by their marks and form
+  fields; where that cannot tell which page was which, the marks stay as they are seen, and the app says so.
 - Marks of a file saved here are no longer lost when it is added to another file. Before, they were on the pages at
   first and gone once the merged file was opened and saved again. Merged in this app, they now come along and can be
   changed, with the form answers; put together by another program, they stay on their pages as they are, and the app
