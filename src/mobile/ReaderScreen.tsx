@@ -57,11 +57,12 @@ export interface ReaderProps {
   onPickImage?: () => void;
 }
 
-const SELECTION_ICONS: Record<string, LucideIcon> = {
-  'copy-selection': Copy,
-  'highlight-selection': Highlighter,
-  'underline-selection': Underline,
-  'strike-selection': Strikethrough,
+/** Each with its short word for the bar: the words of the computer's menu run into each other there. */
+const SELECTION: Record<string, { icon: LucideIcon; word: 'copy' | 'highlight' | 'underline' | 'strike' }> = {
+  'copy-selection': { icon: Copy, word: 'copy' },
+  'highlight-selection': { icon: Highlighter, word: 'highlight' },
+  'underline-selection': { icon: Underline, word: 'underline' },
+  'strike-selection': { icon: Strikethrough, word: 'strike' },
 };
 
 export function ReaderScreen({
@@ -491,20 +492,26 @@ export function ReaderScreen({
               onPointerDown={(e) => e.preventDefault()}
               className="shrink-0 dark:bg-[#14161D] flex flex-wrap justify-center gap-[8px] p-[8px] pb-[max(8px,var(--safe-bottom))] ps-[max(8px,var(--safe-start))] pe-[max(8px,var(--safe-end))] border-t border-stone-200 dark:border-white/10"
             >
-              {selectionItems.map((item) => (
-                <TileButton
-                  key={item.id}
-                  icon={SELECTION_ICONS[item.id] ?? Copy}
-                  label={item.label}
-                  onClick={() => {
-                    item.onSelect();
-                    window.getSelection()?.removeAllRanges();
-                    setHasSelection(false);
-                    contextMenus.closeContextMenu();
-                  }}
-                  className="max-w-[120px]"
-                />
-              ))}
+              {selectionItems.map((item) => {
+                const known = SELECTION[item.id];
+                const word = known ? t.selectedShort[known.word] : item.label;
+                return (
+                  <TileButton
+                    key={item.id}
+                    icon={known?.icon ?? Copy}
+                    label={word}
+                    // The long name is read out only where it holds the word that is seen.
+                    full={item.label.split(' ').includes(word) ? item.label : undefined}
+                    onClick={() => {
+                      item.onSelect();
+                      window.getSelection()?.removeAllRanges();
+                      setHasSelection(false);
+                      contextMenus.closeContextMenu();
+                    }}
+                    className="max-w-[120px]"
+                  />
+                );
+              })}
             </div>
           </section>
         )}
