@@ -18,25 +18,16 @@ logcat=$!
 ./gradlew :app:installDebug :testsender:installDebug :e2e:installDebug --console=plain
 . ci/heap.sh
 d=studio.namat.e2e.DocumentsTest
-tests="$d#keepsASignatureInTheAppsOwnFiles,$d#savesALargeDocumentAndSaysWhereItWasWritten"
-tests="$tests,$d#staysUsableAndDoesNotSaySavedWhileASlowCloudIsStillStoring"
-tests="$tests,$d#endsTheSaveAndComesBackWhenThePageIsEndedWhileTheDocumentIsWritten"
-tests="$tests,$d#saysToAScreenReaderThatADocumentOpensIsBeingSavedAndWasSaved"
-tests="$tests,studio.namat.e2e.AppearanceTest#theBarsKeepTheLookOfAnActivityMadeAnew"
-adb shell am instrument -w -e namatLanguage "${NAMAT_LANGUAGE:-en}" -e class "$tests" \
-  studio.namat.e2e/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$out/instrument.txt"
 status=0
-grep -q '^OK (' "$out/instrument.txt" || status=1
-# on the web view where it failed once, several times over
-if [ -f "$RUNNER_TEMP/SystemWebView.apk" ]; then
-  for time in 1 2 3 4 5; do
-    adb shell am instrument -w -e class "$d#staysUsableAndDoesNotSaySavedWhileASlowCloudIsStillStoring" \
-      studio.namat.e2e/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$out/slow-cloud-$time.txt"
-    grep -q '^OK (' "$out/slow-cloud-$time.txt" || status=1
-    adb pull /sdcard/namat-e2e "$out/evidence-$time" >/dev/null 2>&1 || true
-    adb shell rm -rf /sdcard/namat-e2e
-  done
-fi
+: > "$out/instrument.txt"
+# the listening test three times: one green run of it says little
+for time in 1 2 3; do
+  adb shell am instrument -w -e namatLanguage "${NAMAT_LANGUAGE:-en}" \
+    -e class "$d#saysToAScreenReaderThatADocumentOpensIsBeingSavedAndWasSaved" \
+    studio.namat.e2e/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$out/listening-$time.txt"
+  grep -q '^OK (' "$out/listening-$time.txt" || status=1
+  cat "$out/listening-$time.txt" >> "$out/instrument.txt"
+done
 our_faults
 kill "$logcat"
 adb pull /sdcard/namat-e2e "$out/evidence" >/dev/null 2>&1 || true

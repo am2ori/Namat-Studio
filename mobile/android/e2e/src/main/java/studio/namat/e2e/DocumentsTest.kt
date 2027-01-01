@@ -638,32 +638,47 @@ class DocumentsTest {
                 .distinct()
                 .size
         }
-        try {
+        /** Bound by the system, as it says itself; the label is the one in the test sender's manifest. */
+        val bound = { "Service[label=Namat test listener" in phone.shell("dumpsys accessibility") }
+        /** The words the web view itself is given on a bare page, and how often they were heard. */
+        fun control(state: String): Int {
             phone.shell("logcat -c")
-            device.executeShellCommand(
-                "settings put secure enabled_accessibility_services $SENDER/studio.namat.testsender.Listener"
-            )
-            phone.shell("settings put secure accessibility_enabled 1")
-            phone.until("the listener listens") { heard().any { it == "listening" } }
-
-            // the control: the same web view, a bare page, words into an empty live region; at once after a cold start,
-            // and again
-            val control = listOf("cold", "warm").map { state ->
-                if (state == "cold") phone.start()
+            phone.shell("am start -W -n $APP/.MainActivity --ez namat.test.sayLater true")
+            SystemClock.sleep(9_000)
+            val lines = heard()
+            lines.takeLast(100).forEach { Log.i("namat-e2e", "HEARD control, $state: $it") }
+            return times("Heard control", lines)
+        }
+        try {
+            // First the control has to be heard: where it is not, nothing after it would say anything about the app. A
+            // web view asks once, when its process begins, who is listening: so the listener first, then a new process.
+            var cold = 0
+            var attempt = 0
+            while (cold == 0 && attempt < 3) {
+                attempt++
+                phone.shell("am force-stop $APP")
+                phone.shell("settings delete secure enabled_accessibility_services")
+                phone.shell("settings put secure accessibility_enabled 0")
+                phone.until("no listener is bound") { !bound() }
                 phone.shell("logcat -c")
-                phone.shell("am start -W -n $APP/.MainActivity --ez namat.test.sayLater true")
-                SystemClock.sleep(9_000)
-                val lines = heard()
-                lines.takeLast(100).forEach { Log.i("namat-e2e", "HEARD control, $state: $it") }
-                times("Heard control", lines)
+                device.executeShellCommand(
+                    "settings put secure enabled_accessibility_services $SENDER/studio.namat.testsender.Listener"
+                )
+                phone.shell("settings put secure accessibility_enabled 1")
+                phone.until("the listener listens") { heard().any { it == "listening" } && bound() }
+                phone.start()
+                cold = control("cold, try $attempt")
+                Log.i("namat-e2e", "FINDING: the control after a cold start, try $attempt: heard $cold")
             }
+            if (cold == 0) fail("the listener hears nothing on this device")
+            val control = listOf(cold, control("warm"))
             phone.shell("am force-stop $APP")
 
             // a provider that takes a while to hand the document over: the first opening, with the app cold
             phone.send("view", "late.pdf")
             phone.assertOpen("late.pdf")
             SystemClock.sleep(3_000)
-            val cold = heard()
+            val first = heard()
             phone.shell("logcat -c")
             // and a second one, with the app warm
             phone.send("view", "late-too.pdf")
@@ -690,17 +705,17 @@ class DocumentsTest {
             phone.keepEvidence("after-a-save")
 
             // a listener that was connected anew meanwhile may have missed anything
-            assertFalse("the listener was connected anew", (cold + warm + saving).any { it == "listening" })
+            assertFalse("the listener was connected anew", (first + warm + saving).any { it == "listening" })
 
             val told = mapOf(
                 "control, cold" to control[0],
                 "control, warm" to control[1],
-                "opening, app cold" to times(Words.OPENING, cold),
+                "opening, app cold" to times(Words.OPENING, first),
                 "opening, app warm" to times(Words.OPENING, warm),
                 "saving" to times(Words.SAVING, saving),
                 "saved" to times(Words.SAVED_IN_PLACE, saving),
             )
-            for ((what, lines) in listOf("cold" to cold, "warm" to warm, "save" to saving)) {
+            for ((what, lines) in listOf("cold" to first, "warm" to warm, "save" to saving)) {
                 lines.takeLast(300).forEach { Log.i("namat-e2e", "HEARD $what: $it") }
             }
             assertEquals(told.toString(), mapOf(
