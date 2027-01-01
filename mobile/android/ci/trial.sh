@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A few tests alone, on the devices where they failed. To be removed after the run.
+# A few tests alone, on the devices where they failed. To be removed after the trials.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 out="$PWD/ci-results"
