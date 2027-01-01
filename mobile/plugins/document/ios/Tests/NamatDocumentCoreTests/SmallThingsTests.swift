@@ -73,7 +73,7 @@ final class SmallThingsTests: FolderTestCase {
         XCTAssertEqual(first.failed, ["x"])
         XCTAssertTrue(arrivals.take { $0 }.batch.isEmpty)
         arrivals.pageStarted()
-        arrivals.received { $0 == "a" }
+        XCTAssertEqual(arrivals.received { $0 == "a" }, ["a"])
         let again = arrivals.take { $0 }.batch
         XCTAssertEqual(again.documents, ["b"])
         XCTAssertEqual(again.failed, [], "a failure is told once")

@@ -256,11 +256,21 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
         onFileQueue(call) {
             let stage = try self.documents.stages.complete(try call.required("stage"))
             let ref = try call.required("ref")
+            self.had(ref)
             guard let info = try self.documents.store.overwrite(ref, with: stage, beforeSwap: TestHooks.beforeSwap) else {
                 return ["status": "not-writable"]
             }
             TestHooks.trace("overwrite wrote size=\(info.size) sha=\(info.sha256.prefix(12))")
             return ["status": "saved", "document": self.json(info)]
+        }
+    }
+
+    /// A page that saves a document has it, whether it said so or not. Its copy is from before this save and must never
+    /// reach a later page as if it were the file. On the file queue, so ahead of what a later page asks.
+    private func had(_ ref: String) {
+        DispatchQueue.main.async {
+            let had = self.documents.arrivals.received { $0.ref == ref }
+            self.documents.queue.async { had.forEach { self.documents.store.received(folder: $0.folder) } }
         }
     }
 
