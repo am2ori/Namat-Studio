@@ -8,7 +8,7 @@ import { readContent, versionOf, type PdfContent } from '../services/pdfContent'
 import { pagesReplaced } from '../services/pageNumbers';
 import { isNativeContent } from '../services/nativeCopy';
 import { moveAnnotationPatch } from '../services/annotationGeometry';
-import { boxOfShape, pageInView, placeInView } from '../services/markPlacement';
+import { boxOfShape, clearOf, pageInView, placeInView } from '../services/markPlacement';
 import { recordChange, redoHistory, undoHistory } from '../state/history';
 import { showToast, uiActions } from '../state/uiStore';
 import type { DocumentSession } from './useDocumentSession';
@@ -189,16 +189,22 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
   const handleUndo = () => step(undoHistory);
   const handleRedo = () => step(redoHistory);
 
-  /** The page and the place on it where a new mark of this size is in view. */
+  /**
+   * The page and the place on it where a new mark of this size is in view, and does not lie on another's middle: one
+   * would hide the other.
+   */
   const whereToPut = (width: number, height: number) => {
     const view = mainViewportRef.current;
     const shown = view && pageInView(view);
-    return shown
+    const { pageNumber, ...place } = shown
       ? {
           pageNumber: shown.pageNumber,
           ...placeInView(shown.page, view.getBoundingClientRect(), width, height),
         }
       : { pageNumber: currentPage, x: 0.5 - width / 2, y: 0.5 - height / 2 };
+    // Read when asked: a picture is measured first, and marks may have come meanwhile.
+    const there = (liveDocRef.current?.annotations ?? []).filter((a) => a.pageNumber === pageNumber);
+    return { pageNumber, ...clearOf(place, { width, height }, there) };
   };
 
   // Quick 1-Click Form Fillers (Checkmark ✓, Cross ✗, Today's Date)

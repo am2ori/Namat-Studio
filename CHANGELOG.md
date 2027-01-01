@@ -20,6 +20,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A new stamp, signature, picture, tick or date no longer lands exactly on the mark before it, hiding it: it stands a
+  little lower and to the side.
 - "Merge a file" and "Extract pages" take along what belongs to the pages. A layer that is switched off stays off, so its
   words are not shown. Links and bookmarks lead to their pages, and page numbers stay as printed. Form fields of an added
   file are fields of the whole form, with a new name where one was taken, and its attachments come too; what its
