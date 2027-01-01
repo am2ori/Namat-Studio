@@ -688,6 +688,15 @@ export function useDocumentSession() {
         showToast(foundFields(edits.formFields.length, lang));
       }
 
+      // One message shows at a time: what matters more comes last.
+      if (extractedEditable?.pagesChanged) {
+        showToast(
+          lang === 'ar'
+            ? 'غيّر برنامج آخر صفحات هذا الملف. العلامات التي أُضيفت من قبل تُرى، ولم يعد تعديلها ممكناً'
+            : 'Another program changed the pages. The marks made before can be seen but no longer changed',
+          'problem'
+        );
+      }
       // Said before anything is changed: a saved copy of a signed file no longer carries a signature that holds.
       if (signed) {
         showToast(

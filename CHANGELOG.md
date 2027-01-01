@@ -19,6 +19,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
   that it is searching and that the count is not final.
 - A mark on a page can be reached with a screen reader and with the keyboard. It has a name (what it is, its page and
   its words); Enter chooses it, the arrows move it (with Shift in larger steps) and Delete takes it away.
+- Marks stay with their pages when another program removes, adds, sorts, copies or turns pages of a file saved here.
+  Before, they came back by page number, onto the wrong pages. Where a file of an older version cannot tell which page
+  was which, its marks stay as they are seen, and the app says so.
 - Before a file signed with a certificate is saved over, the app asks, and offers to save a copy first.
 - A file with a password that is saved keeps what it allowed (printing, copying, changing), and the protected copy
   allows everything: its password is only for opening. Before, both came out forbidding all of it.
