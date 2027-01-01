@@ -20,6 +20,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- "Merge a file" and "Extract pages" take along what belongs to the pages. A layer that is switched off stays off, so its
+  words are not shown. Links and bookmarks lead to their pages, and page numbers stay as printed. Form fields of an added
+  file are fields of the whole form, with a new name where one was taken, and its attachments come too. Extracted pages
+  carry nothing of the pages left behind.
 - Totals and other fields that a form calculates with the standard sum, product, average, smallest and largest are
   worked out as the form is filled, with its decimals and separators. No script of a file is run. Where a form calculates
   in any other way, the app says so once and lets those fields be filled by hand. Before, they kept their old values.

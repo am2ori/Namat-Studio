@@ -4,6 +4,7 @@
  * (`loadPdfWriter` in `pdfEngine.ts`), so opening and viewing a file does not pay for them (see the bundle budget in
  * `scripts/check-bundle-size.mjs`).
  */
+import { carryPages } from './carryPages';
 import type { PDFDocument, PDFObject, SaveOptions } from 'pdf-lib';
 import type {
   PdfAnnotation,
@@ -1027,15 +1028,18 @@ export async function mergePdfFilesBytes(
     const [plain, ours] = await partsOf(fileBytes);
     const before = mergedDoc.getPageCount();
     const otherDoc = await openUnlocked(plain);
-    const indices = otherDoc.getPageIndices();
-    const copied = await mergedDoc.copyPages(otherDoc, indices);
-    copied.forEach((p) => mergedDoc.addPage(p));
+    const { renamed } = carryPages(await loadPdfLib(), mergedDoc, otherDoc, otherDoc.getPageIndices(), {
+      attachments: true,
+    });
     if (!ours) continue;
     const here = <T extends { pageNumber: number }>(items: T[]): T[] =>
       items.map((item) => ({ ...item, pageNumber: item.pageNumber + before }));
     added.push({
       annotations: here(ours.envelope.annotations),
-      formFields: here(ours.envelope.formFields),
+      formFields: here(ours.envelope.formFields).map((field) => ({
+        ...field,
+        fieldName: renamed.get(field.fieldName) ?? field.fieldName,
+      })),
       changedSince: ours.changedSince,
     });
     if (ours.pagesChanged || ours.othersKept) someKeptAsSeen = true;
@@ -1048,9 +1052,9 @@ export async function extractPagesBytes(
   pageNumbers: number[],
   password?: string
 ): Promise<Uint8Array> {
-  const { PDFDocument } = await loadPdfLib();
+  const lib = await loadPdfLib();
   const srcDoc = await openUnlocked(pdfBytes, password);
-  const newDoc = await PDFDocument.create();
+  const newDoc = await lib.PDFDocument.create();
   const validIndices = pageNumbers.map((n) => n - 1).filter((idx) => idx >= 0 && idx < srcDoc.getPageCount());
 
   if (validIndices.length === 0) {
@@ -1059,14 +1063,7 @@ export async function extractPagesBytes(
     );
   }
 
-  // The other pages go first. A link to one of them would bring its content along, hidden in the new file.
-  const kept = [...new Set(validIndices)].sort((a, b) => a - b);
-  for (let i = srcDoc.getPageCount() - 1; i >= 0; i--) if (!kept.includes(i)) srcDoc.removePage(i);
-  const copied = await newDoc.copyPages(
-    srcDoc,
-    validIndices.map((index) => kept.indexOf(index))
-  );
-  copied.forEach((p) => newDoc.addPage(p));
+  carryPages(lib, newDoc, srcDoc, validIndices, { attachments: false });
   return await saveWithoutLeftovers(newDoc);
 }
 
