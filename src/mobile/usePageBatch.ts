@@ -3,6 +3,7 @@
  * changed by the same means as one page at a time, and the file is written once.
  */
 import { readContent } from '../services/pdfContent';
+import { pageNow, pagesMoved, pagesSeen } from '../services/pageNumbers';
 import { flushSync } from 'react-dom';
 import type { DocSnapshot } from '../types/pdf';
 import type { PageEdit } from '../services/pdfWriter';
@@ -23,11 +24,15 @@ interface Batch {
 }
 
 export function usePageBatch(session: DocumentSession, recordHistory: (before: DocSnapshot | null) => void) {
-  const run = (make: (pageCount: number) => Batch | null) =>
+  const seen = pagesSeen();
+
+  /** The pages chosen on the screen, under the numbers they have when the turn of this step comes. */
+  const run = (chosen: number[], make: (pages: number[], pageCount: number) => Batch | null) =>
     session.enqueueForActiveDoc(async (open) => {
       const ar = useUiStore.getState().lang === 'ar';
       try {
-        const batch = make(open.totalPages);
+        const pages = chosen.map((n) => pageNow(open.id, n, seen)).filter((n) => n !== null);
+        const batch = pages.length > 0 ? make(pages, open.totalPages) : null;
         if (!batch) return;
         const { runWriter } = await loadWriterHost();
         const given = await readContent(open.pdfBytes);
@@ -39,6 +44,7 @@ export function usePageBatch(session: DocumentSession, recordHistory: (before: D
         let before: DocSnapshot | null = null;
         const shown = await session.replaceActiveDocument(bytes, (edits) => {
           before = { pdfBytes: open.pdfBytes, ...edits };
+          pagesMoved(open.id, batch.remap);
           return batch.remap(edits);
         });
         if (!shown) return;
@@ -54,8 +60,8 @@ export function usePageBatch(session: DocumentSession, recordHistory: (before: D
   const fromEnd = (pages: number[]) => [...pages].sort((a, b) => b - a);
 
   return {
-    rotate: (pages: number[], delta: 90 | -90) =>
-      run(() => ({
+    rotate: (chosen: number[], delta: 90 | -90) =>
+      run(chosen, (pages) => ({
         edit: { kind: 'rotate', pages, delta },
         remap: (edits) =>
           pages.reduce(
@@ -68,8 +74,8 @@ export function usePageBatch(session: DocumentSession, recordHistory: (before: D
         message: [`تم تدوير الصفحات: ${pages.length}`, `Turned pages: ${pages.length}`],
       })),
 
-    duplicate: (pages: number[]) =>
-      run(() => ({
+    duplicate: (chosen: number[]) =>
+      run(chosen, (pages) => ({
         edit: { kind: 'duplicate', pages },
         remap: (edits) =>
           fromEnd(pages).reduce(
@@ -82,8 +88,8 @@ export function usePageBatch(session: DocumentSession, recordHistory: (before: D
         message: [`تم تكرار الصفحات: ${pages.length}`, `Duplicated pages: ${pages.length}`],
       })),
 
-    remove: (pages: number[]) =>
-      run((pageCount) => {
+    remove: (chosen: number[]) =>
+      run(chosen, (pages, pageCount) => {
         if (pages.length >= pageCount) return null; // a document keeps at least one page
         const without = <T extends { pageNumber: number }>(items: T[]): T[] =>
           items

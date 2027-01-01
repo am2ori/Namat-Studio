@@ -14,6 +14,7 @@ import {
 } from '../services/pdfEngine';
 import { showToast } from '../state/uiStore';
 import { readContent } from '../services/pdfContent';
+import { pageNow, pagesMoved, pagesSeen } from '../services/pageNumbers';
 import type { DocumentSession } from './useDocumentSession';
 
 type Edits = Pick<DocSnapshot, 'annotations' | 'formFields'>;
@@ -37,15 +38,22 @@ export interface PageOperationsDeps {
 /**
  * Rotate, delete, duplicate, move, insert and merge pages. Each one changes the PDF, remaps the edits
  * that sit on the moved pages, and records an undo step. They run one after the other: a second click works on the
- * result of the first one.
+ * result of the first one, and on the page it was made for (see `pageNumbers`).
  */
 export function usePageOperations({ session, lang, recordHistory }: PageOperationsDeps) {
   const { enqueueForActiveDoc, replaceActiveDocument, jumpToPage, useVectorFontEngine } = session;
+  const seen = pagesSeen();
 
+  /**
+   * `pressed` is the number the page had on the screen (null: not about one page); the work gets the one it has when
+   * its turn comes.
+   */
   const change = (
+    pressed: number | null,
     work: (
       doc: { pdfBytes: Uint8Array; totalPages: number; password?: string },
-      writer: ReturnType<Awaited<ReturnType<typeof loadWriterHost>>['writerFor']>
+      writer: ReturnType<Awaited<ReturnType<typeof loadWriterHost>>['writerFor']>,
+      page: number
     ) => Promise<PageChange | null>,
     failure: { ar: string; en: string } = {
       ar: 'تعذر تنفيذ العملية على الصفحات',
@@ -54,17 +62,21 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
   ): Promise<void> =>
     enqueueForActiveDoc(async (doc) => {
       try {
+        const page = pressed === null ? 0 : pageNow(doc.id, pressed, seen);
+        if (page === null) return; // deleted by the press before this one
         // An array read for this job alone moves to the worker; the document's own is copied.
         const bytes = await readContent(doc.pdfBytes);
         const { writerFor } = await loadWriterHost();
         const next = await work(
           { ...doc, pdfBytes: bytes },
-          writerFor(bytes === doc.pdfBytes ? [] : [bytes])
+          writerFor(bytes === doc.pdfBytes ? [] : [bytes]),
+          page
         );
         if (!next) return;
         let before: DocSnapshot | null = null;
         const shown = await replaceActiveDocument(next.bytes, (edits) => {
           before = { pdfBytes: doc.pdfBytes, ...edits };
+          pagesMoved(doc.id, next.remap);
           return next.remap(edits);
         });
         if (!shown) return;
@@ -77,8 +89,8 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
       }
     });
 
-  const handleRotatePage = (pageNum: number, delta: 90 | -90) =>
-    change(async ({ pdfBytes, password }, writer) => ({
+  const handleRotatePage = (pressed: number, delta: 90 | -90) =>
+    change(pressed, async ({ pdfBytes, password }, writer, pageNum) => ({
       bytes: await writer.rotatePageBytes(pdfBytes, pageNum, delta, password),
       remap: ({ annotations, formFields }) => ({
         annotations: rotateAnnotationsForPage(annotations, pageNum, delta),
@@ -88,7 +100,7 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
     }));
 
   const handleRotateAllPages = (delta: 90 | -90) =>
-    change(async ({ pdfBytes, totalPages, password }, writer) => ({
+    change(null, async ({ pdfBytes, totalPages, password }, writer) => ({
       bytes: await writer.rotateAllPagesBytes(pdfBytes, delta, password),
       remap: ({ annotations, formFields }) => {
         for (let p = 1; p <= totalPages; p++) {
@@ -100,8 +112,8 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
       message: lang === 'ar' ? 'تم تدوير جميع صفحات المستند' : 'Rotated all pages',
     }));
 
-  const handleDeletePage = (pageNum: number) =>
-    change(async ({ pdfBytes, totalPages, password }, writer) => {
+  const handleDeletePage = (pressed: number) =>
+    change(pressed, async ({ pdfBytes, totalPages, password }, writer, pageNum) => {
       if (totalPages <= 1) {
         showToast(
           lang === 'ar'
@@ -125,8 +137,8 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
       };
     });
 
-  const handleDuplicatePage = (pageNum: number) =>
-    change(async ({ pdfBytes, password }, writer) => ({
+  const handleDuplicatePage = (pressed: number) =>
+    change(pressed, async ({ pdfBytes, password }, writer, pageNum) => ({
       bytes: await writer.duplicatePageBytes(pdfBytes, pageNum, password),
       remap: ({ annotations, formFields }) => ({
         annotations: remapAnnotationsOnPageDuplicate(annotations, pageNum),
@@ -135,22 +147,26 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
       message: lang === 'ar' ? `تم تكرار الصفحة ${pageNum}` : `Duplicated page ${pageNum}`,
     }));
 
-  const handleMovePage = (fromPage: number, toPage: number) =>
-    change(async ({ pdfBytes, password }, writer) => ({
-      bytes: await writer.movePageBytes(pdfBytes, fromPage, toPage, password),
-      remap: ({ annotations, formFields }) => ({
-        annotations: remapAnnotationsOnPageMove(annotations, fromPage, toPage),
-        formFields: remapAnnotationsOnPageMove(formFields, fromPage, toPage),
-      }),
-      goToPage: toPage,
-      message:
-        lang === 'ar'
-          ? `تم نقل الصفحة ${fromPage} إلى موضع ${toPage}`
-          : `Moved page ${fromPage} to ${toPage}`,
-    }));
+  const handleMovePage = (pressed: number, place: number) =>
+    change(pressed, async ({ pdfBytes, totalPages, password }, writer, fromPage) => {
+      const toPage = Math.min(place, totalPages);
+      if (fromPage === toPage) return null; // it went there with the press before this one
+      return {
+        bytes: await writer.movePageBytes(pdfBytes, fromPage, toPage, password),
+        remap: ({ annotations, formFields }) => ({
+          annotations: remapAnnotationsOnPageMove(annotations, fromPage, toPage),
+          formFields: remapAnnotationsOnPageMove(formFields, fromPage, toPage),
+        }),
+        goToPage: toPage,
+        message:
+          lang === 'ar'
+            ? `تم نقل الصفحة ${fromPage} إلى موضع ${toPage}`
+            : `Moved page ${fromPage} to ${toPage}`,
+      };
+    });
 
-  const handleInsertBlankPage = (afterPage: number) =>
-    change(async ({ pdfBytes, password }, writer) => ({
+  const handleInsertBlankPage = (pressed: number) =>
+    change(pressed, async ({ pdfBytes, password }, writer, afterPage) => ({
       bytes: await writer.insertBlankPageBytes(pdfBytes, afterPage, password),
       remap: ({ annotations, formFields }) => ({
         annotations: remapAnnotationsOnPageInsert(annotations, afterPage),
@@ -164,6 +180,7 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
     // Taken now: the list empties itself when the file box is cleared for the next choice.
     const chosen = Array.from(files);
     return change(
+      null,
       async ({ pdfBytes, totalPages, password }, writer) => {
         const extraBuffers = await Promise.all(
           chosen.map(async (file) => new Uint8Array(await file.arrayBuffer()))
