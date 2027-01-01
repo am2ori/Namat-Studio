@@ -8,6 +8,7 @@ import pdfjsWorkerUrl from '../generated/pdf.worker.min.mjs?url';
 import type { PdfFormField, SearchMatch } from '../types/pdf';
 import type { TextItem } from 'pdfjs-dist/types/src/display/api';
 import { findInText } from './searchText';
+import { readCalculation, readNumberFormat } from './calculations';
 
 /** What changes and writes PDF files: loaded on first use, see its first comment. */
 export const loadPdfWriter = () => import('./pdfWriter');
@@ -176,6 +177,21 @@ export async function extractAllFormFields(
   startPage = 1
 ): Promise<PdfFormField[]> {
   const allFields: PdfFormField[] = [];
+  // The boxes on the form's own list are one field when they have one name. A box that was only copied onto a page (a
+  // merge, a doubled page) is not on the list: it shares its answer with those of that name on its own page alone.
+  const objects = (await pdfDoc.getFieldObjects().catch(() => null)) ?? {};
+  const listed = new Set(
+    Object.values(objects)
+      .flat()
+      .map((object) => (object as { id: string }).id)
+  );
+  // The form's order of calculation, by the names of its fields.
+  const order = (await pdfDoc.getCalculationOrderIds?.().catch(() => null)) ?? [];
+  const calculationOrder = new Map<string, number>();
+  for (const [name, parts] of Object.entries(objects)) {
+    const at = order.findIndex((id: string) => (parts as { id: string }[]).some((part) => part.id === id));
+    if (at >= 0) calculationOrder.set(name, at);
+  }
 
   for (let pageNumber = Math.max(1, startPage); pageNumber <= pdfDoc.numPages; pageNumber++) {
     try {
@@ -203,6 +219,8 @@ export async function extractAllFormFields(
         const fieldName = String(ann.fieldName || ann.id || `field_${pageNumber}_${pageFields.length}`);
         const label = String(ann.alternativeText || ann.fieldName || '').trim() || undefined;
         const readOnly = Boolean(ann.readOnly);
+        const turn = ((((viewport.rotation - (ann.rotation || 0)) % 360) + 360) % 360) as 0 | 90 | 180 | 270;
+        const before = pageFields.length;
 
         if (ann.fieldType === 'Tx') {
           const val = cleanFormUnicodeString(ann.fieldValue);
@@ -288,8 +306,15 @@ export async function extractAllFormFields(
                 displayValue: cleanFormUnicodeString(o?.displayValue ?? o?.exportValue ?? ''),
               }))
             : [];
-          const val = cleanFormUnicodeString(ann.fieldValue);
+          const multiple = Boolean(ann.multiSelect);
+          const val = multiple
+            ? (Array.isArray(ann.fieldValue) ? ann.fieldValue : [ann.fieldValue])
+                .map((v: unknown) => cleanFormUnicodeString(v))
+                .filter(Boolean)
+                .join('\n')
+            : cleanFormUnicodeString(ann.fieldValue);
           pageFields.push({
+            ...(multiple ? { multiple } : {}),
             id: String(ann.id || `${pageNumber}_${fieldName}_${pageFields.length}`),
             fieldName,
             label,
@@ -304,6 +329,26 @@ export async function extractAllFormFields(
             options,
             readOnly,
           });
+        }
+        if (pageFields.length > before) {
+          const made = pageFields[pageFields.length - 1];
+          const format = readNumberFormat((ann.actions?.Format ?? []).join('\n'));
+          if (format) made.numberFormat = format;
+          const script = (ann.actions?.Calculate ?? []).join('\n');
+          if (script) {
+            const calculation = readCalculation(script);
+            if (calculation) {
+              made.calculation = calculation;
+              const order = calculationOrder.get(made.fieldName);
+              if (order !== undefined) made.calculationOrder = order;
+            } else {
+              // Only the script could fill it: the person may, also where the form locked it.
+              made.calculatedElsewhere = true;
+              made.readOnly = false;
+            }
+          }
+          if (turn) made.turn = turn;
+          made.group = listed.has(String(ann.id)) ? made.fieldName : `${made.fieldName}@${pageNumber}`;
         }
       }
 
@@ -583,6 +628,7 @@ export function rotateFormFieldsForPage(
 
     return {
       ...field,
+      turn: (((field.turn ?? 0) + deltaDegrees + 360) % 360) as 0 | 90 | 180 | 270,
       x: newX,
       y: newY,
       width: newW,
@@ -625,12 +671,15 @@ export function remapAnnotationsOnPageDuplicate<T extends { id: string; pageNumb
   const shifted = items.map((item) =>
     item.pageNumber > duplicatedPageNumber ? { ...item, pageNumber: item.pageNumber + 1 } : item
   );
+  const stamp = Date.now();
   const cloned = items
     .filter((item) => item.pageNumber === duplicatedPageNumber)
     .map((item, idx) => ({
       ...item,
       id: `${item.id}_dup_${Date.now()}_${idx}`,
       pageNumber: duplicatedPageNumber + 1,
+      // The copy of a form's box is a field of its own in the saved file.
+      ...('group' in item ? { group: `${String(item.group)}+copy${stamp}` } : {}),
     }));
   return [...shifted, ...cloned];
 }

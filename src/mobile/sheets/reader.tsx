@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { OutlineList } from './OutlineList';
+import { oncePerField } from '../../services/formFields';
 import { splitSnippet } from '../../services/searchSummary';
 import { formatFileSize } from '../../services/fileSize';
 import { tellApart } from '../../services/sameName';
@@ -296,7 +297,7 @@ export function FormsSheet({ session, annotationOps }: SheetContext) {
         onChange={(on) => uiActions.setHighlightFormFields(on)}
       />
       {session.formFields.length === 0 && <p>{t.noFields}</p>}
-      {session.formFields.map((field) => {
+      {oncePerField(session.formFields).map((field) => {
         const name = field.label || field.fieldName;
         const off = locked || field.readOnly;
         // The buttons of one choice share the field's name: each says which of them it is, by its own value
@@ -336,10 +337,18 @@ export function FormsSheet({ session, annotationOps }: SheetContext) {
               <select
                 className={FIELD}
                 disabled={off}
-                value={String(field.value ?? '')}
-                onChange={(e) => change(field.id, e.target.value)}
+                multiple={field.multiple}
+                value={field.multiple ? String(field.value ?? '').split('\n') : String(field.value ?? '')}
+                onChange={(e) =>
+                  change(
+                    field.id,
+                    field.multiple
+                      ? Array.from(e.target.selectedOptions, (o) => o.value).join('\n')
+                      : e.target.value
+                  )
+                }
               >
-                <option value="">—</option>
+                {!field.multiple && <option value="">—</option>}
                 {(field.options ?? []).map((o, i) => (
                   <option key={i} value={o.exportValue}>
                     {o.displayValue || o.exportValue}

@@ -81,22 +81,36 @@ export function layoutTextBox(
   };
 }
 
+/** Width and height of a field's box as its words see them: swapped when they run up or down the screen. */
+export function uprightSize(
+  field: Pick<PdfFormField, 'turn'>,
+  width: number,
+  height: number
+): [number, number] {
+  return (field.turn ?? 0) % 180 ? [height, width] : [width, height];
+}
+
 /** The size a field's letters have when its value fits: the form's own, or one that suits the box. */
 export function fieldStartSize(
-  field: Pick<PdfFormField, 'fontSize' | 'multiline'>,
+  field: Pick<PdfFormField, 'fontSize' | 'multiline' | 'multiple'>,
   boxHeight: number
 ): number {
   if (field.fontSize && field.fontSize > 0) return Math.min(field.fontSize, boxHeight * 0.78);
-  return field.multiline ? 12 : Math.max(8.5, Math.min(15, boxHeight * 0.6));
+  return takesLines(field) ? 12 : Math.max(8.5, Math.min(15, boxHeight * 0.6));
 }
 
 /** What a field shows for its value: of a list, the words of the choice. */
 export function shownFieldText(field: PdfFormField): string {
   const value = String(field.value ?? '');
   if (field.fieldType !== 'select') return value;
-  const found = field.options?.find((o) => o.exportValue === value || o.displayValue === value);
-  return found ? found.displayValue : value;
+  const words = (one: string) =>
+    field.options?.find((o) => o.exportValue === one || o.displayValue === one)?.displayValue ?? one;
+  return field.multiple ? value.split('\n').map(words).join('\n') : words(value);
 }
+
+/** Whether the words of a field stand on several lines. */
+export const takesLines = (field: Pick<PdfFormField, 'multiline' | 'multiple'>) =>
+  Boolean(field.multiline || field.multiple);
 
 export interface FieldTextLayout {
   fontSize: number;
@@ -107,7 +121,7 @@ export interface FieldTextLayout {
 }
 
 export function fitFieldText(
-  field: Pick<PdfFormField, 'fontSize' | 'multiline' | 'comb' | 'maxLen'>,
+  field: Pick<PdfFormField, 'fontSize' | 'multiline' | 'multiple' | 'comb' | 'maxLen'>,
   text: string,
   boxWidth: number,
   boxHeight: number,
@@ -115,7 +129,7 @@ export function fitFieldText(
 ): FieldTextLayout {
   const start = fieldStartSize(field, boxHeight);
   const smallest = Math.min(start, FIELD_MIN_SIZE);
-  const comb = Boolean(field.comb && field.maxLen && !field.multiline);
+  const comb = Boolean(field.comb && field.maxLen && !takesLines(field));
 
   const at = (size: number): FieldTextLayout => {
     const width = (s: string) => measure(s, fieldFont(size));
@@ -128,7 +142,7 @@ export function fitFieldText(
         cut: chars.length > field.maxLen! || chars.some((c) => width(c) > cell),
       };
     }
-    if (!field.multiline) {
+    if (!takesLines(field)) {
       return { fontSize: size, lines: [text], cut: width(text) > boxWidth - FIELD_PADDING };
     }
     const lines = wrapTextLines(text, Math.max(20, boxWidth - FIELD_PADDING), width);

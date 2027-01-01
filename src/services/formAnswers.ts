@@ -117,12 +117,14 @@ function match(lib: Lib, doc: PDFDocument, widgets: Widget[], formFields: PdfFor
   }
 }
 
-/** How far the words in a box are turned, counterclockwise on the page, so that they stand as on the screen. */
+/**
+ * How far the words in a box are turned on the page, counterclockwise: as the box says itself (`/MK /R`), whatever the
+ * page is turned by. So other programs write them, along the page as it was made.
+ */
 function turnOf(lib: Lib, doc: PDFDocument, widget: Widget): 0 | 90 | 180 | 270 {
   const t = tools(lib, doc);
-  const page = doc.getPage(widget.page - 1).getRotation().angle;
   const own = t.numberOf(t.dictOf(widget.dict.get(t.name('MK')))?.lookup(t.name('R')));
-  return ((((page % 360) + 360) % 360 || ((own % 360) + 360) % 360) as 0 | 90 | 180 | 270) ?? 0;
+  return (((own % 360) + 360) % 360) as 0 | 90 | 180 | 270;
 }
 
 const TURNS = {
@@ -178,7 +180,7 @@ async function appearance(
     width,
     height,
     [],
-    [{ ...shown, x: 0, y: 0, width: 1, height: 1 }],
+    [{ ...shown, x: 0, y: 0, width: 1, height: 1, turn: 0 }], // upright in its own box
     NO_MARKS.watermark,
     NO_MARKS.numbers,
     widget.page,
@@ -289,23 +291,37 @@ export async function writeFormAnswers(
     }
 
     if (type !== 'Tx' && type !== 'Ch') continue;
-    const current = comparableAnswer(t.textOf(t.inherited(group[0].dict, 'V')));
+    // A list that takes several holds its choices in an array; here they stand one to a line.
+    const valueInFile = () => {
+      const held = t.inherited(group[0].dict, 'V');
+      return held instanceof lib.PDFArray
+        ? held
+            .asArray()
+            .map((_, n) => t.textOf(held.lookup(n)))
+            .join('\n')
+        : t.textOf(held);
+    };
+    const current = comparableAnswer(valueInFile());
     // Several boxes of one field show one value: the one that was typed, in whichever box.
     const typed = answered.find((w) => comparableAnswer(w.answer!.value) !== current)?.answer;
-    const value = typed ? String(typed.value ?? '') : t.textOf(t.inherited(group[0].dict, 'V'));
+    const value = typed ? String(typed.value ?? '') : valueInFile();
     if (typed) {
       valuesChanged = true;
       field.delete(t.name('I'));
       field.delete(t.name('RV')); // the old rich text would be shown instead
-      if (type === 'Ch' && !value) field.delete(t.name('V'));
+      const options = t.inherited(group[0].dict, 'Opt');
+      const indexOf = (chosen: string) =>
+        options instanceof lib.PDFArray
+          ? options.asArray().findIndex((_, n) => t.textOf(options.lookup(n)) === chosen)
+          : -1;
+      const chosen = typed.multiple ? value.split('\n').filter(Boolean) : [value].filter(Boolean);
+      if (type === 'Ch' && chosen.length === 0) field.delete(t.name('V'));
+      else if (typed.multiple)
+        field.set(t.name('V'), doc.context.obj(chosen.map((c) => PDFHexString.fromText(c))));
       else field.set(t.name('V'), PDFHexString.fromText(value));
-      if (type === 'Ch' && value) {
-        const options = t.inherited(group[0].dict, 'Opt');
-        const index =
-          options instanceof lib.PDFArray
-            ? options.asArray().findIndex((_, n) => t.textOf(options.lookup(n)) === value)
-            : -1;
-        if (index >= 0) field.set(t.name('I'), doc.context.obj([index]));
+      const indices = chosen.map(indexOf).filter((index) => index >= 0);
+      if (type === 'Ch' && indices.length > 0) {
+        field.set(t.name('I'), doc.context.obj(indices.sort((a, b) => a - b)));
       }
     }
     for (const widget of group) {

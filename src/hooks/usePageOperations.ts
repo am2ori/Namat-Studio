@@ -217,7 +217,11 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
           for (const { formFields, changedSince } of added)
             incoming = mergeRestoredFormFields(incoming, formFields, changedSince);
         }
-        incoming = incoming.map(ownId);
+        // A box that comes in is a field of its own: it shares no answer with one of the same name here.
+        incoming = incoming.map((field, nth) => ({
+          ...ownId(field, nth),
+          group: `merged_${Date.now().toString(36)}_${field.group}`,
+        }));
         return {
           bytes: merged,
           remap: ({ annotations, formFields }) => ({

@@ -25,6 +25,8 @@ import {
   NOTE_HEADER,
   noteFont,
   shownFieldText,
+  takesLines,
+  uprightSize,
   textFont,
   type TextBoxLayout,
 } from './markLayout';
@@ -213,12 +215,15 @@ async function renderOverlay(
 
     // 2. Draw all filled Interactive Form Fields (AcroForm values)
     for (const field of activeFormFields.filter(reaches)) {
-      const fx = field.x * visualWidthPt;
-      const fy = field.y * visualHeightPt;
-      const fw = field.width * visualWidthPt;
-      const fh = field.height * visualHeightPt;
-
+      const [fw, fh] = uprightSize(field, field.width * visualWidthPt, field.height * visualHeightPt);
       ctx.save();
+      // Drawn upright about the middle of its box, then turned as the words of the field are.
+      ctx.translate(
+        (field.x + field.width / 2) * visualWidthPt,
+        (field.y + field.height / 2) * visualHeightPt
+      );
+      ctx.rotate(((field.turn ?? 0) * Math.PI) / 180);
+      const [fx, fy] = [-fw / 2, -fh / 2];
 
       if (field.fieldType === 'checkbox') {
         if (field.value === true) {
@@ -266,7 +271,7 @@ async function renderOverlay(
             chars.forEach((ch, idx) => {
               ctx.fillText(ch, fx + (first + idx) * cellW + cellW / 2, fy + fh / 2);
             });
-          } else if (!field.multiline) {
+          } else if (!takesLines(field)) {
             const align = field.textAlignment || (isRtl ? 'right' : 'left');
             ctx.textAlign = align;
             ctx.textBaseline = 'middle';
@@ -572,15 +577,26 @@ function wordsOf(
     if (field.fieldType !== 'text' && field.fieldType !== 'select') continue;
     const text = shownFieldText(field);
     if (!text.trim()) continue;
-    const [x, y, w, h] = [field.x * width, field.y * height, field.width * width, field.height * height];
+    const [w, h] = uprightSize(field, field.width * width, field.height * height);
+    const [x, y] = [-w / 2, -h / 2]; // from the middle of the box, before it is turned
+    const turn = ((field.turn ?? 0) * Math.PI) / 180;
+    const first = runs.length;
     const fit = fitFieldText(field, text, w, h, measureOnCanvas);
     const rtl = detectTextDirection(text) === 'rtl';
     fit.lines.forEach((line, i) => {
-      const baseline = field.multiline
+      const baseline = takesLines(field)
         ? y + FIELD_TOP + i * fit.fontSize * FIELD_LINE_HEIGHT + fit.fontSize * 0.8
         : y + h / 2 + fit.fontSize * 0.3;
       add(line, fieldFont(fit.fontSize), fit.fontSize, baseline, (m) => (rtl ? x + w - 4 - m : x + 4));
     });
+    for (const run of runs.slice(first)) {
+      const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+      [run.x, run.y] = [
+        (field.x + field.width / 2) * width + run.x * cos - run.y * sin,
+        (field.y + field.height / 2) * height + run.x * sin + run.y * cos,
+      ];
+      run.turn = field.turn;
+    }
   }
   return runs;
 }

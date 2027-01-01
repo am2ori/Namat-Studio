@@ -21,6 +21,15 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - The hint in an empty field, text box or note stands on the right in the Arabic interface.
+- Totals and other fields that a form calculates with the standard sum, product, average, smallest and largest are
+  worked out as the form is filled, with its decimals and separators. No script of a file is run. Where a form calculates
+  in any other way, the app says so once and lets those fields be filled by hand. Before, they kept their old values.
+- A list of a form that takes several answers shows all that are chosen and lets them be changed; they are saved, drawn
+  and printed. Before, one was shown and the others were left out of what was drawn.
+- A form field with several boxes takes one answer: what is typed in one shows in the others at once, and the list of
+  fields has it once.
+- A form field on a turned page takes its answer whole, written along the page as other programs write it. Before, it was
+  cut to a few tiny letters and the app said the text was too long.
 - Marks stay with their pages when another program removes, adds, sorts, copies or turns pages of a file saved here.
   Before, they came back by page number, onto the wrong pages. Where a file of an older version cannot tell which page
   was which, its marks stay as they are seen, and the app says so.

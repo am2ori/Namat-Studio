@@ -6,6 +6,8 @@ import {
   measureOnCanvas,
   NOTE_HEADER,
   shownFieldText,
+  takesLines,
+  uprightSize,
 } from '../services/markLayout';
 import { MarkLines } from './MarkLines';
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
@@ -470,13 +472,12 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             }
             const val = shownFieldText(field);
             if (!val.trim() || !fontsReady) return null;
-            const fit = fitFieldText(
+            const [boxWidth, boxHeight] = uprightSize(
               field,
-              val,
               field.width * pagePoints.width,
-              field.height * pagePoints.height,
-              measureOnCanvas
+              field.height * pagePoints.height
             );
+            const fit = fitFieldText(field, val, boxWidth, boxHeight, measureOnCanvas);
             return (
               <div
                 key={field.id}
@@ -491,12 +492,25 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                   paddingInline: `${4 * slideScale}px`,
                 }}
                 className={`pointer-events-none absolute flex text-slate-900 font-bold overflow-hidden ${
-                  field.multiline
+                  takesLines(field)
                     ? 'items-start whitespace-pre-wrap break-words'
                     : 'items-center whitespace-pre'
                 }`}
               >
-                {val}
+                {field.turn ? (
+                  <span
+                    className="absolute left-1/2 top-1/2 flex items-center overflow-hidden"
+                    style={{
+                      width: `${boxWidth * slideScale}px`,
+                      height: `${boxHeight * slideScale}px`,
+                      transform: `translate(-50%, -50%) rotate(${field.turn}deg)`,
+                    }}
+                  >
+                    {val}
+                  </span>
+                ) : (
+                  val
+                )}
               </div>
             );
           })}
