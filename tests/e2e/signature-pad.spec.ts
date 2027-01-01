@@ -63,3 +63,22 @@ test('a second finger draws nothing, and a fast line is a curve', async ({ page 
   expect(await inked(page, 300, 75)).toBe(true);
   expect(await inked(page, 300, 52)).toBe(false);
 });
+
+test('a pad that was closed in the middle of a line draws again when it is opened', async ({ page }) => {
+  await openPad(page);
+  const [a, b] = [await on(page, 100, 110), await on(page, 200, 110)];
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y);
+  await page.keyboard.press('Escape');
+  await expect(pad(page)).toHaveCount(0);
+  await page.mouse.up();
+  const bar = page.locator('div.z-30.shadow-sm.shrink-0.border-b').first();
+  await bar.getByRole('button', { name: /توقيع/ }).last().click();
+  await expect(pad(page)).toBeVisible();
+  await expect(place(page)).toBeDisabled();
+  const dot = await on(page, 300, 110);
+  await page.mouse.click(dot.x, dot.y);
+  await expect.poll(() => inked(page, 300, 110)).toBe(true);
+  await expect(place(page)).toBeEnabled();
+});

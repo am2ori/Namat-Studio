@@ -47,6 +47,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - "Fit page" with two pages side by side shows the whole of both, also where one is higher than the other.
 - After "Fit width" the pages cannot be slid sideways by the old size of a page that is out of sight.
 - A found word is not marked any more once the search is closed.
+- A signature is drawn as the hand makes it: a tap or a click is a dot, a fast line is a curve without corners, and the
+  palm of the hand is not drawn along. Before, a tap drew nothing and still let an empty signature be placed.
 - Extracted pages get a name in the language of the interface.
 - Totals and other fields that a form calculates with the standard sum, product, average, smallest and largest are
   worked out as the form is filled, with its decimals and separators. No script of a file is run. Where a form calculates
