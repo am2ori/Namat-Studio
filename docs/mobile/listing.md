@@ -164,20 +164,53 @@ GOOD TO KNOW
 
 ## Pictures
 
-Made by a machine from the finished build, with our own sample document and invented people, never drawn by hand. Not yet
-made: they follow after phase 5.
+Made by a machine, with our own sample documents and invented people, never drawn by hand. All of it is in
+`mobile/store-pictures/`:
 
-| Store  | Picture                               | Size                                                             |
-| ------ | ------------------------------------- | ---------------------------------------------------------------- |
-| Google | Icon                                  | 512 × 512, PNG                                                   |
-| Google | Feature graphic, both languages       | 1024 × 500, no transparency                                      |
-| Google | 4 to 8 of a phone, both languages     | 1080 × 1920 or larger, longer side at most 2.3 times the shorter |
-| Google | 4 to 8 of a tablet, both languages    | sides from 1080 to 7680, 16:9 or 9:16                            |
-| Apple  | Up to 10 of an iPhone, both languages | 1206 × 2622                                                      |
-| Apple  | Up to 10 of an iPad, both languages   | 2064 × 2752                                                      |
+| What                          | Where                  | Made by         |
+| ----------------------------- | ---------------------- | --------------- |
+| The sample documents          | `documents/<ar or en>` | `documents.mjs` |
+| The scenes, in their order    | `scenes.json`          | written by hand |
+| Icon and feature graphic      | `graphics/`            | `graphics.mjs`  |
+| A trial of the scenes, no use | not in git             | `trial.mjs`     |
 
-Each picture at Google gets an alternative text of at most 140 characters. Little or no writing in the pictures, no
-calls to do something, no frame of a device of the other system.
+The pictures of the app itself are taken on the systems (emulators and simulators) from `scenes.json`: not yet made.
+The trial shows each scene in a desktop browser with a stand-in for the phone; its pictures are not for a store.
+
+| Store  | Picture                             | Size                                                          |
+| ------ | ----------------------------------- | ------------------------------------------------------------- |
+| Google | Icon                                | 512 × 512, PNG, a full square with nothing see-through        |
+| Google | Feature graphic, both languages     | 1024 × 500, PNG without transparency                          |
+| Google | 7 of a phone, both languages        | 1080 × 1920 (9:16, which Google asks for to recommend an app) |
+| Google | 7 of a tablet, both languages       | 2560 × 1440 (16:9; a 16:10 screen is not accepted)            |
+| Apple  | 7 of an iPhone, both languages      | 1206 × 2622                                                   |
+| Apple  | 7 of a 13-inch iPad, both languages | 2064 × 2752                                                   |
+
+Rules for every picture: no transparency (Apple and Google), the app in use, no price, rank or call to do something,
+nothing of the other system, a clean status bar (full battery and signal, no notifications).
+
+Where the rules were read, on 1 January 2027:
+
+- <https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications>
+- <https://developer.apple.com/app-store/product-page/>
+- <https://developer.apple.com/app-store/review/guidelines/> (2.3)
+- <https://support.google.com/googleplay/android-developer/answer/9866151>
+- <https://support.google.com/googleplay/android-developer/answer/9898842>
+- <https://developer.android.com/distribute/google-play/resources/icon-design-specifications>
+
+### Alternative texts at Google
+
+One for each picture, at most 140 characters, named as the scene is in `scenes.json`.
+
+| Scene  | Arabic                                                                          | English                                                                                                             |
+| ------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| sign   | اتفاقية عليها توقيعان، وتحتها أزرار التعليق والتوقيع والصفحات والأدوات والحفظ.  | An agreement with two signatures, above the buttons for comments, signing, pages, tools and saving.                 |
+| form   | استمارة حجز قاعة، خاناتها مملوءة ومربعاتها مؤشَّرة.                               | A room booking form with its boxes filled in and its choices ticked.                                                |
+| markup | صفحة تقرير فيها جملة مظللة ودائرة حول أعلى عمود في الرسم، وأدوات التعليق تحتها. | A report page with a highlighted sentence and a circle round the tallest column of a chart, with the marking tools. |
+| search | بحث عن كلمة «النعناع» في تقرير، وقد ظُلّلت مواضعها في الصفحة.                     | A search for “mint” in a report, with each place it stands marked on the page.                                      |
+| pages  | صور مصغرة لصفحات تقرير، اختيرت منها صفحتان لتدويرهما أو نقلهما أو حذفهما.       | Small pictures of a report’s pages, two of them chosen to be turned, moved or removed.                              |
+| tools  | قائمة أدوات المستند: علامة مائية وترقيم وتصغير وكلمة سر واستخراج وتصدير.        | The list of document tools: watermark, page numbers, smaller file, password, extract and export.                    |
+| night  | صفحة تقرير فيها رسم بياني على ورق ليلي داكن.                                    | A report page with a chart on dark night paper.                                                                     |
 
 ## Answers to the forms
 

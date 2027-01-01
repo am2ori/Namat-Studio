@@ -69,3 +69,31 @@ it('the notes for the reviewer fit', () => {
   const notes = /## Notes for the reviewer[\s\S]*?```text\n([\s\S]*?)\n```/.exec(text)![1];
   expect(new TextEncoder().encode(notes).length).toBeLessThan(3600); // room for the devices
 });
+
+it('every picture has its alternative text, in both languages', () => {
+  const { scenes } = JSON.parse(readFileSync('mobile/store-pictures/scenes.json', 'utf8')) as {
+    scenes: { id: string }[];
+  };
+  const table = text.split('\n### Alternative texts at Google\n')[1].split('\n## ')[0];
+  const rows = table
+    .split('\n')
+    .filter((line) => line.startsWith('|'))
+    .slice(2)
+    .map((line) =>
+      line
+        .split('|')
+        .slice(1, -1)
+        .map((cell) => cell.trim())
+    );
+  expect(rows.map(([id]) => id)).toEqual(scenes.map(({ id }) => id));
+  for (const [, ...texts] of rows) {
+    expect(texts).toHaveLength(2);
+    for (const value of texts) {
+      expect([...value].length).toBeGreaterThan(20);
+      expect([...value].length).toBeLessThanOrEqual(140);
+      // The reader of the screen already says that it is a picture.
+      expect(value).not.toMatch(/^(a |an )?(photo|image|picture|screenshot) of|^(صورة|لقطة)/i);
+      for (const words of REFUSED) expect(value).not.toMatch(words);
+    }
+  }
+});
