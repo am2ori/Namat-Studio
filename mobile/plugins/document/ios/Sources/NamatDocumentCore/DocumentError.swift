@@ -8,6 +8,7 @@ public struct DocumentError: Error, Equatable {
         case unreadable = "UNREADABLE"
         case unknownStage = "UNKNOWN_STAGE"
         case noContent = "NO_CONTENT"
+        case noCopy = "NO_COPY"
         case noPrinter = "NO_PRINTER"
         case failed = "FAILED"
     }

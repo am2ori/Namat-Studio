@@ -21,8 +21,15 @@ finish() {
   kill "$sampler" 2>/dev/null || true
   cat "$out"/ui*.log > "$out/all.log" 2>/dev/null
   python3 mobile/ios/tests/memory.py "$out/all.log" "$out/memory.log" | tee -a "$out/ui.log"
-  xcrun simctl spawn "$udid" log show --style compact --last 40m --predicate 'process == "App"' 2>/dev/null |
-    grep -E "Namat:" | tail -300 > "$out/app-system.log" || true
+  xcrun simctl spawn "$udid" log show --style compact --info --last 60m --predicate 'eventMessage CONTAINS "Namat:"' 2>/dev/null |
+    tail -300 > "$out/app-system.log" || true
+  if grep -qE "did not end at the first try|Failed to terminate" "$out/all.log" 2>/dev/null; then
+    xcrun simctl spawn "$udid" log show --style compact --info --last 90m --predicate 'eventMessage CONTAINS "studio.namat.pdf"' 2>/dev/null |
+      grep -iE "terminat|kill|watchdog|hang|exit" | tail -200 > "$out/terminate.log" || true
+  fi
+  # A crash of the app must not pass for a fault of the test.
+  find "$HOME/Library/Logs/DiagnosticReports" -name 'App-*' -newer "$apps/real/App.app" 2>/dev/null |
+    while read -r report; do cp "$report" "$out/"; echo "NAMAT-RESULT the app crashed: $(basename "$report")"; done | tee -a "$out/ui.log"
   xcrun simctl shutdown "$udid" || true
 }
 trap finish EXIT
@@ -39,11 +46,17 @@ tests() {
   local app="$1" log="$out/$2"
   shift 2
   xcrun simctl uninstall "$udid" studio.namat.pdf
-  xcrun simctl install "$udid" "$app"
+  # Once by simctl, until the page is up: the first start of a freshly installed app has outlasted the patience of a test.
+  mobile/ios/scripts/launch-check.sh "$udid" "$app" "$out/start-$(basename "$log" .log)" || return 1
+  xcrun simctl terminate "$udid" studio.namat.pdf 2>/dev/null
   TEST_RUNNER_NAMAT_OUT="$out" xcodebuild test -project mobile/ios/tests/NamatTests.xcodeproj -scheme NamatUITests \
     -destination "id=$udid" -derivedDataPath "${RUNNER_TEMP:-/tmp}/dd-tests" "$@" \
-    2>&1 | tee "$log" | grep -E "error:|Test Case .*(passed|failed|skipped)|Executed|NAMAT-|\*\* TEST"
+    2>&1 | tee "$log" | grep --line-buffered -E "error:|Test Case .*(passed|failed|skipped)|Executed|NAMAT-|\*\* TEST"
   local status=${PIPESTATUS[0]}
+  # What the app noted of what it was asked and what it was handed, before the next install removes it.
+  local data
+  data=$(xcrun simctl get_app_container "$udid" studio.namat.pdf data 2>/dev/null) &&
+    cp "$data/tmp/namat-trace.txt" "${log%.log}-trace.txt" 2>/dev/null
   if [ "$status" != 0 ]; then
     echo "--- What failed, and why"
     grep -E "Test Case .* failed|error: |Failing tests:|TEST (EXECUTE )?FAILED" "$log" || tail -60 "$log"
@@ -65,17 +78,30 @@ if [ -n "${NAMAT_ONLY:-}" ]; then
   [ "${#failed[@]}" = 0 ] || { printf 'FAILED: %s\n' "${failed[@]}"; exit 1; }
   exit 0
 fi
-skip=(-skip-testing:NamatUITests/RealPageTests)
-if [ "$ios" != 17 ]; then
-  echo "NAMAT-RESULT not run here: another app's folder, which the Files app of this iOS $ios simulator does not open"
-  skip+=(-skip-testing:NamatUITests/DocumentTests/testAnotherAppsFolderOpenSaveInPlaceAndReopen)
-fi
+# The test of another app's folder runs by itself, at the end.
+owner=NamatUITests/DocumentTests/testAnotherAppsFolderOpenSaveInPlaceAndReopen
+skip=(-skip-testing:NamatUITests/RealPageTests -skip-testing:NamatUITests/ColdStartTests "-skip-testing:$owner")
 tests "$apps/test/App.app" ui.log "${skip[@]}" || failed+=("tests with the test page")
 # After the app has been ended and started again many times: is the mark on the web view's storage still there?
 xcrun simctl terminate "$udid" studio.namat.pdf 2>/dev/null
 mobile/ios/tests/storage-report.sh "$udid" | tee -a "$out/ui.log"
 tests "$apps/real/App.app" ui-real.log -only-testing:NamatUITests/RealPageTests || failed+=("tests of the app's own interface")
 
+# Many cold starts from another app, on a phone.
+case "$device" in
+  iPhone*)
+    rounds=40
+    [ "$ios" = 17 ] && rounds=20
+    TEST_RUNNER_NAMAT_ROUNDS=$rounds tests "$apps/test/App.app" ui-cold.log -only-testing:NamatUITests/ColdStartTests ||
+      failed+=("cold starts from another app") ;;
+esac
+# Last of all: on iOS 17 the picker remembers that folder also after the app is installed anew, and a later test
+# would be given the other app's file of the same name.
+if [ "$ios" = 17 ]; then
+  tests "$apps/test/App.app" ui-owner.log "-only-testing:$owner" || failed+=("the other app's folder")
+else
+  echo "NAMAT-RESULT not run here: another app's folder, which the Files app of this iOS $ios simulator does not open" | tee -a "$out/ui.log"
+fi
 if [ "${#failed[@]}" != 0 ]; then
   printf 'FAILED: %s\n' "${failed[@]}"
   exit 1

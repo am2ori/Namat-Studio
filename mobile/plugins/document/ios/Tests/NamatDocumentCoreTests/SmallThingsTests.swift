@@ -73,7 +73,7 @@ final class SmallThingsTests: FolderTestCase {
         XCTAssertEqual(first.failed, ["x"])
         XCTAssertTrue(arrivals.take { $0 }.batch.isEmpty)
         arrivals.pageStarted()
-        arrivals.received { $0 == "a" }
+        XCTAssertEqual(arrivals.received { $0 == "a" }, ["a"])
         let again = arrivals.take { $0 }.batch
         XCTAssertEqual(again.documents, ["b"])
         XCTAssertEqual(again.failed, [], "a failure is told once")
@@ -132,6 +132,24 @@ final class SmallThingsTests: FolderTestCase {
         XCTAssertTrue(new("capacitor://localhost/"))
         XCTAssertFalse(new("capacitor://localhost/#page-2"), "a jump inside the page")
         XCTAssertFalse(new("https://example.org/"), "a link that leaves the app")
+    }
+
+    /// A picked document is written down as given to the page that asked. A new page gets it once; one that said it has
+    /// it gets no second copy.
+    func testAPickedDocumentGoesToTheNextPageOnceUnlessItWasReceived() {
+        var arrivals = Arrivals<String>()
+        XCTAssertEqual(arrivals.add(.init(documents: ["lost"]), listening: true)?.documents, ["lost"])
+        XCTAssertTrue(arrivals.take { $0 }.batch.isEmpty, "not a second time to the same page")
+        arrivals.pageStarted()
+        XCTAssertEqual(arrivals.take { $0 }.batch.documents, ["lost"])
+        arrivals.received { $0 == "lost" }
+        arrivals.pageStarted()
+        XCTAssertTrue(arrivals.take { $0 }.batch.isEmpty)
+
+        _ = arrivals.add(.init(documents: ["had"]), listening: true)
+        arrivals.received { $0 == "had" }
+        arrivals.pageStarted()
+        XCTAssertTrue(arrivals.take { $0 }.batch.isEmpty)
     }
 
     func testTheRangeHeader() {

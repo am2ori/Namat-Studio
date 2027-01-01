@@ -25,7 +25,7 @@ env:
   # "[probe]" in the message of the pushed commit: only these tests, on iOS 27.
   NAMAT_ONLY: >-
     ${{ contains(github.event.head_commit.message, '[probe]') &&
-    'NamatUITests/DocumentTests/testOpenThroughThePickerSaveIntoTheSameFileAndReopenAfterARestart NamatUITests/DocumentTests/testSentFromAnotherAppTenColdStarts NamatUITests/RealPageTests' || '' }}
+    'NamatUITests/RealPageTests/testASaveThatOutlivesItsPageIsConfirmedWhenTheDocumentIsOpenedAgain' || '' }}
 
 jobs:
   build:
@@ -102,18 +102,21 @@ jobs:
           nm -u "$app/App" | grep -E "NSUserDefaults|mach_absolute_time|systemUptime|_(f|l)?stat(at)?$|NSFileModificationDate|NSFileCreationDate|getattrlist" || echo "No symbol of a required-reason function"
           du -sh "$app"
 
-      - name: Nothing can reach the camera or the photo library
-        if: always()
+      # The store gate opens the finished app of the archive. That app goes along with the others, so that the gate can
+      # be run on it anywhere.
+      - name: Store gate
+        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           app="$RUNNER_TEMP/Namat.xcarchive/Products/Applications/App.app"
           test -f "$app/Info.plist" && test -f "$app/App" || { echo "There is no archive to look at"; exit 1; }
-          if plutil -p "$app/Info.plist" | grep -E "NS[A-Za-z]*UsageDescription"; then exit 1; fi
-          if nm -u "$app/App" | grep -E "AVCaptureDevice|AVCaptureSession|PHPhotoLibrary|UIImagePickerController"; then
-            echo "The app's program uses a camera or photo library class"; exit 1
-          fi
-          echo "No permission text and no camera or photo library class."
+          mkdir -p "$RUNNER_TEMP/apps/archive"
+          cp -R "$app" "$RUNNER_TEMP/apps/archive/"
+          xcrun assetutil --info "$app/Assets.car" > "$RUNNER_TEMP/apps/archive/assets.json"
+          tar -C "$RUNNER_TEMP" -rf "$RUNNER_TEMP/apps.tar" apps/archive
+          (cd mobile/ios/store && python3 -m unittest test_gate)
           node scripts/check-mobile-page.mjs
+          python3 mobile/ios/store/gate.py "$RUNNER_TEMP/apps/archive/App.app" | tee -a "$GITHUB_STEP_SUMMARY"
 
       # The apps go to the jobs that use them, so that they are built once.
       - uses: actions/upload-artifact@v4
@@ -126,6 +129,8 @@ jobs:
       # A short run does everything on the one machine it got: Xcode 27 machines are not always to be had.
       - name: Use it here (short run only)
         if: ${{ !cancelled() && env.NAMAT_ONLY != '' }}
+        # Below the job's limit, so that what follows still runs and the pictures are kept.
+        timeout-minutes: 55
         run: |
           set -uo pipefail
           brew install --quiet xcodegen
@@ -136,7 +141,7 @@ jobs:
           exit $status
 
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() && env.NAMAT_ONLY != '' }}
+        if: ${{ always() && env.NAMAT_ONLY != '' }}
         with:
           name: ios-probe
           path: ${{ runner.temp }}/out
@@ -184,6 +189,7 @@ jobs:
           cd mobile/ios/tests && xcodegen generate
 
       - name: Use it
+        timeout-minutes: 90
         run: mobile/ios/tests/run-ui.sh "${{ matrix.device }}" 27 "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out"
 
       - name: Result
@@ -228,6 +234,7 @@ jobs:
           cd mobile/ios/tests && xcodegen generate
 
       - name: Use it
+        timeout-minutes: 75
         run: mobile/ios/tests/run-ui.sh "iPhone SE (3rd generation)" 17 "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out"
 
       - name: Result

@@ -9,8 +9,21 @@ class NamatTestCase: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
-        app.terminate()
+        end(app)
         owner.terminate()
+    }
+
+    /// Ends an app. Once, an app that had just been sent home was not ended at the first try: it gets a second one,
+    /// which is printed, and the machine then keeps what the system logged.
+    private func end(_ application: XCUIApplication) {
+        let options = XCTExpectedFailure.Options()
+        options.isStrict = false
+        options.issueMatcher = { $0.compactDescription.contains("Failed to terminate") }
+        XCTExpectFailure("Tried once more below", options: options) { application.terminate() }
+        if application.wait(for: .notRunning, timeout: 10) { return }
+        print("NAMAT-RESULT the app did not end at the first try (state \(application.state.rawValue))")
+        application.terminate()
+        XCTAssertTrue(application.wait(for: .notRunning, timeout: 30), "The app cannot be ended")
     }
 
     override func tearDownWithError() throws {
@@ -25,11 +38,26 @@ class NamatTestCase: XCTestCase {
         let base = "\(out)/\(test)-\(label)"
         try? FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: base + ".png"))
+        try? FileManager.default.copyItem(at: appData().appendingPathComponent("tmp/namat-trace.txt"),
+                                          to: URL(fileURLWithPath: base + "-trace.txt"))
         let front = [app, owner, XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp"),
                      XCUIApplication(bundleIdentifier: "com.apple.springboard")]
             .filter { $0.state == .runningForeground }
         try? front.map(\.debugDescription).joined(separator: "\n\n")
             .write(toFile: base + ".txt", atomically: true, encoding: .utf8)
+    }
+
+    /// The app's own container on the host, found as the storage of "On My …" is.
+    func appData() -> URL {
+        let data = ProcessInfo.processInfo.environment["SIMULATOR_SHARED_RESOURCES_DIRECTORY"] ?? ""
+        let containers = URL(fileURLWithPath: data).appendingPathComponent("Containers/Data/Application")
+        let all = (try? FileManager.default.contentsOfDirectory(at: containers, includingPropertiesForKeys: nil)) ?? []
+        let found = all.first { container in
+            let about = container.appendingPathComponent(".com.apple.mobile_container_manager.metadata.plist")
+            return NSDictionary(contentsOf: about)?["MCMMetadataIdentifier"] as? String == "studio.namat.pdf"
+        }
+        XCTAssertNotNil(found, "No container of the app")
+        return found ?? containers
     }
 
     // MARK: - Files in "On My iPhone" / "On My iPad"
@@ -107,12 +135,20 @@ class NamatTestCase: XCTestCase {
         return String(line.label.dropFirst(name.count + 1))
     }
 
+    /// What a debug build of the app noted, each line with its time.
+    var trace: [String] {
+        let file = appData().appendingPathComponent("tmp/namat-trace.txt")
+        return ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+    }
+
     // MARK: - The test page
 
     func startApp(_ arguments: [String] = []) {
         app.launchArguments = arguments
         app.launch()
         waitFor("ready", timeout: 90)
+        // A test that failed half way may have left the page holding back its receipts; the next one must not inherit that.
+        press("unhold")
     }
 
     func line(_ start: String) -> XCUIElement {
@@ -139,16 +175,30 @@ class NamatTestCase: XCTestCase {
     }
 
     /// Ends the page's process as the system does when memory is short, and waits until the new page is ready.
-    func killThePageAndWaitForANewOne(file: StaticString = #filePath, line number: UInt = #line) {
+    /// `untilReady: false` when the new page cannot be ready yet, because the app's file work is held.
+    func killThePageAndWaitForANewOne(untilReady: Bool = true, file: StaticString = #filePath, line number: UInt = #line) {
         let before = waitFor("loaded ")
         let killed = WebProcesses.killAll()
         print("NAMAT-RESULT killed \(killed) web content processes")
         XCTAssertGreaterThan(killed, 0, "No web content process was found", file: file, line: number)
         let back = expectation(for: NSPredicate { _, _ in
             let now = self.line("loaded ")
-            return now.exists && now.label != before && self.line("ready").exists
+            return now.exists && now.label != before && (!untilReady || self.line("ready").exists)
         }, evaluatedWith: nil)
         wait(for: [back], timeout: 60)
+    }
+
+    /// The other app's share sheet for one of its files, and Namat PDF in it.
+    func shareFromOwner(_ name: String) {
+        owner.activate()
+        let button = owner.buttons["share \(name)"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 30))
+        button.tap()
+        let target = owner.cells.matching(NSPredicate(format: "label BEGINSWITH 'Namat'")).firstMatch
+        if !target.waitForExistence(timeout: 30) { keep("no-share-target") }
+        XCTAssertTrue(target.exists, "Namat PDF is not offered in the share sheet")
+        target.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60))
     }
 
     // MARK: - The system's picker
@@ -168,7 +218,23 @@ class NamatTestCase: XCTestCase {
         let file = cell((name as NSString).deletingPathExtension)
         browseToDevice(until: file)
         XCTAssertTrue(file.waitForExistence(timeout: 30), "The picker does not show \(name)")
-        file.tap()
+        // The list of the picker still moves for a moment after it appears, and a tap then is lost.
+        var last = CGRect.null
+        let still = expectation(for: NSPredicate { _, _ in
+            defer { last = file.frame }
+            return file.exists && file.frame == last && file.isHittable
+        }, evaluatedWith: nil)
+        wait(for: [still], timeout: 30)
+        // On the picture of the file, not in the middle of the cell where its name is: taps there have had no effect
+        // on iOS 27, on a folder's name too.
+        file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+        // A lost tap leaves the picker open. It is tapped again, in the middle of the cell and then on the picture once
+        // more, while it is still there, and the log says that it was needed.
+        for (again, dy) in [("its middle", 0.5), ("its picture again", 0.25)] {
+            guard !several, !file.waitForNonExistence(timeout: 5), file.exists, file.isHittable else { break }
+            print("NAMAT-RESULT \(self.name): a tap on \(name) was lost, tapped \(again)")
+            file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dy)).tap()
+        }
         let confirm = app.buttons.matching(NSPredicate(format: "label == 'Open' OR label == 'فتح'")).firstMatch
         if several {
             XCTAssertTrue(confirm.waitForExistence(timeout: 10), "No 'Open' in the picker for several files")

@@ -11,6 +11,7 @@ final class DocumentTests: NamatTestCase {
         XCTAssertEqual(value("canOverwrite", in: picked), "true", picked)
         XCTAssertEqual(value("isLasting", in: picked), "true", picked)
         XCTAssertEqual(value("sha", in: picked), "ok", picked)
+        XCTAssertTrue(line("coming fixture.pdf").exists, "The page was not told that the file is on its way")
 
         press("save into")
         let saving = waitFor("saving ")
@@ -50,6 +51,61 @@ final class DocumentTests: NamatTestCase {
         press("save into")
         waitFor("overwrite saved")
         XCTAssertNotEqual(fileState("fixture.pdf"), before)
+    }
+
+    /// The page is ended while a save is at work: the save goes on to its end, and the next page, which asks for the
+    /// document while the save is still held, gets it only then, with the new content.
+    func testASaveGoesOnWhenThePageIsEndedAndTheDocumentOpensAfterIt() {
+        resetFiles()
+        let before = fileState("fixture.pdf")
+        startApp(["-NamatHoldSave"])
+        pickFromDevice("fixture.pdf")
+        let picked = waitFor("picked ")
+        XCTAssertEqual("size=\(value("size", in: picked)) hash=\(value("hash", in: picked))", before, "Another file was picked")
+        let stalled = XCTDarwinNotificationExpectation(notificationName: "studio.namat.pdf.test.save-stalled")
+        press("save into")
+        let saving = waitFor("saving ")
+        wait(for: [stalled], timeout: 60)
+        killThePageAndWaitForANewOne(untilReady: false)
+        press("reopen")
+        XCTAssertFalse(line("reopened ").waitForExistence(timeout: 3), "The document was opened while it was being saved")
+        XCTAssertEqual(fileState("fixture.pdf"), before)
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                             CFNotificationName("studio.namat.pdf.test.save-go-on" as CFString), nil, nil, true)
+        let reopened = waitFor("reopened ", timeout: 60)
+        XCTAssertEqual(value("hash", in: reopened), value("hash", in: saving))
+        XCTAssertEqual(value("hash", in: fileState("fixture.pdf")), value("hash", in: saving))
+    }
+
+    /// A page that never says it has a picked document, and saves into it. The copy from the picking is older than the
+    /// file from then on, so no later page is given it: that page would take the save for unsaved work.
+    func testADocumentThatWasSavedIsNotSentAgainAsItWasBefore() {
+        resetFiles()
+        startApp()
+        press("hold")
+        pickFromDevice("fixture.pdf")
+        waitFor("picked ")
+        press("save into")
+        let saving = waitFor("saving ")
+        waitFor("overwrite saved")
+        killThePageAndWaitForANewOne()
+        XCTAssertFalse(line("waiting name=").waitForExistence(timeout: 10))
+        XCTAssertFalse(line("sent name=").exists || line("waiting failed=").exists || line("sent failed=").exists)
+        press("reopen")
+        XCTAssertEqual(value("hash", in: waitFor("reopened ")), value("hash", in: saving))
+        press("unhold")
+    }
+
+    /// The control of the test above: without a save, the same document does reach the next page again.
+    func testAPickThatNothingWasDoneWithReachesTheNextPage() {
+        resetFiles()
+        startApp()
+        press("hold")
+        pickFromDevice("fixture.pdf")
+        let picked = waitFor("picked ")
+        killThePageAndWaitForANewOne()
+        XCTAssertEqual(value("hash", in: waitForArrival("fixture.pdf")), value("hash", in: picked))
+        press("unhold")
     }
 
     /// The one test of a file in another app's own folder. It does not run on iOS 27 (run-ui.sh): there the
@@ -122,11 +178,14 @@ final class DocumentTests: NamatTestCase {
         shareFromOwner("fixture.pdf")
         let sent = waitForArrival("fixture.pdf")
         killThePageAndWaitForANewOne()
-        let again = waitFor("waiting name=fixture.pdf", timeout: 60)
+        // Waiting when the page asks, or sent to its listener a moment before: the order of the two is not given.
+        let again = waitForArrival("fixture.pdf")
         XCTAssertEqual(value("hash", in: again), value("hash", in: sent))
         killThePageAndWaitForANewOne()
-        XCTAssertFalse(line("waiting name=").exists)
-        XCTAssertTrue(line("waiting failed=fixture.pdf").exists, "The person is not told about the document")
+        let told = app.staticTexts.matching(
+            NSPredicate(format: "label == 'waiting failed=fixture.pdf' OR label == 'sent failed=fixture.pdf'")).firstMatch
+        XCTAssertTrue(told.waitForExistence(timeout: 30), "The person is not told about the document")
+        XCTAssertFalse(line("waiting name=").exists || line("sent name=").exists)
         press("unhold")
     }
 
@@ -144,6 +203,29 @@ final class DocumentTests: NamatTestCase {
         waitFor("old copy gone")
         pickFromDevice("fixture.pdf")
         waitFor("picked ")
+    }
+
+    /// The system ends the page's process while the picker is answering: the choice reaches the next page. The second
+    /// half is the control, with the writing down switched off: the document is lost, so the first half means something.
+    func testAChoiceOfThePickerSurvivesThePageBeingEndedAsItAnswers() {
+        endThePageAsThePickerAnswers([])
+        let came = waitForArrival("fixture.pdf")
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'name=fixture'")).count, 1, came)
+    }
+
+    func testControlWithoutWritingDownTheChoiceIsLost() {
+        endThePageAsThePickerAnswers(["-NamatForgetPicks"])
+        XCTAssertFalse(line("waiting name=").waitForExistence(timeout: 15))
+        XCTAssertFalse(line("sent name=").exists)
+    }
+
+    private func endThePageAsThePickerAnswers(_ more: [String]) {
+        resetFiles()
+        startApp(["-NamatEndPageOnPick"] + more)
+        let answering = XCTDarwinNotificationExpectation(notificationName: "studio.namat.pdf.test.picker-answering")
+        pickFromDevice("fixture.pdf")
+        wait(for: [answering], timeout: 60)
+        killThePageAndWaitForANewOne()
     }
 
     /// Waiting when the page asked, or sent to it a moment later: both are right.
@@ -219,17 +301,6 @@ final class DocumentTests: NamatTestCase {
         print("NAMAT-MARK \(phase) \(Int(Date().timeIntervalSince1970))")
     }
 
-    private func shareFromOwner(_ name: String) {
-        owner.activate()
-        let button = owner.buttons["share \(name)"].firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 30))
-        button.tap()
-        let target = owner.cells.matching(NSPredicate(format: "label BEGINSWITH 'Namat'")).firstMatch
-        if !target.waitForExistence(timeout: 30) { keep("no-share-target") }
-        XCTAssertTrue(target.exists, "Namat PDF is not offered in the share sheet")
-        target.tap()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60))
-    }
 
     func testShareAndPrintDialogsAndSaveAs() {
         resetFiles()
@@ -270,8 +341,10 @@ final class DocumentTests: NamatTestCase {
         if close.waitForExistence(timeout: 5) {
             close.tap()
         } else {
-            // A popover on iPad closes with a tap beside it.
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.05)).tap()
+            // A popover on iPad, and the card of iOS 27 on iPhone, close with a tap beside them. The corner did not
+            // count on the iPhone; higher than the card and away from the edges does.
+            let point = UIDevice.current.userInterfaceIdiom == .phone ? CGVector(dx: 0.5, dy: 0.4) : CGVector(dx: 0.05, dy: 0.05)
+            app.coordinate(withNormalizedOffset: point).tap()
         }
     }
 }

@@ -62,9 +62,12 @@ public struct Arrivals<Document> {
         return (batch, dropped)
     }
 
-    /// The page has these: they are not given out again.
-    public mutating func received(where matches: (Document) -> Bool) {
+    /// The page has these: they are not given out again. Returns them.
+    @discardableResult
+    public mutating func received(where matches: (Document) -> Bool) -> [Document] {
+        let had = entries.map(\.document).filter(matches)
         entries.removeAll { matches($0.document) }
+        return had
     }
 
     public mutating func pageStarted() {

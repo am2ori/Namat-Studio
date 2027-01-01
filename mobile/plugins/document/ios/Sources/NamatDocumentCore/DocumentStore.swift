@@ -38,7 +38,10 @@ public final class DocumentStore {
 
     /// `inPlace`: the URL is the document itself and not a copy made for this app.
     /// `arrived`: it was sent to the app, and its copy stays until the page has said it has it.
-    public func open(_ url: URL, inPlace: Bool, arrived: Bool = false) throws -> DocumentInfo {
+    /// `coming` is told the name before the first byte is read: a file of a cloud may have to be fetched first.
+    public func open(_ url: URL, inPlace: Bool, arrived: Bool = false,
+                     coming: ((String) -> Void)? = nil) throws -> DocumentInfo {
+        coming?(url.lastPathComponent)
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         do {
@@ -139,6 +142,14 @@ public final class DocumentStore {
             if DocumentError.isRefused(error as NSError) { return nil }
             throw DocumentError.from(error)
         }
+    }
+
+    /// The file of a copy the store made and still has, or nil.
+    public func copy(at address: String, origin: URL) -> URL? {
+        guard let folder = DocumentURL.openFolder(of: address, origin: origin), copies[folder] != nil,
+              let url = URL(string: address), let file = DocumentURL.file(path: url.path, root: files.root),
+              FileManager.default.fileExists(atPath: file.path) else { return nil }
+        return file
     }
 
     // MARK: - Letting go

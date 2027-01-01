@@ -11,8 +11,8 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "NamatDocumentPlugin"
     public let jsName = "NamatDocument"
     public let pluginMethods: [CAPPluginMethod] = [
-        "pick", "pickImage", "takeWaiting", "reopen", "forget", "release", "received", "beginStage", "appendStage", "dropStage",
-        "overwrite", "saveAs", "share", "print", "keepDraft", "drafts", "dropDrafts", "keep", "kept", "openExternal"
+        "pick", "pickImage", "takeWaiting", "reopen", "forget", "release", "received", "beginStage", "stageCopy", "appendStage", "dropStage",
+        "overwrite", "saveAs", "share", "print", "keepDraft", "drafts", "dropDrafts", "keep", "kept", "deviceMemory", "openExternal"
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private var documents: NamatDocuments { NamatDocuments.shared }
@@ -21,7 +21,10 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
     private var pictureDialog: PictureDialog?
 
     override public func load() {
-        DispatchQueue.main.async { self.documents.plugin = self }
+        DispatchQueue.main.async {
+            self.documents.plugin = self
+            TestHooks.watch(self.webView)
+        }
     }
 
     // MARK: - Opening
@@ -31,6 +34,7 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.pdf])
             picker.allowsMultipleSelection = multiple
+            let asking = self.documents.page
             self.present(picker, for: call) { urls in
                 guard let urls = urls else { return call.resolve(["documents": [], "failed": []]) }
                 // Held until read: the permission belongs to these very URLs.
@@ -42,7 +46,8 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
                     var first: DocumentError?
                     for url in urls {
                         do {
-                            opened.append(try self.documents.store.open(url, inPlace: true))
+                            opened.append(try self.documents.store.open(url, inPlace: true, arrived: true,
+                                                                        coming: self.documents.announce))
                         } catch {
                             first = first ?? DocumentError.from(error)
                             failed.append(url.lastPathComponent)
@@ -50,11 +55,30 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
                     }
                     if opened.isEmpty, let error = first { return call.reject(error) }
                     DispatchQueue.main.async {
-                        call.resolve(["documents": opened.map(self.json), "failed": failed])
+                        TestHooks.beforeAnswer(self.documents) {
+                            self.answer(call, asked: asking, documents: opened, failed: failed)
+                        }
                     }
                 }
             }
         }
+    }
+
+    /// Main thread. The page that asked may be ending at this very moment, and the answer with it: what was chosen is
+    /// written down like what arrives by itself, until the page says it has it (`received`).
+    private func answer(_ call: CAPPluginCall, asked: Int, documents opened: [DocumentInfo], failed: [String]) {
+        let samePage = asked == documents.page
+        if !TestHooks.forgetsPicks {
+            _ = documents.arrivals.add(.init(documents: opened, failed: samePage ? [] : failed), listening: samePage)
+        }
+        if samePage {
+            return call.resolve(["documents": opened.map(json), "failed": failed])
+        }
+        TestHooks.log("the page that asked is gone: \(opened.count) chosen file(s) go to the next one")
+        // The new page may have asked for what waits already.
+        guard hasListeners("documentsArrived") else { return }
+        let batch = takeArrivals()
+        if !batch.isEmpty { deliver(batch) }
     }
 
     /// The system's picture picker runs in a process of its own and hands over what was chosen: no permission.
@@ -138,8 +162,12 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
         if navigationAction.targetFrame?.isMainFrame == true,
            Navigation.startsNewPage(to: navigationAction.request.url, from: webView?.url,
                                     isReload: navigationAction.navigationType == .reload, origin: origin) {
+            TestHooks.trace("a new page")
             // On the file queue now, before the page that is about to load can call anything.
-            DispatchQueue.main.async { self.documents.arrivals.pageStarted() }
+            DispatchQueue.main.async {
+                self.documents.page += 1
+                self.documents.arrivals.pageStarted()
+            }
             documents.queue.async { self.documents.store.pageStarted() }
         }
         return nil
@@ -149,6 +177,7 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
         onFileQueue(call) {
             let ref = try call.required("ref")
             guard let info = try self.documents.store.reopen(ref) else { return ["status": "missing"] }
+            TestHooks.trace("reopen hands over size=\(info.size) sha=\(info.sha256.prefix(12))")
             return ["status": "opened", "document": self.json(info)]
         }
     }
@@ -198,6 +227,15 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    @objc func stageCopy(_ call: CAPPluginCall) {
+        onFileQueue(call) {
+            guard let file = self.documents.store.copy(at: try call.required("url"), origin: self.origin) else {
+                throw DocumentError(.noCopy, "The app has no such copy")
+            }
+            return ["stage": try self.documents.stages.begin(copyOf: file)]
+        }
+    }
+
     @objc func appendStage(_ call: CAPPluginCall) {
         onFileQueue(call) {
             try self.documents.stages.append(try call.required("stage"), base64: try call.required("base64"))
@@ -218,10 +256,21 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
         onFileQueue(call) {
             let stage = try self.documents.stages.complete(try call.required("stage"))
             let ref = try call.required("ref")
+            self.had(ref)
             guard let info = try self.documents.store.overwrite(ref, with: stage, beforeSwap: TestHooks.beforeSwap) else {
                 return ["status": "not-writable"]
             }
+            TestHooks.trace("overwrite wrote size=\(info.size) sha=\(info.sha256.prefix(12))")
             return ["status": "saved", "document": self.json(info)]
+        }
+    }
+
+    /// A page that saves a document has it, whether it said so or not. Its copy is from before this save and must never
+    /// reach a later page as if it were the file. On the file queue, so ahead of what a later page asks.
+    private func had(_ ref: String) {
+        DispatchQueue.main.async {
+            let had = self.documents.arrivals.received { $0.ref == ref }
+            self.documents.queue.async { had.forEach { self.documents.store.received(folder: $0.folder) } }
         }
     }
 
@@ -239,6 +288,8 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
                         self.onFileQueue(call) {
                             defer { if accessing { destination.stopAccessingSecurityScopedResource() } }
                             let info = try self.documents.store.adopt(destination, stage: stage)
+                            // Saved over a file that still waited to be given: that one is older too.
+                            self.had(info.ref)
                             return ["status": "saved", "document": self.json(info)]
                         }
                     }
@@ -332,13 +383,16 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
         onFileQueue(call) {
             // Without a stage only what the page wrote beside the draft is replaced.
             let stage = try call.getString("stage").map { try self.documents.stages.complete($0) }
-            try self.documents.drafts.keep(id: try call.required("id"), meta: try call.required("meta"), content: stage)
+            let id = try call.required("id")
+            let meta = try call.required("meta")
+            // The stage belongs to this queue, the drafts to theirs.
+            try self.documents.notes.sync { try self.documents.drafts.keep(id: id, meta: meta, content: stage) }
             return [:]
         }
     }
 
     @objc func drafts(_ call: CAPPluginCall) {
-        onFileQueue(call) {
+        onNotesQueue(call) {
             let list: [[String: Any]] = try self.documents.drafts.list().map { draft in
                 ["id": draft.id, "meta": draft.meta, "size": draft.size, "changedAt": Int(draft.changedAt),
                  "url": self.address(.drafts, draft.folder, Drafts.contentName)]
@@ -349,7 +403,7 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func dropDrafts(_ call: CAPPluginCall) {
         let ids = call.getArray("ids", String.self)
-        onFileQueue(call) {
+        onNotesQueue(call) {
             guard let ids = ids else { throw DocumentError(.failed, "ids is missing") }
             try self.documents.drafts.drop(ids: ids)
             return [:]
@@ -358,10 +412,15 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
 
     // MARK: - Kept texts
 
+    /// How much memory the device has, so that the page knows what it can take on.
+    @objc func deviceMemory(_ call: CAPPluginCall) {
+        call.resolve(["bytes": ProcessInfo.processInfo.physicalMemory])
+    }
+
     @objc func keep(_ call: CAPPluginCall) {
         let value = call.getString("value")
         let removes = call.options["value"] is NSNull
-        onFileQueue(call) {
+        onNotesQueue(call) {
             guard value != nil || removes else { throw DocumentError(.failed, "value is missing") }
             try self.documents.kept.keep(try call.required("key"), value)
             return [:]
@@ -369,7 +428,7 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func kept(_ call: CAPPluginCall) {
-        onFileQueue(call) {
+        onNotesQueue(call) {
             let value = try self.documents.kept.kept(try call.required("key"))
             return ["value": value ?? NSNull()]
         }
@@ -378,9 +437,21 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
     // MARK: - Helpers
 
     private func onFileQueue(_ call: CAPPluginCall, _ work: @escaping () throws -> [String: Any]) {
-        documents.queue.async {
+        answer(call, on: documents.queue, work)
+    }
+
+    private func onNotesQueue(_ call: CAPPluginCall, _ work: @escaping () throws -> [String: Any]) {
+        answer(call, on: documents.notes, work)
+    }
+
+    private func answer(_ call: CAPPluginCall, on queue: DispatchQueue,
+                        _ work: @escaping () throws -> [String: Any]) {
+        TestHooks.trace("asked \(call.methodName ?? "?")")
+        queue.async {
             do {
-                call.resolve(try work())
+                let answer = try work()
+                TestHooks.trace("answers \(call.methodName ?? "?")")
+                call.resolve(answer)
             } catch {
                 call.reject(DocumentError.from(error))
             }
