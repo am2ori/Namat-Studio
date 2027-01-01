@@ -30,6 +30,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
   says so.
 - A save at the very moment a signature, stamp or picture comes onto the page holds it. Before, on a busy computer, the
   file could be written without it; the document then still stood as not saved.
+- In a browser, closing the page at that moment asks about the unsaved change, too.
 - "Duplicate", "Blank page", "Check mark", "Cross mark" and "Date" pressed twice by habit add one, not two.
 - The date inside a stamp is written in the digits of the language of the interface. In English it was in Arabic
   digits.
