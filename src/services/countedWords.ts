@@ -54,9 +54,7 @@ export const foundFields = (n: number, lang: AppLanguage): string => {
 };
 
 const listed = (names: string[], lang: AppLanguage): string =>
-  names
-    .map((name) => (lang === 'ar' ? `«${name}»` : `“${name}”`))
-    .join(lang === 'ar' ? ' و' : ' and ');
+  names.map((name) => (lang === 'ar' ? `«${name}»` : `“${name}”`)).join(lang === 'ar' ? ' و' : ' and ');
 
 /** Said after a merge into a file without a password; `names` are the added files that asked for one. */
 export const pagesUnprotected = (names: string[], lang: AppLanguage): string =>
