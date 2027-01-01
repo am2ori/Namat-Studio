@@ -147,6 +147,8 @@ export interface MobileShell {
   keep(key: string, value: string | null): Promise<void>;
   /** What was kept, or `null`. */
   kept(key: string): Promise<string | null>;
+  /** The memory of the device in bytes, or `null` when the system does not say. */
+  memory(): Promise<number | null>;
   readonly drafts: DraftStore;
 }
 

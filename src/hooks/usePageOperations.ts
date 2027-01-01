@@ -211,11 +211,7 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
             annotations,
             formFields: incoming.length > 0 ? [...formFields, ...incoming] : formFields,
           }),
-          message: __MOBILE__
-            ? mergedFiles(chosen.length, lang)
-            : lang === 'ar'
-              ? `تم دمج ${chosen.length} ملف بنجاح!`
-              : `Merged ${chosen.length} PDF files!`,
+          message: mergedFiles(chosen.length, lang),
         };
       },
       {

@@ -23,6 +23,7 @@ import { SheetsHost } from './SheetsHost';
 import { ConfirmHost, PasswordDialog, PrintDialog, Toast } from './Dialogs';
 import { OpeningAnnouncement } from './OpeningAnnouncement';
 import { useStrings } from './strings';
+import { useLargeFileNotice } from './useLargeFileNotice';
 
 const PagesScreen = lazy(() => import('./PagesScreen'));
 const Presentation = lazy(() => import('./Presentation'));
@@ -69,6 +70,7 @@ export function MobileApp() {
   const saveOps = useSaveActions({ session, lang });
   const pageOps = usePageOperations({ session, lang, recordHistory: annotationOps.recordHistory });
   const closeOps = useCloseActions({ session, saveTabBeforeClosing: saveOps.saveTabBeforeClosing, lang });
+  useLargeFileNotice(session);
   const contextMenus = useContextMenus({ lang, isViewOnlyLocked, session, annotationOps, pageOps, closeOps });
   const { runShortcut } = useAppActions({
     session,

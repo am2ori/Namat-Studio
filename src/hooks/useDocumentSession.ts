@@ -31,7 +31,7 @@ import {
 } from '../services/recentFilesDb';
 import { fingerprintBytes, makeRecentFileId } from '../services/fileFingerprint';
 import { opening } from '../services/opening';
-import { foundFields } from '../services/countedWords';
+import { foundFields, openedFiles } from '../services/countedWords';
 import { loadViewPrefs, removeViewPrefs, saveViewPrefs, type FileViewPrefs } from '../services/viewPrefs';
 import { editSignature, hasUnsavedChanges } from '../services/dirtyState';
 import { DOCUMENT_AUTHOR } from '../version';
@@ -685,13 +685,7 @@ export function useDocumentSession() {
       });
 
       if (edits.formFields.length > 0) {
-        showToast(
-          __MOBILE__
-            ? foundFields(edits.formFields.length, lang)
-            : lang === 'ar'
-              ? `تم اكتشاف ${edits.formFields.length} حقل تفاعلي قابل للتعبئة المباشرة`
-              : `Detected ${edits.formFields.length} interactive fillable form fields`
-        );
+        showToast(foundFields(edits.formFields.length, lang));
       }
 
       // Said before anything is changed: a saved copy of a signed file no longer carries a signature that holds.
@@ -1266,11 +1260,7 @@ export function useDocumentSession() {
       }
     }
     if (openedCount > 1) {
-      showToast(
-        lang === 'ar'
-          ? `تم فتح ${openedCount} ملفات PDF${__MOBILE__ ? '' : ' في تبويبات'}!`
-          : `Opened ${openedCount} PDF files${__MOBILE__ ? '' : ' in tabs'}!`
-      );
+      showToast(openedFiles(openedCount, lang));
     } else if (openedCount === 0) {
       showToast(lang === 'ar' ? 'الرجاء اختيار ملف بصيغة PDF' : 'Please select a valid PDF file', 'problem');
     }

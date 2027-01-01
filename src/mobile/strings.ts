@@ -16,6 +16,7 @@ const ar = {
   saved: 'لا تعديلات للحفظ',
   saving: 'جارٍ الحفظ…',
   opening: 'جارٍ الفتح…',
+  largeFile: 'هذا الملف كبير على هذا الجهاز، وقد لا ينجح حفظه. يبقى الأصل كما هو، والقراءة لا تتأثر.',
   preparing: 'جارٍ التجهيز…',
   fileActions: (name: string) => `خيارات الملف ${name}`,
   openAgain: 'فتح',
@@ -193,6 +194,8 @@ const en: typeof ar = {
   saved: 'Nothing to save',
   saving: 'Saving…',
   opening: 'Opening…',
+  largeFile:
+    'This file is large for this device, so saving may not succeed. The original stays as it is, and reading is not affected.',
   preparing: 'Preparing…',
   fileActions: (name) => `Options for ${name}`,
   openAgain: 'Open',
