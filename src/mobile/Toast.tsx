@@ -2,7 +2,11 @@
  * The message of the phone and tablet apps, at the top of the screen. It never lies over the head of a panel that comes
  * up from the bottom. Where such a panel covers its place, a message waits and has its full time once the panel is
  * closed; if the document is closed first it is dropped. A fault, and what answers a press inside the panel, is shown at
- * once where it covers neither the head nor what was pressed. A screen reader is told each message once, as it comes.
+ * once where it covers neither the head nor what was pressed.
+ *
+ * The message that is seen is itself what a screen reader finds at its place, and it stands in the live region, so that
+ * it is told as it comes. Each is told once: one that has to wait before it was ever seen is told by a region of its
+ * own, and when it is shown after waiting it stands outside both.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
@@ -26,7 +30,7 @@ const overlaps = (top: number, height: number, other: DOMRect) =>
   top < other.bottom && top + height > other.top;
 
 export function Toast({ session }: { session: DocumentSession }) {
-  useStrings();
+  const t = useStrings();
   const message = useUiStore((s) => s.toastMessage);
   const tone = useUiStore((s) => s.toastTone);
   const seq = useUiStore((s) => s.toastSeq);
@@ -39,10 +43,13 @@ export function Toast({ session }: { session: DocumentSession }) {
   const [waiting, setWaiting] = useState<Waiting[]>([]);
   /** The message that waits, so that it is not drawn meanwhile. */
   const [hidden, setHidden] = useState(-1);
-  /** What the screen reader's region holds. */
-  const [said, setSaid] = useState<{ message: string; tone: ToastTone; seq: number } | null>(null);
+  /** What is told of a message that waits and was never seen. */
+  const [waitsSaid, setWaitsSaid] = useState<{ message: string; tone: ToastTone; seq: number } | null>(null);
+  /** The message that has waited and is shown now: it was told when it came. */
+  const [repeated, setRepeated] = useState(-1);
+  /** The last message that has been on the screen, and so has been told from there. */
+  const painted = useRef(-1);
   const shown = useRef<HTMLParagraphElement | null>(null);
-  const again = useRef(false);
   const pressed = useRef<{ panel: Element; control: Element } | null>(null);
   /** The panel in which was pressed what this message answers. */
   const answers = useRef<{ seq: number; panel: Element | null }>({ seq: -1, panel: null });
@@ -64,15 +71,12 @@ export function Toast({ session }: { session: DocumentSession }) {
     };
   }, []);
 
-  useEffect(() => {
-    if (!message) return setSaid(null);
-    // One that had to wait was told when it came.
-    if (again.current) again.current = false;
-    else setSaid({ message, tone, seq });
-  }, [message, tone, seq]);
-
   useLayoutEffect(() => {
-    if (answers.current.seq !== seq) answers.current = { seq, panel: pressed.current?.panel ?? null };
+    if (answers.current.seq !== seq) {
+      answers.current = { seq, panel: pressed.current?.panel ?? null };
+      // Two frames on, what this change put on the screen has been painted.
+      requestAnimationFrame(() => requestAnimationFrame(() => (painted.current = seq)));
+    }
     const box = shown.current;
     if (!box || !message) return;
     let held = false;
@@ -86,6 +90,7 @@ export function Toast({ session }: { session: DocumentSession }) {
       if (at.bottom <= Math.min(...open.map((panel) => panel.getBoundingClientRect().top))) return;
       if (tone !== 'problem' && answers.current.panel !== top) {
         held = true;
+        if (painted.current !== seq && repeated !== seq) setWaitsSaid({ message, tone, seq });
         setHidden(seq);
         setWaiting((queue) => [...queue, { message, tone, doc: session.activeDocId || undefined }]);
         return;
@@ -115,7 +120,7 @@ export function Toast({ session }: { session: DocumentSession }) {
     };
     // The document is read when the message comes and must not set this off again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [message, tone, seq, panels, hidden]);
+  }, [message, tone, seq, panels, hidden, repeated]);
 
   // Said of a document that has been closed meanwhile, it is of no use any more.
   const stillOpen = waiting.filter((w) => !w.doc || session.openDocs.some((d) => d.id === w.doc));
@@ -127,35 +132,50 @@ export function Toast({ session }: { session: DocumentSession }) {
     const next = waiting[0];
     if (!next || !free || covered) return;
     setWaiting((queue) => queue.slice(1));
-    again.current = true;
+    // Before it is shown, so that it is never in the live region.
+    setRepeated(useUiStore.getState().toastSeq + 1);
+    setWaitsSaid(null);
     showToast(next.message, next.tone);
   }, [waiting, free, covered]);
 
+  const box = message && seq !== hidden && (
+    <p
+      key={seq}
+      ref={shown}
+      data-testid="toast"
+      data-tone={tone}
+      className="max-w-md flex items-center gap-[8px] rounded-2xl bg-stone-900 text-white px-[16px] py-[10px] font-bold shadow-2xl"
+    >
+      {tone === 'problem' ? (
+        <AlertTriangle aria-hidden="true" className="w-5 h-5 shrink-0 text-amber-300" />
+      ) : (
+        <CheckCircle2 aria-hidden="true" className="w-5 h-5 shrink-0 text-emerald-300" />
+      )}
+      <span className="min-w-0 break-words">{message}</span>
+    </p>
+  );
+
   return (
     <>
-      <p role={said?.tone === 'problem' ? 'alert' : 'status'} data-testid="message-said" className="sr-only">
-        {said && <span key={said.seq}>{said.message}</span>}
-      </p>
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-[12px] top-[calc(var(--safe-top)+64px)] z-[60] flex justify-center"
-      >
-        {message && seq !== hidden && (
-          <p
-            ref={shown}
-            data-testid="toast"
-            data-tone={tone}
-            className="max-w-md flex items-center gap-[8px] rounded-2xl bg-stone-900 text-white px-[16px] py-[10px] font-bold shadow-2xl"
-          >
-            {tone === 'problem' ? (
-              <AlertTriangle aria-hidden="true" className="w-5 h-5 shrink-0 text-amber-300" />
-            ) : (
-              <CheckCircle2 aria-hidden="true" className="w-5 h-5 shrink-0 text-emerald-300" />
-            )}
-            <span className="min-w-0 break-words">{message}</span>
-          </p>
-        )}
+      <div className="pointer-events-none absolute inset-x-[12px] top-[calc(var(--safe-top)+64px)] z-[60] flex flex-col items-center">
+        {/* There, and of some size, before it has something to say: screen readers hear only what is added to it. */}
+        <div
+          role={tone === 'problem' ? 'alert' : 'status'}
+          data-testid="message-said"
+          className="min-w-[1px] min-h-[1px]"
+        >
+          {seq !== repeated && box}
+        </div>
+        {/* Outside the live regions, and a landmark of its own, so that nothing on the screen is outside all. */}
+        {seq === repeated && box && <section aria-label={t.message}>{box}</section>}
       </div>
+      <p
+        role={waitsSaid?.tone === 'problem' ? 'alert' : 'status'}
+        data-testid="message-waits"
+        className="sr-only !m-0 top-0 left-0"
+      >
+        {waitsSaid && <span key={waitsSaid.seq}>{waitsSaid.message}</span>}
+      </p>
     </>
   );
 }

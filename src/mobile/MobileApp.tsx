@@ -263,7 +263,7 @@ export function MobileApp() {
       </div>
 
       {/* There before it has something to say, so that screen readers hear it. */}
-      <p role="status" data-testid="saving-announcement" className="sr-only">
+      <p role="status" data-testid="saving-announcement" className="sr-only !m-0 top-0 left-0">
         {busy ?? ''}
       </p>
       <OpeningAnnouncement />

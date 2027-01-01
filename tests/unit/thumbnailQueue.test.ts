@@ -96,4 +96,24 @@ describe('ThumbnailQueue', () => {
     expect(render).toHaveBeenCalledTimes(2);
     errorSpy.mockRestore();
   });
+
+  it('keeps a page that a second list still asks for', async () => {
+    const drawn: number[] = [];
+    const queue = new ThumbnailQueue(
+      async (page) => {
+        drawn.push(page);
+        return 'x';
+      },
+      () => {},
+      1
+    );
+    queue.request(1); // running: what follows waits
+    queue.request(2);
+    queue.request(2);
+    queue.cancel(2);
+    queue.request(3);
+    queue.cancel(3);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(drawn).toEqual([1, 2]);
+  });
 });

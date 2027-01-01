@@ -9,7 +9,7 @@ export function OpeningAnnouncement() {
   const [said, setSaid] = useState<string | null>(null);
   if ((name === null) !== (said === null)) setSaid(name);
   return (
-    <p aria-live="polite" data-testid="opening-announcement" className="sr-only">
+    <p aria-live="polite" data-testid="opening-announcement" className="sr-only !m-0 top-0 left-0">
       {said === null ? '' : `${t.opening} ${said}`.trim()}
     </p>
   );

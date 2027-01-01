@@ -46,7 +46,7 @@ export function SearchRow({ session, onClose }: { session: DocumentSession; onCl
             {reading ? (
               <>
                 <span aria-hidden="true">{count > 0 ? t.soFar(found) : t.searching}</span>
-                <span className="sr-only">{t.searching}</span>
+                <span className="sr-only !m-0">{t.searching}</span>
               </>
             ) : (
               found

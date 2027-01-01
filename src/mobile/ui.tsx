@@ -71,7 +71,7 @@ export function TileButton({
       <span data-tile-label className="whitespace-nowrap">
         {label}
       </span>
-      {badge && badgeLabel && <span className="sr-only">{badgeLabel}</span>}
+      {badge && badgeLabel && <span className="sr-only !m-0">{badgeLabel}</span>}
     </button>
   );
 }
@@ -211,7 +211,6 @@ export function useOutsidePress(close: () => void) {
  */
 function SheetBody({ titleId, children }: { titleId: string; children: ReactNode }) {
   const scroller = useRef<HTMLDivElement | null>(null);
-  const column = useRef<HTMLDivElement | null>(null);
   const [more, setMore] = useState(false);
   const look = useCallback(() => {
     const box = scroller.current;
@@ -219,29 +218,39 @@ function SheetBody({ titleId, children }: { titleId: string; children: ReactNode
   }, []);
   useEffect(() => {
     // Told at once when observing starts, and again when the window or what is held changes its size.
+    const box = scroller.current!;
     const sizes = new ResizeObserver(look);
-    sizes.observe(scroller.current!);
-    sizes.observe(column.current!);
-    return () => sizes.disconnect();
+    const watch = () => {
+      sizes.observe(box);
+      for (const child of box.children) sizes.observe(child);
+    };
+    const added = new MutationObserver(() => {
+      watch();
+      look();
+    });
+    added.observe(box, { childList: true });
+    watch();
+    return () => {
+      sizes.disconnect();
+      added.disconnect();
+    };
   }, [look]);
 
   return (
     <div className="relative min-h-0 flex flex-col">
-      {/* Also reachable with a keyboard: some sheets hold nothing but words. */}
+      {/*
+       * Also reachable with a keyboard: some sheets hold nothing but words. What the sheet holds stands right in it,
+       * without a box between: Android's web view 124 did not tell of what was added below such a box.
+       */}
       <div
         ref={scroller}
         onScroll={look}
         tabIndex={0}
         role="group"
         aria-labelledby={titleId}
-        className="overflow-y-auto overscroll-contain min-h-0 scroll-pb-[44px] focus-visible:outline focus-visible:outline-[3px] focus-visible:-outline-offset-2 focus-visible:outline-rose-600"
+        className="overflow-y-auto overscroll-contain min-h-0 scroll-pb-[44px] p-[16px] [@media(max-height:700px)]:pt-[8px] pb-[max(16px,var(--safe-bottom))] flex flex-col gap-[8px] [&>*]:shrink-0 focus-visible:outline focus-visible:outline-[3px] focus-visible:-outline-offset-2 focus-visible:outline-rose-600"
       >
-        <div
-          ref={column}
-          className="p-[16px] [@media(max-height:700px)]:pt-[8px] pb-[max(16px,var(--safe-bottom))] flex flex-col gap-[8px]"
-        >
-          {children}
-        </div>
+        {children}
       </div>
       {more && (
         <div
