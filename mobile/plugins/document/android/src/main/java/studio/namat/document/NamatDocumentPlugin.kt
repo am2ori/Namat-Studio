@@ -1,6 +1,7 @@
 package studio.namat.document
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -419,6 +420,14 @@ class NamatDocumentPlugin : Plugin() {
     @PluginMethod
     fun kept(call: PluginCall) = background(call) {
         call.resolve(JSObject().put("value", kept.get(required(call, "key")) ?: JSONObject.NULL))
+    }
+
+    /** What the system says this device has of memory, for the page to judge how large a document it can take. */
+    @PluginMethod
+    fun deviceMemory(call: PluginCall) {
+        val memory = ActivityManager.MemoryInfo()
+        context.getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
+        call.resolve(JSObject().put("bytes", memory.totalMem))
     }
 
     private fun isLive(call: PluginCall?): Boolean = call != null && call.callbackId != PluginCall.CALLBACK_ID_DANGLING
