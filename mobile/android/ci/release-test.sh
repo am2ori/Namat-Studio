@@ -8,6 +8,12 @@ if [ -f app/build/outputs/apk/release/app-release.apk ]; then
   adb install app/build/outputs/apk/release/app-release.apk
   adb install -r -t e2e/build/outputs/apk/debug/e2e-debug.apk
   adb install -r testsender/build/outputs/apk/debug/testsender-debug.apk
+  # Downloads as the debug build's tests found it. Android 10 gives the picker's "Recent" at most 12 files of it, not
+  # the newest ones, so what the first run left there would crowd out the file a test has just made.
+  files() { adb shell content query --uri content://media/external/downloads --projection _display_name | grep -c _display_name=; }
+  echo "files in Downloads after the debug build's tests: $(files)" | tee -a "$out/device.txt"
+  adb shell content delete --uri content://media/external/downloads >/dev/null 2>&1 || true
+  echo "files in Downloads before the release build's tests: $(files)" | tee -a "$out/device.txt"
   debug_only='studio.namat.e2e.DocumentsTest#comesBackWhenTheProcessThatDrawsThePageIsEnded'
   debug_only="$debug_only,studio.namat.e2e.DocumentsTest#bringsUnsavedEditsBackAfterTheProcessThatDrawsThePageWasEnded"
   debug_only="$debug_only,studio.namat.e2e.DocumentsTest#keepsASignatureInTheAppsOwnFiles"

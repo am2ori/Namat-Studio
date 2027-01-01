@@ -96,8 +96,6 @@ Google's memory limits (from 2027-02-15) have not been held against these figure
 - Real devices. A signed upload.
 - A real photo picker on Android 10: that image's picker lists no pictures, so the HEIC test takes the photo from
   "Downloads" there.
-- The release run on Android 10 with a newer web view: a file just put into Downloads was not in the picker's
-  "Recent" (the debug run of the same test passes).
 - Keyboard on a tablet and on Android 10, 11 and 17.
 
 ## What the copies cost on the disk
@@ -110,8 +108,12 @@ the device must have room for it and 200 MB more, else `NO_SPACE` and nothing is
 that does not say its size is stopped when the room runs out. What was just saved or recovered is copied regardless.
 
 ## Open
-- "Back" at the start screen ends the app's screen when it was not started by the launcher itself, and the next start
-  is a new one (the file list; unsaved work comes back from its draft). Seen on Android 15 and 17.
+- "Back" at the start screen is to put the app away however it was started, with the system's own preview from
+  Android 16 on. Changed after run 53057835217, where it ended the screen on Android 15 and 17: **not yet run**.
+- Android 10's picker may leave a new file out of "Recent": its downloads provider hands out at most 12 files and picks
+  them before they are sorted by date (AOSP `DownloadStorageProvider.queryRecentDocuments`, android10-release). The
+  file is in "Downloads". Seen once, in the release run on a newer web view, after the debug run had filled the folder;
+  that this was the cause is read from the code and **not yet confirmed on a device**.
 - "Recent files" drops the oldest of 16 entries only among those without unsaved edits; with 16 unsaved ones it grows.
 - A picture chosen when the system ends the app is lost; the person picks again (agreed).
 - A save whose page is ended while the system's "save here" picker is open: the file is written and shown, but the old
