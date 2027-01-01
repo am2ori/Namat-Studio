@@ -47,17 +47,18 @@ const browser = await chromium.launch(
 );
 const problems = [];
 for (const [device, width] of [
-  ['phone', 390],
+  ['phone', 360],
   ['desktop', 1280],
 ]) {
   const page = await browser.newPage({ viewport: { width, height: 844 } });
-  for (const path of ['privacy/', 'en/privacy/', 'support/', 'en/support/', 'no-such-page']) {
+  const paths = ['privacy/', 'support/', 'app/privacy/', 'app/support/'].flatMap((p) => [p, `en/${p}`]);
+  for (const path of [...paths, 'no-such-page']) {
     await page.goto(url + path);
     await page.evaluate(() => document.fonts.ready);
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     if (over > 0) problems.push(`${device} /${path} scrolls sideways by ${over}`);
     await page.screenshot({
-      path: join(out, `${device}-${path.replace(/\/$/, '').replace('/', '-')}.png`),
+      path: join(out, `${device}-${path.replace(/\/$/, '').replaceAll('/', '-')}.png`),
       fullPage: true,
     });
   }
