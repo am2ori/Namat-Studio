@@ -12,6 +12,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Search in a long document no longer says that there is nothing before every page was read. While it reads, it says
+  that it is searching and that the count is not final.
 - A mark on a page can be reached with a screen reader and with the keyboard. It has a name (what it is, its page and
   its words); Enter chooses it, the arrows move it (with Shift in larger steps) and Delete takes it away.
 - Typed text is no longer cut off. A text box or note grows to hold what is typed, and moves up at the lower edge of the

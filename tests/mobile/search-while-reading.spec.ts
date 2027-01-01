@@ -1,6 +1,6 @@
 /** Search in a long document: "no results" is said only once every page has been looked at. */
 import { PDFDocument, StandardFonts } from 'pdf-lib';
-import { drawn, expect, start, test } from '../helpers';
+import { drawn, expect, start, test } from './helpers';
 
 test('search does not say "no results" while it is still reading', async ({ page }) => {
   const doc = await PDFDocument.create();
