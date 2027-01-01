@@ -188,6 +188,20 @@ class GateTest(unittest.TestCase):
         self.one(gate.check_pages(['https://example.org/support/'], list(FILES), read, lambda _: (200, 'Support')),
                  'does not lead')
 
+    def test_the_publisher_and_the_address(self):
+        def owner(given, page=b'mailto:help@example.org'):
+            files = {'public/assets/index-1.js': page}
+            if given is not None:
+                files['public/publisher.json'] = given
+            return gate.check_publisher(list(files), files.__getitem__)
+
+        both = b'{"publisher": "Example", "email": "help@example.org"}'
+        self.assertEqual(owner(both), [])
+        self.assertEqual(len(owner(None)), 2)
+        self.one(owner(b'{"publisher": "Example", "email": ""}'), 'SUPPORT_EMAIL')
+        self.one(owner(b'{"publisher": "", "email": "help@example.org"}'), 'PUBLISHER')
+        self.one(owner(both, b''), 'not in the page')
+
     def test_an_ipa_is_opened(self):
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, 'app.ipa')
