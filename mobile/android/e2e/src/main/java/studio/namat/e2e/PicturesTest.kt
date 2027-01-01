@@ -8,12 +8,14 @@ import android.util.Log
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
 import java.io.File
 import java.util.regex.Pattern
 import kotlin.math.abs
@@ -50,6 +52,9 @@ class PicturesTest {
     /** Where the top of the page last looked for stands on the screen, as far as it is known. */
     private var pageTop = 0
 
+    /** The page as last found, until the pages are moved: with a panel over them they cannot be looked at. */
+    private var seen: Rect? = null
+
     private fun asset(path: String) =
         phone.output("cat $GIVEN/$path").also { check(it.isNotEmpty()) { "$GIVEN/$path is not there" } }
 
@@ -68,6 +73,7 @@ class PicturesTest {
             var at = 0
             try {
                 fresh()
+                seen = null
                 scene.getJSONArray("steps").objects().forEach { step(it, scene); at++ }
                 settle(1_000)
                 for (wanted in scene.getJSONArray("visible").objects()) {
@@ -110,7 +116,7 @@ class PicturesTest {
             return pair.getDouble(0) to pair.getDouble(1)
         }
         fun onPage(part: Pair<Double, Double>): Pair<Int, Int> {
-            val page = page(scene, step.getInt("page"))
+            val page = seen ?: page(scene, step.getInt("page"))
             return (page.left + page.width() * part.first).roundToInt() to
                 (page.top + page.height() * part.second).roundToInt()
         }
@@ -119,6 +125,7 @@ class PicturesTest {
             "open" -> {
                 phone.openFromDownloads(documentName(step.getString("document")))
                 pageTop = view().top
+                seen = null
             }
             "waitQuiet" -> settle(QUIET)
             "draw" -> draw(step.getJSONObject("on").getString(language), step.getJSONArray("strokes"))
@@ -137,8 +144,10 @@ class PicturesTest {
             }
             "goToPage" -> goToPage(step.getInt("page"))
             "type" -> {
-                val field = step.getJSONObject("field").getString(language)
-                (waitFor(exactly(field)) ?: error("no field “$field”")).text = step.getJSONObject("text").getString(language)
+                // what a field says of itself while empty is not its name to the system: it is the one field there is
+                val field = device.wait(Until.findObject(By.pkg(APP).clazz("android.widget.EditText")), 15_000)
+                    ?: error("no field to type into")
+                field.text = step.getJSONObject("text").getString(language)
             }
             "enter" -> device.pressKeyCode(KeyEvent.KEYCODE_ENTER)
             "hideKeyboard" -> {
@@ -263,33 +272,65 @@ class PicturesTest {
                 from = -1
             }
         }
-        val tops = runs.map { (top, bottom) -> if (top > view.top + 3) top else bottom - height }
-        val top = tops.minByOrNull { abs(it - pageTop) } ?: error("no edge of page $number is seen")
+        // a run that fills the view from end to end shows no edge of the page: then it stands where it was last
+        val tops = runs.mapNotNull { (top, bottom) ->
+            when {
+                top > view.top + 3 -> top
+                bottom < view.bottom - 3 -> bottom - height
+                else -> null
+            }
+        }
+        val top = tops.minByOrNull { abs(it - pageTop) } ?: pageTop
         pageTop = top
         Log.i("namat-e2e", "page $number at $left,$top ${right - left}x$height in $view, runs $runs")
-        return Rect(left, top, right, top + height)
+        return Rect(left, top, right, top + height).also { seen = it }
     }
 
     private fun show(scene: JSONObject, number: Int, from: Double, to: Double) {
         settle(1_500)
-        repeat(6) {
+        var page = page(scene, number)
+        for (attempt in 1..6) {
             val view = view()
-            val page = page(scene, number)
             val top = page.top + (page.height() * from).roundToInt()
             val bottom = page.top + (page.height() * to).roundToInt()
             if (top >= view.top && bottom <= view.bottom) return
-            var by = (top + bottom) / 2 - view.centerY()
             val reach = view.height() * 6 / 10
-            by = by.coerceIn(-reach, reach)
+            val by = ((top + bottom) / 2 - view.centerY()).coerceIn(-reach, reach)
             if (abs(by) < 24) return
             // the first few pixels of a drag only say that it is one
-            val slop = android.view.ViewConfiguration.get(instrumentation.context).scaledTouchSlop
+            val slop = ViewConfiguration.get(instrumentation.context).scaledTouchSlop
             val x = view.centerX()
             val start = view.centerY() + by / 2
+            val before = rows(view, page)
             gesture(listOf(x to start, x to start - by - if (by > 0) slop else -slop), 40)
-            pageTop -= by
             settle(1_000)
+            val moved = shift(before, rows(view, page), -by)
+            Log.i("namat-e2e", "the pages moved by $moved, asked for ${-by}")
+            if (moved == 0) return // the pages are at their end
+            pageTop += moved
+            page = page(scene, number)
         }
+    }
+
+    /** One number for each row of the view, from its pixels across the page: to tell how far the pages moved. */
+    private fun rows(view: Rect, page: Rect): IntArray {
+        val screen = instrumentation.uiAutomation.takeScreenshot()
+        return IntArray(view.height()) { row ->
+            var sum = 0
+            for (x in page.left until page.right step 5) sum = sum * 31 + screen.getPixel(x, view.top + row)
+            sum
+        }
+    }
+
+    /** The movement, near the one asked for, under which the most rows are the rows of before. */
+    private fun shift(before: IntArray, after: IntArray, asked: Int): Int {
+        fun differing(by: Int): Double {
+            val both = after.indices.filter { it - by in before.indices }
+            if (both.size < before.size / 5) return 1.0
+            return both.count { after[it] != before[it - by] }.toDouble() / both.size
+        }
+        if (before.contentEquals(after)) return 0
+        return (asked - 120..asked + 120).minByOrNull { differing(it) } ?: asked
     }
 
     private fun goToPage(number: Int) {
@@ -300,12 +341,13 @@ class PicturesTest {
         gesture(listOf(view.centerX() to view.centerY(), view.centerX() to view.centerY() - 80), 10)
         checkNotNull(waitFor(chip)) { "no page number at the corner" }.click()
         val field = device.wait(
-            androidx.test.uiautomator.Until.findObject(By.pkg(APP).clazz("android.widget.EditText")), 15_000
+            Until.findObject(By.pkg(APP).clazz("android.widget.EditText")), 15_000
         ) ?: error("no field for the page number")
         field.text = number.toString()
         press(if (Words.arabic) "انتقال" else "Go")
         SystemClock.sleep(1_500)
         pageTop = view().top
+        seen = null
     }
 
     // ---- the picture ---------------------------------------------------------------------------------------------

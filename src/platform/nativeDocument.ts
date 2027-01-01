@@ -114,6 +114,12 @@ export interface NativeDocumentPlugin {
    */
   deviceMemory(): Promise<{ bytes: number }>;
 
+  /**
+   * The look the page has chosen, which need not be the device's: what stands behind the status bar and the gesture or
+   * button bar, and the colour of their icons, follow it.
+   */
+  setAppearance(options: { dark: boolean }): Promise<void>;
+
   /** The user removed documents from "Recent files" (`null`: all). Access to them is given back to the system. */
   forget(options: { refs: string[] | null }): Promise<void>;
 

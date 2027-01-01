@@ -24,6 +24,7 @@ if [ -f app/build/outputs/apk/release/app-release.apk ]; then
   debug_only="$debug_only,studio.namat.e2e.DocumentsTest#endsTheSaveAndComesBackWhenThePageIsEndedWhileTheDocumentIsWritten"
   debug_only="$debug_only,studio.namat.e2e.DocumentsTest#savesALargeDocumentAndSaysWhereItWasWritten"
   debug_only="$debug_only,studio.namat.e2e.DocumentsTest#aPressMadeWhileTheAppIsBusyStillActs"
+  debug_only="$debug_only,studio.namat.e2e.AppearanceTest#theBarsKeepTheLookOfAnActivityMadeAnew"
   # the test of the old web view belongs where there is one
   if [ -n "${newer_web_view:-}" ]; then debug_only="$debug_only,studio.namat.e2e.OldWebViewTest"; fi
   adb shell am instrument -w -e namatLanguage "$language" -e notClass "$debug_only" \

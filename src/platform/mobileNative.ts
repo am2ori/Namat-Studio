@@ -148,6 +148,13 @@ export class MobileNativePlatform implements PlatformAdapter {
     kept: async (key) => (await this.native.kept({ key })).value,
     // Android is told to leave the app out. An iPhone leaves out the app's own folders, the web view's only mostly.
     recentInBackup: bridge()?.getPlatform?.() === 'ios',
+    setAppearance: async (dark) => {
+      try {
+        await this.native.setAppearance({ dark });
+      } catch (err) {
+        console.warn('The bars of the system did not take the look of the page:', err);
+      }
+    },
     memory: async () => {
       try {
         return (await this.native.deviceMemory()).bytes;

@@ -1,6 +1,11 @@
 package studio.namat.document
 
 import android.app.Activity
+import androidx.core.content.ContextCompat
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
+import android.graphics.Color
+import android.content.res.Configuration
 import android.app.ActivityManager
 import android.app.PendingIntent
 import android.content.ActivityNotFoundException
@@ -420,6 +425,43 @@ class NamatDocumentPlugin : Plugin() {
     @PluginMethod
     fun kept(call: PluginCall) = background(call) {
         call.resolve(JSObject().put("value", kept.get(required(call, "key")) ?: JSONObject.NULL))
+    }
+
+    /** The look of the page, once it has said it. */
+    private var dark: Boolean? = null
+
+    @PluginMethod
+    fun setAppearance(call: PluginCall) {
+        val wanted = call.data.getBoolean("dark")
+        dark = wanted
+        activity.runOnUiThread {
+            appearance(wanted)
+            call.resolve()
+        }
+    }
+
+    // Capacitor's own part for the bars goes by the device's look again after each change of the configuration (a turned
+    // screen among them), so the page's is said anew after it.
+    override fun handleOnConfigurationChanged(newConfig: Configuration) {
+        super.handleOnConfigurationChanged(newConfig)
+        dark?.let { wanted -> activity.window.decorView.post { appearance(wanted) } }
+    }
+
+    /**
+     * What stands behind the system's bars where the web view is kept clear of them, and the colour of their icons. The
+     * window's background is set in the theme too, as Capacitor reads it from there.
+     */
+    private fun appearance(dark: Boolean) {
+        val style = if (dark) {
+            SystemBarStyle.dark(Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        }
+        // also takes away the veil that three buttons otherwise get in the device's colour
+        activity.enableEdgeToEdge(style, style)
+        activity.theme.applyStyle(if (dark) R.style.NamatPageDark else R.style.NamatPageLight, true)
+        val page = ContextCompat.getColor(activity, if (dark) R.color.namat_page_dark else R.color.namat_page_light)
+        activity.window.decorView.setBackgroundColor(page)
     }
 
     /** What the system says this device has of memory, for the page to judge how large a document it can take. */
