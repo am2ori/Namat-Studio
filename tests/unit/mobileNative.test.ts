@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MobileNativePlatform } from '../../src/platform/mobileNative';
 import { readPart, readWhole, type NativeContent } from '../../src/services/nativeCopy';
+import { opening } from '../../src/services/opening';
 import type { NativeDocument, NativeDocumentPlugin } from '../../src/platform/nativeDocument';
 import type { OpenedFile } from '../../src/platform/types';
 
@@ -245,13 +246,17 @@ describe('opening', () => {
     expect(fake.copies.size).toBe(0);
   });
 
-  it('confirms each picked document, so that it is not offered to a later page', async () => {
+  it('confirms each picked document once it is shown, so that it is not offered to a later page', async () => {
     fake.add('a', 'a.pdf', bytesOf(10));
     fake.add('b', 'b.pdf', bytesOf(10));
 
-    await platform.openFiles();
+    const opened = await platform.openFiles();
+    const receipts = () => fake.log.filter((c) => c === 'received');
+    expect(receipts()).toHaveLength(0); // ended now, the page is still offered both
 
-    expect(fake.log.filter((c) => c === 'received')).toHaveLength(2);
+    for (const file of opened as OpenedFile[]) opening.done(file);
+
+    await vi.waitFor(() => expect(receipts()).toHaveLength(2));
   });
 
   it('goes on with the others when one copy cannot be read, and says which', async () => {

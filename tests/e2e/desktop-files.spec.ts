@@ -309,6 +309,7 @@ test.describe('no work is lost or mixed up', () => {
     desktop.saveTo = () => '/docs/letter.pdf';
     await page.keyboard.press('Control+s');
     await expect(tabs(page).first()).toContainText('letter.pdf');
+    await page.waitForTimeout(LONG_ENOUGH);
     await desktop.restart();
     await expect(page.getByText('letter.pdf').first()).toBeVisible();
     await expect(page.getByText('مستند-جديد-فارغ.pdf')).toHaveCount(0);

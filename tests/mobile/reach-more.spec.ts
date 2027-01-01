@@ -1,7 +1,7 @@
-/** For someone who does not see well or uses a screen reader. */
+/** Large text on a phone on its side, and the names of the choices of a form. */
 import type { Page } from '@playwright/test';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
-import { drawn, expect, start, test } from '../helpers';
+import { drawn, expect, start, test } from './helpers';
 
 async function begin(page: Page, lang: 'ar' | 'en', scale = 1, form = false) {
   const doc = await PDFDocument.create();

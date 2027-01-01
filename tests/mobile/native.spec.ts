@@ -740,6 +740,25 @@ test('a save the app finished after the page was ended is our own', async ({ pag
   await expect(state(page)).toHaveText('Nothing to save');
 });
 
+test('a chosen document that was shown does not come again when the page starts anew', async ({
+  page,
+  samples,
+}) => {
+  await start(page, 'en');
+  const phone = phoneOf(page);
+  await openSample(page, 'en', samples, 'cloud.pdf');
+  await change(page);
+  await save(page);
+  await expect(state(page)).toHaveText('Nothing to save');
+  await phone.newPage();
+  await expect(page.locator('main li > button').first()).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId('reading-area')).toHaveCount(0);
+  await openFirst(page);
+  await expect(marks(page)).toHaveCount(1);
+  await expect(state(page)).toHaveText('Nothing to save');
+});
+
 test('a save that had not arrived when the page was ended: the edits come back unsaved', async ({
   page,
   samples,

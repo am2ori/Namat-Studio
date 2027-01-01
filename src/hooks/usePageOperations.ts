@@ -1,4 +1,5 @@
 import { mergedFiles } from '../services/countedWords';
+import { isSecondPress } from '../services/pressedTwice';
 import { flushSync } from 'react-dom';
 import type { AppLanguage, DocSnapshot, PdfFormField } from '../types/pdf';
 import {
@@ -138,14 +139,16 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
     });
 
   const handleDuplicatePage = (pressed: number) =>
-    change(pressed, async ({ pdfBytes, password }, writer, pageNum) => ({
-      bytes: await writer.duplicatePageBytes(pdfBytes, pageNum, password),
-      remap: ({ annotations, formFields }) => ({
-        annotations: remapAnnotationsOnPageDuplicate(annotations, pageNum),
-        formFields: remapAnnotationsOnPageDuplicate(formFields, pageNum),
-      }),
-      message: lang === 'ar' ? `تم تكرار الصفحة ${pageNum}` : `Duplicated page ${pageNum}`,
-    }));
+    isSecondPress(`duplicate-page ${pressed}`)
+      ? Promise.resolve()
+      : change(pressed, async ({ pdfBytes, password }, writer, pageNum) => ({
+          bytes: await writer.duplicatePageBytes(pdfBytes, pageNum, password),
+          remap: ({ annotations, formFields }) => ({
+            annotations: remapAnnotationsOnPageDuplicate(annotations, pageNum),
+            formFields: remapAnnotationsOnPageDuplicate(formFields, pageNum),
+          }),
+          message: lang === 'ar' ? `تم تكرار الصفحة ${pageNum}` : `Duplicated page ${pageNum}`,
+        }));
 
   const handleMovePage = (pressed: number, place: number) =>
     change(pressed, async ({ pdfBytes, totalPages, password }, writer, fromPage) => {
@@ -166,15 +169,18 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
     });
 
   const handleInsertBlankPage = (pressed: number) =>
-    change(pressed, async ({ pdfBytes, password }, writer, afterPage) => ({
-      bytes: await writer.insertBlankPageBytes(pdfBytes, afterPage, password),
-      remap: ({ annotations, formFields }) => ({
-        annotations: remapAnnotationsOnPageInsert(annotations, afterPage),
-        formFields: remapAnnotationsOnPageInsert(formFields, afterPage),
-      }),
-      goToPage: afterPage + 1,
-      message: lang === 'ar' ? 'تم إضافة صفحة بيضاء جديدة' : 'Inserted blank page',
-    }));
+    // Not by the place: after the first press the last page is another one.
+    isSecondPress('blank-page')
+      ? Promise.resolve()
+      : change(pressed, async ({ pdfBytes, password }, writer, afterPage) => ({
+          bytes: await writer.insertBlankPageBytes(pdfBytes, afterPage, password),
+          remap: ({ annotations, formFields }) => ({
+            annotations: remapAnnotationsOnPageInsert(annotations, afterPage),
+            formFields: remapAnnotationsOnPageInsert(formFields, afterPage),
+          }),
+          goToPage: afterPage + 1,
+          message: lang === 'ar' ? 'تم إضافة صفحة بيضاء جديدة' : 'Inserted blank page',
+        }));
 
   const handleMergeFiles = (files: FileList | File[]) => {
     // Taken now: the list empties itself when the file box is cleared for the next choice.

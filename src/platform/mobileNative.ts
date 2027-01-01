@@ -212,6 +212,8 @@ export class MobileNativePlatform implements PlatformAdapter {
       await readPart(url, 0, 1);
     } catch (err) {
       await this.release(url);
+      // An empty file has no first byte: it goes on as what it is, and is said to be no PDF.
+      if (size === 0) return { bytes: new Uint8Array(), name, fullPath: ref, lasting: isLasting };
       throw err;
     }
     const bytes = { url, byteLength: size, sha256, release: () => this.release(url) };
@@ -243,15 +245,19 @@ export class MobileNativePlatform implements PlatformAdapter {
     for (const { document, done } of chosen) {
       try {
         const file = await this.read(document);
-        opening.handOn(file, done);
+        // The receipt is given for a chosen document too, once it is on the screen: without it, it would be sent again
+        // after any later end of the page, as it was when it was chosen.
+        opening.handOn(file, () => {
+          done();
+          void this.giveReceipt(document.url);
+        });
         opened.push(file);
       } catch (err) {
         done();
         console.warn('Could not read a file:', err);
         this.receiver?.onError?.(document.name);
+        void this.giveReceipt(document.url);
       }
-      // Until then the app offers it again, should the page be ended before it has it.
-      await this.acknowledge(document.url);
     }
     return opened;
   }
@@ -400,12 +406,6 @@ export class MobileNativePlatform implements PlatformAdapter {
     }
   }
 
-  private async acknowledge(url: string): Promise<void> {
-    await this.native
-      .received({ url })
-      .catch((err: unknown) => console.warn('Could not confirm a document:', err));
-  }
-
   private accept({ documents, failed }: Arrival): void {
     this.arrived.push(...documents.map((document) => ({ document, done: opening.hold(document.name) })));
     this.unreadable.push(...failed);
@@ -431,9 +431,15 @@ export class MobileNativePlatform implements PlatformAdapter {
         this.receiver?.onError?.(document.name);
       }
       // Shown, or the person was told that it cannot be.
-      await this.acknowledge(document.url);
+      await this.giveReceipt(document.url);
     }
     this.delivering = false;
+  }
+
+  private async giveReceipt(url: string): Promise<void> {
+    await this.native
+      .received({ url })
+      .catch((err: unknown) => console.warn('Could not confirm a document:', err));
   }
 
   /** Links of the app and of documents open in the user's browser, never inside the app. */

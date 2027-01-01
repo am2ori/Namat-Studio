@@ -74,7 +74,9 @@ export const opening = {
     heldFor.set(file, done);
   },
   done(file: object): void {
-    heldFor.get(file)?.();
+    const end = heldFor.get(file);
+    heldFor.delete(file);
+    end?.();
   },
   /** The native side begins to take a document in. */
   announce(name: string): void {
