@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { PDFDocument, PDFName, PDFString } from 'pdf-lib';
 import { writeFormAnswers, stampWidgets } from '../../src/services/formAnswers';
-import { mergeRestoredFormFields } from '../../src/services/editablePdf';
+import {
+  attachEditableMetadataToPdf,
+  extractEditablePdfState,
+  mergeRestoredFormFields,
+} from '../../src/services/editablePdf';
 import type { PdfFormField } from '../../src/types/pdf';
 
 const PNG = Uint8Array.from(
@@ -87,9 +91,16 @@ describe('the answers of a form', () => {
 });
 
 describe('which answer counts when a file is opened', () => {
-  const open = (inFile: Partial<PdfFormField>, saved: { value: string | boolean; written?: string }) =>
-    mergeRestoredFormFields([field(inFile)], [{ id: 'f', fieldName: 'name', pageNumber: 1, ...saved }])[0]
-      .value;
+  const open = (
+    inFile: Partial<PdfFormField>,
+    saved: { value: string | boolean; written?: string },
+    changedSince = false
+  ) =>
+    mergeRestoredFormFields(
+      [field(inFile)],
+      [{ id: 'f', fieldName: 'name', pageNumber: 1, ...saved }],
+      changedSince
+    )[0].value;
 
   it('the file’s, when it is not what this app wrote into it', () => {
     expect(open({ value: 'theirs' }, { value: 'ours', written: 'ours' })).toBe('theirs');
@@ -97,10 +108,33 @@ describe('which answer counts when a file is opened', () => {
     expect(open({ value: 'ours' }, { value: 'ours', written: 'ours' })).toBe('ours');
   });
 
-  it('from a file of an older version: what was saved, unless a text was typed into the field since', () => {
+  it('from a file of an older version: what was saved, also where the form came filled in', () => {
     expect(open({ value: '' }, { value: 'ours' })).toBe('ours');
-    expect(open({ value: 'default', defaultValue: 'default' }, { value: 'ours' })).toBe('ours');
-    expect(open({ value: 'theirs' }, { value: 'ours' })).toBe('theirs');
-    expect(open({ fieldType: 'checkbox', value: true }, { value: false })).toBe(false);
+    expect(open({ value: 'the maker’s' }, { value: 'ours' })).toBe('ours');
+    expect(open({ value: 'the maker’s' }, { value: '' })).toBe('');
+  });
+
+  it('from a file of an older version that another program wrote since: a text typed there', () => {
+    expect(open({ value: 'theirs' }, { value: 'ours' }, true)).toBe('theirs');
+    expect(open({ value: '' }, { value: 'ours' }, true)).toBe('ours');
+    expect(open({ value: 'default', defaultValue: 'default' }, { value: 'ours' }, true)).toBe('ours');
+    expect(open({ fieldType: 'checkbox', value: true }, { value: false }, true)).toBe(false);
+  });
+
+  it('a file tells whether another program wrote it after this app', async () => {
+    const saved = async (minutesLater: number) => {
+      const doc = await form('the maker’s');
+      const none = { enabled: false } as never;
+      await attachEditableMetadataToPdf(doc, [], [field({ value: 'ours' })], none, none, {
+        title: '',
+        author: '',
+        subject: '',
+        keywords: '',
+      });
+      doc.setModificationDate(new Date(Date.now() + minutesLater * 60_000));
+      return (await extractEditablePdfState(await doc.save()))?.changedSince;
+    };
+    expect(await saved(0)).toBe(false);
+    expect(await saved(10)).toBe(true);
   });
 });
