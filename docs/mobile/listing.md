@@ -53,7 +53,7 @@ Read on 2026-12-31: [Google, set up your app](https://support.google.com/googlep
 ### description · 4000 characters
 
 ```text
-يفتح «نمط PDF» ملفاتك وتعمل عليها ثم تحفظها في الملف نفسه الذي فتحته. كل شيء يجري على جهازك، ويعمل بدون إنترنت.
+يفتح «نمط PDF» ملفاتك وتعمل عليها ثم تحفظها في الملف نفسه الذي فتحته، أو باسم جديد إذا كان الملف للقراءة فقط. كل شيء يجري على جهازك، ويعمل بدون إنترنت.
 
 القراءة
 • تمرير مستمر، أو صفحة بصفحة، أو صفحتان معاً
@@ -125,7 +125,7 @@ reader,editor,annotate,highlight,fill,form,merge,compress,signature,arabic,stamp
 ### description · 4000 characters
 
 ```text
-Namat PDF opens your PDF files, lets you work on them, and saves them back into the file you opened. Everything happens on your device, without the internet.
+Namat PDF opens your PDF files, lets you work on them, and saves them back into the file you opened, or under a new name where that file is read-only. Everything happens on your device, without the internet.
 
 READING
 • Scroll through, go page by page, or see two pages together
@@ -201,12 +201,12 @@ Apple allows 4000 bytes. The part in brackets is filled in for each version.
 ```text
 Namat PDF works fully offline and needs no account.
 
-To try it without a file of your own: Settings > Open a sample document. It is a form with fields to fill in.
+To try it without a file of your own: Settings > Open a sample document. It is a form with fields to fill in, in the language of the app (Settings > Language).
 
 What to look at:
-1. Files: "Open a file" uses the system's document picker. Edit, then Save: the change is in the original file.
+1. Files: "Open a file" uses the system's document picker. Tap Comment in the bar below, draw something, then Save: the change is in the original file.
 2. From another app: choose a PDF there, then Share > Namat PDF, or Open with.
-3. Fill & sign > Signature: draw one, place it, move it, resize it.
+3. Sign > Signature: draw one, place it, move it, resize it.
 4. Pages: select several, turn or move them, undo.
 5. Share, and Print from More.
 All of it also works in flight mode.

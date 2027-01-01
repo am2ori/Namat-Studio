@@ -33,7 +33,7 @@ export const STAMP_PRESETS = [
     id: 'confidential',
     titleAr: 'سِـرِّي للـغـايـة',
     titleEn: 'CONFIDENTIAL',
-    subtitleText: 'TOP SECRET',
+    subtitleText: 'PRIVATE',
     color: '#b91c1c',
     bgColor: 'rgba(254, 226, 226, 0.92)',
     borderColor: '#dc2626',
@@ -42,7 +42,7 @@ export const STAMP_PRESETS = [
     id: 'reviewed',
     titleAr: 'تـمّـت الـمـراجـعـة',
     titleEn: 'REVIEWED',
-    subtitleText: 'VERIFIED',
+    subtitleText: 'CHECKED',
     color: '#1d4ed8',
     bgColor: 'rgba(219, 234, 254, 0.92)',
     borderColor: '#2563eb',
@@ -103,7 +103,7 @@ export function customStampDataUrl(
   written.delete(ownStamp);
   ownStamp = plainStamp({
     titleAr: title.trim(),
-    subtitleText: subtitle.trim() || 'CUSTOM STAMP',
+    subtitleText: subtitle.trim(),
     color: '#1e40af',
     bgColor: 'rgba(239, 246, 255, 0.94)',
     borderColor: '#2563eb',
