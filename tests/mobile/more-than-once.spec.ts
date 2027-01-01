@@ -14,10 +14,11 @@ const marks = (page: Page) => page.locator('[data-testid="reading-area"] [data-a
 
 test('two of one name are told apart, one of a name is not dated twice', async ({ page }) => {
   await start(page, 'en');
-  for (const name of ['report.pdf', 'report.pdf', 'other.pdf']) {
-    await openFiles(page, 'en', [{ name, bytes: await pages(1) }]);
-    await drawn(page);
-    await page.waitForTimeout(300);
+  // Told by their numbers of pages: each is there before the next is asked for, within the same second or not.
+  for (const [count, name] of ['report.pdf', 'report.pdf', 'other.pdf'].entries()) {
+    await openFiles(page, 'en', [{ name, bytes: await pages(count + 1) }]);
+    await expect(page.getByTestId('document-name')).toHaveText(name.replace('.pdf', ''));
+    await expect(page.getByTestId('page-chip')).toContainText(`/ ${count + 1}`);
   }
   await page.getByRole('heading', { level: 1 }).getByRole('button').click();
   const closes = page.getByRole('dialog').getByRole('button', { name: /^Close (report|other)/ });
