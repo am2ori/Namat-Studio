@@ -113,7 +113,15 @@ class AppearanceTest {
         }
         phone.shell("cmd uimode night yes")
         phone.homeScreenAnswers()
+        // one that was alive before keeps its light look on some versions
+        phone.shell("am force-stop com.android.settings")
         phone.shell("am start -W -a android.settings.SETTINGS")
+        SystemClock.sleep(3_000)
+        val settings = instrumentation.uiAutomation.takeScreenshot()
+        val middle = (0 until settings.width step 5)
+            .map { lightness(settings.getPixel(it, settings.height / 2)) }.sorted()
+        val isDark = middle[middle.size / 2] < 90
+        Log.i("namat-e2e", "FINDING: buttons: the system's settings are ${if (isDark) "dark" else "NOT dark"} here")
         look("of the system's settings, device dark")
         phone.home()
         phone.start()
@@ -166,10 +174,12 @@ class AppearanceTest {
         judge(state, wanted)
     }
 
-    // Android 10 does not say the size of the bars from outside a window: their usual height stands in.
+    // Android 10 does not say the size of the bars from outside a window: their usual heights stand in. Three buttons
+    // stand in a band of 48, well above its lower edge; the gesture line in one of 16.
     private fun bandsOfAndroid10(state: String, dark: Boolean) {
         val unit = instrumentation.targetContext.resources.displayMetrics.density
-        judge(state) { faults(it, (24 * unit).toInt(), (16 * unit).toInt(), dark) }
+        val below = if (threeButtons) 48 else 16
+        judge(state) { faults(it, (24 * unit).toInt(), (below * unit).toInt(), dark) }
     }
 
     private fun judge(state: String, faults: (Bitmap) -> List<String>) {
