@@ -24,8 +24,9 @@ interface Place {
   /** Pixels from the top and from the left edge of the reading area. */
   top: number;
   left: number;
-  /** Somebody asked for this page, so it stays the current one while its neighbours get their sizes. */
-  asked: boolean;
+  /** Nobody has scrolled since somebody asked for this page, or since the pages changed their size: the current page
+   * stays what it was. */
+  still: boolean;
 }
 
 /** A jump leaves this much above the page. */
@@ -83,7 +84,7 @@ export function useKeepPlace(
         across: (x - rect.left) / rect.width,
         top: from - box.top,
         left: x - box.left,
-        asked: false,
+        still: false,
       };
       look();
     },
@@ -113,7 +114,7 @@ export function useKeepPlace(
         // The start of the document, with all of the room above its first page.
         view.scrollTop = 0;
         remember();
-        if (place.current) place.current.asked = true;
+        if (place.current) place.current.still = true;
         return;
       }
       const box = view.getBoundingClientRect();
@@ -121,7 +122,7 @@ export function useKeepPlace(
       if (!rect) return;
       const left = view.clientWidth / 2;
       const across = rect.width ? (box.left + left - rect.left) / rect.width : 0.5;
-      place.current = { page, down: 0, across, top: ABOVE_PAGE, left, asked: true };
+      place.current = { page, down: 0, across, top: ABOVE_PAGE, left, still: true };
       keep();
     },
     [area, pages, keep, remember]
@@ -146,7 +147,7 @@ export function useKeepPlace(
         ...place.current,
         top: place.current.top - dy,
         left: place.current.left - dx,
-        asked: false,
+        still: false,
       };
     }
     keep();
@@ -161,22 +162,29 @@ export function useKeepPlace(
   useEffect(() => {
     const element = column.current;
     if (!element || typeof ResizeObserver === 'undefined') return;
-    const watcher = new ResizeObserver(() => (place.current ? keep() : remember()));
+    const watcher = new ResizeObserver(() => {
+      if (!place.current) return remember();
+      place.current.still = true;
+      keep();
+    });
     watcher.observe(element);
     return () => watcher.disconnect();
   }, [keep, remember]);
 
   // The pages still have their old size here, so this is the moment to see what is under the fingers.
   useLayoutEffect(() => {
+    if (place.current) place.current.still = true;
     keep();
     const point = zoomAbout?.current;
     if (!point) return;
     zoomAbout.current = null;
-    if (performance.now() - point.at < POINT_LASTS_MS) remember(point);
+    if (performance.now() - point.at >= POINT_LASTS_MS) return;
+    remember(point);
+    if (place.current) place.current.still = true;
   }, [scale, zoomAbout, keep, remember]);
 
-  /** Is a page shown because somebody asked for it, and nobody has scrolled since? */
-  const isAsked = useCallback(() => place.current?.asked ?? false, []);
+  /** Has nobody scrolled since somebody asked for a page, or since the pages changed their size? */
+  const isStill = useCallback(() => place.current?.still ?? false, []);
 
-  return { column, jumpTo, isAsked };
+  return { column, jumpTo, isStill };
 }
