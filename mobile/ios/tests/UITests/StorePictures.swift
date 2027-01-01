@@ -179,7 +179,8 @@ final class StorePictures: NamatTestCase {
 
     private func type(into name: String, _ text: String) throws {
         let field = app.descendants(matching: .any).matching(
-            NSPredicate(format: "(label == %@ OR placeholderValue == %@) AND elementType != %lu",
+            // By the beginning of its name: "Page number (1–12)".
+            NSPredicate(format: "(label BEGINSWITH %@ OR placeholderValue BEGINSWITH %@) AND elementType != %lu",
                         name, name, XCUIElement.ElementType.staticText.rawValue)).firstMatch
         if !field.waitForExistence(timeout: 20) { throw Fault("no field '\(name)'") }
         field.tap()
@@ -195,9 +196,29 @@ final class StorePictures: NamatTestCase {
         return dialogs.length ? dialogs[dialogs.length - 1].querySelector('canvas') : null;
         """)
         for stroke in strokes where stroke.count > 1 {
-            try alongOneLine(stroke.map { CGPoint(x: pad.minX + pad.width * $0[0], y: pad.minY + pad.height * $0[1]) })
+            let corners = stroke.map { CGPoint(x: pad.minX + pad.width * $0[0], y: pad.minY + pad.height * $0[1]) }
+            try alongOneLine(Self.smooth(corners, every: 9))
             pause(0.3)
         }
+    }
+
+    /// A smooth curve through the points (Catmull-Rom), with a point about every `every` points of the way.
+    static func smooth(_ through: [CGPoint], every: CGFloat) -> [CGPoint] {
+        var result = [through[0]]
+        for i in 0..<(through.count - 1) {
+            let p0 = through[max(i - 1, 0)], p1 = through[i], p2 = through[i + 1], p3 = through[min(i + 2, through.count - 1)]
+            let count = max(1, Int((hypot(p2.x - p1.x, p2.y - p1.y) / every).rounded(.up)))
+            for n in 1...count {
+                let t = CGFloat(n) / CGFloat(count)
+                func along(_ a: CGFloat, _ b: CGFloat, _ c: CGFloat, _ d: CGFloat) -> CGFloat {
+                    let straight = 2 * b + (c - a) * t
+                    let bend = (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t
+                    return (straight + bend) / 2
+                }
+                result.append(CGPoint(x: along(p0.x, p1.x, p2.x, p3.x), y: along(p0.y, p1.y, p2.y, p3.y)))
+            }
+        }
+        return result
     }
 
     private func make(_ name: String) throws -> AnyObject {
@@ -218,7 +239,8 @@ final class StorePictures: NamatTestCase {
         typealias InitRecord = @convention(c) (AnyObject, Selector, NSString, Int) -> Unmanaged<AnyObject>
         typealias Add = @convention(c) (AnyObject, Selector, AnyObject) -> Void
         typealias Synthesise = @convention(c) (AnyObject, Selector, UnsafeMutableRawPointer?) -> Bool
-        let step = 0.012
+        // Slowly: the page is told where the finger is once for each picture it draws, and a busy simulator draws few.
+        let step = 0.04
         let unmade = try make("XCPointerEventPath")
         let (start, startName) = try method(unmade, "initForTouchAtPoint:offset:", as: InitPath.self)
         let path = start(unmade, startName, points[0], 0).takeUnretainedValue()
