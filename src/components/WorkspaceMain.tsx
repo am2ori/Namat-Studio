@@ -1,6 +1,7 @@
 import { Suspense, lazy, type MouseEvent, type ReactNode } from 'react';
 import type * as pdfjsLib from 'pdfjs-dist';
-import { PdfPageWorkspace, type PageContextMenuPayload } from './PdfPageWorkspace';
+import { PagesWhenOpen } from './PagesWhenOpen';
+import type { PageContextMenuPayload } from './PdfPageWorkspace';
 import { ThumbnailsSidebar } from './ThumbnailsSidebar';
 import { uiActions, useUiStore } from '../state/uiStore';
 import type { DocumentSession } from '../hooks/useDocumentSession';
@@ -120,7 +121,7 @@ export function WorkspaceMain({
           aria-label={lang === 'ar' ? 'منطقة عرض المستند' : 'Document viewport'}
           className="flex-1 overflow-auto relative bg-stone-200/75 dark:bg-[#0B0C0F] flex flex-col min-w-0 focus:outline-none"
         >
-          <PdfPageWorkspace
+          <PagesWhenOpen
             pdfDoc={pdfDoc}
             scrollContainerRef={session.mainViewportRef}
             currentPage={currentPage}
