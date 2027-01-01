@@ -239,15 +239,16 @@ final class StorePictures: NamatTestCase {
         typealias InitRecord = @convention(c) (AnyObject, Selector, NSString, Int) -> Unmanaged<AnyObject>
         typealias Add = @convention(c) (AnyObject, Selector, AnyObject) -> Void
         typealias Synthesise = @convention(c) (AnyObject, Selector, UnsafeMutableRawPointer?) -> Bool
-        // Slowly: the page is told where the finger is once for each picture it draws, and a busy simulator draws few.
-        let step = 0.04
+        let step = 0.012
+        // The finger rests before it moves: the pad starts a line only once it has taken in the touch.
+        let rest = 0.15
         let unmade = try make("XCPointerEventPath")
         let (start, startName) = try method(unmade, "initForTouchAtPoint:offset:", as: InitPath.self)
         let path = start(unmade, startName, points[0], 0).takeUnretainedValue()
         let (move, moveName) = try method(path, "moveToPoint:atOffset:", as: Move.self)
-        for (number, point) in points.enumerated().dropFirst() { move(path, moveName, point, Double(number) * step) }
+        for (number, point) in points.enumerated().dropFirst() { move(path, moveName, point, rest + Double(number) * step) }
         let (lift, liftName) = try method(path, "liftUpAtOffset:", as: Lift.self)
-        lift(path, liftName, Double(points.count) * step)
+        lift(path, liftName, rest + Double(points.count) * step)
         let blank = try make("XCSynthesizedEventRecord")
         let (begin, beginName) = try method(blank, "initWithName:interfaceOrientation:", as: InitRecord.self)
         let record = begin(blank, beginName, "one stroke", 1).takeUnretainedValue()
