@@ -55,6 +55,25 @@ text, the slideshow, and the round again in Arabic. Nothing worse; the printed f
 line. To judge: a new stamp, signature and picture all land in the middle of what is on the screen, so one covers the
 last until it is dragged away. Extract and "Merge a file" are left: they are being rebuilt.
 
+## Merge and extract, rebuilt (`06ef6ca`)
+
+Used on phone and computer, in both languages: two files with bookmarks, links, attachments, a hidden layer, comments and
+sums; a scan; a signed file; one with a password; 300 pages (and 300 + 300); a right-to-left one; two saved by 2.2.6; the
+same file twice; three in a row; extract of one page, all, and several; undo and redo. Nothing lost, doubled or slow:
+every page is there in order and looks as before (2.2.6 answers now show, its pictures their shape), qpdf, poppler and
+mutool are clean, bookmarks, links and attachments come along, a hidden layer stays hidden, fields of the same name are
+told apart and each sum follows its own, no large step took over 1.3 s.
+
+What is left, worst first. The first four are as in 2.2.6:
+
+| How bad        | Steps → came                                                                                                                                              |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Shown          | Open a file with a password, Tools, Extract pages. The new file **has no password**, and nothing says so.                                                 |
+| Cannot do it   | Pages, "Merge a file", choose a file with a password. No password is asked for: "Could not merge file. Make sure it is a valid, unlocked PDF".            |
+| Not as asked   | Extract "3,1,2": the pages come in the order 1, 2, 3. The hint does not say so.                                                                           |
+| Lost, unseen   | Extract from a tagged file (what screen readers read by): the new file has no tags.                                                                       |
+| Lost, not said | Merge a signed file **into** an open one: its signature is not in the result, and only "Merged 1 PDF file" is said. (Saving over a signed file does ask.) |
+
 ## Mended since
 
 The apps as the stores would see them: [review.md](review.md).
