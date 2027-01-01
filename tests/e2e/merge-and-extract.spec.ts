@@ -100,7 +100,10 @@ test('extracted pages keep the order typed, and their marks and fields with them
   expect(drawn).toEqual([false, true, false]);
 });
 
-test('extracting from a locked file says that the new one has no password', async ({ page }) => {
+const NO_PASSWORD =
+  'The new file has no password. To set one, open it and use “Save a password-protected copy”';
+
+async function openLocked(page: Page) {
   await page.goto('/');
   await page.setInputFiles(
     'input[type=file][accept="application/pdf"]',
@@ -109,9 +112,29 @@ test('extracting from a locked file says that the new one has no password', asyn
   await page.getByTestId('password-input').fill('k-9');
   await page.getByTestId('password-submit').click();
   await expect(page.getByLabel('Page number')).toHaveValue('1');
+}
+
+test('extracting from a locked file says that the new one has no password', async ({ page }) => {
+  await openLocked(page);
   const out = await extract(page, '1');
-  await expect(page.getByTestId('toast')).toContainText(
-    'The new file has no password. To set one, open it and use “Save a password-protected copy”'
-  );
+  await expect(page.getByTestId('toast')).toContainText(NO_PASSWORD);
   expect(widths(await PDFDocument.load(out))).toEqual([320]);
+});
+
+test('a final copy of a locked file says that it has no password; the saved file keeps its own', async ({
+  page,
+}) => {
+  await openLocked(page);
+  await page.getByTitle('Save options').click();
+  await page.getByRole('button', { name: /latten/ }).click();
+  await expect(page.getByTestId('toast')).toContainText(NO_PASSWORD);
+  await expect.poll(async () => (await readSaves(page)).length).toBe(1);
+  expect(widths(await PDFDocument.load((await readSaves(page))[0]))).toEqual([320]);
+
+  await page.keyboard.press('Control+s');
+  await expect.poll(async () => (await readSaves(page)).length).toBe(2);
+  await expect(page.getByTestId('toast')).not.toContainText('no password');
+  const kept = (await readSaves(page))[1];
+  await expect(PDFDocument.load(kept)).rejects.toThrow(/encrypted/);
+  expect(widths(await PDFDocument.load(kept, { password: 'k-9' }))).toEqual([320]);
 });
