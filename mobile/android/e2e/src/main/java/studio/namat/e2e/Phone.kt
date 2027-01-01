@@ -314,7 +314,8 @@ class Phone {
         shell("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $APP/.MainActivity")
     }
 
-    fun start() {
+    /** `arabic`: the language the start screen is expected in, where the app was given one of its own. */
+    fun start(arabic: Boolean = Words.arabic) {
         fromIcon()
         until("the app comes to the screen") {
             device.wait(Until.hasObject(By.pkg(APP)), 1_000) || run {
@@ -322,7 +323,7 @@ class Phone {
                 false
             }
         }
-        waitForPage()
+        waitForPage(arabic)
     }
 
     private var putAway = 0
@@ -350,8 +351,10 @@ class Phone {
     }
 
     /** The start screen is drawn: its button to open a file is there. */
-    fun waitForPage() {
-        assertTrue("the start screen did not come", waitLabel(exactly(Words.OPEN_FILE)) != null)
+    fun waitForPage(arabic: Boolean = Words.arabic) {
+        if (waitLabel(exactly(Words.openFile(arabic))) != null) return
+        keepEvidence("no-start-screen")
+        fail("the start screen did not come:\n${describe()}")
     }
 
     // What a button of the app is called reaches the screen reader as its text on some web views and as its

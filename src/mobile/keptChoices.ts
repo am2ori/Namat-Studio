@@ -11,19 +11,24 @@ const CHOICES: {
   /** What is kept for the state: empty for the phone's own language, which is not named in the page's storage. */
   of: (state: UiValues) => string;
   apply: (kept: string) => void;
+  /** The page's storage holds it only once it was chosen. The view mode is written there at every start. */
+  storedOnlyWhenChosen: boolean;
 }[] = [
   {
     key: 'namat_lang',
+    storedOnlyWhenChosen: true,
     of: (s) => (s.lang === defaultLang() ? '' : s.lang),
     apply: (kept) => uiActions.setLang(kept === 'ar' || kept === 'en' ? kept : defaultLang()),
   },
   {
     key: 'namat_mobile_theme',
+    storedOnlyWhenChosen: true,
     of: (s) => (s.darkMode ? 'dark' : 'light'),
     apply: (kept) => uiActions.setDarkMode(kept === 'dark'),
   },
   {
     key: 'namat_view_mode',
+    storedOnlyWhenChosen: false,
     of: (s) => s.pageViewMode,
     apply: (kept) => {
       if (kept === 'single' || kept === 'two-page' || kept === 'continuous') uiActions.setPageViewMode(kept);
@@ -44,14 +49,14 @@ export function keepChoices(shell: Pick<MobileShell, 'keep' | 'kept'>): () => vo
     }
   });
 
-  for (const { key, of, apply } of CHOICES) {
+  for (const { key, of, apply, storedOnlyWhenChosen } of CHOICES) {
     void shell
       .kept(key)
       .then((kept) => {
         if (chosen.has(key)) return;
         if (kept === null) {
-          // chosen before the app kept choices: only what the page's storage holds was a choice
-          const stored = localStorage.getItem(key);
+          // chosen before the app kept choices: what the page's storage holds only for a choice
+          const stored = storedOnlyWhenChosen ? localStorage.getItem(key) : null;
           return stored === null ? undefined : shell.keep(key, stored);
         }
         if (kept !== of(useUiStore.getState())) {

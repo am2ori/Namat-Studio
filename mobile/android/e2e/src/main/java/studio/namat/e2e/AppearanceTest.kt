@@ -4,12 +4,14 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
 import android.os.SystemClock
+import android.util.Log
 import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -75,8 +77,8 @@ class AppearanceTest {
         phone.press(Words.SETTINGS)
         phone.press(if (other) "العربية" else "English")
         phone.shell("am force-stop $APP")
-        phone.start()
-        phone.assertSees(Words.openFile(other))
+        phone.start(other)
+        assertFalse("the old language is there too", phone.sees(Words.openFile(!other), 1_000))
     }
 
     /** Debug builds only: the page's process is ended, and a new activity stands where the old one did. */
@@ -87,6 +89,37 @@ class AppearanceTest {
         phone.shell("am start -W -n $APP/.MainActivity --ez namat.test.crashPage true")
         phone.until("the app is back") { phone.sees(Words.openFile(), 2_000) }
         bands("an activity made anew", true)
+    }
+
+    /**
+     * For the record, and judged by nothing: how light the three buttons are drawn under the system's own dark screen,
+     * and under ours, to tell whose the grey of them is.
+     */
+    @Test
+    fun saysHowTheButtonsAreDrawn() {
+        navigation("threebutton")
+        fun look(what: String) {
+            SystemClock.sleep(3_000)
+            val screen = instrumentation.uiAutomation.takeScreenshot()
+            val bottom = (48 * instrumentation.targetContext.resources.displayMetrics.density).toInt()
+            val seen = (screen.height - bottom until screen.height)
+                .flatMap { y -> (0 until screen.width step 3).map { x -> lightness(screen.getPixel(x, y)) } }.sorted()
+            Log.i("namat-e2e", "FINDING: buttons $what: band ${seen[seen.size / 2]}, lightest ${seen.last()}")
+            phone.keepEvidence("buttons-" + what.replace(Regex("[^a-z]+"), "-"))
+        }
+        phone.shell("cmd uimode night yes")
+        phone.homeScreenAnswers()
+        phone.shell("am start -W -a android.settings.SETTINGS")
+        look("of the system's settings, device dark")
+        phone.home()
+        phone.start()
+        choose(true)
+        look("of the app, device dark, app dark")
+        phone.shell("am force-stop $APP")
+        phone.shell("cmd uimode night no")
+        phone.homeScreenAnswers()
+        phone.start()
+        look("of the app, device light, app dark")
     }
 
     private fun look(dark: Boolean) = if (dark) "dark" else "light"

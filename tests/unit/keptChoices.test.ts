@@ -48,6 +48,14 @@ describe('choices kept by the app', () => {
     expect(shell.keep).not.toHaveBeenCalled();
   });
 
+  it('keeps nothing at a first start, though the page has written its view mode by then', async () => {
+    localStorage.setItem('namat_view_mode', 'continuous'); // what the page writes at every start
+    const shell = app();
+    stop = keepChoices(shell);
+    await settled();
+    expect(shell.keep).not.toHaveBeenCalled();
+  });
+
   it('takes over a choice that only the page had', async () => {
     localStorage.setItem('namat_mobile_theme', 'dark');
     const shell = app();
