@@ -110,7 +110,7 @@ class AppearanceTest {
         val wrong = mutableListOf<String>()
         fun look(what: String) {
             SystemClock.sleep(3_000)
-            val screen = instrumentation.uiAutomation.takeScreenshot()
+            val screen = automation.takeScreenshot()
             val bottom = (48 * instrumentation.targetContext.resources.displayMetrics.density).toInt()
             val seen = (screen.height - bottom until screen.height)
                 .flatMap { y -> (0 until screen.width step 3).map { x -> lightness(screen.getPixel(x, y)) } }.sorted()
@@ -133,7 +133,7 @@ class AppearanceTest {
         phone.shell("am force-stop com.android.settings")
         phone.shell("am start -W -a android.settings.SETTINGS")
         SystemClock.sleep(3_000)
-        val settings = instrumentation.uiAutomation.takeScreenshot()
+        val settings = automation.takeScreenshot()
         val middle = (0 until settings.width step 5)
             .map { lightness(settings.getPixel(it, settings.height / 2)) }.sorted()
         val isDark = middle[middle.size / 2] < 90
@@ -206,7 +206,7 @@ class AppearanceTest {
     private fun buttonsOfAnotherApp(dark: Boolean): Int {
         phone.shell("am start -W -n $SENDER/." + if (dark) "DarkActivity" else "LightActivity")
         SystemClock.sleep(3_000)
-        val found = standingOut(instrumentation.uiAutomation.takeScreenshot(), insets().bottom, dark)
+        val found = standingOut(automation.takeScreenshot(), insets().bottom, dark)
         phone.keepEvidence("others-buttons-" + look(dark) + "-on-device-" + look(deviceIsDark))
         phone.shell("am force-stop $SENDER")
         phone.fromIcon()
@@ -225,7 +225,7 @@ class AppearanceTest {
         var last = emptyList<String>()
         for (attempt in 1..10) {
             SystemClock.sleep(700)
-            last = faults(instrumentation.uiAutomation.takeScreenshot())
+            last = faults(automation.takeScreenshot())
             if (last.isEmpty()) return
         }
         phone.keepEvidence("bars-" + state.replace(Regex("[^a-z]+"), "-"))

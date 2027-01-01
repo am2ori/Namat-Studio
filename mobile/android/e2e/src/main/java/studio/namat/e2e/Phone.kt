@@ -1,5 +1,7 @@
 package studio.namat.e2e
 
+import androidx.test.uiautomator.Configurator
+import android.app.UiAutomation
 import android.content.ContentValues
 import android.graphics.Color
 import android.graphics.Point
@@ -34,6 +36,14 @@ const val LONG = 40_000L
 const val EVIDENCE = "/sdcard/namat-e2e"
 
 /** The device as a person and as `adb` see it. */
+/**
+ * The test's one hold on the system. Asked for with the flags `uiautomator` asks with: asked for with others, the system
+ * drops the connection and makes a new one at every change of sides, and the accessibility services there are go off
+ * and on with it.
+ */
+val automation: UiAutomation
+    get() = InstrumentationRegistry.getInstrumentation().getUiAutomation(Configurator.getInstance().uiAutomationFlags)
+
 class Phone {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -83,7 +93,7 @@ class Phone {
 
     /** Where the two colours of the test photo are on the screen. */
     private fun photoColours(): Pair<Spot, Spot>? {
-        val screen = instrumentation.uiAutomation.takeScreenshot() ?: return null
+        val screen = automation.takeScreenshot() ?: return null
         val magenta = Spot()
         val lime = Spot()
         for (y in 0 until screen.height step 3) {
@@ -191,13 +201,13 @@ class Phone {
 
     /** The whole screen, the system's bars included. */
     private fun UiDevice.takeScreenSize(): Point {
-        val screen = instrumentation.uiAutomation.takeScreenshot()
+        val screen = automation.takeScreenshot()
         return Point(screen.width, screen.height).also { screen.recycle() }
     }
 
     /** The output of a command byte for byte. */
     fun output(command: String): ByteArray =
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
+        ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command))
             .use { it.readBytes() }
 
     /** Puts a PDF into the Downloads folder, as a browser would. */
@@ -397,7 +407,6 @@ class Phone {
      * changes through events, and not every change of a web view reaches it.
      */
     private fun freshen() {
-        val automation = instrumentation.uiAutomation
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             automation.clearCache()
         } else {
@@ -416,7 +425,7 @@ class Phone {
         val words = Pattern.compile(".+", Pattern.DOTALL)
         if (!device.hasObject(By.pkg(APP))) return false
         if (device.hasObject(By.pkg(APP).text(words)) || device.hasObject(By.pkg(APP).desc(words))) return false
-        val screen = instrumentation.uiAutomation.takeScreenshot() ?: return false
+        val screen = automation.takeScreenshot() ?: return false
         val colours = HashSet<Int>()
         for (y in screen.height / 10 until screen.height * 9 / 10 step 7) {
             for (x in 0 until screen.width step 7) colours.add(screen.getPixel(x, y))

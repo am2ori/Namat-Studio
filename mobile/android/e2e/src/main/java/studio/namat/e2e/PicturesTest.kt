@@ -199,7 +199,7 @@ class PicturesTest {
         fun send(action: Int, x: Float, y: Float) {
             val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
             event.source = InputDevice.SOURCE_TOUCHSCREEN
-            instrumentation.uiAutomation.injectInputEvent(event, true)
+            automation.injectInputEvent(event, true)
             event.recycle()
         }
         var (x, y) = points.first().let { it.first.toFloat() to it.second.toFloat() }
@@ -257,7 +257,7 @@ class PicturesTest {
      */
     private fun page(scene: JSONObject, number: Int): Rect {
         val view = view()
-        val screen = instrumentation.uiAutomation.takeScreenshot()
+        val screen = automation.takeScreenshot()
         val sides = (view.top + 10 until view.bottom - 10 step 16).mapNotNull { y ->
             val left = (view.left until view.right).firstOrNull { white(screen.getPixel(it, y)) }
             val right = (view.right - 1 downTo view.left).firstOrNull { white(screen.getPixel(it, y)) }
@@ -318,7 +318,7 @@ class PicturesTest {
 
     /** One number for each row of the view, from its pixels across the page: to tell how far the pages moved. */
     private fun rows(view: Rect, page: Rect): IntArray {
-        val screen = instrumentation.uiAutomation.takeScreenshot()
+        val screen = automation.takeScreenshot()
         return IntArray(view.height()) { row ->
             var sum = 0
             for (x in page.left until page.right step 5) sum = sum * 31 + screen.getPixel(x, view.top + row)
@@ -367,10 +367,10 @@ class PicturesTest {
      */
     private fun settle(atLeast: Long) {
         SystemClock.sleep(atLeast)
-        var before = sample(instrumentation.uiAutomation.takeScreenshot())
+        var before = sample(automation.takeScreenshot())
         for (attempt in 1..20) {
             SystemClock.sleep(700)
-            val now = sample(instrumentation.uiAutomation.takeScreenshot())
+            val now = sample(automation.takeScreenshot())
             if (now.contentEquals(before)) return
             before = now
         }
@@ -378,7 +378,7 @@ class PicturesTest {
     }
 
     private fun take(name: String) {
-        val screen = instrumentation.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, true)
+        val screen = automation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, true)
         screen.setHasAlpha(false) // written without a channel for it
         val own = File(instrumentation.targetContext.getExternalFilesDir(null), "picture.png")
         own.outputStream().use { check(screen.compress(Bitmap.CompressFormat.PNG, 100, it)) }

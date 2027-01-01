@@ -675,13 +675,22 @@ class DocumentsTest {
             phone.assertOpen("cloud.pdf")
             phone.turnThePage()
             phone.assertSees(Words.UNSAVED)
+            // nothing looks at the app from here on: the button is pressed where it stood, and only the file is watched
+            val button = checkNotNull(phone.whereSaveIs()) { "no Save button to press" }
             phone.shell("logcat -c")
-            save()
-            phone.until("the provider has stored the file", 60_000) { phone.ofSender("cloud.pdf").savedByNamat() }
+            device.click(button.centerX(), button.centerY())
+            val end = SystemClock.uptimeMillis() + 60_000
+            while (!phone.ofSender("cloud.pdf").savedByNamat()) {
+                assertTrue("the provider did not store the file", SystemClock.uptimeMillis() < end)
+                SystemClock.sleep(500)
+            }
             // longer than the message stays, so that one said twice is heard twice
             SystemClock.sleep(10_000)
             val saving = heard()
             phone.keepEvidence("after-a-save")
+
+            // a listener that was connected anew meanwhile may have missed anything
+            assertFalse("the listener was connected anew", (cold + warm + saving).any { it == "listening" })
 
             val told = mapOf(
                 "control, cold" to control[0],
