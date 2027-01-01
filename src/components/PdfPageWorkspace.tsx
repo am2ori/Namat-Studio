@@ -96,6 +96,8 @@ interface PdfPageWorkspaceProps {
   onUpdateFormField: (fieldId: string, value: string | boolean) => void;
   selectedAnnotationId: string | null;
   onSelectAnnotation: (id: string | null) => void;
+  /** False where a mark cannot be chosen (the computer's reading view): then it is no stop for the keyboard. */
+  canChooseMarks?: boolean;
   onAddAnnotation: (ann: PdfAnnotation) => void;
   onUpdateAnnotation: (id: string, patch: Partial<PdfAnnotation>) => void;
   onDeleteAnnotation: (id: string) => void;
@@ -245,6 +247,8 @@ interface SinglePageSheetProps {
   onUpdateFormField: (fieldId: string, value: string | boolean) => void;
   selectedAnnotationId: string | null;
   onSelectAnnotation: (id: string | null) => void;
+  /** False where a mark cannot be chosen (the computer's reading view): then it is no stop for the keyboard. */
+  canChooseMarks?: boolean;
   onAddAnnotation: (ann: PdfAnnotation) => void;
   onUpdateAnnotation: (id: string, patch: Partial<PdfAnnotation>) => void;
   onDeleteAnnotation: (id: string) => void;
@@ -279,6 +283,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
   onUpdateFormField,
   selectedAnnotationId,
   onSelectAnnotation,
+  canChooseMarks = true,
   onAddAnnotation,
   onUpdateAnnotation,
   onDeleteAnnotation,
@@ -1181,7 +1186,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
           const shownHeight = box ? box.height / (pageSize.height / scale) : ann.height;
           const placeToolbarBelow = ann.y < 0.12;
           const alignToolbarLeft = ann.x < 0.35;
-          const operable = !isViewOnlyLocked && !touch?.lockMarks;
+          const operable = canChooseMarks && !isViewOnlyLocked && !touch?.lockMarks;
 
           return (
             <div
@@ -1231,6 +1236,10 @@ const SinglePageSheet = memo(function SinglePageSheet({
                     setChosenByKey(byKey ? ann.id : null);
                     if (touch) touch.onChooseMark(ann.id);
                     else onSelectAnnotation(ann.id);
+                  }}
+                  onRelease={() => {
+                    setChosenByKey(null);
+                    onSelectAnnotation(null);
                   }}
                   onMove={(dx, dy) => {
                     const x = Math.max(0, Math.min(1 - ann.width, ann.x + dx));
@@ -1607,6 +1616,7 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
   onUpdateFormField,
   selectedAnnotationId,
   onSelectAnnotation,
+  canChooseMarks,
   onAddAnnotation,
   onUpdateAnnotation,
   onDeleteAnnotation,
@@ -1796,6 +1806,7 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
           onUpdateFormField={onUpdateFormField}
           selectedAnnotationId={selectedAnnotationId}
           onSelectAnnotation={onSelectAnnotation}
+          canChooseMarks={canChooseMarks}
           onAddAnnotation={onAddAnnotation}
           onUpdateAnnotation={onUpdateAnnotation}
           onDeleteAnnotation={onDeleteAnnotation}

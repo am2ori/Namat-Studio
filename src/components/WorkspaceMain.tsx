@@ -141,6 +141,7 @@ export function WorkspaceMain({
             isViewOnlyLocked={isViewOnlyLocked}
             onUpdateFormField={annotationOps.handleUpdateFormField}
             selectedAnnotationId={reading ? null : selectedAnnotationId}
+            canChooseMarks={!reading}
             onSelectAnnotation={(id) => {
               if (activeTab === 'edit' && !isViewOnlyLocked) {
                 session.setSelectedAnnotationId(id);

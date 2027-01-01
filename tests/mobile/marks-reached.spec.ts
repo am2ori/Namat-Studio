@@ -26,6 +26,7 @@ for (const lang of LANGS) {
     await stamp.dispatchEvent('click');
     await expect(stamp).toHaveAttribute('aria-pressed', 'true');
     await stamp.focus();
+    await expect(stamp).toHaveAccessibleDescription(/Escape/);
     const box = () => page.locator('[data-annotation-id]').first().boundingBox();
     const before = (await box())!;
     await page.keyboard.press('ArrowRight');
@@ -41,6 +42,17 @@ for (const lang of LANGS) {
     await page.keyboard.press('Shift+Tab');
     await expect(stamp).toBeFocused();
 
+    // Escape lets go: the focus stays, and the keys change nothing.
+    await page.keyboard.press('Escape');
+    await expect(stamp).toHaveAttribute('aria-pressed', 'false');
+    await expect(stamp).toBeFocused();
+    const left = (await box())!;
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Delete');
+    await expect(stamp).toHaveCount(1);
+    expect((await box())!.x).toBe(left.x);
+
+    await page.keyboard.press('Enter');
     await page.keyboard.press('Delete');
     await expect(stamp).toHaveCount(0);
     await expect(tick).toBeFocused();
