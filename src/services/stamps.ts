@@ -2,8 +2,16 @@ import { plainDataUrl } from './cleanPicture';
 import { generateStampDataUrl } from './pdfEngine';
 import type { AppLanguage } from '../types/pdf';
 
-const plainStamp = (options: Parameters<typeof generateStampDataUrl>[0]): string =>
-  plainDataUrl(generateStampDataUrl(options));
+/** The title and subtitle of each stamp drawn here, by its picture: a mark made of it keeps its words. */
+const written = new Map<string, string>();
+
+export const stampWords = (dataUrl: string): string | undefined => written.get(dataUrl);
+
+function plainStamp(options: Parameters<typeof generateStampDataUrl>[0]): string {
+  const picture = plainDataUrl(generateStampDataUrl(options));
+  written.set(picture, `${options.titleAr}\n${options.subtitleText}`);
+  return picture;
+}
 
 /** The ready-made stamps, and how they and the person's own are drawn: the same in every interface. */
 export const STAMP_PRESETS = [
