@@ -42,7 +42,7 @@ import { TextEditDialog } from './TextEditDialog';
 import { PdfTextLayer } from './PdfTextLayer';
 import { selectedText as pageSelection } from '../services/selectedText';
 import { PdfLinkLayer } from './PdfLinkLayer';
-import { TWO_PAGE_SCALE_FACTOR } from '../hooks/useViewport';
+import { TWO_PAGE_SCALE_FACTOR, typicalWidth, wideShare } from '../hooks/useViewport';
 import { useKeepPlace, type ZoomPoint } from '../hooks/useKeepPlace';
 import { useLiveState } from '../hooks/useLiveState';
 
@@ -116,6 +116,8 @@ interface PdfPageWorkspaceProps {
   onPageVisibleInScroll: (pageNumber: number) => void;
   onJumpToPage: (page: number) => void;
   scale: number;
+  /** Phones and tablets: every page's width in points, so that a page wider than most is drawn smaller. */
+  pageWidths?: number[] | null;
   zoomAbout?: React.MutableRefObject<ZoomPoint | null>;
   nightPaperMode: boolean;
   activeTool: ToolType;
@@ -1648,6 +1650,7 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
   scrollToPageSignal,
   onPageVisibleInScroll,
   scale,
+  pageWidths,
   zoomAbout,
   nightPaperMode,
   activeTool,
@@ -1812,6 +1815,9 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
     };
   }, [pageViewMode, totalPages, scale, onPageVisibleInScroll, scrollContainerRef, isStill]);
 
+  const typical =
+    __MOBILE__ && pageViewMode === 'continuous' && pageWidths ? typicalWidth(pageWidths) : undefined;
+
   // Compute which pages to display based on pageViewMode
   let pagesToDisplay: number[] = [currentPage];
   if (pageViewMode === 'continuous') {
@@ -1841,7 +1847,7 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
           totalPages={totalPages}
           isLazyContinuous={pageViewMode === 'continuous'}
           renderPriority={Math.abs(pNum - currentPage)}
-          scale={effectiveScale}
+          scale={__MOBILE__ ? effectiveScale * wideShare(pageWidths?.[pNum - 1], typical) : effectiveScale}
           nightPaperMode={nightPaperMode}
           activeTool={activeTool}
           onResetToolToSelect={onResetToolToSelect}

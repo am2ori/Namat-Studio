@@ -1,6 +1,12 @@
 /** On phones and tablets the automatic zoom goes as low as the pages need; the computer keeps its numbers. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fitScaleForWidth, pinchScale, widthToFit } from '../../src/hooks/useViewport';
+import {
+  fitScaleForWidth,
+  pinchScale,
+  typicalWidth,
+  wideShare,
+  widthToFit,
+} from '../../src/hooks/useViewport';
 import { sanitizePrefs } from '../../src/services/viewPrefs';
 
 const A4 = 595.28;
@@ -22,12 +28,21 @@ describe('fit', () => {
     expect(scale * 2 * A4 + 16).toBeLessThanOrEqual(300);
     expect(kept()).toBe(0.2);
   });
-  it('makes room for the widest page that is shown', () => {
+  it('goes by the width that most pages have, and by what is shown page by page', () => {
     const widths = [A4, A4, 1190, 300];
-    expect(widthToFit(widths, 'continuous', 1)).toBe(1190);
+    expect(widthToFit(widths, 'continuous', 1)).toBe(A4);
     expect(widthToFit(widths, 'single', 4)).toBe(300);
     expect(widthToFit(widths, 'two-page', 4)).toBe(745);
     expect(widthToFit([A4], 'two-page', 1)).toBe(A4);
+  });
+  it('draws only a page wider than most smaller, to the same width', () => {
+    const typical = typicalWidth([A4, 2384, A4]);
+    expect(typical).toBe(A4);
+    expect(2384 * wideShare(2384, typical)).toBeCloseTo(A4);
+    expect(wideShare(A4, typical)).toBe(1);
+    expect(wideShare(300, typical)).toBe(1);
+    expect(typicalWidth([2384, 2384, A4])).toBe(2384);
+    expect(typicalWidth([A4, 2384])).toBe(A4);
   });
   it('never makes the page larger when it is pinched smaller', () => {
     expect(pinchScale(0.24, 100, 80, 0.24)).toBe(0.24);

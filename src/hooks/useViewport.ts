@@ -86,9 +86,25 @@ export function pinchScale(
   return Math.max(lowest, Math.min(MAX_SCALE, +next.toFixed(2)));
 }
 
+/**
+ * The width that most pages have: the median, the smaller of the two middle ones for an even count. In the continuous
+ * view of phones and tablets the zoom goes by it.
+ */
+export function typicalWidth(widths: number[]): number | undefined {
+  return [...widths].sort((a, b) => a - b)[Math.floor((widths.length - 1) / 2)];
+}
+
+/**
+ * How much smaller than the zoom a page of the continuous view is drawn: a page wider than most fills the same width
+ * as they do, so that nothing hangs over. Narrower pages keep their proportion. Only the drawing goes by it.
+ */
+export function wideShare(width: number | undefined, typical: number | undefined): number {
+  return width && typical && width > typical ? typical / width : 1;
+}
+
 /** The page width that a fit has to make room for, from the widths of all pages: half of it for a pair. */
 export function widthToFit(widths: number[], layout: PageViewMode, page: number): number | undefined {
-  if (layout === 'continuous') return widths.reduce((most, width) => Math.max(most, width), 0) || undefined;
+  if (layout === 'continuous') return typicalWidth(widths);
   if (layout === 'single') return widths[page - 1];
   const first = page % 2 === 0 ? page - 1 : page;
   const left = widths[first - 1];
@@ -130,26 +146,32 @@ export function useViewport({
   const zoomAbout = useRef<ZoomPoint | null>(null);
 
   // Phones: pages need not all be as wide as the one that was measured, and the fit is for what is shown.
-  const [allWidths, setAllWidths] = useState<{ doc: pdfjsLib.PDFDocumentProxy; widths: number[] } | null>(
-    null
-  );
+  const [allSizes, setAllSizes] = useState<{
+    doc: pdfjsLib.PDFDocumentProxy;
+    widths: number[];
+    heights: number[];
+  } | null>(null);
   useEffect(() => {
     if (!onPhone() || !pdfDoc) return;
     let active = true;
     void (async () => {
       const widths: number[] = [];
+      const heights: number[] = [];
       for (let n = 1; n <= pdfDoc.numPages; n++) {
         const page = await pdfDoc.getPage(n);
         if (!active) return;
-        widths.push(page.getViewport({ scale: 1 }).width);
+        const size = page.getViewport({ scale: 1 });
+        widths.push(size.width);
+        heights.push(size.height);
       }
-      setAllWidths({ doc: pdfDoc, widths });
+      setAllSizes({ doc: pdfDoc, widths, heights });
     })().catch(() => {}); // the document was closed meanwhile
     return () => {
       active = false;
     };
   }, [pdfDoc]);
-  const widths = allWidths && allWidths.doc === pdfDoc ? allWidths.widths : null;
+  const sizes = allSizes && allSizes.doc === pdfDoc ? allSizes : null;
+  const widths = sizes?.widths ?? null;
   const pageForFit = widths && pageViewMode !== 'continuous' ? currentPage : 1;
 
   const computeFitScaleForWidth = useCallback(
@@ -170,18 +192,22 @@ export function useViewport({
       pageHeightPt: number,
       mode: ZoomMode = zoomMode,
       layout: PageViewMode = pageViewMode
-    ) =>
-      mode === 'page'
+    ) => {
+      // "Fit page" with a measured page that is wider than most: the height of one that is not.
+      const typical = layout === 'continuous' && widths ? typicalWidth(widths) : undefined;
+      const usual = typical && pageWidthPt > typical ? sizes!.heights[widths!.indexOf(typical)] : undefined;
+      return mode === 'page'
         ? fitScaleForPage(
             (widths && widthToFit(widths, layout, pageForFit)) || pageWidthPt,
-            pageHeightPt,
+            usual ?? pageHeightPt,
             layout,
             mainViewportRef.current?.clientWidth ?? window.innerWidth,
             mainViewportRef.current?.clientHeight ?? window.innerHeight,
             window.innerWidth
           )
-        : computeFitScaleForWidth(pageWidthPt, layout),
-    [zoomMode, pageViewMode, computeFitScaleForWidth, widths, pageForFit]
+        : computeFitScaleForWidth(pageWidthPt, layout);
+    },
+    [zoomMode, pageViewMode, computeFitScaleForWidth, widths, sizes, pageForFit]
   );
 
   // The smallest zoom by hand: never above what fits, and never above what is shown, so that zooming out cannot make
@@ -329,6 +355,8 @@ export function useViewport({
 
   return {
     mainViewportRef,
+    /** Phones and tablets: the width of every page, once they are all read. */
+    pageWidths: widths,
     scale,
     setScale,
     zoomMode,
