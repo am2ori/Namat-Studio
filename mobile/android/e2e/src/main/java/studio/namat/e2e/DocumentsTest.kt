@@ -1,5 +1,7 @@
 package studio.namat.e2e
 
+import org.junit.Assert.fail
+import android.view.accessibility.AccessibilityEvent
 import android.app.LocaleConfig
 import android.os.Build
 import android.os.SystemClock
@@ -589,7 +591,65 @@ class DocumentsTest {
         phone.press(Words.FILL_AND_SIGN)
         phone.press(Words.SIGNATURE)
 
-        phone.assertThere(Words.SAVED_SIGNATURE, "the signature of before")
+        if (!phone.there(Words.SAVED_SIGNATURE)) {
+            // Still a failure. Told with it: whether a person who opens the sheet again is told of the signature.
+            val missed = phone.describe()
+            phone.keepEvidence("signature-not-told")
+            phone.press(Words.CLOSE)
+            phone.assertGone(Words.CLOSE, "the sheet")
+            phone.press(Words.SIGNATURE)
+            val again = phone.there(Words.SAVED_SIGNATURE)
+            fail(
+                "the signature of before is not in the tree; opened a second time it is " +
+                    (if (again) "" else "still not ") + "there; web view ${phone.webViewVersion()}\n$missed"
+            )
+        }
+    }
+
+    /**
+     * What a screen reader is given to say, heard as one hears it: through the system's events. The tree alone does not
+     * show that anything is said.
+     */
+    @Test
+    fun saysToAScreenReaderThatADocumentOpensIsBeingSavedAndWasSaved() {
+        val said = mutableListOf<String>()
+        val heard = mutableListOf<String>()
+        InstrumentationRegistry.getInstrumentation().uiAutomation.setOnAccessibilityEventListener { event ->
+            if (event.packageName?.toString() == APP) {
+                val text = event.text.joinToString(" ")
+                synchronized(heard) {
+                    if (event.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT) said += text
+                    heard += "${AccessibilityEvent.eventTypeToString(event.eventType)} ${event.contentChangeTypes} $text"
+                }
+            }
+        }
+        fun times(words: String) = synchronized(heard) { said.count { words in it } }
+        fun whatWasHeard() = synchronized(heard) {
+            "said: $said\nheard:\n" + heard.filter { "ANNOUNCEMENT" in it || it.substringAfterLast(' ').isNotBlank() }
+                .takeLast(60).joinToString("\n")
+        }
+        try {
+            // a provider that takes a while to hand the document over
+            phone.send("view", "late.pdf")
+            phone.assertOpen("late.pdf")
+            SystemClock.sleep(3_000)
+            assertEquals("“${Words.OPENING}” said\n${whatWasHeard()}", 1, times(Words.OPENING))
+
+            phone.send("view", "cloud.pdf")
+            phone.assertOpen("cloud.pdf")
+            phone.turnThePage()
+            phone.assertSees(Words.UNSAVED)
+            synchronized(heard) { said.clear() }
+            save()
+            phone.until("the provider has stored the file", 60_000) { phone.ofSender("cloud.pdf").savedByNamat() }
+            // longer than the message stays, so that one said twice is heard twice
+            SystemClock.sleep(10_000)
+            Log.i("namat-e2e", whatWasHeard())
+            assertEquals("“${Words.SAVING}” said\n${whatWasHeard()}", 1, times(Words.SAVING))
+            assertEquals("“${Words.SAVED_IN_PLACE}” said\n${whatWasHeard()}", 1, times(Words.SAVED_IN_PLACE))
+        } finally {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.setOnAccessibilityEventListener(null)
+        }
     }
 
     @Test

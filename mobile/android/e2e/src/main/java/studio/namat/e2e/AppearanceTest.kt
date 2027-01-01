@@ -90,6 +90,8 @@ class AppearanceTest {
     /** Debug builds only: the page's process is ended, and a new activity stands where the old one did. */
     @Test
     fun theBarsKeepTheLookOfAnActivityMadeAnew() {
+        // whatever the device has: the buttons stand higher than the handle of gestures
+        threeButtons = phone.shell("settings get secure navigation_mode").trim() == "0"
         phone.start()
         choose(true)
         bands("dark chosen", true)

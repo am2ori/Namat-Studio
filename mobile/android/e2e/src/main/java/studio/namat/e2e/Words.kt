@@ -24,6 +24,7 @@ object Words {
     val TURN_PAGE get() = say("تدوير هذه الصفحة", "Rotate this page")
     val UNSAVED get() = say("تعديلات غير محفوظة", "Unsaved changes")
     val SAVING get() = say("جارٍ الحفظ", "Saving")
+    val OPENING get() = say("جارٍ الفتح", "Opening")
     val NOTHING_TO_SAVE get() = say("لا تعديلات للحفظ", "Nothing to save")
     val SAVE_CONFIRMED get() = say("تأكد الحفظ", "The save is confirmed")
     val SAVED_IN_PLACE get() = say("حُفظ في الملف", "Saved into the file")

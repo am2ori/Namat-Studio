@@ -19,6 +19,7 @@ import kotlin.concurrent.thread
  * - `once.pdf`: can be read once; after that the permission is gone.
  * - `slow.pdf`: a longer document whose first write stops after a few bytes.
  * - `cloud.pdf`: a longer document that is stored twenty seconds after it was written.
+ * - `late.pdf`: handed over only after a few seconds.
  *
  * Their content is kept in this app's external folder, where the test reads it.
  */
@@ -77,6 +78,7 @@ class TestDocuments : DocumentsProvider() {
             if (before > 0 || writing) throw SecurityException("The permission was for a moment only")
         }
         val file = file(id)
+        if (id == "late.pdf" && !writing) Thread.sleep(6_000)
         if (id == "slow.pdf" && writing && !stalled) {
             stalled = true
             return stalling(file)

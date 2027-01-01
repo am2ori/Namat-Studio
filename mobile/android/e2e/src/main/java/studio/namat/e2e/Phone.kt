@@ -470,6 +470,8 @@ class Phone {
         if (waitLabel(startingWith(label)) == null) fail("$what is not on the screen:\n${describe()}")
     }
 
+    fun there(label: String): Boolean = waitLabel(startingWith(label)) != null
+
     fun assertGone(label: String, what: String) = until("$what is gone") { waitLabel(exactly(label), 0) == null }
 
     /** The page the reader says it is on; null while it says nothing. */
