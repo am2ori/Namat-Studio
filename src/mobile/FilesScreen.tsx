@@ -5,6 +5,8 @@ import { useUiStore } from '../state/uiStore';
 import { openSheet } from './mobileStore';
 import { FOCUS, IconButton, PRIMARY } from './ui';
 import { useStrings } from './strings';
+import { formatFileSize } from '../services/fileSize';
+import { tellApart } from '../services/sameName';
 import { useOpening } from './useOpening';
 
 export interface FilesScreenProps {
@@ -22,6 +24,12 @@ export function FilesScreen({ recentFiles, unsavedIds, onOpen, onNew, onOpenRece
   const opening = useOpening();
   const when = (at: number) =>
     new Intl.DateTimeFormat(lang === 'ar' ? 'ar' : 'en', { dateStyle: 'medium' }).format(at);
+  // Files of one name say their size, and the time they were opened where the sizes are alike.
+  const apart = tellApart(recentFiles, (file) => file.fileName, [
+    (file) => formatFileSize(file.fileSize),
+    (file) =>
+      new Intl.DateTimeFormat(lang === 'ar' ? 'ar' : 'en', { timeStyle: 'short' }).format(file.lastOpenedAt),
+  ]);
 
   return (
     <main className="h-full flex flex-col ps-[var(--safe-start)] pe-[var(--safe-end)]">
@@ -97,6 +105,12 @@ export function FilesScreen({ recentFiles, unsavedIds, onOpen, onNew, onOpenRece
                       </span>
                       <span className="block text-sm text-stone-600 dark:text-stone-400">
                         {when(file.lastOpenedAt)} · {t.pages(file.totalPages)}
+                        {apart.has(file.id) && (
+                          <span data-testid="told-apart">
+                            {' · '}
+                            <bdi>{apart.get(file.id)}</bdi>
+                          </span>
+                        )}
                       </span>
                       {unsaved && (
                         <span className="block text-sm font-bold text-rose-700 dark:text-rose-300">
@@ -107,7 +121,7 @@ export function FilesScreen({ recentFiles, unsavedIds, onOpen, onNew, onOpenRece
                   </button>
                   <IconButton
                     icon={MoreVertical}
-                    label={t.fileActions(file.fileName)}
+                    label={t.fileActions([file.fileName, apart.get(file.id)].filter(Boolean).join(' '))}
                     onClick={() => openSheet('recent', file.id)}
                     className="me-[4px]"
                   />
