@@ -62,6 +62,13 @@ internal object TestHooks {
         if (intent.getBooleanExtra("namat.test.crashOnResult", false)) crashOnResult = true
         val hold = intent.getIntExtra("namat.test.holdOnPress", 0)
         if (hold > 0 && view != null) holdAtNextPress(view, hold.toLong())
+        val soon = intent.getIntExtra("namat.test.holdSoon", 0)
+        if (soon > 0) {
+            Handler(Looper.getMainLooper()).postDelayed({
+                Log.i("NAMAT-READ", "held for $soon ms, before any press")
+                Thread.sleep(soon.toLong())
+            }, 1_000)
+        }
         intent.getStringExtra("namat.test.script")?.let { view?.evaluateJavascript(it, null) }
         intent.getStringExtra("namat.test.probe")?.let { if (view != null) runProbe(view, File(activity.filesDir, it).readText()) }
         // the page's warnings into the log, which a build that ships does not write

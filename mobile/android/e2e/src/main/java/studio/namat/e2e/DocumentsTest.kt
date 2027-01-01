@@ -253,24 +253,20 @@ class DocumentsTest {
     }
 
     /**
-     * What a press comes to when the app's thread is held up under the finger: held for longer than a long press takes,
-     * the web view's own timer may come before the finger's lifting, and no click follows. Release runs on slow emulators
-     * have had presses that did nothing; this looks whether such a hold does that.
+     * Release runs on slow emulators have had presses that did nothing. A busy thread of the app's is not what loses
+     * them, as far as these two orders show: busy from the finger's coming down, and busy already when it comes.
      */
     @Test
-    fun aPressHeldUpLongerThanALongPressIsNoClick() {
+    fun aPressMadeWhileTheAppIsBusyStillActs() {
         phone.send("view", "writable.pdf")
         phone.assertOpen("writable.pdf")
 
-        phone.holdAtNextPress(100)
-        assertTrue("a press held up for a moment did not come through", phone.moreOpens())
+        phone.holdAtNextPress(1_500)
+        assertTrue("a press under which the app was held did nothing", phone.moreOpens())
         device.pressBack()
         phone.assertGone(Words.TURN_PAGE, "the sheet")
 
-        phone.holdAtNextPress(1_500)
-        assertFalse("a press held up longer than a long press was still a click", phone.moreOpens())
-
-        assertTrue("the next press did not come through", phone.moreOpens())
+        assertTrue("a press made while the app was busy did nothing", phone.moreOpensThoughPressedWhileBusy(2_000))
     }
 
     /** The second arrival brings a copy of its own, which the page lets go; the one it reads stays. */

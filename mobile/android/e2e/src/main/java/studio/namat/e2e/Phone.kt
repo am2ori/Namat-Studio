@@ -509,6 +509,18 @@ class Phone {
         SystemClock.sleep(1_000) // the screen has to stand still again; nothing tells when the intent was read
     }
 
+    /**
+     * One press on "More" that arrives while the app's thread is busy for `millis`. Where the button stands is read
+     * before: a busy app answers nothing. Debug builds only.
+     */
+    fun moreOpensThoughPressedWhileBusy(millis: Int): Boolean {
+        val at = (waitLabel(exactly(Words.MORE)) ?: run { fail("no “${Words.MORE}”"); error("unreachable") }).visibleCenter
+        shell("am start -W -n $APP/.MainActivity --ei namat.test.holdSoon $millis")
+        SystemClock.sleep(1_000 + millis / 4L)
+        device.click(at.x, at.y)
+        return waitLabel(exactly(Words.TURN_PAGE), 8_000) != null
+    }
+
     /** Whether the "More" sheet comes of one press on its button. */
     fun moreOpens(): Boolean {
         press(Words.MORE)
