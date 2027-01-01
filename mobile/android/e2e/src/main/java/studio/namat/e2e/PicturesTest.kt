@@ -400,16 +400,26 @@ class PicturesTest {
 
     /**
      * Asks the system for its demonstration bar until the bar is that: asked once, just after the device has started,
-     * it has been seen not to come at all.
+     * it has been seen not to come at all. The system's own part hears of the permission only when it changes, so it is
+     * taken away and given again each time. A Wi-Fi sign asked for has been seen to come out twice: then none is asked
+     * for, and the real one is left out too.
      */
     private fun cleanBar() {
         val end = SystemClock.uptimeMillis() + 90_000
+        var wifi = "show -e level 4 -e fully true"
         var lines = bar()
         while (!wanted(lines)) {
-            check(SystemClock.uptimeMillis() < end) { "the status bar is not clean: $lines" }
+            if (SystemClock.uptimeMillis() >= end) {
+                phone.keepEvidence("bar-$size-$language")
+                error("the status bar is not clean: $lines")
+            }
+            if (lines.count { it.startsWith("Wifi") } > 1) wifi = "hide"
+            phone.shell("settings put global sysui_demo_allowed 0")
+            phone.shell("settings put global sysui_demo_allowed 1")
+            SystemClock.sleep(1_000)
             for (command in listOf(
                 "enter", "clock -e hhmm 1000", "battery -e level 100 -e plugged false",
-                "network -e wifi show -e level 4 -e fully true", "network -e mobile hide", "network -e airplane hide",
+                "network -e wifi $wifi", "network -e mobile hide", "network -e airplane hide",
                 "network -e nosim hide", "notifications -e visible false",
             )) {
                 phone.shell("am broadcast -a com.android.systemui.demo -e command $command")

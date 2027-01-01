@@ -20,9 +20,8 @@ adb shell wm size "${width}x${height}"
 adb shell wm density $((scale * 160))
 
 # A status bar as a store wants it is asked for by the test itself, which looks that it came (PicturesTest). Here
-# only what lets it: demonstrations allowed, and no mobile network, whose sign would stand beside the Wi-Fi. The Wi-Fi
+# only what helps it: no mobile network, whose sign would stand beside the Wi-Fi. The Wi-Fi
 # stays on: Android 15 says with a satellite that it has no network.
-adb shell settings put global sysui_demo_allowed 1
 adb shell svc data disable
 
 adb shell mkdir -p /data/local/tmp/store-pictures
