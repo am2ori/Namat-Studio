@@ -1295,7 +1295,7 @@ export function useDocumentSession() {
 
   const handleLoadSampleDocument = async () => {
     const { createSamplePdfBytes } = await import('../services/samplePdf'); // only when asked for
-    const bytes = await createSamplePdfBytes();
+    const bytes = await createSamplePdfBytes(lang);
     await openNewDocumentTab(
       bytes,
       lang === 'ar' ? 'نموذج-استمارة-تفاعلية.pdf' : 'Sample-Interactive-Form.pdf'

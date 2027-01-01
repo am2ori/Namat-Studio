@@ -15,10 +15,14 @@ import entities from '../../../node_modules/html-entities/LICENSE?raw';
 import tslib from '../../../node_modules/tslib/LICENSE.txt?raw';
 import cairo from '../../../public/licenses/Cairo-OFL-1.1.txt?raw';
 import tajawal from '../../../public/licenses/Tajawal-OFL-1.1.txt?raw';
+import capacitor from '../licences/Capacitor-MIT.txt?raw';
+import capacitorApp from '../licences/CapacitorApp-MIT.txt?raw';
+import own from '../../../LICENSE?raw';
 import { Row, Sheet } from '../ui';
 import { useStrings } from '../strings';
 
 const PARTS: [string, string, string][] = [
+  ['Namat PDF', 'Apache-2.0', own],
   ['PDF.js', 'Apache-2.0', pdfjs],
   ['PDF.js CMaps', 'BSD-3-Clause', cmaps],
   ['Foxit fonts', 'BSD', foxit],
@@ -34,6 +38,12 @@ const PARTS: [string, string, string][] = [
   ['tslib', '0BSD', tslib],
   ['Cairo', 'OFL-1.1', cairo],
   ['Tajawal', 'OFL-1.1', tajawal],
+  ['Capacitor', 'MIT', capacitor],
+  ['Capacitor App', 'MIT', capacitorApp],
+  // What the app around the page brings along on this system; the other one's is not in it.
+  ...(/Android/.test(navigator.userAgent)
+    ? [['AndroidX, Kotlin', 'Apache-2.0', own] as [string, string, string]]
+    : []),
 ];
 
 export default function LicencesSheet() {

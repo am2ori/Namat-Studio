@@ -12,8 +12,15 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - The ground for the Android and iPhone/iPad apps: their projects in `mobile/`, a build of the interface of its own
   (`npm run build:mobile`) and the plan in `docs/mobile-plan.md`. Nothing changes in the desktop and the web app.
 
+### Changed
+
+- The sample form is in the language of the interface, asks for harmless things and names no other program.
+- The small lines of two ready stamps say "PRIVATE" and "CHECKED" instead of "TOP SECRET" and "VERIFIED". An own stamp
+  without a second line stays without one.
+
 ### Fixed
 
+- The hint in an empty field, text box or note stands on the right in the Arabic interface.
 - Marks stay with their pages when another program removes, adds, sorts, copies or turns pages of a file saved here.
   Before, they came back by page number, onto the wrong pages. Where a file of an older version cannot tell which page
   was which, its marks stay as they are seen, and the app says so.
