@@ -21,11 +21,14 @@ final class AppearanceTests: NamatTestCase {
                 startAsNew(system: system)
                 choose(dark: dark)
                 look(dark: dark, what)
-                // Started again: the choice is kept by the page and told again.
+                // Again from new, and the app is ended at once after the choice, as somebody swiping it away does:
+                // what the page wrote to its local storage may not be on the disk yet.
+                startAsNew(system: system)
+                choose(dark: dark)
                 app.terminate()
                 app.launch()
                 XCTAssertTrue(app.buttons["Open a file"].firstMatch.waitForExistence(timeout: 30))
-                look(dark: dark, what + ", started again")
+                look(dark: dark, what + ", ended at once and started again")
             }
         }
     }
