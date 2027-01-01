@@ -12,6 +12,7 @@ machine: `.github/workflows/mobile-ios.yml`.
 | `NamatViewController` gives Capacitor's file handler a subclass of itself (`object_setClass`)                   | Capacitor's handler reads a whole file into memory on the main thread; documents are streamed in 1 MB pieces instead                                                                                                                                                                    |
 | The app is 17.4, the Swift packages say 17                                                                      | Capacitor's generated `CapApp-SPM` can only name a whole iOS version                                                                                                                                                                                                                    |
 | A save into a document drops what still waits to be given with its ref                                          | A later page must not get the document as it was before the save, and take its own save for unsaved work                                                                                                                                                                                |
+| The icon has a dark and a tinted look, made from `public/icon.svg` by `scripts/icon.mjs`                        | Same mark in all three; the dark one lies on the system's ground, the tinted one is grey for the system to colour                                                                                                                                                                       |
 | Drafts and kept texts have a queue of their own, apart from the documents'                                      | A page that starts while a save is at work lists what it knows at once, not after the save                                                                                                                                                                                              |
 | Every copy is let go of by itself (`release({url})`), an arrived one only after `received({url})`               | A page that ends between the two does not lose the document                                                                                                                                                                                                                             |
 | A picture is written anew, only its pixels, turned upright                                                      | The page needs no place, camera or date (the picker says "Location Included")                                                                                                                                                                                                           |
@@ -113,11 +114,12 @@ Apple Pencil (needs the interface's drawing screen):
 
 ## Open
 
-- `testSentFromAnotherAppAtAColdStartAndWhileRunning` on iOS 27: the first share did not arrive on three of its last four
-  tries. The app's own notes of that launch say that its scene was handed no address and no activity, and was not asked
-  to open one afterwards. A probe that repeats the test's way did not miss once: 12 of 12 on iOS 27 and 12 of 12 on iOS
-  17, in three ways (app ended half a minute before or right before, other app started anew or kept; run 53097774968,
-  `ShareProbeTests`). It differs from the test in that each file has a name of its own and that it runs first, on a fresh
-  installation. The cause is not known; whether it is the simulator's is not shown.
+- **A share that opens the app with nothing in it (iOS 27 simulators), cause unknown.** Seen in full runs three times in
+  the last four tries of `testSentFromAnotherAppAtAColdStartAndWhileRunning`, and once in
+  `testSentFromAnotherAppTenColdStarts`; in the runs with notes, the app's scene was handed 0 addresses and no activity
+  and was not asked to open one afterwards. A probe of that test's way had 24 of 24 arrive (12 on iOS 27, 12 on iOS 17,
+  run 53097774968, `ShareProbeTests`; each file with a name of its own, first on a fresh installation). That settles
+  neither where it comes from nor that it is gone. The test shares a second time only when the notes show that nothing
+  was handed over, and the run says how often (`NAMAT-MISS`, a warning on the run's page).
 - Once, on the iPad simulator, the app could not be ended after a save (run 53076991485). It did not happen again.
 - "Open in" from the Files app, signing with a real team, a real device, iCloud, a Pencil: not tried.

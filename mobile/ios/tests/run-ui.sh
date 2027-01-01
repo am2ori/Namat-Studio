@@ -20,6 +20,15 @@ sampler=$!
 finish() {
   kill "$sampler" 2>/dev/null || true
   cat "$out"/ui*.log > "$out/all.log" 2>/dev/null
+  # Where nobody can overlook it: how often a share had to be made a second time.
+  local misses
+  misses=$(grep -h "^NAMAT-MISS" "$out/all.log" 2>/dev/null | sort -u | wc -l | tr -d ' ')
+  echo "NAMAT-RESULT shares the system handed nothing for, made a second time: $misses" | tee -a "$out/ui.log"
+  if [ "$misses" != 0 ]; then
+    echo "::warning title=A share handed the app nothing::$misses on $device, iOS $ios: shared a second time"
+    [ -z "${GITHUB_STEP_SUMMARY:-}" ] ||
+      echo "## WARNING, $device, iOS $ios: $misses share(s) the system handed nothing for, made a second time" >> "$GITHUB_STEP_SUMMARY"
+  fi
   python3 mobile/ios/tests/memory.py "$out/all.log" "$out/memory.log" | tee -a "$out/ui.log"
   xcrun simctl spawn "$udid" log show --style compact --info --last 60m --predicate 'eventMessage CONTAINS "Namat:"' 2>/dev/null |
     tail -300 > "$out/app-system.log" || true
@@ -80,7 +89,7 @@ if [ -n "${NAMAT_ONLY:-}" ]; then
 fi
 # The test of another app's folder runs by itself, at the end.
 owner=NamatUITests/DocumentTests/testAnotherAppsFolderOpenSaveInPlaceAndReopen
-skip=(-skip-testing:NamatUITests/RealPageTests -skip-testing:NamatUITests/ColdStartTests -skip-testing:NamatUITests/ShareProbeTests "-skip-testing:$owner")
+skip=(-skip-testing:NamatUITests/RealPageTests -skip-testing:NamatUITests/ColdStartTests -skip-testing:NamatUITests/ShareProbeTests -skip-testing:NamatUITests/IconLookTests "-skip-testing:$owner")
 tests "$apps/test/App.app" ui.log "${skip[@]}" || failed+=("tests with the test page")
 # After the app has been ended and started again many times: is the mark on the web view's storage still there?
 xcrun simctl terminate "$udid" studio.namat.pdf 2>/dev/null
@@ -95,6 +104,10 @@ case "$device" in
     TEST_RUNNER_NAMAT_ROUNDS=$rounds tests "$apps/test/App.app" ui-cold.log -only-testing:NamatUITests/ColdStartTests ||
       failed+=("cold starts from another app") ;;
 esac
+# Pictures of the Home Screen with the icon in its three looks, where the system has them.
+if [ "$ios" != 17 ]; then
+  tests "$apps/real/App.app" ui-icon.log -only-testing:NamatUITests/IconLookTests || failed+=("pictures of the icon")
+fi
 # Last of all: on iOS 17 the picker remembers that folder also after the app is installed anew, and a later test
 # would be given the other app's file of the same name.
 if [ "$ios" = 17 ]; then

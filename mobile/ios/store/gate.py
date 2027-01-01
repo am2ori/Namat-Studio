@@ -306,7 +306,14 @@ def check_icon(catalogue):
              if entry.get('Name') == 'AppIcon' and entry.get('PixelWidth') == 1024]
     if not large:
         return ['Assets.car: no app icon of 1024']
-    return ['Assets.car: the app icon of 1024 is not marked opaque'] if any(e.get('Opaque') is not True for e in large) else []
+    faults = []
+    # The ordinary one is what the stores show: no transparency. The dark one is meant to have some.
+    if any(entry.get('Opaque') is not True for entry in large if 'Appearance' not in entry):
+        faults.append('Assets.car: the app icon of 1024 is not marked opaque')
+    looks = {entry.get('Appearance') for entry in large}
+    if len(looks) < 3:
+        faults.append(f'Assets.car: the app icon has {len(looks)} of its three looks (ordinary, dark, tinted)')
+    return faults
 
 
 def check_signer(read, info):
