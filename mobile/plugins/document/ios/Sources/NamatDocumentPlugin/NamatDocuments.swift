@@ -53,6 +53,7 @@ public final class NamatDocuments {
 
     /// Documents from "open in" and "share to", at the start of the app or while it runs.
     public func receive(_ items: [(url: URL, inPlace: Bool)]) {
+        TestHooks.log("the system hands over \(items.count) address(es)")
         let items = items.filter { $0.url.isFileURL }
         if items.isEmpty { return }
         TestHooks.log("received \(items.count) file(s), in place: \(items.map { $0.inPlace })")

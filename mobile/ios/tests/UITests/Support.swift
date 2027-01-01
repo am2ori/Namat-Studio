@@ -38,11 +38,26 @@ class NamatTestCase: XCTestCase {
         let base = "\(out)/\(test)-\(label)"
         try? FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: base + ".png"))
+        try? FileManager.default.copyItem(at: appData().appendingPathComponent("tmp/namat-trace.txt"),
+                                          to: URL(fileURLWithPath: base + "-trace.txt"))
         let front = [app, owner, XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp"),
                      XCUIApplication(bundleIdentifier: "com.apple.springboard")]
             .filter { $0.state == .runningForeground }
         try? front.map(\.debugDescription).joined(separator: "\n\n")
             .write(toFile: base + ".txt", atomically: true, encoding: .utf8)
+    }
+
+    /// The app's own container on the host, found as the storage of "On My …" is.
+    func appData() -> URL {
+        let data = ProcessInfo.processInfo.environment["SIMULATOR_SHARED_RESOURCES_DIRECTORY"] ?? ""
+        let containers = URL(fileURLWithPath: data).appendingPathComponent("Containers/Data/Application")
+        let all = (try? FileManager.default.contentsOfDirectory(at: containers, includingPropertiesForKeys: nil)) ?? []
+        let found = all.first { container in
+            let about = container.appendingPathComponent(".com.apple.mobile_container_manager.metadata.plist")
+            return NSDictionary(contentsOf: about)?["MCMMetadataIdentifier"] as? String == "studio.namat.pdf"
+        }
+        XCTAssertNotNil(found, "No container of the app")
+        return found ?? containers
     }
 
     // MARK: - Files in "On My iPhone" / "On My iPad"
@@ -194,11 +209,12 @@ class NamatTestCase: XCTestCase {
         // On the picture of the file, not in the middle of the cell where its name is: taps there have had no effect
         // on iOS 27, on a folder's name too.
         file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
-        // A lost tap leaves the picker open. It is tapped once more, and the log says that it was needed.
-        // The picker of a slow machine may go in the very moment the five seconds end: then there is nothing to tap.
-        if !several && !file.waitForNonExistence(timeout: 5) && file.exists && file.isHittable {
-            print("NAMAT-RESULT \(self.name): the first tap on \(name) (its picture) was lost, tapped its middle")
-            file.tap()
+        // A lost tap leaves the picker open. It is tapped again, in the middle of the cell and then on the picture once
+        // more, while it is still there, and the log says that it was needed.
+        for (again, dy) in [("its middle", 0.5), ("its picture again", 0.25)] {
+            guard !several, !file.waitForNonExistence(timeout: 5), file.exists, file.isHittable else { break }
+            print("NAMAT-RESULT \(self.name): a tap on \(name) was lost, tapped \(again)")
+            file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dy)).tap()
         }
         let confirm = app.buttons.matching(NSPredicate(format: "label == 'Open' OR label == 'فتح'")).firstMatch
         if several {

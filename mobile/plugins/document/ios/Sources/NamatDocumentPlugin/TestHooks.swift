@@ -25,6 +25,7 @@ enum TestHooks {
     /// Into the system's log, for the machine to read after a failure.
     static func log(_ message: String) {
         NSLog("Namat: %@", message)
+        trace(message)
     }
 
     /// The sign the machine waits for after starting the app. It comes from the page's own first call.

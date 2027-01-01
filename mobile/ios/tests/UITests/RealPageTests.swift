@@ -91,18 +91,6 @@ final class RealPageTests: NamatTestCase {
         print("NAMAT-RESULT pinch: text \(before) wide before, \(text.frame.width) after")
     }
 
-    /// The app's own container on the host, found as the storage of "On My …" is.
-    private func appData() -> URL {
-        let data = ProcessInfo.processInfo.environment["SIMULATOR_SHARED_RESOURCES_DIRECTORY"] ?? ""
-        let containers = URL(fileURLWithPath: data).appendingPathComponent("Containers/Data/Application")
-        let all = (try? FileManager.default.contentsOfDirectory(at: containers, includingPropertiesForKeys: nil)) ?? []
-        let found = all.first { container in
-            let about = container.appendingPathComponent(".com.apple.mobile_container_manager.metadata.plist")
-            return NSDictionary(contentsOf: about)?["MCMMetadataIdentifier"] as? String == "studio.namat.pdf"
-        }
-        XCTAssertNotNil(found, "No container of the app")
-        return found ?? containers
-    }
 
     /// Whether any file under `folder` of the app names the note of a save that was not confirmed, as one byte or two a
     /// letter.

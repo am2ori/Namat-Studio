@@ -23,7 +23,7 @@ finish() {
   python3 mobile/ios/tests/memory.py "$out/all.log" "$out/memory.log" | tee -a "$out/ui.log"
   xcrun simctl spawn "$udid" log show --style compact --info --last 60m --predicate 'eventMessage CONTAINS "Namat:"' 2>/dev/null |
     tail -300 > "$out/app-system.log" || true
-  if grep -q "did not end at the first try" "$out/all.log" 2>/dev/null; then
+  if grep -qE "did not end at the first try|Failed to terminate" "$out/all.log" 2>/dev/null; then
     xcrun simctl spawn "$udid" log show --style compact --info --last 90m --predicate 'eventMessage CONTAINS "studio.namat.pdf"' 2>/dev/null |
       grep -iE "terminat|kill|watchdog|hang|exit" | tail -200 > "$out/terminate.log" || true
   fi
@@ -53,6 +53,10 @@ tests() {
     -destination "id=$udid" -derivedDataPath "${RUNNER_TEMP:-/tmp}/dd-tests" "$@" \
     2>&1 | tee "$log" | grep --line-buffered -E "error:|Test Case .*(passed|failed|skipped)|Executed|NAMAT-|\*\* TEST"
   local status=${PIPESTATUS[0]}
+  # What the app noted of what it was asked and what it was handed, before the next install removes it.
+  local data
+  data=$(xcrun simctl get_app_container "$udid" studio.namat.pdf data 2>/dev/null) &&
+    cp "$data/tmp/namat-trace.txt" "${log%.log}-trace.txt" 2>/dev/null
   if [ "$status" != 0 ]; then
     echo "--- What failed, and why"
     grep -E "Test Case .* failed|error: |Failing tests:|TEST (EXECUTE )?FAILED" "$log" || tail -60 "$log"
