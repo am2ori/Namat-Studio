@@ -41,8 +41,8 @@ Do not put the key or its passwords anywhere but the GitHub environment below.
 ## Answers (section 1 of the plan)
 Run artifacts are deleted after 7 days, so the figures are written out here. 53016133215 (4ab8b6f) used every device:
 Android 10, 11, 15 (phone, tablet) and 17 (16 KB); the one failure was the HEIC photo on Android 10. 53037151256
-(bb3ccf4) used them again, the Android 15 phone in Arabic: one failure, the share sheet of Android 10 (the test
-tapped another app; corrected in ea67b59), and the release build's 27 tests pass on Android 10, 15 and 17.
+(bb3ccf4) and 53057835217 (aa217f4) used them again, the Android 15 phone in Arabic. In the last one the crash during
+a save, "Open with" then back, and the worker pass wherever they run; "leaving with back" does not yet (see Open).
 
 | Question | Answer | Proof |
 | --- | --- | --- |
@@ -55,39 +55,40 @@ tapped another app; corrected in ea67b59), and the release build's 27 tests pass
 | Page process ended | The app comes back to its start screen; documents sent meanwhile wait; unsaved edits come back | 53016133215 |
 | Printing | Works through the system dialog, to PDF. No real printer tried | 53016133215 |
 | Keyboard over a field at the bottom | Not covered: the field moved from y 1684 to 1220 and stays above the bars and the keyboard (screen 2400). Android 15 phone only | 53019446119, `keyboard-after.png` |
-| Largest file, memory, drafts | See "Large files" below | 53037151256, `measure.txt` |
+| Page process ended during a save | The save goes on to its end; the document is whole; reopened, it says it is saved | 53057835217, `DocumentsTest` |
+| Largest file, memory, drafts | See "Large files" below | 53057835217, `measure.txt` |
 
 ## Large files
 
-Android 15 emulators with 2, 3 and 4 GB, scans of 2 MB a page. "Before" is run 53019446119 (c683513), when the page
-held the whole document; "now" is 53037151256 (bb3ccf4), which reads it in parts. A row that the measurement itself
-spoiled (it read the file while the app wrote it, and failed with "Failed to allocate") is not counted.
+Android 15 emulators with 2, 3 and 4 GB, scans of 2 MB a page. "Now" is run 53057835217 (aa217f4): the page reads the
+document in parts, writes it in a worker and hands it over as bytes. "Before" is run 53019446119 (c683513), when the
+page held the whole document.
 
-Saved, of the rounds that count:
+Saved, of the rounds run. The 2 GB emulator stopped answering after its first round, so it has one:
 
-| Size | 2 GB | 3 GB | 4 GB | before (2 / 3 / 4 GB) |
+| Size | 2 GB | 3 GB | 4 GB | before (2 / 3 / 4 GB, of 3) |
 | --- | --- | --- | --- | --- |
-| 50 MB, and 300 pages of text | 3 of 3 | 3 of 3 | 3 of 3 | 3, 3, 3 of 3 |
-| 150 MB | 2 of 2 | 3 of 3 | 3 of 3 | 3, 3, 3 of 3 |
-| 300 MB | 2 of 3 | 3 of 3 | 3 of 3 | 1, 1, 3 of 3 |
-| 500 MB | 2 of 2 | 2 of 3 | 1 of 2 | 0, 0, 2 of 3 |
+| 50 MB | 1 of 1 | 3 of 3 | 3 of 3 | 3, 3, 3 |
+| 150 MB | 1 of 1 | 3 of 3 | 3 of 3 | 3, 3, 3 |
+| 300 MB | 1 of 1 | 3 of 3 | 3 of 3 | 1, 1, 3 |
+| 500 MB | 0 of 1 | 2 of 3 | 3 of 3 | 0, 0, 2 |
 
-Where it failed otherwise, the system ended the page's process. Once (4 GB, 500 MB) that was while the document was
-being written, and the test cleared the app's data before its save was over: whether it would have ended whole is
-**open**.
+Where it failed, the system ended the page's process. On 2 GB that was before the document was touched; on 3 GB it was
+during the save, which went on: the document ended **whole and new**. No document was ever neither old nor new.
 
-Memory of the page's process in MB (the app's own stays at 82 to 106), lowest to highest:
+Memory of the page's process in MB (the app's own stays at 89 to 125), lowest to highest:
 
-| Size | open, now | open, before | ten pages leafed through | while saving, now | while saving, before |
-| --- | --- | --- | --- | --- | --- |
-| 50 MB | 100 to 169 | 186 to 239 | 136 to 210 | 277 to 379 | 342 to 433 |
-| 150 MB | 114 to 183 | 391 to 446 | 143 to 211 | 537 to 669 | 848 to 1047 |
-| 300 MB | 130 to 205 | 702 to 760 | 159 to 233 | 990 to 1121 | 1599 to 1926 |
-| 500 MB | 145 to 217 | 1121 to 1180 | 191 to 256 | 1549 to 1677 | 2944 to 3068 |
+| Size | open, now | open, before | ten pages leafed through | while saving, now | while saving, before | save takes |
+| --- | --- | --- | --- | --- | --- | --- |
+| 50 MB | 110 to 169 | 186 to 239 | 142 to 210 | 182 to 294 | 342 to 433 | 3 s |
+| 150 MB | 113 to 194 | 391 to 446 | 151 to 230 | 488 to 630 | 848 to 1047 | 7 to 8 s |
+| 300 MB | 138 to 192 | 702 to 760 | 167 to 241 | 951 to 1114 | 1599 to 1926 | 14 to 16 s |
+| 500 MB | 198 to 318 | 1121 to 1180 | 191 to 250 | 1636 to 1701 | 2944 to 3068 | 25 to 30 s |
 
-After leafing through, the page settles back to 107 to 206 MB. Keeping a draft of an unchanged document: 50 MB 0.3 to
-0.4 s (before 4.4 to 5.6), 150 MB 1.0 to 1.2 s (before 12.9 to 16.6). Saving took 17 to 24 s at 150 MB, 35 to 45 s at
-300 MB and 61 to 76 s at 500 MB; these are **upper bounds**, because the measurement read the file meanwhile.
+A save's pieces go to the app as bytes where the web view can carry them: 0.4 to 0.5 s at 150 MB, against 10.4 to
+11.0 s as Base64 text on the same device (three rounds each on 3 and 4 GB; the memory peaks differ within the noise).
+Text is still the way where that feature is missing. Keeping a draft of an unchanged document: 50 MB 0.3 to 0.4 s
+(before 4.4 to 5.6), 150 MB 0.8 to 1.1 s (before 12.9 to 16.6).
 
 Google's memory limits (from 2027-02-15) have not been held against these figures: **open**.
 
@@ -95,9 +96,8 @@ Google's memory limits (from 2027-02-15) have not been held against these figure
 - Real devices. A signed upload.
 - A real photo picker on Android 10: that image's picker lists no pictures, so the HEIC test takes the photo from
   "Downloads" there.
-- The release build on Android 11 (the job runs it from af7679e on).
-- Since run 53037151256: the binary hand-over of a save (an experiment, ed2ebf0), a save going on while the page's
-  process is ended (f74e00a, 16a8e6b), the event `documentComing` (6c34038).
+- The release run on Android 10 with a newer web view: a file just put into Downloads was not in the picker's
+  "Recent" (the debug run of the same test passes).
 - Keyboard on a tablet and on Android 10, 11 and 17.
 
 ## What the copies cost on the disk
@@ -110,6 +110,8 @@ the device must have room for it and 200 MB more, else `NO_SPACE` and nothing is
 that does not say its size is stopped when the room runs out. What was just saved or recovered is copied regardless.
 
 ## Open
+- "Back" at the start screen ends the app's screen when it was not started by the launcher itself, and the next start
+  is a new one (the file list; unsaved work comes back from its draft). Seen on Android 15 and 17.
 - "Recent files" drops the oldest of 16 entries only among those without unsaved edits; with 16 unsaved ones it grows.
 - A picture chosen when the system ends the app is lost; the person picks again (agreed).
 - A save whose page is ended while the system's "save here" picker is open: the file is written and shown, but the old
