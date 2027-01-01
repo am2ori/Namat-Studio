@@ -268,6 +268,8 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
       strokeWidth: 1,
       fontSize: 16,
       imageDataUrl: dataUrl,
+      // Loaded with whatever drew the stamp, so it is here already.
+      ...(type === 'stamp' ? { text: (await import('../services/stamps')).stampWords(dataUrl) } : {}),
       createdAt: Date.now(),
     };
     handleAddAnnotation(newAnn);

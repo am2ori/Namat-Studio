@@ -62,3 +62,29 @@ export function placeOnScreen(page: Page, bytes: Uint8Array) {
     return { x: (x1 + x2) / 2 / viewport.width, y: (y1 + y2) / 2 / viewport.height };
   }, Array.from(bytes));
 }
+
+/** The lines of text of the first page, as PDF.js (and so this app's search) reads them. */
+export async function textOf(page: Page, bytes: Uint8Array): Promise<string[]> {
+  await page.route('**/__pdfjs/*', (route) =>
+    route.fulfill({
+      path: `node_modules/pdfjs-dist/build/${route.request().url().split('/').pop()}`,
+      contentType: 'text/javascript',
+    })
+  );
+  return page.evaluate(async (data) => {
+    const url = '/__pdfjs/pdf.min.mjs';
+    const pdfjs = await import(/* @vite-ignore */ url);
+    pdfjs.GlobalWorkerOptions.workerSrc = '/__pdfjs/pdf.worker.min.mjs';
+    const task = pdfjs.getDocument({ data: new Uint8Array(data) });
+    const first = await (await task.promise).getPage(1);
+    const content = await first.getTextContent();
+    const lines = new Map<number, string>();
+    for (const item of content.items as { str: string; transform: number[] }[]) {
+      if (!item.str) continue;
+      const at = Math.round(item.transform[5]);
+      lines.set(at, (lines.get(at) ?? '') + item.str);
+    }
+    await task.destroy();
+    return [...lines.values()].map((line) => line.trim());
+  }, Array.from(bytes));
+}

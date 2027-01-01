@@ -17,6 +17,8 @@ import {
 
 export const NAMAT_EDITS_SCHEMA_VERSION = 1 as const;
 export const NAMAT_ANNOT_PREFIX = 'namat-annot-';
+/** The name of the shapeless font of the words under the marks (`hiddenText`). */
+export const HIDDEN_FONT = 'NamatText';
 /** In a page's dictionary: the number and turn it had when this app saved something on it, and when that was. */
 export const NAMAT_PAGE_KEY = 'NamatPage';
 /** A value of a form field as it is compared with what the file holds: as the app reads it. */
@@ -632,6 +634,13 @@ export async function extractEditablePdfState(
       }
       for (const [, picture] of drawing.matchAll(/\/(\S+) Do\b/g)) {
         page.node.Resources()?.lookupMaybe(PDFName.of('XObject'), PDFDict)?.delete(PDFName.of(picture));
+      }
+      // The font of the words under the marks goes with them.
+      const fonts = page.node.Resources()?.lookupMaybe(PDFName.of('Font'), PDFDict);
+      for (const [, used] of drawing.matchAll(/\/(\S+) [\d.]+ Tf\b/g)) {
+        const font = fonts?.lookupMaybe(PDFName.of(used), PDFDict);
+        if (font?.get(PDFName.of('BaseFont'))?.toString() === `/${HIDDEN_FONT}`)
+          fonts!.delete(PDFName.of(used));
       }
       return false;
     });

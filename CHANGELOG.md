@@ -7,6 +7,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The words of typed text, notes and stamps, and in a final copy those of filled form fields, can be searched and copied
+  in the saved file: they lie under their picture as text that is not painted.
 - The ground for the Android and iPhone/iPad apps: their projects in `mobile/`, a build of the interface of its own
   (`npm run build:mobile`) and the plan in `docs/mobile-plan.md`. Nothing changes in the desktop and the web app.
 

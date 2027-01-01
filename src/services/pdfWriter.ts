@@ -35,8 +35,9 @@ import {
   type ExtractedEditablePdf,
   type SavedFormFieldValue,
 } from './editablePdf';
+import { hiddenTextWriter, type WordRun } from './hiddenText';
 import { tilesFor, type Area } from './overlayTiles';
-import { visualOrderRtl } from './textLayout';
+import { detectTextDirection, visualOrderRtl } from './textLayout';
 import { NAMAT_OVERLAY_KEY } from './editsMarker';
 import { InvalidPdfOutputError } from './pdfOutputError';
 
@@ -153,8 +154,10 @@ async function renderOverlay(
   watermark: WatermarkSettings,
   pageNumberConfig: PageNumberSettings,
   currentPage: number,
-  totalPages: number
-): Promise<OverlayTile[] | null> {
+  totalPages: number,
+  /** Fields that are painted elsewhere, whose words are wanted under the page all the same. */
+  unpainted: PdfFormField[] = []
+): Promise<Overlay | null> {
   const activeFormFields = formFields.filter((f) => {
     if (f.fieldType === 'checkbox' || f.fieldType === 'radio') {
       return f.value === true;
@@ -167,7 +170,7 @@ async function renderOverlay(
   const hasWatermark = watermark.enabled && watermark.text.trim().length > 0;
   const hasPageNumber = pageNumberConfig.enabled;
 
-  if (!hasAnnotations && !hasFormValues && !hasWatermark && !hasPageNumber) {
+  if (!hasAnnotations && !hasFormValues && !hasWatermark && !hasPageNumber && unpainted.length === 0) {
     return null;
   }
 
@@ -495,7 +498,97 @@ async function renderOverlay(
     canvas.width = 0; // its memory goes at once
     canvas.height = 0;
   }
-  return tiles;
+  return {
+    tiles,
+    words: wordsOf(visualWidthPt, visualHeightPt, annotations, [...activeFormFields, ...unpainted]),
+  };
+}
+
+/**
+ * The words of what is painted on a page, where it is painted, for `hiddenText`. Not the watermark or the page number:
+ * a search for one of their words would find every page.
+ */
+function wordsOf(
+  width: number,
+  height: number,
+  annotations: PdfAnnotation[],
+  fields: PdfFormField[]
+): WordRun[] {
+  const runs: WordRun[] = [];
+  const add = (text: string, font: string, size: number, baseline: number, place: (w: number) => number) => {
+    if (!text.trim()) return;
+    const measured = measureOnCanvas(text, font);
+    runs.push({
+      text,
+      x: place(measured),
+      y: baseline,
+      size,
+      width: measured,
+      rtl: detectTextDirection(text) === 'rtl',
+    });
+  };
+
+  for (const ann of annotations) {
+    const [x, y, w, h] = [ann.x * width, ann.y * height, ann.width * width, ann.height * height];
+    if (ann.type === 'text' || ann.type === 'note') {
+      const box = layoutTextBox(ann, width, height, measureOnCanvas);
+      if (ann.type === 'note') {
+        const title = ann.noteTitle || 'ملاحظة';
+        add(
+          title,
+          `700 11px "Tajawal", sans-serif`,
+          11,
+          box.y + NOTE_HEADER / 2 + 4,
+          (m) => box.x + w - 8 - m
+        );
+      }
+      const font = ann.type === 'note' ? noteFont(box.fontSize) : textFont(box.fontSize);
+      box.lines.forEach((line, i) => {
+        const top = box.y + box.header + box.padding + i * box.lineHeight;
+        if (top > box.y + box.height) return;
+        add(line, font, box.fontSize, top + box.fontSize * 0.8, (m) =>
+          box.direction === 'rtl' ? box.x + box.width - box.padding - m : box.x + box.padding
+        );
+      });
+    } else if (ann.type === 'stamp' && ann.text) {
+      // The stamp is a picture: its words lie across its middle, no wider than it.
+      ann.text.split('\n').forEach((line, i) => {
+        if (!line.trim()) return;
+        const size = h * (i === 0 ? 0.2 : 0.1);
+        const measured = Math.min(w * 0.9, measureOnCanvas(line, textFont(size)));
+        runs.push({
+          text: line,
+          x: x + (w - measured) / 2,
+          y: y + h * (i === 0 ? 0.47 : 0.72),
+          size,
+          width: measured,
+          rtl: detectTextDirection(line) === 'rtl',
+        });
+      });
+    }
+  }
+
+  for (const field of fields) {
+    if (field.fieldType !== 'text' && field.fieldType !== 'select') continue;
+    const text = shownFieldText(field);
+    if (!text.trim()) continue;
+    const [x, y, w, h] = [field.x * width, field.y * height, field.width * width, field.height * height];
+    const fit = fitFieldText(field, text, w, h, measureOnCanvas);
+    const rtl = detectTextDirection(text) === 'rtl';
+    fit.lines.forEach((line, i) => {
+      const baseline = field.multiline
+        ? y + FIELD_TOP + i * fit.fontSize * FIELD_LINE_HEIGHT + fit.fontSize * 0.8
+        : y + h / 2 + fit.fontSize * 0.3;
+      add(line, fieldFont(fit.fontSize), fit.fontSize, baseline, (m) => (rtl ? x + w - 4 - m : x + 4));
+    });
+  }
+  return runs;
+}
+
+/** What the page made of the marks of one of its pages: pictures, and the words that lie under them. */
+export interface Overlay {
+  tiles: OverlayTile[];
+  words: WordRun[];
 }
 
 /** The edits of one page as a picture, drawn with the page's canvas and fonts. */
@@ -552,6 +645,7 @@ export async function exportPdfBytes(
 
   const pages = pdfDoc.getPages();
   const totalPages = pages.length;
+  const hidden = await hiddenTextWriter(pdfDoc);
 
   // The answers go into the fields themselves, with appearances of their own, before anything else is drawn.
   const answers = formFields.length > 0 ? await writeFormAnswers(pdfDoc, formFields, drawOverlay) : undefined;
@@ -616,7 +710,13 @@ export async function exportPdfBytes(
     // A field with no box that could be written is drawn with the page, as before.
     const pageFields = formFields.filter((f) => f.pageNumber === pageNumber && !answers?.written.has(f.id));
 
-    const tiles = await drawOverlay(
+    // A final copy has no fields any more: the words of what stood in them go with the page's.
+    const stamped =
+      mode === 'flattened'
+        ? (answers?.fields ?? []).filter((f) => f.pageNumber === pageNumber && answers?.written.has(f.id))
+        : [];
+
+    const overlay = await drawOverlay(
       visualWidth,
       visualHeight,
       pageAnns,
@@ -624,11 +724,12 @@ export async function exportPdfBytes(
       watermark,
       pageNumbers,
       pageNumber,
-      totalPages
+      totalPages,
+      stamped
     );
 
-    if (tiles && tiles.length > 0) {
-      for (const tile of tiles) {
+    if (overlay && (overlay.tiles.length > 0 || stamped.length > 0)) {
+      for (const tile of overlay.tiles) {
         // The tile was drawn as the page is shown: it is laid from its bottom left corner, turned as the page is.
         const [x, y] = visualToPdfPoint(
           tile.x / visualWidth,
@@ -645,6 +746,8 @@ export async function exportPdfBytes(
           rotate: degrees(angle),
         });
       }
+      // Under the picture for the eye; in the same stream, so that it is taken off with it when opened here again.
+      if (overlay.words.length > 0) hidden.write(page, overlay.words, box, angle);
 
       // In editable mode, tag the newly appended overlay content stream so reopening in Namat Studio
       // can strip it cleanly and recover the exact pristine base page without duplicating visuals.
@@ -661,6 +764,8 @@ export async function exportPdfBytes(
       }
     }
   }
+
+  hidden.finish();
 
   if (mode === 'editable') {
     // Drawing on a page also puts its own content between these two, to go again when the file is opened here.
