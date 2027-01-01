@@ -86,6 +86,8 @@ for (const [what, order, expected] of [
     const saved = await ours(page);
     const changed = await elsewhere(saved, [...order]);
     expect((await marksIn(changed)).map((a) => a.pageNumber)).toEqual([...expected]);
+    // Also where the page is gone with its mark: nothing is left that could be seen and not changed.
+    expect((await extractEditablePdfState(new Uint8Array(changed)))!.pagesChanged).toBeFalsy();
     await open(page, changed);
     await page.getByRole('button', { name: 'تدوير' }).first().click();
     const again = await save(page, 1);

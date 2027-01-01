@@ -569,6 +569,8 @@ export async function extractEditablePdfState(
 
   const places = placesOfPages(pdfDoc, envelope.savedAt, { PDFName, PDFString, PDFNumber, PDFArray });
   let pagesChanged = false;
+  /** The pages with our marks were taken out, and nothing of them is left to speak of. */
+  let gone = false;
   if (!places) {
     const overlayPages = new Set<number>();
     const notePages = new Map<string, number[]>();
@@ -592,7 +594,8 @@ export async function extractEditablePdfState(
         notePages.set(id, [...(notePages.get(id) ?? []), index + 1]);
       }
     });
-    pagesChanged = !pagesStillMatch(pdfDoc, envelope, overlayPages, notePages);
+    gone = envelope.numbered === true && overlayPages.size === 0 && notePages.size === 0;
+    pagesChanged = !gone && !pagesStillMatch(pdfDoc, envelope, overlayPages, notePages);
   }
 
   // Strip tagged `/NamatOverlay true` content streams (with the pictures they draw) and `namat-annot-*` entries from
@@ -647,7 +650,7 @@ export async function extractEditablePdfState(
 
   pdfDoc.catalog.delete(PDFName.of(NAMAT_CATALOG_KEY));
   const basePdfBytes = await saveWithoutLeftovers(pdfDoc);
-  if (pagesChanged) {
+  if (pagesChanged || gone) {
     return {
       basePdfBytes,
       envelope: {
