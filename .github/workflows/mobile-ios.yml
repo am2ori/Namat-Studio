@@ -167,7 +167,7 @@ jobs:
     name: Use it on ${{ matrix.device }} (iOS 27)
     needs: build
     # Also after a fault in a later step of the build, as long as there is an app. A short run has done it already.
-    if: ${{ !cancelled() && !contains(github.event.head_commit.message, '[probe]') }}
+    if: ${{ !cancelled() && !contains(github.event.head_commit.message, '[probe]') && !contains(github.event.head_commit.message, '[pictures]') }}
     runs-on: xcode-27
     timeout-minutes: 100
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
@@ -216,7 +216,7 @@ jobs:
     needs: build
     # Also after a fault in a later step of the build, as long as there is an app. A short run uses it too, as the
     # control of what it tries on iOS 27.
-    if: ${{ !cancelled() && !contains(github.event.head_commit.message, '[ipad]') }}
+    if: ${{ !cancelled() && !contains(github.event.head_commit.message, '[ipad]') && !contains(github.event.head_commit.message, '[pictures]') }}
     # Xcode 27 offers no iOS 17 simulator. Here the app that Xcode 27 built runs on one of Xcode 16.
     runs-on: macos-15
     timeout-minutes: 100
@@ -256,3 +256,51 @@ jobs:
         with:
           name: ios-17
           path: ${{ runner.temp }}/out
+
+  # "[pictures]" in the message of the pushed commit: the pictures of the store page, and no other tests.
+  pictures:
+    name: Store pictures
+    needs: build
+    if: ${{ !cancelled() && contains(github.event.head_commit.message, '[pictures]') }}
+    runs-on: xcode-27
+    timeout-minutes: 100
+    continue-on-error: ${{ github.ref != 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios-apps
+          path: ${{ runner.temp }}
+
+      - name: Prepare
+        run: |
+          set -euo pipefail
+          tar -C "$RUNNER_TEMP" -xf "$RUNNER_TEMP/apps.tar"
+          brew install --quiet xcodegen
+          cd mobile/ios/tests && xcodegen generate
+
+      - name: Take the pictures
+        timeout-minutes: 85
+        run: mobile/ios/scripts/pictures.sh "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out"
+
+      - name: Result
+        if: always()
+        run: |
+          {
+            echo "### Store pictures: ${{ job.status }}"
+            grep -h "NAMAT-RESULT" "$RUNNER_TEMP"/out/pictures-*.log || echo "None was taken"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store-pictures
+          path: ${{ runner.temp }}/out/store
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store-pictures-logs
+          path: |
+            ${{ runner.temp }}/out
+            !${{ runner.temp }}/out/store
