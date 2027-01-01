@@ -281,7 +281,7 @@ jobs:
           cd mobile/ios/tests && xcodegen generate
 
       - name: Take the pictures
-        timeout-minutes: 85
+        timeout-minutes: 90
         run: mobile/ios/scripts/pictures.sh "$RUNNER_TEMP/apps" "$RUNNER_TEMP/out"
 
       - name: Result
@@ -289,7 +289,7 @@ jobs:
         run: |
           {
             echo "### Store pictures: ${{ job.status }}"
-            grep -h "NAMAT-RESULT" "$RUNNER_TEMP"/out/pictures-*.log || echo "None was taken"
+            grep -h "NAMAT-RESULT" "$RUNNER_TEMP"/out/pictures-*.log "$RUNNER_TEMP"/out/appearance-*.log || echo "None was taken"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4

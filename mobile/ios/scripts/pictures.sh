@@ -26,6 +26,13 @@ for device in "iPhone 17 Pro" "iPad Pro 13-inch (M5)|iPad Pro 13-inch (M4)"; do
     -derivedDataPath "${RUNNER_TEMP:-/tmp}/dd-tests" -only-testing:NamatUITests/StorePictures 2>&1 |
     tee "$log" | grep --line-buffered -E "error:|Test Case .*(passed|failed)|NAMAT-|\*\* TEST"
   [ "${PIPESTATUS[0]}" = 0 ] || failed+=("$device: scenes failed")
+  # The same machine and simulator answer one more question: do the system's bars follow the app's light or dark?
+  xcrun simctl status_bar "$udid" clear
+  TEST_RUNNER_NAMAT_OUT="$out/appearance-${names[0]%% *}" \
+    xcodebuild test -project mobile/ios/tests/NamatTests.xcodeproj -scheme NamatUITests -destination "id=$udid" \
+    -derivedDataPath "${RUNNER_TEMP:-/tmp}/dd-tests" -only-testing:NamatUITests/AppearanceTests 2>&1 |
+    tee "$out/appearance-${names[0]%% *}.log" | grep --line-buffered -E "error:|Test Case .*(passed|failed)|NAMAT-|\*\* TEST"
+  [ "${PIPESTATUS[0]}" = 0 ] || failed+=("$device: the system's bars and the app's look")
   xcrun simctl shutdown "$udid" || true
 done
 python3 mobile/ios/scripts/check-pictures.py "$out/store" || failed+=("the files of the pictures")
