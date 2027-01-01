@@ -252,6 +252,27 @@ class DocumentsTest {
         phone.untilSaved("the sender's file is saved") { phone.ofSender("writable.pdf").savedByNamat() }
     }
 
+    /**
+     * What a press comes to when the app's thread is held up under the finger: held for longer than a long press takes,
+     * the web view's own timer may come before the finger's lifting, and no click follows. Release runs on slow emulators
+     * have had presses that did nothing; this looks whether such a hold does that.
+     */
+    @Test
+    fun aPressHeldUpLongerThanALongPressIsNoClick() {
+        phone.send("view", "writable.pdf")
+        phone.assertOpen("writable.pdf")
+
+        phone.holdAtNextPress(100)
+        assertTrue("a press held up for a moment did not come through", phone.moreOpens())
+        device.pressBack()
+        phone.assertGone(Words.TURN_PAGE, "the sheet")
+
+        phone.holdAtNextPress(1_500)
+        assertFalse("a press held up longer than a long press was still a click", phone.moreOpens())
+
+        assertTrue("the next press did not come through", phone.moreOpens())
+    }
+
     /** The second arrival brings a copy of its own, which the page lets go; the one it reads stays. */
     @Test
     fun readsOnAndSavesAfterTheSameDocumentArrivedAgain() {

@@ -503,6 +503,18 @@ class Phone {
         if (waitLabel(containing(Words.PAGE_CHIP)) == null) fail("no page counter for $name:\n${describe()}")
     }
 
+    /** At the next press the app's thread is busy for `millis` from the moment the finger is down. Debug builds only. */
+    fun holdAtNextPress(millis: Int) {
+        shell("am start -W -n $APP/.MainActivity --ei namat.test.holdOnPress $millis")
+        SystemClock.sleep(1_000) // the screen has to stand still again; nothing tells when the intent was read
+    }
+
+    /** Whether the "More" sheet comes of one press on its button. */
+    fun moreOpens(): Boolean {
+        press(Words.MORE)
+        return waitLabel(exactly(Words.TURN_PAGE), 8_000) != null
+    }
+
     /** The "More" sheet closes by itself after this one of its rows. */
     fun turnThePage() {
         press(Words.MORE)

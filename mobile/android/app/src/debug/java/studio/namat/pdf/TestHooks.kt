@@ -1,8 +1,12 @@
 package studio.namat.pdf
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
+import android.view.MotionEvent
 import android.webkit.WebView
 import java.io.File
 import org.json.JSONArray
@@ -20,10 +24,30 @@ internal object TestHooks {
         // ends the process that draws the page, as the system does when memory runs out
         if (intent.getBooleanExtra("namat.test.crashPage", false)) view?.loadUrl("chrome://crash")
         if (intent.getBooleanExtra("namat.test.crashOnResult", false)) crashOnResult = true
+        val hold = intent.getIntExtra("namat.test.holdOnPress", 0)
+        if (hold > 0 && view != null) holdAtNextPress(view, hold.toLong())
         intent.getStringExtra("namat.test.script")?.let { view?.evaluateJavascript(it, null) }
         intent.getStringExtra("namat.test.probe")?.let { if (view != null) runProbe(view, File(activity.filesDir, it).readText()) }
         // the page's warnings into the log, which a build that ships does not write
         if (intent.getBooleanExtra("namat.test.warnings", false) && view != null) runProbe(view, KEEP_WARNINGS)
+    }
+
+    /**
+     * The app's own thread is kept busy from the moment the next finger comes down, as a slow device keeps it: what the
+     * finger does meanwhile waits.
+     */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun holdAtNextPress(view: WebView, millis: Long) {
+        view.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                view.setOnTouchListener(null)
+                Handler(Looper.getMainLooper()).postAtFrontOfQueue {
+                    Log.i("NAMAT-READ", "held for $millis ms from a press")
+                    Thread.sleep(millis)
+                }
+            }
+            false
+        }
     }
 
     /** The page's process ends just as a picker's answer comes back. */
