@@ -83,7 +83,10 @@ describe('page operations', () => {
   });
 
   it('merges extra files after the base document', async () => {
-    const merged = await mergePdfFilesBytes(await makePdf(2), [await makePdf(1), await makePdf(3)]);
+    const { bytes: merged } = await mergePdfFilesBytes(await makePdf(2), [
+      await makePdf(1),
+      await makePdf(3),
+    ]);
     expect(await widths(merged)).toEqual([100, 200, 100, 100, 200, 300]);
   });
 
@@ -249,7 +252,7 @@ describe('exporting the final PDF', () => {
     expect(doc.getPageCount()).toBe(3);
     expect(doc.getTitle()).toBe('عقد');
     expect(doc.getAuthor()).toBe('Umar');
-    expect(doc.getKeywords()).toBe('a b');
+    expect(doc.getKeywords()).toBe('a, b');
   });
 
   it('is repeatable: exporting the same original with the same state gives the same pages', async () => {

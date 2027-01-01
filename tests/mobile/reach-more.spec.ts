@@ -26,6 +26,15 @@ test('the choices of a form do not all have the same name', async ({ page }) => 
     all.map((e) => e.getAttribute('aria-label') ?? e.closest('label')?.textContent ?? e.textContent)
   );
   expect(new Set(names).size).toBe(2);
+  // In the order of the form, not from right to left as the fields of a row are listed.
+  await choices.filter({ hasText: 'choice 1 of 2' }).click();
+  const boxes = await page.locator('[data-page-number="1"] button').evaluateAll((all) =>
+    all
+      .map((e) => ({ x: e.getBoundingClientRect().x, on: e.childElementCount > 0 }))
+      .sort((a, b) => a.x - b.x)
+      .map((e) => e.on)
+  );
+  expect(boxes).toEqual([true, false]);
 });
 
 test('large text on a phone on its side: no word of a tool lies over another', async ({ page }) => {

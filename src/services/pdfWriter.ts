@@ -4,7 +4,7 @@
  * (`loadPdfWriter` in `pdfEngine.ts`), so opening and viewing a file does not pay for them (see the bundle budget in
  * `scripts/check-bundle-size.mjs`).
  */
-import type { PDFDocument, PDFObject, SaveOptions } from 'pdf-lib';
+import type { PDFDocument, SaveOptions } from 'pdf-lib';
 import type {
   PdfAnnotation,
   PdfFormField,
@@ -25,13 +25,22 @@ import {
   NOTE_HEADER,
   noteFont,
   shownFieldText,
+  takesLines,
+  uprightSize,
   textFont,
   type TextBoxLayout,
 } from './markLayout';
-import { stampWidgets, writeFormAnswers } from './formAnswers';
-import { viewBoxOf, visualToPdfPoint } from './editablePdf';
+import { formIntoPages, writeFormAnswers } from './formAnswers';
+import { readDetails, writeDetails } from './docDetails';
+import {
+  viewBoxOf,
+  visualToPdfPoint,
+  type ExtractedEditablePdf,
+  type SavedFormFieldValue,
+} from './editablePdf';
+import { hiddenTextWriter, type WordRun } from './hiddenText';
 import { tilesFor, type Area } from './overlayTiles';
-import { visualOrderRtl } from './textLayout';
+import { detectTextDirection, visualOrderRtl } from './textLayout';
 import { NAMAT_OVERLAY_KEY } from './editsMarker';
 import { InvalidPdfOutputError } from './pdfOutputError';
 
@@ -148,8 +157,10 @@ async function renderOverlay(
   watermark: WatermarkSettings,
   pageNumberConfig: PageNumberSettings,
   currentPage: number,
-  totalPages: number
-): Promise<OverlayTile[] | null> {
+  totalPages: number,
+  /** Fields that are painted elsewhere, whose words are wanted under the page all the same. */
+  unpainted: PdfFormField[] = []
+): Promise<Overlay | null> {
   const activeFormFields = formFields.filter((f) => {
     if (f.fieldType === 'checkbox' || f.fieldType === 'radio') {
       return f.value === true;
@@ -162,7 +173,7 @@ async function renderOverlay(
   const hasWatermark = watermark.enabled && watermark.text.trim().length > 0;
   const hasPageNumber = pageNumberConfig.enabled;
 
-  if (!hasAnnotations && !hasFormValues && !hasWatermark && !hasPageNumber) {
+  if (!hasAnnotations && !hasFormValues && !hasWatermark && !hasPageNumber && unpainted.length === 0) {
     return null;
   }
 
@@ -205,12 +216,15 @@ async function renderOverlay(
 
     // 2. Draw all filled Interactive Form Fields (AcroForm values)
     for (const field of activeFormFields.filter(reaches)) {
-      const fx = field.x * visualWidthPt;
-      const fy = field.y * visualHeightPt;
-      const fw = field.width * visualWidthPt;
-      const fh = field.height * visualHeightPt;
-
+      const [fw, fh] = uprightSize(field, field.width * visualWidthPt, field.height * visualHeightPt);
       ctx.save();
+      // Drawn upright about the middle of its box, then turned as the words of the field are.
+      ctx.translate(
+        (field.x + field.width / 2) * visualWidthPt,
+        (field.y + field.height / 2) * visualHeightPt
+      );
+      ctx.rotate(((field.turn ?? 0) * Math.PI) / 180);
+      const [fx, fy] = [-fw / 2, -fh / 2];
 
       if (field.fieldType === 'checkbox') {
         if (field.value === true) {
@@ -258,7 +272,7 @@ async function renderOverlay(
             chars.forEach((ch, idx) => {
               ctx.fillText(ch, fx + (first + idx) * cellW + cellW / 2, fy + fh / 2);
             });
-          } else if (!field.multiline) {
+          } else if (!takesLines(field)) {
             const align = field.textAlignment || (isRtl ? 'right' : 'left');
             ctx.textAlign = align;
             ctx.textBaseline = 'middle';
@@ -326,18 +340,21 @@ async function renderOverlay(
           ctx.fillStyle = ann.backgroundColor;
           ctx.fillRect(x, y, w, h);
         }
+        // The line lies inside the box, as on the screen.
+        const line = Math.min(ann.strokeWidth || 3, w, h);
         ctx.strokeStyle = ann.color || '#2563eb';
-        ctx.lineWidth = ann.strokeWidth || 3;
-        ctx.strokeRect(x, y, w, h);
+        ctx.lineWidth = line;
+        ctx.strokeRect(x + line / 2, y + line / 2, w - line, h - line);
       } else if (ann.type === 'circle') {
+        const line = Math.min(ann.strokeWidth || 3, w, h);
         ctx.beginPath();
-        ctx.ellipse(x + w / 2, y + h / 2, Math.abs(w / 2), Math.abs(h / 2), 0, 0, Math.PI * 2);
+        ctx.ellipse(x + w / 2, y + h / 2, (w - line) / 2, (h - line) / 2, 0, 0, Math.PI * 2);
         if (ann.backgroundColor && ann.backgroundColor !== 'transparent') {
           ctx.fillStyle = ann.backgroundColor;
           ctx.fill();
         }
         ctx.strokeStyle = ann.color || '#2563eb';
-        ctx.lineWidth = ann.strokeWidth || 3;
+        ctx.lineWidth = line;
         ctx.stroke();
       } else if (ann.type === 'pen') {
         if (ann.points && ann.points.length > 1) {
@@ -490,7 +507,108 @@ async function renderOverlay(
     canvas.width = 0; // its memory goes at once
     canvas.height = 0;
   }
-  return tiles;
+  return {
+    tiles,
+    words: wordsOf(visualWidthPt, visualHeightPt, annotations, [...activeFormFields, ...unpainted]),
+  };
+}
+
+/**
+ * The words of what is painted on a page, where it is painted, for `hiddenText`. Not the watermark or the page number:
+ * a search for one of their words would find every page.
+ */
+function wordsOf(
+  width: number,
+  height: number,
+  annotations: PdfAnnotation[],
+  fields: PdfFormField[]
+): WordRun[] {
+  const runs: WordRun[] = [];
+  const add = (text: string, font: string, size: number, baseline: number, place: (w: number) => number) => {
+    if (!text.trim()) return;
+    const measured = measureOnCanvas(text, font);
+    runs.push({
+      text,
+      x: place(measured),
+      y: baseline,
+      size,
+      width: measured,
+      rtl: detectTextDirection(text) === 'rtl',
+    });
+  };
+
+  for (const ann of annotations) {
+    const [x, y, w, h] = [ann.x * width, ann.y * height, ann.width * width, ann.height * height];
+    if (ann.type === 'text' || ann.type === 'note') {
+      const box = layoutTextBox(ann, width, height, measureOnCanvas);
+      if (ann.type === 'note') {
+        const title = ann.noteTitle || 'ملاحظة';
+        add(
+          title,
+          `700 11px "Tajawal", sans-serif`,
+          11,
+          box.y + NOTE_HEADER / 2 + 4,
+          (m) => box.x + w - 8 - m
+        );
+      }
+      const font = ann.type === 'note' ? noteFont(box.fontSize) : textFont(box.fontSize);
+      box.lines.forEach((line, i) => {
+        const top = box.y + box.header + box.padding + i * box.lineHeight;
+        if (top > box.y + box.height) return;
+        add(line, font, box.fontSize, top + box.fontSize * 0.8, (m) =>
+          box.direction === 'rtl' ? box.x + box.width - box.padding - m : box.x + box.padding
+        );
+      });
+    } else if (ann.type === 'stamp' && ann.text) {
+      // The stamp is a picture: its words lie across its middle, no wider than it.
+      ann.text.split('\n').forEach((line, i) => {
+        if (!line.trim()) return;
+        const size = h * (i === 0 ? 0.2 : 0.1);
+        const measured = Math.min(w * 0.9, measureOnCanvas(line, textFont(size)));
+        runs.push({
+          text: line,
+          x: x + (w - measured) / 2,
+          y: y + h * (i === 0 ? 0.47 : 0.72),
+          size,
+          width: measured,
+          rtl: detectTextDirection(line) === 'rtl',
+        });
+      });
+    }
+  }
+
+  for (const field of fields) {
+    if (field.fieldType !== 'text' && field.fieldType !== 'select') continue;
+    const text = shownFieldText(field);
+    if (!text.trim()) continue;
+    const [w, h] = uprightSize(field, field.width * width, field.height * height);
+    const [x, y] = [-w / 2, -h / 2]; // from the middle of the box, before it is turned
+    const turn = ((field.turn ?? 0) * Math.PI) / 180;
+    const first = runs.length;
+    const fit = fitFieldText(field, text, w, h, measureOnCanvas);
+    const rtl = detectTextDirection(text) === 'rtl';
+    fit.lines.forEach((line, i) => {
+      const baseline = takesLines(field)
+        ? y + FIELD_TOP + i * fit.fontSize * FIELD_LINE_HEIGHT + fit.fontSize * 0.8
+        : y + h / 2 + fit.fontSize * 0.3;
+      add(line, fieldFont(fit.fontSize), fit.fontSize, baseline, (m) => (rtl ? x + w - 4 - m : x + 4));
+    });
+    for (const run of runs.slice(first)) {
+      const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+      [run.x, run.y] = [
+        (field.x + field.width / 2) * width + run.x * cos - run.y * sin,
+        (field.y + field.height / 2) * height + run.x * sin + run.y * cos,
+      ];
+      run.turn = field.turn;
+    }
+  }
+  return runs;
+}
+
+/** What the page made of the marks of one of its pages: pictures, and the words that lie under them. */
+export interface Overlay {
+  tiles: OverlayTile[];
+  words: WordRun[];
 }
 
 /** The edits of one page as a picture, drawn with the page's canvas and fonts. */
@@ -504,6 +622,8 @@ export const drawOverlayOnPage: DrawOverlay = async (...args) => {
 
 export interface ExportPdfOptions {
   mode?: 'editable' | 'flattened';
+  /** With `flattened`: the marks become part of the page, the form stays one that can be filled in. */
+  keepForm?: boolean;
   password?: string;
   /** Where the writer runs without a page of its own (`writerWorker.ts`). */
   drawOverlay?: DrawOverlay;
@@ -527,63 +647,30 @@ export async function exportPdfBytes(
   options: ExportPdfOptions = {}
 ): Promise<Uint8Array> {
   const mode = options.mode ?? 'flattened';
-  const { PDFName, PDFDict, PDFArray, PDFBool, PDFStream, PDFRawStream, degrees } = await loadPdfLib();
+  const { PDFName, PDFArray, PDFBool, PDFStream, PDFRawStream, degrees } = await loadPdfLib();
   const drawOverlay = options.drawOverlay ?? drawOverlayOnPage;
   const pdfDoc = await openUnlocked(originalBytes, options.password);
 
-  if (metadata.title) pdfDoc.setTitle(metadata.title);
-  if (metadata.author) pdfDoc.setAuthor(metadata.author);
-  if (metadata.subject) pdfDoc.setSubject(metadata.subject);
-  if (metadata.keywords) {
-    pdfDoc.setKeywords(
-      metadata.keywords
-        .split(',')
-        .map((k) => k.trim())
-        .filter(Boolean)
-    );
-  }
-  pdfDoc.setProducer('Namat Studio');
-  pdfDoc.setCreator('Namat Studio');
+  await writeDetails(pdfDoc, metadata);
 
   const pages = pdfDoc.getPages();
   const totalPages = pages.length;
+  const hidden = await hiddenTextWriter(pdfDoc);
 
   // The answers go into the fields themselves, with appearances of their own, before anything else is drawn.
   const answers = formFields.length > 0 ? await writeFormAnswers(pdfDoc, formFields, drawOverlay) : undefined;
 
-  // In flattened mode, strip `/Widget` annotations and `/AcroForm` so old/garbled widget appearance
-  // streams never conflict with the crisp Arabic/English rendered form values.
-  if (mode === 'flattened' && formFields.length > 0) {
-    await stampWidgets(pdfDoc); // what each box shows stays on the page
-    for (const page of pages) {
-      try {
-        const annotsRef = page.node.get(PDFName.of('Annots'));
-        const annotsArray = pdfDoc.context.lookupMaybe(annotsRef, PDFArray);
-        if (annotsArray) {
-          const kept: PDFObject[] = [];
-          for (let idx = 0; idx < annotsArray.size(); idx++) {
-            const itemRef = annotsArray.get(idx);
-            const dict = pdfDoc.context.lookupMaybe(itemRef, PDFDict);
-            const subtype = dict?.get(PDFName.of('Subtype'));
-            if (subtype && subtype.toString() === '/Widget') {
-              continue;
-            }
-            kept.push(itemRef);
-          }
-          if (kept.length === 0) {
-            page.node.delete(PDFName.of('Annots'));
-          } else {
-            page.node.set(PDFName.of('Annots'), pdfDoc.context.obj(kept));
-          }
-        }
-      } catch {
-        // Ignore non-standard Annots
-      }
-    }
-    try {
-      pdfDoc.catalog.delete(PDFName.of('AcroForm'));
-    } catch {
-      // Ignore
+  // What a copy has no fields for stays on its pages, as it looks.
+  const formStays = mode === 'editable' || options.keepForm === true;
+  if (mode === 'flattened') await formIntoPages(pdfDoc, formStays ? 'signatures' : 'all');
+
+  // Pages that came from another file of ours may have a drawing of that file: it belongs to the page here, and must
+  // not go with the drawing of this save when the file is opened again.
+  for (const page of pages) {
+    const contents = page.node.Contents();
+    for (const content of contents instanceof PDFArray ? contents.asArray() : [contents]) {
+      const stream = pdfDoc.context.lookup(content);
+      if (stream instanceof PDFStream) stream.dict.delete(PDFName.of(NAMAT_OVERLAY_KEY));
     }
   }
 
@@ -601,7 +688,12 @@ export async function exportPdfBytes(
     // A field with no box that could be written is drawn with the page, as before.
     const pageFields = formFields.filter((f) => f.pageNumber === pageNumber && !answers?.written.has(f.id));
 
-    const tiles = await drawOverlay(
+    // A final copy has no fields any more: the words of what stood in them go with the page's.
+    const stamped = !formStays
+      ? (answers?.fields ?? []).filter((f) => f.pageNumber === pageNumber && answers?.written.has(f.id))
+      : [];
+
+    const overlay = await drawOverlay(
       visualWidth,
       visualHeight,
       pageAnns,
@@ -609,11 +701,12 @@ export async function exportPdfBytes(
       watermark,
       pageNumbers,
       pageNumber,
-      totalPages
+      totalPages,
+      stamped
     );
 
-    if (tiles && tiles.length > 0) {
-      for (const tile of tiles) {
+    if (overlay && (overlay.tiles.length > 0 || stamped.length > 0)) {
+      for (const tile of overlay.tiles) {
         // The tile was drawn as the page is shown: it is laid from its bottom left corner, turned as the page is.
         const [x, y] = visualToPdfPoint(
           tile.x / visualWidth,
@@ -630,6 +723,8 @@ export async function exportPdfBytes(
           rotate: degrees(angle),
         });
       }
+      // Under the picture for the eye; in the same stream, so that it is taken off with it when opened here again.
+      if (overlay.words.length > 0) hidden.write(page, overlay.words, box, angle);
 
       // In editable mode, tag the newly appended overlay content stream so reopening in Namat Studio
       // can strip it cleanly and recover the exact pristine base page without duplicating visuals.
@@ -646,6 +741,8 @@ export async function exportPdfBytes(
       }
     }
   }
+
+  hidden.finish();
 
   if (mode === 'editable') {
     // Drawing on a page also puts its own content between these two, to go again when the file is opened here.
@@ -860,19 +957,51 @@ export async function insertBlankPageBytes(
   return await saveWithoutLeftovers(doc);
 }
 
+export interface MergedPdf {
+  bytes: Uint8Array;
+  /** What the added files hold as edits of this app, each with its pages as they are numbered now. */
+  added: { annotations: PdfAnnotation[]; formFields: SavedFormFieldValue[]; changedSince: boolean }[];
+  /** Marks of an added file stay as they are drawn: they can be seen but no longer changed. */
+  someKeptAsSeen: boolean;
+}
+
+/** A file that is to be added to another: without the drawing of our edits, and the edits. */
+async function partsOf(bytes: Uint8Array): Promise<[Uint8Array, ExtractedEditablePdf | null]> {
+  const { extractEditablePdfState } = await loadEditablePdf();
+  let ours = await extractEditablePdfState(bytes);
+  // A watermark and page numbers are for a whole document: here they stay on the pages that have them.
+  if (ours?.envelope.watermark.enabled || ours?.envelope.pageNumbers.enabled) {
+    ours = await extractEditablePdfState(bytes, '', true);
+  }
+  return [ours?.basePdfBytes ?? bytes, ours];
+}
+
 export async function mergePdfFilesBytes(
   baseBytes: Uint8Array,
   additionalFilesBytes: Uint8Array[],
   password?: string
-): Promise<Uint8Array> {
+): Promise<MergedPdf> {
   const mergedDoc = await openUnlocked(baseBytes, password);
+  const added: MergedPdf['added'] = [];
+  let someKeptAsSeen = false;
   for (const fileBytes of additionalFilesBytes) {
-    const otherDoc = await openUnlocked(fileBytes);
+    const [plain, ours] = await partsOf(fileBytes);
+    const before = mergedDoc.getPageCount();
+    const otherDoc = await openUnlocked(plain);
     const indices = otherDoc.getPageIndices();
     const copied = await mergedDoc.copyPages(otherDoc, indices);
     copied.forEach((p) => mergedDoc.addPage(p));
+    if (!ours) continue;
+    const here = <T extends { pageNumber: number }>(items: T[]): T[] =>
+      items.map((item) => ({ ...item, pageNumber: item.pageNumber + before }));
+    added.push({
+      annotations: here(ours.envelope.annotations),
+      formFields: here(ours.envelope.formFields),
+      changedSince: ours.changedSince,
+    });
+    if (ours.pagesChanged || ours.othersKept) someKeptAsSeen = true;
   }
-  return await saveWithoutLeftovers(mergedDoc);
+  return { bytes: await saveWithoutLeftovers(mergedDoc), added, someKeptAsSeen };
 }
 
 export async function extractPagesBytes(
@@ -899,6 +1028,7 @@ export async function extractPagesBytes(
     validIndices.map((index) => kept.indexOf(index))
   );
   copied.forEach((p) => newDoc.addPage(p));
+  await writeDetails(newDoc, await readDetails(srcDoc));
   return await saveWithoutLeftovers(newDoc);
 }
 

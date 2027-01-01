@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { X, Stamp, Check } from 'lucide-react';
-import { customStampDataUrl, presetStampDataUrl, STAMP_PRESETS } from '../services/stamps';
+import { customStampDataUrl, presetStampDataUrl, secondLineOf, STAMP_PRESETS } from '../services/stamps';
 import { AppLanguage } from '../types/pdf';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
@@ -132,7 +132,11 @@ export const StampModal: React.FC<StampModalProps> = ({ isOpen, onClose, onSelec
                 <span className="font-extrabold text-sm sm:text-base">
                   {lang === 'ar' ? preset.titleAr : preset.titleEn}
                 </span>
-                <span className="text-[10px] font-bold opacity-80 mt-0.5">{preset.subtitleText}</span>
+                {lang === 'ar' && (
+                  <span className="text-[10px] font-bold opacity-80 mt-0.5">
+                    {secondLineOf(preset, lang)}
+                  </span>
+                )}
               </button>
             ))}
           </div>

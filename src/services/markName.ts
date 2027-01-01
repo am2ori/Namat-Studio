@@ -19,7 +19,8 @@ const KINDS: Record<PdfAnnotation['type'] | NonNullable<PdfAnnotation['markStyle
 /** What a screen reader calls a mark: its kind, its page and the words it has. */
 export function markName(mark: PdfAnnotation, lang: AppLanguage): string {
   const ar = lang === 'ar';
-  const text = (mark.text ?? '').trim().replace(/\s+/g, ' ');
+  // A stamp's words are kept for the saved file; its name stays the kind and the page.
+  const text = mark.type === 'stamp' ? '' : (mark.text ?? '').trim().replace(/\s+/g, ' ');
   const tick = text === '✓' ? ['علامة صح', 'Check mark'] : text === '✗' ? ['علامة خطأ', 'Cross mark'] : null;
   const [arabic, english] = tick ?? KINDS[mark.markStyle ?? mark.type];
   const words = tick || !text ? '' : `: ${text.length > 80 ? `${text.slice(0, 80)}…` : text}`;

@@ -1,4 +1,11 @@
-import type { PDFDocument, PDFPage, PDFRef, SaveOptions } from 'pdf-lib';
+import type {
+  PDFDict as Dict,
+  PDFDocument,
+  PDFPage,
+  PDFRef,
+  PDFStream as Stream,
+  SaveOptions,
+} from 'pdf-lib';
 import type {
   PageNumberSettings,
   PdfAnnotation,
@@ -17,6 +24,8 @@ import {
 
 export const NAMAT_EDITS_SCHEMA_VERSION = 1 as const;
 export const NAMAT_ANNOT_PREFIX = 'namat-annot-';
+/** The name of the shapeless font of the words under the marks (`hiddenText`). */
+export const HIDDEN_FONT = 'NamatText';
 /** In a page's dictionary: the number and turn it had when this app saved something on it, and when that was. */
 export const NAMAT_PAGE_KEY = 'NamatPage';
 /** A value of a form field as it is compared with what the file holds: as the app reads it. */
@@ -275,7 +284,14 @@ export function mergeRestoredFormFields(
   });
 }
 
-/** Writes on each page that has something of ours which page it is, so that it can be followed. */
+/** The watermark or the page numbers: something of ours is drawn on every page. */
+const isOnEveryPage = ({ watermark, pageNumbers }: NamatEditsEnvelope): boolean =>
+  (watermark.enabled && watermark.text.trim() !== '') || pageNumbers.enabled;
+
+/**
+ * Writes on each page that has something of ours which page it is, so that it can be followed, and so that what is
+ * drawn on it is known as this save's own.
+ */
 function numberPages(
   doc: PDFDocument,
   envelope: NamatEditsEnvelope,
@@ -283,10 +299,11 @@ function numberPages(
   PDFString: typeof import('pdf-lib').PDFString
 ): void {
   const ours = new Set([...envelope.annotations, ...envelope.formFields].map((item) => item.pageNumber));
+  const all = isOnEveryPage(envelope);
   envelope.numbered = true;
   doc.getPages().forEach((page, index) => {
     page.node.delete(PDFName.of(NAMAT_PAGE_KEY));
-    if (!ours.has(index + 1)) return;
+    if (!all && !ours.has(index + 1)) return;
     const turn = ((page.getRotation().angle % 360) + 360) % 360;
     page.node.set(
       PDFName.of(NAMAT_PAGE_KEY),
@@ -323,6 +340,70 @@ function placesOfPages(
   return found ? places : undefined;
 }
 
+const isAnswered = (field: SavedFormFieldValue) => field.value !== false && String(field.value).trim() !== '';
+
+/** The pages that our data has something drawn on. */
+function drawnPages(envelope: NamatEditsEnvelope): Set<number> {
+  const drawn = new Set<number>(envelope.annotations.map((a) => a.pageNumber));
+  for (const field of envelope.formFields)
+    if (isAnswered(field) && field.written === undefined) drawn.add(field.pageNumber);
+  return drawn;
+}
+
+/** What is known of a page with a drawing of ours, in a file that does not number them. */
+interface SignsOfPage {
+  /** How far the page was turned when it was drawn on, read from the drawing; undefined where that cannot be told. */
+  turnThen: number | undefined;
+  /** Names of the form fields on it. */
+  fields: ReadonlySet<string>;
+}
+
+/**
+ * For a file of a version that did not number its pages, and whose pages another program changed: where they are now.
+ * A page is known by the notes of its marks for other readers, whose names are found nowhere else, and a page of a
+ * form also by the names of its fields, where one page alone has them all. Pages that are not known are left out.
+ */
+function placesBySigns(
+  doc: PDFDocument,
+  envelope: NamatEditsEnvelope,
+  overlayPages: ReadonlyMap<number, SignsOfPage>,
+  notePages: ReadonlyMap<string, number[]>
+): PagePlaces | undefined {
+  // With something of ours on every page, those that are not known would have it twice.
+  if (isOnEveryPage(envelope)) return undefined;
+  const places = new Map<number, PagePlace[]>();
+  const taken = new Set<number>();
+  for (const number of drawnPages(envelope)) {
+    const marks = envelope.annotations.filter((a) => a.pageNumber === number && notePages.has(a.id));
+    const names = envelope.formFields.filter((f) => f.pageNumber === number).map((f) => f.fieldName);
+    const pages = [...overlayPages].filter(
+      ([page, signs]) =>
+        signs.turnThen !== undefined &&
+        marks.every((mark) => notePages.get(mark.id)!.includes(page)) &&
+        names.every((name) => signs.fields.has(name))
+    );
+    const known = marks.length > 0 || (names.length > 0 && pages.length === 1);
+    if (!known || pages.length === 0 || pages.some(([page]) => taken.has(page))) continue;
+    for (const [page] of pages) taken.add(page);
+    places.set(
+      number,
+      pages.map(([page, { turnThen }]) => ({
+        page,
+        turn: (((doc.getPage(page - 1).getRotation().angle - turnThen!) % 360) + 360) % 360,
+      }))
+    );
+  }
+  return places.size > 0 ? places : undefined;
+}
+
+/** How far a page was turned when a picture was laid on it: by the second of the matrices before it is drawn. */
+function turnOfDrawing(drawing: string): number | undefined {
+  const before = drawing.slice(0, Math.max(0, drawing.search(/\/\S+ Do\b/)));
+  const turn = [...before.matchAll(/(\S+) (\S+) \S+ \S+ \S+ \S+ cm\b/g)].map((m) => [+m[1], +m[2]])[1];
+  if (!turn || !(Math.abs(Math.hypot(...turn) - 1) < 0.01)) return undefined;
+  return (Math.round((Math.atan2(turn[1], turn[0]) * 2) / Math.PI) * 90 + 360) % 360;
+}
+
 /**
  * For a file of a version that did not number its pages: whether the pages still are the ones our data speaks of. The
  * pages with a drawing of ours must be those that have something in the data, and each mark's note for other readers
@@ -331,17 +412,11 @@ function placesOfPages(
 function pagesStillMatch(
   doc: PDFDocument,
   envelope: NamatEditsEnvelope,
-  overlayPages: ReadonlySet<number>,
+  overlayPages: Pick<ReadonlySet<number>, 'size' | 'has'>,
   notePages: ReadonlyMap<string, number[]>
 ): boolean {
-  const drawn = new Set<number>(envelope.annotations.map((a) => a.pageNumber));
-  for (const field of envelope.formFields) {
-    const empty = field.value === false || String(field.value).trim() === '';
-    if (!empty && field.written === undefined) drawn.add(field.pageNumber);
-  }
-  const everywhere =
-    (envelope.watermark.enabled && envelope.watermark.text.trim() !== '') || envelope.pageNumbers.enabled;
-  if (everywhere) doc.getPages().forEach((_, i) => drawn.add(i + 1));
+  const drawn = drawnPages(envelope);
+  if (isOnEveryPage(envelope)) doc.getPages().forEach((_, i) => drawn.add(i + 1));
   const same = drawn.size === overlayPages.size && [...drawn].every((page) => overlayPages.has(page));
   return (
     same &&
@@ -472,6 +547,8 @@ export interface ExtractedEditablePdf {
    * and the data about them is not used.
    */
   pagesChanged?: boolean;
+  /** Pages with marks from another of our files were put into this one. Those marks too stay as they are drawn. */
+  othersKept?: boolean;
   /** Another program wrote the file after this app saved it, by the file's own account. */
   changedSince: boolean;
 }
@@ -481,10 +558,14 @@ export interface ExtractedEditablePdf {
  * the edits and returns a clean `basePdfBytes` with the tagged `/NamatOverlay` content streams,
  * `namat-annot-*` entries, and embedded JSON stripped so the document can be edited and re-saved
  * non-destructively on any device.
+ *
+ * Only what the data speaks of is taken off: everything else that is drawn on the pages stays on them, whoever drew it.
+ * With `asSeen` that is everything.
  */
 export async function extractEditablePdfState(
   bytes: Uint8Array,
-  password = ''
+  password = '',
+  asSeen = false
 ): Promise<ExtractedEditablePdf | null> {
   if (!hasNamatEditsMarker(bytes)) return null;
 
@@ -567,27 +648,47 @@ export async function extractEditablePdfState(
   }
   if (associated?.size() === 0) pdfDoc.catalog.delete(PDFName.of('AF'));
 
-  const places = placesOfPages(pdfDoc, envelope.savedAt, { PDFName, PDFString, PDFNumber, PDFArray });
-  let pagesChanged = false;
+  let places = placesOfPages(pdfDoc, envelope.savedAt, { PDFName, PDFString, PDFNumber, PDFArray });
+  /** What is drawn by a stream of ours; null for any other stream. pdf-lib's own save and restore are ours too. */
+  const drawingIn = (ref: unknown): string | null => {
+    const stream = pdfDoc.context.lookup(ref as PDFRef | undefined);
+    if (!(stream instanceof PDFStream) || !stream.dict.has(PDFName.of(NAMAT_OVERLAY_KEY))) return null;
+    return stream instanceof PDFRawStream
+      ? new TextDecoder('latin1').decode(decodePDFRawStream(stream).decode())
+      : '';
+  };
+  const contentOf = (page: PDFPage) => {
+    const contents = page.node.Contents();
+    return contents instanceof PDFArray ? contents.asArray() : [page.node.get(PDFName.of('Contents'))];
+  };
+  /** The whole name of the field that a box belongs to. */
+  const nameOfField = (box: Dict): string => {
+    const parts: string[] = [];
+    for (let at: Dict | undefined = box, deep = 0; at && deep < 32; deep++) {
+      const part = at.lookup(PDFName.of('T'));
+      if (part instanceof PDFString || part instanceof PDFHexString) parts.unshift(part.decodeText());
+      at = at.lookupMaybe(PDFName.of('Parent'), PDFDict);
+    }
+    return parts.join('.');
+  };
+  const isDrawnOn = (page: PDFPage) => contentOf(page).some((ref) => / Do\b/.test(drawingIn(ref) ?? ''));
+  let pagesChanged = asSeen;
   /** The pages with our marks were taken out, and nothing of them is left to speak of. */
   let gone = false;
-  if (!places) {
-    const overlayPages = new Set<number>();
+  if (!places && !asSeen) {
+    const overlayPages = new Map<number, SignsOfPage>();
     const notePages = new Map<string, number[]>();
     pdfDoc.getPages().forEach((page, index) => {
-      const contents = page.node.Contents();
-      const refs =
-        contents instanceof PDFArray ? contents.asArray() : [page.node.get(PDFName.of('Contents'))];
-      for (const ref of refs) {
-        const stream = pdfDoc.context.lookup(ref);
-        if (!(stream instanceof PDFStream) || !stream.dict.has(PDFName.of(NAMAT_OVERLAY_KEY))) continue;
-        // pdf-lib's own save and restore of the drawing state are tagged too, on pages that it drew on.
-        const text = stream instanceof PDFRawStream ? decodePDFRawStream(stream).decode() : new Uint8Array();
-        if (/ Do\b/.test(new TextDecoder('latin1').decode(text))) overlayPages.add(index + 1);
-      }
+      const drawing = contentOf(page)
+        .map((ref) => drawingIn(ref) ?? '')
+        .find((d) => / Do\b/.test(d));
+      const fields = new Set<string>();
+      if (drawing) overlayPages.set(index + 1, { turnThen: turnOfDrawing(drawing), fields });
       const annots = pdfDoc.context.lookupMaybe(page.node.get(PDFName.of('Annots')), PDFArray);
       for (let i = 0; i < (annots?.size() ?? 0); i++) {
-        const name = pdfDoc.context.lookupMaybe(annots!.get(i), PDFDict)?.get(PDFName.of('NM'));
+        const annot = pdfDoc.context.lookupMaybe(annots!.get(i), PDFDict);
+        if (annot?.get(PDFName.of('Subtype')) === PDFName.of('Widget')) fields.add(nameOfField(annot));
+        const name = annot?.get(PDFName.of('NM'));
         const nm = name instanceof PDFString || name instanceof PDFHexString ? name.decodeText() : '';
         if (!nm.startsWith(NAMAT_ANNOT_PREFIX)) continue;
         const id = nm.slice(NAMAT_ANNOT_PREFIX.length);
@@ -595,24 +696,37 @@ export async function extractEditablePdfState(
       }
     });
     gone = envelope.numbered === true && overlayPages.size === 0 && notePages.size === 0;
-    pagesChanged = !gone && !pagesStillMatch(pdfDoc, envelope, overlayPages, notePages);
+    if (!gone && !pagesStillMatch(pdfDoc, envelope, overlayPages, notePages)) {
+      places = placesBySigns(pdfDoc, envelope, overlayPages, notePages);
+      pagesChanged = !places;
+    }
   }
 
   // Strip tagged `/NamatOverlay true` content streams (with the pictures they draw) and `namat-annot-*` entries from
-  // every page
-  for (const page of pdfDoc.getPages()) {
-    const contents = page.node.Contents();
-    const refs = contents instanceof PDFArray ? contents.asArray() : [page.node.get(PDFName.of('Contents'))];
+  // every page of this save
+  const ofThisSave = places && new Set([...places.values()].flat().map((place) => place.page));
+  const staying: Stream[] = [];
+  let othersKept = false;
+  for (const [index, page] of pdfDoc.getPages().entries()) {
+    const isOthers = Boolean(ofThisSave && !ofThisSave.has(index + 1)) && isDrawnOn(page);
+    if (isOthers) othersKept = true;
+    const refs = contentOf(page);
     const keptRefs = refs.filter((ref) => {
-      const stream = pdfDoc.context.lookup(ref);
-      if (!(stream instanceof PDFStream) || !stream.dict.has(PDFName.of(NAMAT_OVERLAY_KEY))) return true;
-      if (pagesChanged) {
-        stream.dict.delete(PDFName.of(NAMAT_OVERLAY_KEY)); // part of the page from now on, not to be taken off again
+      const drawing = drawingIn(ref);
+      if (drawing === null) return true;
+      if (pagesChanged || isOthers) {
+        staying.push(pdfDoc.context.lookup(ref, PDFStream));
         return true;
       }
-      const drawing = stream instanceof PDFRawStream ? decodePDFRawStream(stream).decode() : new Uint8Array();
-      for (const [, picture] of new TextDecoder('latin1').decode(drawing).matchAll(/\/(\S+) Do\b/g)) {
+      for (const [, picture] of drawing.matchAll(/\/(\S+) Do\b/g)) {
         page.node.Resources()?.lookupMaybe(PDFName.of('XObject'), PDFDict)?.delete(PDFName.of(picture));
+      }
+      // The font of the words under the marks goes with them.
+      const fonts = page.node.Resources()?.lookupMaybe(PDFName.of('Font'), PDFDict);
+      for (const [, used] of drawing.matchAll(/\/(\S+) [\d.]+ Tf\b/g)) {
+        const font = fonts?.lookupMaybe(PDFName.of(used), PDFDict);
+        if (font?.get(PDFName.of('BaseFont'))?.toString() === `/${HIDDEN_FONT}`)
+          fonts!.delete(PDFName.of(used));
       }
       return false;
     });
@@ -648,6 +762,9 @@ export async function extractEditablePdfState(
     }
   }
 
+  // Part of the page from now on, not to be taken off again.
+  for (const stream of staying) stream.dict.delete(PDFName.of(NAMAT_OVERLAY_KEY));
+
   pdfDoc.catalog.delete(PDFName.of(NAMAT_CATALOG_KEY));
   const basePdfBytes = await saveWithoutLeftovers(pdfDoc);
   if (pagesChanged || gone) {
@@ -671,5 +788,5 @@ export async function extractEditablePdfState(
         formFields: followFields(envelope.formFields, places),
       }
     : envelope;
-  return { basePdfBytes, envelope: followed, changedSince };
+  return { basePdfBytes, envelope: followed, changedSince, othersKept };
 }

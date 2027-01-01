@@ -191,27 +191,52 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
         const extraBuffers = await Promise.all(
           chosen.map(async (file) => new Uint8Array(await file.arrayBuffer()))
         );
-        const merged = await writer.mergePdfFilesBytes(pdfBytes, extraBuffers, password);
+        const {
+          bytes: merged,
+          added,
+          someKeptAsSeen,
+        } = await writer.mergePdfFilesBytes(pdfBytes, extraBuffers, password);
+        // Ids come from other files and could clash with ours, so they get a prefix of their own.
+        const ownId = <T extends { id: string }>(item: T, nth: number): T => ({
+          ...item,
+          id: `merged_${Date.now().toString(36)}_${nth}_${item.id}`,
+        });
 
         // The merged-in pages may carry form fields: find them so they can be filled like the rest.
-        // Their ids come from other files and could clash with ours, so they get their own prefix.
         let incoming: PdfFormField[];
         const mergedDoc = await loadPdfJsDocument(merged, useVectorFontEngine, password);
         try {
-          incoming = (await extractAllFormFields(mergedDoc, totalPages + 1)).map((f) => ({
-            ...f,
-            id: `merged_${Date.now().toString(36)}_${f.id}`,
-          }));
+          incoming = await extractAllFormFields(mergedDoc, totalPages + 1);
         } finally {
           await destroyPdfDocument(mergedDoc);
         }
+        // Files that were saved here bring their marks and answers along, to be changed like the rest.
+        const marks = added.flatMap((file) => file.annotations).map(ownId);
+        if (added.length > 0) {
+          const { mergeRestoredFormFields } = await import('../services/editablePdf');
+          for (const { formFields, changedSince } of added)
+            incoming = mergeRestoredFormFields(incoming, formFields, changedSince);
+        }
+        // A box that comes in is a field of its own: it shares no answer with one of the same name here.
+        incoming = incoming.map((field, nth) => ({
+          ...ownId(field, nth),
+          group: `merged_${Date.now().toString(36)}_${field.group}`,
+        }));
         return {
           bytes: merged,
           remap: ({ annotations, formFields }) => ({
-            annotations,
-            formFields: incoming.length > 0 ? [...formFields, ...incoming] : formFields,
+            annotations: [...annotations, ...marks],
+            formFields: [...formFields, ...incoming],
           }),
-          message: mergedFiles(chosen.length, lang),
+          message: [
+            mergedFiles(chosen.length, lang),
+            someKeptAsSeen &&
+              (lang === 'ar'
+                ? 'بعض علاماتها تُرى ولا تُعدّل'
+                : 'Some of their marks can be seen but not changed'),
+          ]
+            .filter(Boolean)
+            .join('. '),
         };
       },
       {

@@ -91,6 +91,21 @@ export interface PdfFormField {
   comb?: boolean;
   fontSize?: number;
   textAlignment?: 'left' | 'center' | 'right';
+  /**
+   * How far the field's words are turned on the screen, clockwise: the turn of the page less the box's own (`/MK /R`).
+   * Other programs write them that way, along the page.
+   */
+  turn?: 0 | 90 | 180 | 270;
+  /** Boxes with the same group are one field of the form: one answer, shown in each of them. */
+  group?: string;
+  /** A list that takes several answers: `value` then holds the chosen values, one to a line. */
+  multiple?: boolean;
+  /** Worked out from other fields by one of the standard calculations (`services/calculations`). */
+  calculation?: import('../services/calculations').Calculation;
+  calculationOrder?: number;
+  numberFormat?: import('../services/calculations').NumberFormat;
+  /** The form calculates it with a script of its own, which is not run: the person fills it and checks it. */
+  calculatedElsewhere?: boolean;
 }
 
 export interface WatermarkSettings {

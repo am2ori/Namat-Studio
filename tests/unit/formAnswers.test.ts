@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PDFDocument, PDFName, PDFString } from 'pdf-lib';
-import { writeFormAnswers, stampWidgets } from '../../src/services/formAnswers';
+import { writeFormAnswers, formIntoPages } from '../../src/services/formAnswers';
 import {
   attachEditableMetadataToPdf,
   extractEditablePdfState,
@@ -12,7 +12,7 @@ const PNG = Uint8Array.from(
   atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='),
   (c) => c.charCodeAt(0)
 );
-const draw = async () => [{ x: 0, y: 0, width: 10, height: 10, png: PNG }];
+const draw = async () => ({ tiles: [{ x: 0, y: 0, width: 10, height: 10, png: PNG }], words: [] });
 
 const field = (patch: Partial<PdfFormField>): PdfFormField => ({
   id: 'f',
@@ -65,7 +65,7 @@ describe('the answers of a form', () => {
     const doc = await PDFDocument.load(await taken.save());
     const { written } = await writeFormAnswers(doc, [field({ value: 'here' })], draw);
     expect([...written]).toEqual(['f']);
-    await stampWidgets(doc);
+    await formIntoPages(doc, 'all');
     expect(doc.getPage(0).node.Resources()!.toString()).toContain('/Field');
   });
 

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Trash2, Upload } from 'lucide-react';
 import { useSignature, type SignatureStore } from '../../hooks/useSignature';
 import { signatureStore } from '../signatureStore';
-import { customStampDataUrl, presetStampDataUrl, STAMP_PRESETS } from '../../services/stamps';
+import { customStampDataUrl, presetStampDataUrl, secondLineOf, STAMP_PRESETS } from '../../services/stamps';
 import { getPlatform } from '../../platform';
 import { showToast, useUiStore } from '../../state/uiStore';
 import { closeAllSheets, closeSheet } from '../mobileStore';
@@ -68,7 +68,7 @@ export function StampsSheet({ annotationOps }: SheetContext) {
             style={{ backgroundColor: preset.bgColor, borderColor: preset.borderColor, color: preset.color }}
           >
             <span>{lang === 'ar' ? preset.titleAr : preset.titleEn}</span>
-            <span className="text-xs">{preset.subtitleText}</span>
+            {lang === 'ar' && <span className="text-xs">{secondLineOf(preset, lang)}</span>}
           </button>
         ))}
       </div>

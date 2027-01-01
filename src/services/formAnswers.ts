@@ -6,7 +6,7 @@
  * The fields are found from the widgets of the pages, not from the form's list of fields: a page that was copied or
  * merged has its boxes without being on that list.
  */
-import type { PDFDict, PDFDocument, PDFName, PDFRef } from 'pdf-lib';
+import type { PDFDict, PDFDocument, PDFName, PDFObject, PDFRef } from 'pdf-lib';
 import type { PdfFormField } from '../types/pdf';
 import type { DrawOverlay } from './pdfWriter';
 import { comparableAnswer, viewBoxOf, visualBoxToPdfRect } from './editablePdf';
@@ -30,7 +30,14 @@ interface Widget {
 function tools(lib: Lib, doc: PDFDocument) {
   const { PDFArray, PDFDict, PDFHexString, PDFName, PDFNumber, PDFString } = lib;
   const name = (key: string) => PDFName.of(key);
-  const dictOf = (value: unknown) => doc.context.lookupMaybe(value as PDFRef, PDFDict);
+  const dictOf = (value: unknown) => {
+    const found = doc.context.lookup(value as PDFRef);
+    return found instanceof PDFDict ? found : undefined;
+  };
+  const listOf = (value: unknown) => {
+    const found = doc.context.lookup(value as PDFRef);
+    return found instanceof PDFArray ? found : undefined;
+  };
   /** A value of a field or of the parents it takes it from. */
   const inherited = (start: PDFDict, key: string) => {
     for (let at: PDFDict | undefined = start, depth = 0; at && depth < 32; depth++) {
@@ -49,16 +56,15 @@ function tools(lib: Lib, doc: PDFDocument) {
   const numberOf = (value: unknown) => (value instanceof PDFNumber ? value.asNumber() : 0);
   const numbersOf = (value: unknown): number[] =>
     value instanceof PDFArray ? value.asArray().map((_, i) => numberOf(value.lookup(i))) : [];
-  return { name, dictOf, inherited, textOf, numberOf, numbersOf };
+  return { name, dictOf, listOf, inherited, textOf, numberOf, numbersOf };
 }
 
 /** The widgets of all pages, each with the field it belongs to. */
 function widgetsOf(lib: Lib, doc: PDFDocument): Widget[] {
-  const { PDFArray } = lib;
   const t = tools(lib, doc);
   const widgets: Widget[] = [];
   doc.getPages().forEach((page, index) => {
-    const annots = doc.context.lookupMaybe(page.node.get(t.name('Annots')), PDFArray);
+    const annots = t.listOf(page.node.get(t.name('Annots')));
     for (let i = 0; i < (annots?.size() ?? 0); i++) {
       const dict = t.dictOf(annots!.get(i));
       if (!dict || dict.lookup(t.name('Subtype'))?.toString() !== '/Widget') continue;
@@ -117,12 +123,14 @@ function match(lib: Lib, doc: PDFDocument, widgets: Widget[], formFields: PdfFor
   }
 }
 
-/** How far the words in a box are turned, counterclockwise on the page, so that they stand as on the screen. */
+/**
+ * How far the words in a box are turned on the page, counterclockwise: as the box says itself (`/MK /R`), whatever the
+ * page is turned by. So other programs write them, along the page as it was made.
+ */
 function turnOf(lib: Lib, doc: PDFDocument, widget: Widget): 0 | 90 | 180 | 270 {
   const t = tools(lib, doc);
-  const page = doc.getPage(widget.page - 1).getRotation().angle;
   const own = t.numberOf(t.dictOf(widget.dict.get(t.name('MK')))?.lookup(t.name('R')));
-  return ((((page % 360) + 360) % 360 || ((own % 360) + 360) % 360) as 0 | 90 | 180 | 270) ?? 0;
+  return (((own % 360) + 360) % 360) as 0 | 90 | 180 | 270;
 }
 
 const TURNS = {
@@ -178,16 +186,16 @@ async function appearance(
     width,
     height,
     [],
-    [{ ...shown, x: 0, y: 0, width: 1, height: 1 }],
+    [{ ...shown, x: 0, y: 0, width: 1, height: 1, turn: 0 }], // upright in its own box
     NO_MARKS.watermark,
     NO_MARKS.numbers,
     widget.page,
     doc.getPageCount()
   );
   const resources: Record<string, PDFRef> = {};
-  if (picture && picture.length > 0) {
+  if (picture && picture.tiles.length > 0) {
     operators.push('/Tx BMC');
-    for (const [n, tile] of picture.entries()) {
+    for (const [n, tile] of picture.tiles.entries()) {
       resources[`Answer${n}`] = (await doc.embedPng(tile.png)).ref;
       const bottom = height - tile.y - tile.height;
       operators.push(`q ${tile.width} 0 0 ${tile.height} ${tile.x} ${bottom} cm /Answer${n} Do Q`);
@@ -289,23 +297,37 @@ export async function writeFormAnswers(
     }
 
     if (type !== 'Tx' && type !== 'Ch') continue;
-    const current = comparableAnswer(t.textOf(t.inherited(group[0].dict, 'V')));
+    // A list that takes several holds its choices in an array; here they stand one to a line.
+    const valueInFile = () => {
+      const held = t.inherited(group[0].dict, 'V');
+      return held instanceof lib.PDFArray
+        ? held
+            .asArray()
+            .map((_, n) => t.textOf(held.lookup(n)))
+            .join('\n')
+        : t.textOf(held);
+    };
+    const current = comparableAnswer(valueInFile());
     // Several boxes of one field show one value: the one that was typed, in whichever box.
     const typed = answered.find((w) => comparableAnswer(w.answer!.value) !== current)?.answer;
-    const value = typed ? String(typed.value ?? '') : t.textOf(t.inherited(group[0].dict, 'V'));
+    const value = typed ? String(typed.value ?? '') : valueInFile();
     if (typed) {
       valuesChanged = true;
       field.delete(t.name('I'));
       field.delete(t.name('RV')); // the old rich text would be shown instead
-      if (type === 'Ch' && !value) field.delete(t.name('V'));
+      const options = t.inherited(group[0].dict, 'Opt');
+      const indexOf = (chosen: string) =>
+        options instanceof lib.PDFArray
+          ? options.asArray().findIndex((_, n) => t.textOf(options.lookup(n)) === chosen)
+          : -1;
+      const chosen = typed.multiple ? value.split('\n').filter(Boolean) : [value].filter(Boolean);
+      if (type === 'Ch' && chosen.length === 0) field.delete(t.name('V'));
+      else if (typed.multiple)
+        field.set(t.name('V'), doc.context.obj(chosen.map((c) => PDFHexString.fromText(c))));
       else field.set(t.name('V'), PDFHexString.fromText(value));
-      if (type === 'Ch' && value) {
-        const options = t.inherited(group[0].dict, 'Opt');
-        const index =
-          options instanceof lib.PDFArray
-            ? options.asArray().findIndex((_, n) => t.textOf(options.lookup(n)) === value)
-            : -1;
-        if (index >= 0) field.set(t.name('I'), doc.context.obj([index]));
+      const indices = chosen.map(indexOf).filter((index) => index >= 0);
+      if (type === 'Ch' && indices.length > 0) {
+        field.set(t.name('I'), doc.context.obj(indices.sort((a, b) => a - b)));
       }
     }
     for (const widget of group) {
@@ -332,16 +354,16 @@ export async function writeFormAnswers(
   };
 }
 
-/** Draws every shown box of a page onto the page itself, as it looks: for a copy that has no fields any more. */
-export async function stampWidgets(doc: PDFDocument): Promise<void> {
+/** Draws the shown boxes of the pages onto the pages themselves, as they look. */
+async function stampWidgets(doc: PDFDocument, goes: (widget: PDFDict) => boolean): Promise<void> {
   const lib = await import('pdf-lib');
-  const { PDFName, PDFStream, PDFRef, PDFArray } = lib;
+  const { PDFName, PDFStream, PDFRef } = lib;
   const t = tools(lib, doc);
   for (const page of doc.getPages()) {
-    const annots = doc.context.lookupMaybe(page.node.get(PDFName.of('Annots')), PDFArray);
+    const annots = t.listOf(page.node.get(PDFName.of('Annots')));
     for (let i = 0; i < (annots?.size() ?? 0); i++) {
       const widget = t.dictOf(annots!.get(i));
-      if (!widget || widget.lookup(t.name('Subtype'))?.toString() !== '/Widget') continue;
+      if (!widget || widget.lookup(t.name('Subtype'))?.toString() !== '/Widget' || !goes(widget)) continue;
       if (t.numberOf(widget.lookup(t.name('F'))) & NOT_SHOWN) continue;
       let ref = t.dictOf(widget.get(t.name('AP')))?.get(t.name('N'));
       let stream = ref && doc.context.lookup(ref);
@@ -380,4 +402,50 @@ export async function stampWidgets(doc: PDFDocument): Promise<void> {
       );
     }
   }
+}
+
+/**
+ * Makes a form part of its pages, for a copy: all of it, or only the signatures already made, which a copy with other
+ * contents would show as broken. What the boxes look like stays.
+ */
+export async function formIntoPages(doc: PDFDocument, what: 'all' | 'signatures'): Promise<void> {
+  const lib = await import('pdf-lib');
+  const t = tools(lib, doc);
+  const { catalog, context } = doc;
+  const isSignature = (widget: PDFDict) =>
+    t.inherited(widget, 'FT')?.toString() === '/Sig' && t.inherited(widget, 'V') !== undefined;
+  const goes = what === 'all' ? () => true : isSignature;
+  await stampWidgets(doc, goes);
+
+  let signatures = false;
+  for (const page of doc.getPages()) {
+    const annots = t.listOf(page.node.get(t.name('Annots')));
+    const stays = annots?.asArray().filter((item) => {
+      const widget = t.dictOf(item);
+      if (widget?.lookup(t.name('Subtype'))?.toString() !== '/Widget' || !goes(widget)) return true;
+      signatures ||= isSignature(widget);
+      return false;
+    });
+    if (!annots || !stays || stays.length === annots.size()) continue;
+    if (stays.length === 0) page.node.delete(t.name('Annots'));
+    else page.node.set(t.name('Annots'), context.obj(stays));
+  }
+
+  const form = t.dictOf(catalog.get(t.name('AcroForm')));
+  if (what === 'all') catalog.delete(t.name('AcroForm'));
+  else if (form && signatures) {
+    const without = (list: PDFObject[], depth = 0): PDFObject[] =>
+      list.filter((item) => {
+        const field = t.dictOf(item);
+        const kids = field && depth < 32 ? t.listOf(field.get(t.name('Kids')))?.asArray() : undefined;
+        if (!field || !kids) return !field || !isSignature(field);
+        const stay = without(kids, depth + 1);
+        if (stay.length < kids.length) field.set(t.name('Kids'), context.obj(stay));
+        return stay.length > 0 || kids.length === 0;
+      });
+    form.set(t.name('Fields'), context.obj(without(t.listOf(form.get(t.name('Fields')))?.asArray() ?? [])));
+    form.delete(t.name('SigFlags'));
+  }
+  // What a signature allowed to be done with the file goes with it.
+  if (what === 'all' || signatures) catalog.delete(t.name('Perms'));
 }

@@ -1,3 +1,5 @@
+import { answerField } from '../services/formFields';
+import { recalculate } from '../services/calculations';
 import { useCallback, useRef, type ChangeEvent } from 'react';
 import { isSecondPress } from '../services/pressedTwice';
 import { flushSync } from 'react-dom';
@@ -55,26 +57,26 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
     [setHistory]
   );
 
+  /** The documents whose person was told that some fields have to be checked. */
+  const toldRef = useRef(new Set<string>());
+  const sayCalculatedElsewhere = useCallback(() => {
+    const id = session.activeDocId;
+    if (toldRef.current.has(id) || !formFields.some((f) => f.calculatedElsewhere)) return;
+    toldRef.current.add(id);
+    showToast(
+      lang === 'ar'
+        ? 'بعض حقول هذا النموذج يحسبها برنامج آخر ولا تُحسب هنا. راجعها'
+        : 'Some fields of this form are calculated by another program, and not here. Check them',
+      'problem'
+    );
+  }, [session.activeDocId, formFields, lang]);
+
   // Update interactive AcroForm field values
   const handleUpdateFormField = useCallback(
     (fieldId: string, value: string | boolean) => {
       recordHistory(liveDocRef.current, `field:${fieldId}`);
-      setFormFields((prev) => {
-        const target = prev.find((f) => f.id === fieldId);
-        if (!target) return prev;
-
-        if (target.fieldType === 'radio' && value === true) {
-          return prev.map((f) => {
-            if (f.id === fieldId) return { ...f, value: true };
-            if (f.fieldType === 'radio' && f.fieldName === target.fieldName) {
-              return { ...f, value: false };
-            }
-            return f;
-          });
-        }
-
-        return prev.map((f) => (f.id === fieldId ? { ...f, value } : f));
-      });
+      setFormFields((prev) => recalculate(answerField(prev, fieldId, value)));
+      sayCalculatedElsewhere();
 
       try {
         pdfDoc?.annotationStorage?.setValue(fieldId, { value });
@@ -82,7 +84,7 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
         // ignore annotationStorage errors
       }
     },
-    [pdfDoc, recordHistory, setFormFields]
+    [pdfDoc, recordHistory, setFormFields, sayCalculatedElsewhere]
   );
 
   // Reset all interactive form fields to empty/unchecked
@@ -268,6 +270,8 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
       strokeWidth: 1,
       fontSize: 16,
       imageDataUrl: dataUrl,
+      // Loaded with whatever drew the stamp, so it is here already.
+      ...(type === 'stamp' ? { text: (await import('../services/stamps')).stampWords(dataUrl) } : {}),
       createdAt: Date.now(),
     };
     handleAddAnnotation(newAnn);
