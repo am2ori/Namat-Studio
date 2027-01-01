@@ -195,7 +195,7 @@ final class StorePictures: NamatTestCase {
         const dialogs = document.querySelectorAll('[role="dialog"]');
         return dialogs.length ? dialogs[dialogs.length - 1].querySelector('canvas') : null;
         """)
-        // Counted on the pad itself: a line with corners comes from few of these, and this says how many there were.
+        // Counted on the pad itself: the pad draws every place it is told of, and this says how many those were.
         _ = try ask("""
         const dialogs = document.querySelectorAll('[role="dialog"]');
         const canvas = dialogs[dialogs.length - 1].querySelector('canvas');
