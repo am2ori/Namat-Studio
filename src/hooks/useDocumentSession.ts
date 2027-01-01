@@ -610,7 +610,11 @@ export function useDocumentSession() {
         annotations: envelope?.annotations ?? [],
         formFields:
           editable && envelope
-            ? editable.mergeRestoredFormFields(pristineFields, envelope.formFields)
+            ? editable.mergeRestoredFormFields(
+                pristineFields,
+                envelope.formFields,
+                extractedEditable?.changedSince
+              )
             : pristineFields,
         watermark: { ...(envelope?.watermark ?? DEFAULT_WATERMARK) },
         pageNumbers: { ...(envelope?.pageNumbers ?? DEFAULT_PAGE_NUMBERS) },
@@ -678,6 +682,18 @@ export function useDocumentSession() {
             : lang === 'ar'
               ? `تم اكتشاف ${edits.formFields.length} حقل تفاعلي قابل للتعبئة المباشرة`
               : `Detected ${edits.formFields.length} interactive fillable form fields`
+        );
+      }
+
+      // Said before anything is changed: a saved copy of a signed file no longer carries a signature that holds.
+      const info = (await openedDoc.getMetadata().catch(() => null))?.info as
+        { IsSignaturesPresent?: boolean } | undefined;
+      if (info?.IsSignaturesPresent) {
+        showToast(
+          lang === 'ar'
+            ? 'هذا الملف موقّع بشهادة رقمية. حفظ أي تعديل عليه يبطل التوقيع'
+            : 'This file is signed with a certificate. Saving any change to it breaks the signature',
+          'problem'
         );
       }
 
