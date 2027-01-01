@@ -604,6 +604,7 @@ class DocumentsTest {
                     (if (again) "" else "still not ") + "there; web view ${phone.webViewVersion()}\n$missed"
             )
         }
+        phone.assertThere(Words.DELETE_SAVED_SIGNATURE, "the button that deletes it")
     }
 
     /**
@@ -645,6 +646,8 @@ class DocumentsTest {
             // longer than the message stays, so that one said twice is heard twice
             SystemClock.sleep(10_000)
             Log.i("namat-e2e", whatWasHeard())
+            // for the record: what the head of the document says now
+            phone.keepEvidence("after-a-save")
             assertEquals("“${Words.SAVING}” said\n${whatWasHeard()}", 1, times(Words.SAVING))
             assertEquals("“${Words.SAVED_IN_PLACE}” said\n${whatWasHeard()}", 1, times(Words.SAVED_IN_PLACE))
         } finally {

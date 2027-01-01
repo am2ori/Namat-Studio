@@ -35,6 +35,7 @@ object Words {
     val TYPE_NAME get() = say("كتابة الاسم", "Type name")
     val PLACE_SIGNATURE get() = say("وضع التوقيع على الصفحة", "Place signature on the page")
     val SAVED_SIGNATURE get() = say("وضع التوقيع المحفوظ 1", "Place saved signature 1")
+    val DELETE_SAVED_SIGNATURE get() = say("حذف التوقيع المحفوظ 1", "Delete saved signature 1")
     val PICTURE get() = say("صورة", "Image")
     val DONE get() = say("تم", "Done")
     val SETTINGS get() = say("الإعدادات", "Settings")
