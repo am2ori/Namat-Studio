@@ -30,6 +30,7 @@ import { closeAllSheets, closeSheet, openSheet, useMobileStore } from '../mobile
 import { useWideLayout } from '../useLayout';
 import { Choices, FIELD, FOCUS, IconButton, PRIMARY, Row, Sheet, Toggle } from '../ui';
 import { useStrings } from '../strings';
+import { tellApart } from '../tellApart';
 
 export function MoreSheet({ session, pageOps, saveOps }: SheetContext) {
   const t = useStrings();
@@ -200,15 +201,22 @@ export function GoToSheet({ session }: SheetContext) {
 
 export function DocumentsSheet({ session, closeOps }: SheetContext) {
   const t = useStrings();
+  const lang = useUiStore((s) => s.lang);
+  const when = tellApart(
+    session.openDocs.map((doc) => ({ name: doc.fileName, at: doc.openedAt ?? 0 })),
+    lang
+  );
   return (
     <Sheet name="documents" title={t.documentsTitle}>
       <ul className="flex flex-col gap-[8px]">
-        {session.openDocs.map((doc) => (
+        {session.openDocs.map((doc, i) => (
           <li key={doc.id} className="flex items-center gap-[8px]">
             <Row
               icon={FileIcon}
               label={doc.fileName}
-              detail={session.unsavedTabIds.has(doc.id) ? t.unsaved : t.pages(doc.totalPages)}
+              detail={[when[i], session.unsavedTabIds.has(doc.id) ? t.unsaved : t.pages(doc.totalPages)]
+                .filter(Boolean)
+                .join(' · ')}
               aria-current={doc.id === session.activeDocId ? 'true' : undefined}
               aria-pressed={doc.id === session.activeDocId}
               className="flex-1 min-w-0 !w-auto !mx-0"
@@ -219,7 +227,7 @@ export function DocumentsSheet({ session, closeOps }: SheetContext) {
             />
             <IconButton
               icon={X}
-              label={t.closeDoc(doc.fileName)}
+              label={t.closeDoc([doc.fileName, when[i]].filter(Boolean).join(t.comma))}
               onClick={() => void closeOps.closeTab(doc.id)}
             />
           </li>
