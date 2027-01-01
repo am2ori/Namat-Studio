@@ -156,7 +156,7 @@ def check_files(names, read):
 
 # What only the tests' hooks say (app/src/debug). The activity is open to every app, so a package that holds them lets any
 # of them run a script inside the page.
-TEST_HOOKS = (b'namat.test', b'NAMAT-READ', b'chrome://crash')
+TEST_HOOKS = (b'namat.test', b'NAMAT-READ', b'NAMAT-STALL', b'chrome://crash')
 
 
 def check_code(names, read):

@@ -5,10 +5,14 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.MotionEvent
 import android.webkit.WebView
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import org.json.JSONArray
 import org.json.JSONTokener
 
@@ -19,6 +23,38 @@ internal object TestHooks {
     private const val KEEP_WARNINGS =
         "(()=>{window.__probe=[];const warn=console.warn;" +
             "console.warn=(...said)=>{window.__probe.push(said.map(String).join(' '));warn(...said)}})()"
+
+    private var watching = false
+
+    /**
+     * Looks, as long as the process lives, how long the app's own thread takes to answer, which is how long a finger's
+     * touch would wait. Every wait over 150 ms is logged with the places the thread was seen at meanwhile.
+     */
+    fun created() {
+        if (watching) return
+        watching = true
+        val looper = Looper.getMainLooper()
+        val handler = Handler(looper)
+        thread(isDaemon = true, name = "namat-stall") {
+            while (true) {
+                val answered = CountDownLatch(1)
+                val since = SystemClock.uptimeMillis()
+                val seen = LinkedHashSet<String>()
+                handler.post { answered.countDown() }
+                while (!answered.await(100, TimeUnit.MILLISECONDS)) {
+                    seen += looper.thread.stackTrace.take(14).joinToString(" < ") {
+                        "${it.className.substringAfterLast('.')}.${it.methodName}"
+                    }
+                }
+                val took = SystemClock.uptimeMillis() - since
+                if (took > 150) {
+                    Log.i("NAMAT-STALL", "$took ms")
+                    seen.forEach { Log.i("NAMAT-STALL", "  at $it") }
+                }
+                Thread.sleep(20)
+            }
+        }
+    }
 
     fun newIntent(activity: Activity, view: WebView?, intent: Intent) {
         // ends the process that draws the page, as the system does when memory runs out

@@ -26,6 +26,7 @@ import studio.namat.document.NamatDocumentPlugin
 class MainActivity : BridgeActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        TestHooks.created()
         installSplashScreen()
         enableEdgeToEdge()
         // An activity that is built again still holds the intent it was started with: its documents were handed out.

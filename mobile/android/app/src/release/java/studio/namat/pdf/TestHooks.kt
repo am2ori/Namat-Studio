@@ -10,6 +10,7 @@ import android.webkit.WebView
  */
 @Suppress("UNUSED_PARAMETER")
 internal object TestHooks {
+    fun created() = Unit
     fun newIntent(activity: Activity, view: WebView?, intent: Intent) = Unit
     fun activityResult(view: WebView?) = Unit
 }

@@ -82,7 +82,7 @@ class GateTest(unittest.TestCase):
             return gate.check_code(['base/dex/classes.dex'], {'base/dex/classes.dex': content}.__getitem__)
 
         self.assertEqual(code(b'..studio/namat/pdf/MainActivity..'), [])
-        for word in (b'namat.test.script', b'NAMAT-READ', b'chrome://crash'):
+        for word in (b'namat.test.script', b'NAMAT-READ', b'NAMAT-STALL', b'chrome://crash'):
             self.one(code(b'..' + word + b'..'), 'hook for tests')
         self.one(gate.check_code([], {}.__getitem__), 'no compiled code')
 
