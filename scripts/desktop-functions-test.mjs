@@ -924,6 +924,38 @@ check(
   'the history of older versions'
 );
 
+// Long: runs only when it is asked for by name (`--only "start after start"`).
+if (WINDOWS && option('--only') && only.test('start after start')) {
+  check('start after start: the page comes up every time', async () => {
+    const file = await makePdf('again.pdf');
+    const late = [];
+    const until12 = Date.now() + 12 * 60_000;
+    let starts = 0;
+    for (; Date.now() < until12; starts += 1) {
+      if (starts % 2 === 0) await computer.forgetEverything(); // the first start ever, and one with what was there before
+      const from = Date.now();
+      try {
+        await computer.open([file]);
+        await until('the interface', 20, () => place('app-menu-bar'));
+      } catch (error) {
+        late.push(starts);
+        console.log(`      start ${starts + 1} (${starts % 2 ? 'with' : 'without'} data): ${error.message}`);
+        await computer.picture(join(shots, `start-${starts + 1}.png`));
+        const came = await until('it after all', 60, async () =>
+          (await computer.webView()).includes('tauri.localhost')
+        )
+          .then(() => `after ${((Date.now() - from) / 1000).toFixed(0)}s the page was there`)
+          .catch(() => `after ${((Date.now() - from) / 1000).toFixed(0)}s still nothing`);
+        console.log(`      ${came}; ${await computer.webView()}`);
+        await computer.picture(join(shots, `start-${starts + 1}-later.png`));
+      }
+      await computer.kill();
+    }
+    console.log(`      ${starts} starts, without a page: ${late.length}`);
+    say(`every start of ${starts} shows the page`, late.length === 0);
+  });
+}
+
 // ---------------------------------------------------------------------------------------------- the run
 
 const rows = [];
