@@ -167,7 +167,8 @@ jobs:
     name: Use it on ${{ matrix.device }} (iOS 27)
     needs: build
     # Also after a fault in a later step of the build, as long as there is an app. A short run has done it already.
-    if: ${{ !cancelled() && !contains(github.event.head_commit.message, '[probe]') && !contains(github.event.head_commit.message, '[pictures]') }}
+    if: ${{ !cancelled() && !contains(github.event.head_commit.message, '[probe]')
+      && (!contains(github.event.head_commit.message, '[pictures]') || contains(github.event.head_commit.message, '[ipad]')) }}
     runs-on: xcode-27
     timeout-minutes: 100
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
