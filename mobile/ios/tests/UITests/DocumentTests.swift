@@ -321,8 +321,10 @@ final class DocumentTests: NamatTestCase {
         if close.waitForExistence(timeout: 5) {
             close.tap()
         } else {
-            // A popover on iPad closes with a tap beside it.
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.05)).tap()
+            // A popover on iPad, and the card of iOS 27 on iPhone, close with a tap beside them. The corner did not
+            // count on the iPhone; higher than the card and away from the edges does.
+            let point = UIDevice.current.userInterfaceIdiom == .phone ? CGVector(dx: 0.5, dy: 0.4) : CGVector(dx: 0.05, dy: 0.05)
+            app.coordinate(withNormalizedOffset: point).tap()
         }
     }
 }

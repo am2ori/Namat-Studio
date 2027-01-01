@@ -14,6 +14,17 @@ final class RealPageTests: NamatTestCase {
         return found
     }
 
+    /// Each test starts as the app is when first installed: what one leaves unsaved, after a failure above all, is
+    /// otherwise brought back in the next, which then is not the test it says it is.
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        let library = appData().appendingPathComponent("Library")
+        for left in ["WebKit", "Application Support/Namat"] {
+            let folder = library.appendingPathComponent(left)
+            if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
+        }
+    }
+
     /// Turns all pages, saves, and waits until the app says where it went.
     private func turnAndSave() {
         button(["Pages", "الصفحات"]).tap()
@@ -91,6 +102,17 @@ final class RealPageTests: NamatTestCase {
         }
         XCTAssertNotNil(found, "No container of the app")
         return found ?? containers
+    }
+
+    /// Whether any file under `folder` of the app names the note of a save that was not confirmed, as one byte or two a
+    /// letter.
+    private func holdsTheNote(_ folder: String) -> Bool {
+        let root = appData().appendingPathComponent(folder)
+        let forms = [Data("unconfirmedSave".utf8), "unconfirmedSave".data(using: .utf16LittleEndian) ?? Data()]
+        return (FileManager.default.enumerator(atPath: root.path)?.allObjects as? [String] ?? []).contains { name in
+            guard let data = try? Data(contentsOf: root.appendingPathComponent(name)) else { return false }
+            return forms.contains { data.range(of: $0) != nil }
+        }
     }
 
     private var draftFolders: [URL] {
@@ -214,6 +236,9 @@ final class RealPageTests: NamatTestCase {
                                              CFNotificationName("studio.namat.pdf.test.save-go-on" as CFString), nil, nil, true)
         let saved = expectation(for: NSPredicate { _, _ in self.fileState("fixture.pdf") != before }, evaluatedWith: nil)
         wait(for: [saved], timeout: 60)
+        // For the report, should the save not be known: is the note of it still kept anywhere?
+        print("NAMAT-RESULT the note of the save is in the web storage: \(holdsTheNote("Library/WebKit")), "
+              + "in a draft: \(holdsTheNote("Library/Application Support/Namat/drafts"))")
         if !heading.waitForExistence(timeout: 5) { button(["fixture"]).tap() }
         let confirmed = app.descendants(matching: .any).matching(
             NSPredicate(format: "label CONTAINS 'The save is confirmed' OR label CONTAINS 'تأكد الحفظ'")).firstMatch
@@ -230,6 +255,9 @@ final class RealPageTests: NamatTestCase {
         app.launch()
         button(["Open a file", "فتح ملف"]).tap()
         pickTheFile("large.pdf")
+        let large = onMyDevice().appendingPathComponent("large.pdf").path
+        let whole = (try? FileManager.default.attributesOfItem(atPath: large))?[.size] as? Int ?? 0
+        XCTAssertGreaterThan(whole, 140 << 20, "The large file is not large")
         let picked = Date()
         let chip = app.buttons.matching(NSPredicate(format: "label CONTAINS '1 / 30'")).firstMatch
         XCTAssertTrue(chip.waitForExistence(timeout: 240), "The large file did not open")
@@ -243,7 +271,7 @@ final class RealPageTests: NamatTestCase {
             self.draftFolders.contains { folder in
                 let data = folder.appendingPathComponent("data").path
                 let size = (try? FileManager.default.attributesOfItem(atPath: data))?[.size] as? Int ?? 0
-                return size >= 150 << 20 && self.hasTheDate(folder)
+                return size >= whole && self.hasTheDate(folder)
             }
         }
         XCTAssertLessThan(seconds, 5, "A draft this late is lost when the app is swiped away")
