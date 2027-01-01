@@ -55,24 +55,20 @@ text, the slideshow, and the round again in Arabic. Nothing worse; the printed f
 line. To judge: a new stamp, signature and picture all land in the middle of what is on the screen, so one covers the
 last until it is dragged away. Extract and "Merge a file" are left: they are being rebuilt.
 
-## Merge and extract, rebuilt (`06ef6ca`)
+## Last look at passwords, order and signatures (`35fc873`)
 
-Used on phone and computer, in both languages: two files with bookmarks, links, attachments, a hidden layer, comments and
-sums; a scan; a signed file; one with a password; 300 pages (and 300 + 300); a right-to-left one; two saved by 2.2.6; the
-same file twice; three in a row; extract of one page, all, and several; undo and redo. Nothing lost, doubled or slow:
-every page is there in order and looks as before (2.2.6 answers now show, its pictures their shape), qpdf, poppler and
-mutool are clean, bookmarks, links and attachments come along, a hidden layer stays hidden, fields of the same name are
-told apart and each sum follows its own, no large step took over 1.3 s.
+Phone (360 px) and computer, both languages. Held: one and several files that ask, wrong password, Cancel and Escape
+(nothing is merged), a damaged second file, an owner's password alone (not asked), a file locked by this app with its
+marks, a locked document still locked after saving; typed order with Arabic digits, comma and overlaps; the word about no
+password on extracted pages, modified, final and lighter copy and nowhere else; long messages whole, gone after 6 s; a
+day's round on the computer. Wrong, worst first:
 
-What is left, worst first. The first four are as in 2.2.6:
-
-| How bad        | Steps → came                                                                                                                                              |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Shown          | Open a file with a password, Tools, Extract pages. The new file **has no password**, and nothing says so.                                                 |
-| Cannot do it   | Pages, "Merge a file", choose a file with a password. No password is asked for: "Could not merge file. Make sure it is a valid, unlocked PDF".            |
-| Not as asked   | Extract "3,1,2": the pages come in the order 1, 2, 3. The hint does not say so.                                                                           |
-| Lost, unseen   | Extract from a tagged file (what screen readers read by): the new file has no tags.                                                                       |
-| Lost, not said | Merge a signed file **into** an open one: its signature is not in the result, and only "Merged 1 PDF file" is said. (Saving over a signed file does ask.) |
+| How bad       | Steps → came                                                                                                                                                                                   | Test                   |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Shown, unsaid | Open a file without a password, "Merge a file" with one that has one. The dialog says "Saving the file keeps its password"; after saving, **the pages open without any**, and nothing says so. | `locked-merge.spec.ts` |
+| Not seen      | Phone: open a file with a password, add a signed file. The word about its signature is replaced at once by "the app does not keep your changes".                                               | `locked-merge.spec.ts` |
+| Looks wrong   | Phone, Arabic, "Smaller file": the line under the button reads "MB → 746 KB (88%) 5.8".                                                                                                        |                        |
+| Small         | A damaged file among several: "Could not merge file" does not say which. Extract "5-3, 2" gives page 2 alone without a word (as in 2.2.6).                                                     |                        |
 
 ## Mended since
 
