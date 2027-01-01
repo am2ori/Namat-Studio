@@ -4,6 +4,7 @@
  * (`loadPdfWriter` in `pdfEngine.ts`), so opening and viewing a file does not pay for them (see the bundle budget in
  * `scripts/check-bundle-size.mjs`).
  */
+import { carryPages } from './carryPages';
 import type { PDFDocument, SaveOptions } from 'pdf-lib';
 import type {
   PdfAnnotation,
@@ -988,15 +989,20 @@ export async function mergePdfFilesBytes(
     const [plain, ours] = await partsOf(fileBytes);
     const before = mergedDoc.getPageCount();
     const otherDoc = await openUnlocked(plain);
-    const indices = otherDoc.getPageIndices();
-    const copied = await mergedDoc.copyPages(otherDoc, indices);
-    copied.forEach((p) => mergedDoc.addPage(p));
+    // A signature does not hold for the new file: what it shows stays on the page, as in a copy.
+    await formIntoPages(otherDoc, 'signatures');
+    const { renamed } = carryPages(await loadPdfLib(), mergedDoc, otherDoc, otherDoc.getPageIndices(), {
+      attachments: true,
+    });
     if (!ours) continue;
     const here = <T extends { pageNumber: number }>(items: T[]): T[] =>
       items.map((item) => ({ ...item, pageNumber: item.pageNumber + before }));
     added.push({
       annotations: here(ours.envelope.annotations),
-      formFields: here(ours.envelope.formFields),
+      formFields: here(ours.envelope.formFields).map((field) => ({
+        ...field,
+        fieldName: renamed.get(field.fieldName) ?? field.fieldName,
+      })),
       changedSince: ours.changedSince,
     });
     if (ours.pagesChanged || ours.othersKept) someKeptAsSeen = true;
@@ -1009,9 +1015,9 @@ export async function extractPagesBytes(
   pageNumbers: number[],
   password?: string
 ): Promise<Uint8Array> {
-  const { PDFDocument } = await loadPdfLib();
+  const lib = await loadPdfLib();
   const srcDoc = await openUnlocked(pdfBytes, password);
-  const newDoc = await PDFDocument.create();
+  const newDoc = await lib.PDFDocument.create();
   const validIndices = pageNumbers.map((n) => n - 1).filter((idx) => idx >= 0 && idx < srcDoc.getPageCount());
 
   if (validIndices.length === 0) {
@@ -1020,14 +1026,15 @@ export async function extractPagesBytes(
     );
   }
 
-  // The other pages go first. A link to one of them would bring its content along, hidden in the new file.
-  const kept = [...new Set(validIndices)].sort((a, b) => a - b);
-  for (let i = srcDoc.getPageCount() - 1; i >= 0; i--) if (!kept.includes(i)) srcDoc.removePage(i);
-  const copied = await newDoc.copyPages(
-    srcDoc,
-    validIndices.map((index) => kept.indexOf(index))
-  );
-  copied.forEach((p) => newDoc.addPage(p));
+  carryPages(lib, newDoc, srcDoc, validIndices, { attachments: false });
+  // The pages are still those of that document: in its language, and from right to left if it is.
+  const { PDFDict, PDFHexString, PDFName, PDFString } = lib;
+  const language = srcDoc.catalog.lookup(PDFName.of('Lang'));
+  if (language instanceof PDFString || language instanceof PDFHexString)
+    newDoc.catalog.set(PDFName.of('Lang'), language.clone());
+  const view = srcDoc.catalog.lookup(PDFName.of('ViewerPreferences'));
+  if (view instanceof PDFDict && view.lookup(PDFName.of('Direction')) === PDFName.of('R2L'))
+    newDoc.catalog.set(PDFName.of('ViewerPreferences'), newDoc.context.obj({ Direction: 'R2L' }));
   await writeDetails(newDoc, await readDetails(srcDoc));
   return await saveWithoutLeftovers(newDoc);
 }

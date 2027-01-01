@@ -429,7 +429,7 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
             annotations: remapAnnotationsOnPagesExtract(tab.annotations, valid),
             formFields: remapAnnotationsOnPagesExtract(tab.formFields, valid),
           },
-          'flattened'
+          'copy'
         );
         const checked = await verified(extracted, valid.length);
         await handOver(
