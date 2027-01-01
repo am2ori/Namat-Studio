@@ -17,6 +17,13 @@ and the project follows [Semantic Versioning](https://semver.org/).
   was which, its marks stay as they are seen, and the app says so.
 - A save at the very moment a signature, stamp or picture comes onto the page holds it. Before, on a busy computer, the
   file could be written without it; the document then still stood as not saved.
+- "Duplicate", "Blank page", "Check mark", "Cross mark" and "Date" pressed twice by habit add one, not two.
+- The date inside a stamp is written in the digits of the language of the interface. In English it was in Arabic
+  digits.
+- Search in a long document no longer says that there is nothing before every page was read. While it reads, it says
+  that it is searching and that the count is not final.
+- A mark on a page can be reached with a screen reader and with the keyboard. It has a name (what it is, its page and
+  its words); Enter chooses it, the arrows move it (with Shift in larger steps) and Delete takes it away.
 - Before a file signed with a certificate is saved over, the app asks, and offers to save a copy first.
 - A file with a password that is saved keeps what it allowed (printing, copying, changing), and the protected copy
   allows everything: its password is only for opening. Before, both came out forbidding all of it.
@@ -30,10 +37,6 @@ and the project follows [Semantic Versioning](https://semver.org/).
   letter for letter, the frames and backgrounds of the boxes stay in final, printed and shared copies, and an answer
   changed in another program is shown when the file comes back. Numbers in one-letter boxes of a right-to-left value
   are no longer reversed.
-- Search in a long document no longer says that there is nothing before every page was read. While it reads, it says
-  that it is searching and that the count is not final.
-- A mark on a page can be reached with a screen reader and with the keyboard. It has a name (what it is, its page and
-  its words); Enter chooses it, the arrows move it (with Shift in larger steps) and Delete takes it away.
 - Typed text is no longer cut off. A text box or note grows to hold what is typed, and moves up at the lower edge of the
   page; in a form field the letters get smaller until the text fits. The screen and the saved, printed or shared file
   break the lines at the same words at every zoom. When a text is longer than a page, or than its field even in small

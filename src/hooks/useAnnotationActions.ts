@@ -1,4 +1,5 @@
 import { useCallback, useRef, type ChangeEvent } from 'react';
+import { isSecondPress } from '../services/pressedTwice';
 import { flushSync } from 'react-dom';
 import type { AppLanguage, DocSnapshot, KeptSnapshot, PdfAnnotation } from '../types/pdf';
 import { readContent, versionOf, type PdfContent } from '../services/pdfContent';
@@ -126,7 +127,8 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
 
   const handleDuplicateAnnotation = (id: string) => {
     const target = annotations.find((a) => a.id === id);
-    if (!target) return;
+    // Not by which mark: after the first press the copy is the chosen one.
+    if (!target || isSecondPress('duplicate-mark')) return;
     const copy: PdfAnnotation = {
       ...target,
       id: `ann_${Date.now()}`,
@@ -199,6 +201,7 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
 
   // Quick 1-Click Form Fillers (Checkmark ✓, Cross ✗, Today's Date)
   const handleQuickInsertSymbolOrDate = (kind: 'check' | 'cross' | 'date') => {
+    if (isSecondPress(kind)) return;
     const todayStr = new Date().toLocaleDateString(lang === 'ar' ? 'ar-SA' : 'en-US', {
       year: 'numeric',
       month: '2-digit',

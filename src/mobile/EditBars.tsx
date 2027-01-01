@@ -158,7 +158,10 @@ export function EditBars({ strip, activeTool, onTool, onQuickInsert, onPickImage
           aria-label={t.toolStrip}
           aria-orientation={side ? 'vertical' : undefined}
           className={
-            side ? 'grid grid-cols-2 gap-[8px] w-[152px]' : 'flex flex-wrap justify-center gap-[8px]'
+            // Beside the page the two columns are as wide as their words, also in large text.
+            side
+              ? 'grid grid-cols-[repeat(2,minmax(72px,auto))] gap-[8px]'
+              : 'flex flex-wrap justify-center gap-[8px]'
           }
         >
           {/* Where they do not fit into one row: two of the same length, not a full one and what is left of it. */}
@@ -179,7 +182,7 @@ export function EditBars({ strip, activeTool, onTool, onQuickInsert, onPickImage
                   full={entry.short && entry.word(t)}
                   aria-pressed={entry.tool ? activeTool === entry.tool : undefined}
                   onClick={() => (entry.tool ? onTool(entry.tool) : run(entry.run!))}
-                  className="max-w-[96px]"
+                  className={side ? undefined : 'max-w-[96px]'}
                 />
               ))}
             </div>

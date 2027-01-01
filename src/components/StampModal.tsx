@@ -54,7 +54,7 @@ export const StampModal: React.FC<StampModalProps> = ({ isOpen, onClose, onSelec
   };
 
   const handleCustomStamp = () => {
-    const dataUrl = customStampDataUrl(customTitle, customSubtitle, includeDate);
+    const dataUrl = customStampDataUrl(customTitle, customSubtitle, includeDate, lang);
     if (!dataUrl) return;
     onSelectStamp(dataUrl);
     onClose();

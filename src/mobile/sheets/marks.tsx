@@ -50,7 +50,7 @@ export function StampsSheet({ annotationOps }: SheetContext) {
     closeAllSheets();
     annotationOps.insertGraphicOnCurrentPage('stamp', dataUrl, 0.3, 0.11);
   };
-  const custom = customStampDataUrl(title, subtitle, includeDate);
+  const custom = customStampDataUrl(title, subtitle, includeDate, lang);
   return (
     <Sheet name="stamps" title={w('أختام جاهزة', 'Ready stamps')}>
       <Toggle

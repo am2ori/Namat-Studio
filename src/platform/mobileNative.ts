@@ -182,6 +182,8 @@ export class MobileNativePlatform implements PlatformAdapter {
       await readPart(url, 0, 1);
     } catch (err) {
       await this.release(url);
+      // An empty file has no first byte: it goes on as what it is, and is said to be no PDF.
+      if (size === 0) return { bytes: new Uint8Array(), name, fullPath: ref, lasting: isLasting };
       throw err;
     }
     const bytes = { url, byteLength: size, sha256, release: () => this.release(url) };

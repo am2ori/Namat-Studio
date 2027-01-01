@@ -5,6 +5,7 @@ import { useUiStore } from '../state/uiStore';
 import { openSheet } from './mobileStore';
 import { FOCUS, IconButton, PRIMARY } from './ui';
 import { useStrings } from './strings';
+import { tellApart } from './tellApart';
 import { useOpening } from './useOpening';
 
 export interface FilesScreenProps {
@@ -22,6 +23,11 @@ export function FilesScreen({ recentFiles, unsavedIds, onOpen, onNew, onOpenRece
   const opening = useOpening();
   const when = (at: number) =>
     new Intl.DateTimeFormat(lang === 'ar' ? 'ar' : 'en', { dateStyle: 'medium' }).format(at);
+
+  const apart = tellApart(
+    recentFiles.map((file) => ({ name: file.fileName, at: file.lastOpenedAt })),
+    lang
+  );
 
   return (
     <main className="h-full flex flex-col ps-[var(--safe-start)] pe-[var(--safe-end)]">
@@ -68,7 +74,7 @@ export function FilesScreen({ recentFiles, unsavedIds, onOpen, onNew, onOpenRece
           )
         ) : (
           <ul className="grid gap-[8px] pb-[16px] grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))]">
-            {recentFiles.map((file) => {
+            {recentFiles.map((file, i) => {
               const unsaved = file.hasUnsavedEdits || unsavedIds.has(file.id);
               return (
                 <li
@@ -96,7 +102,7 @@ export function FilesScreen({ recentFiles, unsavedIds, onOpen, onNew, onOpenRece
                         {file.fileName}
                       </span>
                       <span className="block text-sm text-stone-600 dark:text-stone-400">
-                        {when(file.lastOpenedAt)} · {t.pages(file.totalPages)}
+                        {apart[i] ?? when(file.lastOpenedAt)} · {t.pages(file.totalPages)}
                       </span>
                       {unsaved && (
                         <span className="block text-sm font-bold text-rose-700 dark:text-rose-300">
@@ -107,7 +113,7 @@ export function FilesScreen({ recentFiles, unsavedIds, onOpen, onNew, onOpenRece
                   </button>
                   <IconButton
                     icon={MoreVertical}
-                    label={t.fileActions(file.fileName)}
+                    label={t.fileActions([file.fileName, apart[i]].filter(Boolean).join(t.comma))}
                     onClick={() => openSheet('recent', file.id)}
                     className="me-[4px]"
                   />
