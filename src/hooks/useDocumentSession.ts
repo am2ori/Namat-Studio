@@ -660,7 +660,6 @@ export function useDocumentSession() {
         signed,
         ...edits,
         id: `doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        openedAt: Date.now(),
         fileName: name,
         desktopFilePath: options.fullPath,
         fileHandle: options.handle,

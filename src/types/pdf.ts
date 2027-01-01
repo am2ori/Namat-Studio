@@ -145,8 +145,6 @@ export type KeptEdits = Omit<DocEdits, 'pdfBytes'> & { pdfBytes: PdfContent };
 
 export interface OpenPdfDocumentTab {
   id: string;
-  /** When it was opened, in milliseconds: tells two of one name apart. */
-  openedAt?: number;
   fileName: string;
   desktopFilePath?: string;
   fileHandle?: WritableFileHandle;
