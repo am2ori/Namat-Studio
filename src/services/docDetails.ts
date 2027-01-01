@@ -57,8 +57,13 @@ export function detailsOf(info: Record<string, unknown>, xmp = ''): PdfDocumentM
   return details;
 }
 
-/** What versions up to 2.2.6 wrote over every document's own details. The phones' build names no person. */
-const OLD_AUTHOR = typeof __MOBILE__ === 'boolean' && __MOBILE__ ? '' : 'Umar Ali (umarali.cc)';
+/** What versions up to 2.2.6 wrote over every document's own details. The author by its FNV-1a sum: no name is needed. */
+const OLD_AUTHOR = 0x70a6dcf0;
+const sumOf = (text: string) => {
+  let sum = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) sum = Math.imul(sum ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return sum;
+};
 const OLD_SUBJECT = 'PDF Document';
 const OLD_KEYWORDS = /^PDF,? Namat Studio,? ستوديو نمط$/;
 
@@ -71,7 +76,7 @@ export function withoutOldDefaults(
   if (!OLD_KEYWORDS.test(details.keywords)) return details;
   return {
     title: details.title === fileName ? own.title : details.title,
-    author: details.author === OLD_AUTHOR ? own.author : details.author,
+    author: sumOf(details.author) === OLD_AUTHOR ? own.author : details.author,
     subject: details.subject === OLD_SUBJECT ? own.subject : details.subject,
     keywords: own.keywords,
   };

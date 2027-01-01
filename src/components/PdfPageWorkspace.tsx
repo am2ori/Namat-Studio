@@ -1432,7 +1432,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
 
               {ann.type === 'circle' && (
                 <div
-                  className="w-full h-full rounded-full"
+                  className="w-full h-full rounded-[50%]"
                   style={{
                     border: `${Math.max(2, (ann.strokeWidth || 3) * scale)}px solid ${ann.color}`,
                     backgroundColor: ann.backgroundColor || 'transparent',

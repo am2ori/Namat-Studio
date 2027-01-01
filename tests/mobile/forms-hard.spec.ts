@@ -1,7 +1,7 @@
 /** Forms of the harder kind. Each test makes its own form and needs no program from outside. */
 import type { Page } from '@playwright/test';
 import { degrees, PDFDocument, PDFHexString, PDFName, PDFString, StandardFonts } from 'pdf-lib';
-import { drawn, expect, phoneOf, start, test } from '../helpers';
+import { drawn, expect, phoneOf, start, test } from './helpers';
 
 async function open(page: Page, make: (doc: PDFDocument) => void) {
   const doc = await PDFDocument.create();

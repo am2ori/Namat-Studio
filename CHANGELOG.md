@@ -30,6 +30,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - The lighter copy, the copy with a password and the modified copy of a form can still be filled in. Before, its fields
   were turned into drawing without a word; that is now left to the final copy. A copy of a signed file shows the
   signature and no longer carries it as a broken one.
+- A circle that is wider than high is the same shape on the screen as in the file, and the line of circles and boxes lies
+  inside them in both. On the screen it was a bar with round ends; in the file the line stood half outside.
 - The hint in an empty field, text box or note stands on the right in the Arabic interface.
 - Totals and other fields that a form calculates with the standard sum, product, average, smallest and largest are
   worked out as the form is filled, with its decimals and separators. No script of a file is run. Where a form calculates
