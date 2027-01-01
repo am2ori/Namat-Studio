@@ -94,9 +94,10 @@ describe('editablePdf (Phase 2.2 standard /Annots + embedded JSON + clean restor
 
   it('maps normalized visual points to PDF bottom-left coordinates across all 4 rotations', () => {
     expect(visualToPdfPoint(0.25, 0.2, 400, 300, 0)).toEqual([100, 240]);
-    expect(visualToPdfPoint(0, 0, 400, 300, 90)).toEqual([0, 300]);
+    // As PDF.js shows a turned page: its own corner 0,0 is at the top left when turned 90, opposite at 270.
+    expect(visualToPdfPoint(0, 0, 400, 300, 90)).toEqual([0, 0]);
     expect(visualToPdfPoint(0, 0, 400, 300, 180)).toEqual([400, 0]);
-    expect(visualToPdfPoint(0, 0, 400, 300, 270)).toEqual([400, 0]);
+    expect(visualToPdfPoint(0, 0, 400, 300, 270)).toEqual([400, 300]);
     const rect = visualBoxToPdfRect(0.1, 0.1, 0.4, 0.2, 400, 300, 90);
     expect(rect[0]).toBeLessThan(rect[2]);
     expect(rect[1]).toBeLessThan(rect[3]);

@@ -42,8 +42,8 @@ const verified = async (bytes: Uint8Array, pages: number, password?: string): Pr
   (await loadWriterHost()).runWriter('verifyPdfOutput', [bytes, pages, password]);
 
 /** A locked copy of bytes that nothing else needs. */
-const locked = async (bytes: Uint8Array, password: string): Promise<Uint8Array> =>
-  (await loadWriterHost()).runWriter('protectPdfBytes', [bytes, password], [bytes]);
+const locked = async (bytes: Uint8Array, password: string, allowed?: number[] | null): Promise<Uint8Array> =>
+  (await loadWriterHost()).runWriter('protectPdfBytes', [bytes, password, allowed], [bytes]);
 
 // Builds the final bytes and re-opens them before anything is written: if the result is not a
 // complete PDF with the same page count, we stop here and the original file is never touched.
@@ -58,7 +58,7 @@ async function buildVerifiedPdfBytes(
 async function buildDocumentFile(tab: OpenPdfDocumentTab): Promise<Uint8Array> {
   const bytes = await buildVerifiedPdfBytes(tab, 'editable');
   if (!tab.password) return bytes;
-  return verified(await locked(bytes, tab.password), tab.totalPages, tab.password);
+  return verified(await locked(bytes, tab.password, tab.permissions), tab.totalPages, tab.password);
 }
 
 const baseName = (tab: OpenPdfDocumentTab): string => (tab.fileName || 'Document').replace(/\.pdf$/i, '');
@@ -195,6 +195,22 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
       ],
     });
 
+  /** Tabs of signed files for which the person has said what is to happen. */
+  const askedAboutSignatureRef = useRef(new Set<string>());
+
+  const askBeforeBreakingSignature = () =>
+    askQuestion({
+      title: lang === 'ar' ? 'ملف موقّع' : 'Signed file',
+      message:
+        lang === 'ar'
+          ? 'هذا الملف موقّع بشهادة رقمية، والحفظ فوقه يبطل التوقيع. احفظ نسخة ليبقى الأصل موقّعاً.'
+          : 'This file is signed with a certificate, and saving over it breaks the signature. Save a copy to keep the signed original.',
+      choices: [
+        { id: 'new', label: lang === 'ar' ? 'حفظ كنسخة' : 'Save as a copy', tone: 'main' },
+        { id: 'original', label: lang === 'ar' ? 'الحفظ فوقه' : 'Save over it', tone: 'danger' },
+      ],
+    });
+
   /**
    * Writes a document that stays editable (standard PDF /Annots + Namat edits JSON) over its file, or to a new one.
    * Null when the user cancelled.
@@ -202,6 +218,11 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
   const writeEditable = async (tab: OpenPdfDocumentTab, where: 'original' | 'new'): Promise<Saved | null> => {
     const written = editsOf(tab); // what is saved, even when the user keeps editing while the dialog is open
     setIsSaving(true);
+    if (where === 'original' && tab.signed && !askedAboutSignatureRef.current.has(tab.id)) {
+      const answer = await askBeforeBreakingSignature();
+      if (answer === null) return null;
+      if (answer === 'new') where = 'new';
+    }
     if (
       __MOBILE__ &&
       where === 'original' &&
@@ -255,6 +276,7 @@ export function useSaveActions({ session, lang }: { session: DocumentSession; la
       result = await platform.saveAs(bytes, tab.fileName, sourceOf(tab));
     }
     if (result.status !== 'saved') return null;
+    askedAboutSignatureRef.current.add(tab.id); // later saves of this file do not ask again
     await markTabSaved(
       tab.id,
       written,

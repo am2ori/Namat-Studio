@@ -185,3 +185,28 @@ test('every open document keeps its own place, and a new one begins at its first
   await show('slides');
   await at(60);
 });
+
+test('another way of showing the pages and back stays at the page that was read', async ({ page }) => {
+  await page.setViewportSize({ width: 834, height: 1194 });
+  await start(page, 'en');
+  await openFiles(page, 'en', [await long('slides.pdf', [960, 540])]);
+  await goTo(page, 50);
+  await expect.poll(() => topPage(page)).toBe(50);
+  // Read on, without a jump, and not in the same moment.
+  await page.waitForTimeout(300);
+  await page.getByTestId('reading-area').evaluate((e) => (e.scrollTop += e.clientHeight * 0.8));
+  await page.waitForTimeout(500);
+  const read = Number((await page.getByTestId('page-chip').textContent())!.match(/(\d+) \/ 200/)![1]);
+  expect(read).toBeGreaterThan(51);
+  const look = async (name: string) => {
+    await press(page, 'More');
+    await press(page, name);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  };
+  await look('Page by page');
+  await expect(page.locator('[data-testid="reading-area"] [data-page-number]')).toHaveCount(1);
+  await look('Continuous');
+  await expect.poll(() => topPage(page)).toBe(read);
+  await expect(page.getByTestId('page-chip')).toContainText(`${read} / 200`);
+});

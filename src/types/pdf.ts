@@ -164,6 +164,10 @@ export interface OpenPdfDocumentTab {
   savedState: KeptEdits;
   /** Fingerprint of the file at `desktopFilePath` when it was read or written here. */
   diskFingerprint?: string;
+  /** What a file that asks for a password allows, as PDF.js tells it: kept when it is locked again. */
+  permissions?: number[] | null;
+  /** The file carries a certificate's signature that a save over it would break: asked before the first one. */
+  signed?: boolean;
   /** In-memory password for encrypted PDFs opened during this session; never persisted to disk. */
   password?: string;
   /**

@@ -1640,23 +1640,34 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
 
   const effectiveScale =
     pageViewMode === 'two-page' ? Math.max(0.32, +(scale * TWO_PAGE_SCALE_FACTOR).toFixed(2)) : scale;
-  const { column, jumpTo, isAsked } = useKeepPlace(
+  const { column, jumpTo, isStill } = useKeepPlace(
     scrollContainerRef,
     pageRefsMap,
     effectiveScale,
     zoomAbout
   );
 
-  // Scroll instantly to the target page when user clicks a thumbnail, next/prev, or page jump input
+  // Scroll instantly to the target page when user clicks a thumbnail, next/prev, or page jump input. Back from another
+  // way of showing the pages it is the page read there, not the one that somebody jumped to long ago.
+  const shown = useRef({ signal: scrollToPageSignal, pageViewMode });
+  const isFirstLook = useRef(true);
   useEffect(() => {
-    if (pageViewMode !== 'continuous' || !scrollToPageSignal) return;
+    const isNewSignal = scrollToPageSignal !== shown.current.signal || isFirstLook.current;
+    const isOtherMode = pageViewMode !== shown.current.pageViewMode;
+    isFirstLook.current = false;
+    shown.current = { signal: scrollToPageSignal, pageViewMode };
+    const page = isNewSignal ? scrollToPageSignal?.page : isOtherMode ? currentPageRef.current : undefined;
+    if (pageViewMode !== 'continuous' || !page) return;
     isProgrammaticScrollRef.current = true;
-    jumpTo(scrollToPageSignal.page);
+    jumpTo(page);
 
     const t = window.setTimeout(() => {
       isProgrammaticScrollRef.current = false;
     }, 180);
-    return () => window.clearTimeout(t);
+    return () => {
+      window.clearTimeout(t);
+      isProgrammaticScrollRef.current = false;
+    };
   }, [pageViewMode, scrollToPageSignal, jumpTo]);
 
   // Track the page crossing the vertical reading line via a passive rAF-throttled scroll listener
@@ -1673,7 +1684,7 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
 
     const updateActivePage = () => {
       rafId = 0;
-      if (isProgrammaticScrollRef.current || isAsked()) return;
+      if (isProgrammaticScrollRef.current || isStill()) return;
 
       const containerRect = container.getBoundingClientRect();
       const focusLine = containerRect.top + containerRect.height * 0.42;
@@ -1715,7 +1726,7 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
       container.removeEventListener('wheel', clearProgrammaticLock);
       container.removeEventListener('touchstart', clearProgrammaticLock);
     };
-  }, [pageViewMode, totalPages, scale, onPageVisibleInScroll, scrollContainerRef, isAsked]);
+  }, [pageViewMode, totalPages, scale, onPageVisibleInScroll, scrollContainerRef, isStill]);
 
   // Compute which pages to display based on pageViewMode
   let pagesToDisplay: number[] = [currentPage];

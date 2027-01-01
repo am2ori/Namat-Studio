@@ -1,3 +1,4 @@
+import { scaleWithin } from './canvasLimit';
 import type { PdfContent } from './pdfContent';
 import { isNativeContent } from './nativeCopy';
 import * as pdfjsLib from 'pdfjs-dist';
@@ -438,7 +439,8 @@ export async function renderPageToCanvas(
   try {
     const page = await pdfDoc.getPage(pageNumber);
     const viewport = page.getViewport({ scale });
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // A large page zoomed in is drawn less sharply rather than not at all.
+    const dpr = scaleWithin(viewport.width, viewport.height, Math.min(window.devicePixelRatio || 1, 2));
 
     const pixelWidth = Math.max(1, Math.floor(viewport.width * dpr));
     const pixelHeight = Math.max(1, Math.floor(viewport.height * dpr));
@@ -532,7 +534,11 @@ export async function renderPageThumbnail(
 ): Promise<string> {
   const page = await pdfDoc.getPage(pageNumber);
   const unscaledViewport = page.getViewport({ scale: 1 });
-  const scale = targetWidth / Math.max(1, unscaledViewport.width);
+  const scale = scaleWithin(
+    unscaledViewport.width,
+    unscaledViewport.height,
+    targetWidth / Math.max(1, unscaledViewport.width)
+  );
   const viewport = page.getViewport({ scale });
 
   const canvas = document.createElement('canvas');
