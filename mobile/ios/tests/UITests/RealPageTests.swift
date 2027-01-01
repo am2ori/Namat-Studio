@@ -293,7 +293,9 @@ final class RealPageTests: NamatTestCase {
                       "The app does not say that the save is confirmed")
         XCTAssertTrue(heading.waitForExistence(timeout: 30))
         print("NAMAT-RESULT the heading button reads: \(heading.label)")
-        XCTAssertTrue(heading.label.contains("Nothing to save") || heading.label.contains("لا تعديلات للحفظ"), heading.label)
+        // "Saved": what the bar says of a document that was saved, also when the save was confirmed only now.
+        XCTAssertTrue(heading.label.contains("Saved") || heading.label.contains("محفوظ"), heading.label)
+        XCTAssertFalse(heading.label.contains("Unsaved"), heading.label)
         XCTAssertEqual(PDFDocument(url: onMyDevice().appendingPathComponent("fixture.pdf"))?.page(at: 0)?.rotation, 90)
     }
 
