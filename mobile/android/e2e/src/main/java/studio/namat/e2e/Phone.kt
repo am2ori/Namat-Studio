@@ -301,7 +301,7 @@ class Phone {
         shell("am force-stop com.android.documentsui")
         // From Android 13 on the system keeps a language for each app; without one the app has the device's.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setAppLanguage(if (Words.arabic) "ar-SA" else null)
-        device.pressHome()
+        home()
     }
 
     /** The language chosen for the app in the system's settings, or the device's again. */
@@ -371,6 +371,8 @@ class Phone {
             // Behind such a window nothing of the app can be read: that says nothing about what is there.
             if (putAwayNotResponding()) continue
             if (SystemClock.uptimeMillis() > end) {
+                if (timeout == LONG) readAnew(By.pkg(APP).text(pattern), pattern.pattern())?.let { return it }
+                if (timeout == LONG) readAnew(By.pkg(APP).desc(pattern), pattern.pattern(), 0)?.let { return it }
                 if (timeout == LONG && !leftAndCameBack && saysNothingOfWhatItShows()) {
                     leftAndCameBack = true
                     return leaveComeBackAndLook(pattern)
@@ -403,7 +405,7 @@ class Phone {
     private fun leaveComeBackAndLook(pattern: Pattern): UiObject2? {
         Log.w("namat-e2e", "FINDING: the app is drawn and the accessibility tree has nothing of it, web view ${webViewVersion()}")
         keepEvidence("tree-empty")
-        device.pressHome()
+        home()
         shell("am start -W -n $APP/.MainActivity")
         val found = waitLabel(pattern)
         Log.w("namat-e2e", "FINDING: after leaving and coming back the tree has it again: ${found != null}")
@@ -594,11 +596,19 @@ class Phone {
      * The test reads the screen through a cache of what the system told it, which has been seen to hold a sheet as it
      * was before it changed, long after the picture showed the new one. Emptied, and looked once more.
      */
-    private fun readAnew(selector: androidx.test.uiautomator.BySelector, what: String): UiObject2? {
+    private fun readAnew(selector: androidx.test.uiautomator.BySelector, what: String, wait: Long = 5_000): UiObject2? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
         InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
-        return device.wait(Until.findObject(selector), 5_000)
+        return device.wait(Until.findObject(selector), wait)
             ?.also { Log.w("namat-e2e", "FINDING: $what was found only after the test's cache of the screen was emptied") }
+    }
+
+    /**
+     * To the home screen, and there. Not by the home button: a slow device acts on it a second later, and puts away the
+     * app that was started in between. This waits until the home screen is drawn.
+     */
+    fun home() {
+        shell("am start -W -a android.intent.action.MAIN -c android.intent.category.HOME")
     }
 
     fun ctrl(key: Int, shift: Boolean = false) {

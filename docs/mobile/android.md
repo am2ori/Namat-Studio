@@ -42,7 +42,9 @@ Do not put the key or its passwords anywhere but the GitHub environment below.
 Run artifacts are deleted after 7 days, so the figures are written out here. 53016133215 (4ab8b6f) used every device:
 Android 10, 11, 15 (phone, tablet) and 17 (16 KB); the one failure was the HEIC photo on Android 10. 53037151256
 (bb3ccf4) and 53057835217 (aa217f4) used them again, the Android 15 phone in Arabic. In the last one the crash during
-a save, "Open with" then back, and the worker pass wherever they run; "leaving with back" does not yet (see Open).
+a save, "Open with" then back, and the worker pass wherever they run. "Back" at the start screen puts the app away,
+however it was started, on Android 10, 11, 15 and 17, with the system's own callback from 16 on (53062209179,
+53066958644, `goesBackStepByStepThenLeavesAndComesBackAsItWas`).
 
 | Question | Answer | Proof |
 | --- | --- | --- |
@@ -108,12 +110,14 @@ the device must have room for it and 200 MB more, else `NO_SPACE` and nothing is
 that does not say its size is stopped when the room runs out. What was just saved or recovered is copied regardless.
 
 ## Open
-- "Back" at the start screen is to put the app away however it was started, with the system's own preview from
-  Android 16 on. Changed after run 53057835217, where it ended the screen on Android 15 and 17: **not yet run**.
 - Android 10's picker may leave a new file out of "Recent": its downloads provider hands out at most 12 files and picks
   them before they are sorted by date (AOSP `DownloadStorageProvider.queryRecentDocuments`, android10-release). The
-  file is in "Downloads". Seen once, in the release run on a newer web view, after the debug run had filled the folder;
-  that this was the cause is read from the code and **not yet confirmed on a device**.
+  file is in "Downloads". Seen once, on a folder the debug run had filled with about 23 files; with the folder emptied
+  first the release run passes (53066958644), which fits but does not prove it.
+- The signature sheet on the Android 15 tablet: after "Type name", and after it was opened again with a saved
+  signature, the accessibility tree the test read stayed as the sheet was before, while the picture showed the new one.
+  Emptying the test's cache brought the name box (53066958644), so the web view had the right tree when asked anew.
+  Whether TalkBack is left with the old one too is **not looked at**.
 - "Recent files" drops the oldest of 16 entries only among those without unsaved edits; with 16 unsaved ones it grows.
 - A picture chosen when the system ends the app is lost; the person picks again (agreed).
 - A save whose page is ended while the system's "save here" picker is open: the file is written and shown, but the old

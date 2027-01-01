@@ -300,7 +300,7 @@ class DocumentsTest {
         // Turning the screen and coming back must not hand it out again: no second document is counted.
         device.setOrientationLeft()
         phone.assertSees("writable.pdf")
-        device.pressHome()
+        phone.home()
         phone.shell("am start -W -n $APP/.MainActivity")
         device.setOrientationNatural()
         phone.assertOpen("writable.pdf")
@@ -613,7 +613,7 @@ class DocumentsTest {
         phone.openFromDownloads(name)
 
         // Ended as the system does it: after the user left. The list of recent files is written meanwhile.
-        device.pressHome()
+        phone.home()
         SystemClock.sleep(3_000)
         phone.shell("am force-stop $APP")
         phone.start()
