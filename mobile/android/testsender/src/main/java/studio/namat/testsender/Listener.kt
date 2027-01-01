@@ -1,6 +1,7 @@
 package studio.namat.testsender
 
 import android.accessibilityservice.AccessibilityService
+import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -13,7 +14,7 @@ private const val TAG = "namat-heard"
  */
 class Listener : AccessibilityService() {
     override fun onServiceConnected() {
-        Log.i(TAG, "listening")
+        Log.i(TAG, "listening since ${SystemClock.uptimeMillis()}")
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {

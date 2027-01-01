@@ -79,18 +79,27 @@ class Phone {
         }
     }
 
+    /** As the app itself tells a tablet from a phone. */
+    val wideScreen get() =
+        InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.smallestScreenWidthDp >= 600
+
     /**
      * The test photo (made by make-photo.py) as the screen shows it: it is magenta over lime and twice as high as wide
-     * only when it was turned as its own notes say. Null while the two colours are not both there. Looked for on the
-     * page, within the reading area; or, with `besideThePage`, in what stands at that area's sides, which on a wide
-     * screen is the strip of small pictures. Never over both: each shows the photo, and measured together they are
-     * neither.
+     * only when it was turned as its own notes say. Null while the two colours are not both there.
+     *
+     * A wide screen has the strip of small pictures beside the reading area, which shows the photo too: there the page
+     * is looked at within the area, or, with `besideThePage`, the strip at the area's sides; measured together they are
+     * neither. A narrow screen has the page alone and the whole of it is looked at (Android 11's tree does not give the
+     * reading area its name).
      */
     fun photoIsUpright(besideThePage: Boolean = false): Boolean? {
-        val area = waitLabel(exactly(Words.PAGES_AREA), 0)?.visibleBounds ?: return null
+        val area = if (wideScreen) waitLabel(exactly(Words.PAGES_AREA), 0)?.visibleBounds ?: return null else null
         val (magenta, lime) = photoColours { x, y ->
-            if (besideThePage) y >= area.top && y < area.bottom && (x < area.left || x >= area.right)
-            else area.contains(x, y)
+            when {
+                area == null -> !besideThePage
+                besideThePage -> y >= area.top && y < area.bottom && (x < area.left || x >= area.right)
+                else -> area.contains(x, y)
+            }
         } ?: return null
         if (!magenta.found || !lime.found) return null
         val width = maxOf(magenta.right, lime.right) - minOf(magenta.left, lime.left)
@@ -337,7 +346,8 @@ class Phone {
     /** `arabic`: the language the start screen is expected in, where the app was given one of its own. */
     fun start(arabic: Boolean = Words.arabic) {
         // said at once: every test would else wait for words that cannot come
-        if (arabic && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        val asked = InstrumentationRegistry.getArguments().getString("namatLanguage") == "ar"
+        if (asked && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             fail("Android below 13 cannot give one app a language: do not ask for Arabic on this device")
         }
         fromIcon()
