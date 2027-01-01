@@ -26,11 +26,16 @@ interface AppBackPlugin {
   toggleBackButtonHandler(options: { enabled: boolean }): Promise<void>;
 }
 
+/** Capacitor's own part for the system's bars. It styles their icons anew after each change of the configuration. */
+interface SystemBarsPlugin {
+  setStyle(options: { style: 'DARK' | 'LIGHT' }): Promise<void>;
+}
+
 /** What the native bridge puts into the page. Present only inside the Android and iPhone/iPad apps. */
 interface CapacitorWindow {
   Capacitor?: {
     getPlatform?: () => string;
-    Plugins?: { NamatDocument?: NativeDocumentPlugin; App?: AppBackPlugin };
+    Plugins?: { NamatDocument?: NativeDocumentPlugin; App?: AppBackPlugin; SystemBars?: SystemBarsPlugin };
   };
 }
 
@@ -148,6 +153,15 @@ export class MobileNativePlatform implements PlatformAdapter {
     kept: async (key) => (await this.native.kept({ key })).value,
     // Android is told to leave the app out. An iPhone leaves out the app's own folders, the web view's only mostly.
     recentInBackup: bridge()?.getPlatform?.() === 'ios',
+    setAppearance: async (dark) => {
+      try {
+        await this.native.setAppearance({ dark });
+        // Told as well, or it would go back to the device's look when the screen is next turned.
+        await bridge()?.Plugins?.SystemBars?.setStyle({ style: dark ? 'DARK' : 'LIGHT' });
+      } catch (err) {
+        console.warn('The bars of the system did not take the look of the page:', err);
+      }
+    },
     memory: async () => {
       try {
         return (await this.native.deviceMemory()).bytes;

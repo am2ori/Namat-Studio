@@ -194,7 +194,7 @@ class Phone {
     }
 
     /** The output of a command byte for byte. */
-    private fun output(command: String): ByteArray =
+    fun output(command: String): ByteArray =
         ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
             .use { it.readBytes() }
 
@@ -314,7 +314,8 @@ class Phone {
         shell("am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $APP/.MainActivity")
     }
 
-    fun start() {
+    /** `arabic`: the language the start screen is expected in, where the app was given one of its own. */
+    fun start(arabic: Boolean = Words.arabic) {
         fromIcon()
         until("the app comes to the screen") {
             device.wait(Until.hasObject(By.pkg(APP)), 1_000) || run {
@@ -322,7 +323,7 @@ class Phone {
                 false
             }
         }
-        waitForPage()
+        waitForPage(arabic)
     }
 
     private var putAway = 0
@@ -350,8 +351,10 @@ class Phone {
     }
 
     /** The start screen is drawn: its button to open a file is there. */
-    fun waitForPage() {
-        assertTrue("the start screen did not come", waitLabel(exactly(Words.OPEN_FILE)) != null)
+    fun waitForPage(arabic: Boolean = Words.arabic) {
+        if (waitLabel(exactly(Words.openFile(arabic))) != null) return
+        keepEvidence("no-start-screen")
+        fail("the start screen did not come:\n${describe()}")
     }
 
     // What a button of the app is called reaches the screen reader as its text on some web views and as its
@@ -515,19 +518,48 @@ class Phone {
      */
     fun moreOpensThoughPressedWhileBusy(millis: Int): Boolean {
         val at = (waitLabel(exactly(Words.MORE)) ?: run { fail("no “${Words.MORE}”"); error("unreachable") }).visibleCenter
-        shell("am start -W -n $APP/.MainActivity --ei namat.test.holdSoon $millis")
-        SystemClock.sleep(1_000 + millis / 4L)
-        device.click(at.x, at.y)
-        return waitLabel(exactly(Words.TURN_PAGE), 8_000) != null
+        return pressedOnce {
+            shell("am start -W -n $APP/.MainActivity --ei namat.test.holdSoon $millis")
+            SystemClock.sleep(1_000 + millis / 4L)
+            device.click(at.x, at.y)
+            waitLabel(exactly(Words.TURN_PAGE), 8_000) != null
+        }
     }
 
     /** Whether the "More" sheet comes of one press on its button. */
-    fun moreOpens(): Boolean {
+    fun moreOpens(): Boolean = pressedOnce {
         press(Words.MORE)
-        return waitLabel(exactly(Words.TURN_PAGE), 8_000) != null
+        waitLabel(exactly(Words.TURN_PAGE), 8_000) != null
+    }
+
+    /**
+     * A press and whether it did what it should. Where the system put a window of another program over the app
+     * meanwhile ("… isn't responding"), the press went to that: the step is taken once more, and the log says so. A
+     * press lost without such a window stays lost.
+     */
+    private fun pressedOnce(step: () -> Boolean): Boolean {
+        val before = putAway
+        if (step()) return true
+        putAwayNotResponding()
+        if (putAway == before) return false
+        Log.w("namat-e2e", "FINDING: pressed again after a window of another program")
+        return step()
     }
 
     /** The "More" sheet closes by itself after this one of its rows. */
+    /**
+     * After the system built its bars or its look anew, its home screen is built anew too, and on a slow device is
+     * long in answering: waited for, and a window saying so put away, before anything else is done.
+     */
+    fun homeScreenAnswers() {
+        home()
+        var quietSince = SystemClock.uptimeMillis()
+        until("the home screen answers again", 120_000) {
+            if (putAwayNotResponding()) quietSince = SystemClock.uptimeMillis()
+            SystemClock.uptimeMillis() - quietSince > 3_000 && device.hasObject(By.pkg(device.launcherPackageName))
+        }
+    }
+
     fun turnThePage() {
         press(Words.MORE)
         if (waitLabel(exactly(Words.TURN_PAGE)) == null) {

@@ -66,6 +66,14 @@ describe('signatureStore', () => {
     }
   });
 
+  it('removes at the next reading one that no list names, as after an end between the two', async () => {
+    app.set('signature.0', 'named');
+    app.set('signature.1', 'written, and the app ended before the list was');
+    app.set(ORDER_KEY, '["signature.0"]');
+    expect(await signatureStore(shell).load()).toEqual(['named']);
+    expect([...app.keys()].sort()).toEqual(['signature.0', ORDER_KEY].sort());
+  });
+
   it('moves the signatures of the web storage over once', async () => {
     await signatureStore(shell).save(['kept']);
     web.set('namat_saved_signatures', '["new"]');

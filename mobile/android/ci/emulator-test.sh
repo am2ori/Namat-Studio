@@ -16,6 +16,8 @@ logcat=$!
 # One device of the matrix gives the app Arabic; the others have the English of the emulator.
 language="${NAMAT_LANGUAGE:-en}"
 echo "app language: $language" | tee -a "$out/device.txt"
+./gradlew :e2e:installDebug --console=plain
+. ci/heap.sh
 ./gradlew :testsender:installDebug :e2e:connectedDebugAndroidTest --console=plain \
   -Pandroid.testInstrumentationRunnerArguments.namatLanguage="$language" 2>&1 | tee "$out/gradle.txt"
 status=${PIPESTATUS[0]}

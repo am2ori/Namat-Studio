@@ -10,6 +10,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
 import java.util.regex.Pattern
+import java.security.MessageDigest
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -571,9 +572,13 @@ class DocumentsTest {
         phone.find(By.pkg(APP).clazz("android.widget.EditText"), "the name box").text = "Nora Hale"
         phone.press(Words.PLACE_SIGNATURE)
         // two files, the signature and then the list that names it: ended between the two, there is no signature
+        // a kept text's file is named by the SHA-256 of its key
+        val wanted = listOf("signature.0", "signature.order").map { key ->
+            MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
+        }
         phone.until("the signature and the list naming it are kept") {
-            val kept = phone.shell("run-as $APP ls files/namat/kept").lines()
-            kept.count { it.isNotBlank() && !it.endsWith(".part") } >= 2
+            val kept = phone.shell("run-as $APP ls files/namat/kept").lines().map { it.trim() }
+            kept.containsAll(wanted)
         }
 
         // what the web view stored is gone, what the app kept is not

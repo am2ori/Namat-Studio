@@ -25,6 +25,7 @@ import { Toast } from './Toast';
 import { OpeningAnnouncement } from './OpeningAnnouncement';
 import { useStrings } from './strings';
 import { useLargeFileNotice } from './useLargeFileNotice';
+import { keepChoices } from './keptChoices';
 
 const PagesScreen = lazy(() => import('./PagesScreen'));
 const Presentation = lazy(() => import('./Presentation'));
@@ -52,6 +53,11 @@ export function MobileApp() {
       if (state.darkMode !== before.darkMode)
         localStorage.setItem(THEME_KEY, state.darkMode ? 'dark' : 'light');
     });
+  }, []);
+  // After the look the page starts with is set, so that only what is chosen is kept.
+  useEffect(() => {
+    const shell = getPlatform().mobile;
+    return shell && keepChoices(shell);
   }, []);
   useEffect(watchKeyboard, []);
   useEffect(() => {

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page's own backgrounds (src/mobile), by its look and not by the device's: no "night" versions of these. -->
+<resources>
+    <color name="namat_page_light">#FAF9F6</color>
+    <color name="namat_page_dark">#14161D</color>
+    <style name="NamatPageLight" parent="">
+        <item name="android:windowBackground">@color/namat_page_light</item>
+    </style>
+    <style name="NamatPageDark" parent="">
+        <item name="android:windowBackground">@color/namat_page_dark</item>
+    </style>
+</resources>

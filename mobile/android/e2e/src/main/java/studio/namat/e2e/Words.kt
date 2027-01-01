@@ -36,6 +36,10 @@ object Words {
     val SAVED_SIGNATURE get() = say("وضع التوقيع المحفوظ 1", "Place saved signature 1")
     val PICTURE get() = say("صورة", "Image")
     val DONE get() = say("تم", "Done")
+    val SETTINGS get() = say("الإعدادات", "Settings")
+    val LIGHT get() = say("فاتح", "Light")
+    val DARK get() = say("داكن", "Dark")
+    val CLOSE get() = say("إغلاق", "Close")
     val DELETE get() = say("حذف", "Delete")
     val CHECK_MARK get() = say("صح", "Check mark")
     /** Said of the documents only where more than one is open, whatever their number. */

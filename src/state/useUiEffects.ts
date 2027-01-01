@@ -8,6 +8,7 @@ import {
 } from './uiStore';
 import { desktopUpdateActions } from './desktopUpdateStore';
 import { isFullscreen } from '../services/fullscreen';
+import { getPlatform } from '../platform';
 
 /**
  * Connects the interface state to the page around it (the `<html>` element, local storage, the
@@ -42,6 +43,7 @@ export function useUiEffects(): void {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
+    if (__MOBILE__) void getPlatform().mobile?.setAppearance(darkMode);
   }, [darkMode]);
 
   // The native desktop app looks for an update a few seconds after start, once the first screen is up.

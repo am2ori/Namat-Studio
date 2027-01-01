@@ -146,6 +146,9 @@ export async function installNative(page) {
         : { status: 'opened', document: handOver(ref) },
     forget: () => undefined,
     deviceMemory: () => ({ bytes: phone.memory }),
+    setAppearance: ({ dark }) => {
+      phone.dark = dark;
+    },
     received: ({ url }) => {
       owed.delete(url);
       if (released.delete(url)) copies.delete(url.split('/').pop());
