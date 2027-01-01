@@ -34,9 +34,9 @@ class AppearanceTest {
 
     @After
     fun asBefore() {
+        device.setOrientationNatural()
         phone.shell("cmd uimode night no")
         navigation("gestural")
-        device.setOrientationNatural()
     }
 
     @Test
@@ -45,6 +45,7 @@ class AppearanceTest {
             navigation(buttons)
             for (deviceDark in listOf(false, true)) {
                 phone.shell("cmd uimode night " + if (deviceDark) "yes" else "no")
+                phone.homeScreenAnswers()
                 phone.start()
                 for (appDark in listOf(true, false)) {
                     choose(appDark)
@@ -55,11 +56,13 @@ class AppearanceTest {
                 phone.shell("am force-stop $APP")
                 phone.start()
                 bands("$buttons, device ${look(deviceDark)}, started again with app ${look(!deviceDark)}", !deviceDark)
-                // and a turned screen keeps it
-                device.setOrientationLeft()
-                bands("$buttons, device ${look(deviceDark)}, turned", !deviceDark)
-                device.setOrientationNatural()
-                bands("$buttons, device ${look(deviceDark)}, turned back", !deviceDark)
+                // and a turned screen keeps it, however often it is turned
+                for (turn in 1..3) {
+                    device.setOrientationLeft()
+                    bands("$buttons, device ${look(deviceDark)}, turned $turn", !deviceDark)
+                    device.setOrientationNatural()
+                    bands("$buttons, device ${look(deviceDark)}, turned back $turn", !deviceDark)
+                }
             }
         }
     }
@@ -98,6 +101,7 @@ class AppearanceTest {
     private fun navigation(kind: String) {
         phone.shell("cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.$kind")
         SystemClock.sleep(2_000) // the bars are built anew, and nothing says when
+        phone.homeScreenAnswers()
     }
 
     /** Heights in pixels of the bar above and the bar below, and the width of one at a side of a turned screen. */

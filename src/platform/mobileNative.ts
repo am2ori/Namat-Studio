@@ -27,10 +27,15 @@ interface AppBackPlugin {
 }
 
 /** What the native bridge puts into the page. Present only inside the Android and iPhone/iPad apps. */
+/** Capacitor's own part for the system's bars. It styles their icons anew after each change of the configuration. */
+interface SystemBarsPlugin {
+  setStyle(options: { style: 'DARK' | 'LIGHT' }): Promise<void>;
+}
+
 interface CapacitorWindow {
   Capacitor?: {
     getPlatform?: () => string;
-    Plugins?: { NamatDocument?: NativeDocumentPlugin; App?: AppBackPlugin };
+    Plugins?: { NamatDocument?: NativeDocumentPlugin; App?: AppBackPlugin; SystemBars?: SystemBarsPlugin };
   };
 }
 
@@ -151,6 +156,8 @@ export class MobileNativePlatform implements PlatformAdapter {
     setAppearance: async (dark) => {
       try {
         await this.native.setAppearance({ dark });
+        // Told as well, or it would go back to the device's look when the screen is next turned.
+        await bridge()?.Plugins?.SystemBars?.setStyle({ style: dark ? 'DARK' : 'LIGHT' });
       } catch (err) {
         console.warn('The bars of the system did not take the look of the page:', err);
       }

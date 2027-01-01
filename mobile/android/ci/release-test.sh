@@ -30,5 +30,8 @@ if [ -f app/build/outputs/apk/release/app-release.apk ]; then
   adb shell am instrument -w -e namatLanguage "$language" -e notClass "$debug_only" \
     studio.namat.e2e/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$out/release.txt"
   grep -q '^OK (' "$out/release.txt" || status=1
+  # steps taken again because the system put a window over the app: the record says how often
+  echo "pressed again after a window of another program: $(grep -c 'pressed again after a window' "$out/logcat.txt")" |
+    tee -a "$out/device.txt"
   adb pull /sdcard/namat-e2e "$out/evidence-release" >/dev/null 2>&1 || true
 fi
