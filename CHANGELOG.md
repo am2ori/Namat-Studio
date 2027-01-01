@@ -12,6 +12,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- "Duplicate", "Blank page", "Check mark", "Cross mark" and "Date" pressed twice by habit add one, not two.
 - The date inside a stamp is written in the digits of the language of the interface. In English it was in Arabic
   digits.
 - Search in a long document no longer says that there is nothing before every page was read. While it reads, it says
