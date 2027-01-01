@@ -80,14 +80,28 @@ class Phone {
     }
 
     /**
+     * Where the pages are read: by its name, where the tree gives it. Web views 145 and 162 give the region neither as
+     * text nor as description, so else the widest thing of the app that scrolls (a wide screen's strip of small
+     * pictures scrolls too).
+     */
+    private fun readingArea(): Rect? {
+        waitLabel(exactly(Words.PAGES_AREA), 0)?.let { return it.visibleBounds }
+        return device.findObjects(By.pkg(APP).scrollable(true)).map { it.visibleBounds }.maxByOrNull { it.width() }
+    }
+
+    /** As the app itself tells a tablet from a phone. */
+    val wideScreen get() =
+        InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.smallestScreenWidthDp >= 600
+
+    /**
      * The test photo (made by make-photo.py) as the screen shows it: it is magenta over lime and twice as high as wide
-     * only when it was turned as its own notes say. Null while the two colours are not both there. Looked for on the
-     * page, within the reading area; or, with `besideThePage`, in what stands at that area's sides, which on a wide
-     * screen is the strip of small pictures. Never over both: each shows the photo, and measured together they are
-     * neither.
+     * only when it was turned as its own notes say. Null while the two colours are not both there.
+     *
+     * Looked for within the reading area; or, with `besideThePage`, at that area's sides, which on a wide screen is
+     * the strip of small pictures. Never over both: each shows the photo, and measured together they are neither.
      */
     fun photoIsUpright(besideThePage: Boolean = false): Boolean? {
-        val area = waitLabel(exactly(Words.PAGES_AREA), 0)?.visibleBounds ?: return null
+        val area = readingArea() ?: return null
         val (magenta, lime) = photoColours { x, y ->
             if (besideThePage) y >= area.top && y < area.bottom && (x < area.left || x >= area.right)
             else area.contains(x, y)
@@ -337,7 +351,8 @@ class Phone {
     /** `arabic`: the language the start screen is expected in, where the app was given one of its own. */
     fun start(arabic: Boolean = Words.arabic) {
         // said at once: every test would else wait for words that cannot come
-        if (arabic && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        val asked = InstrumentationRegistry.getArguments().getString("namatLanguage") == "ar"
+        if (asked && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             fail("Android below 13 cannot give one app a language: do not ask for Arabic on this device")
         }
         fromIcon()
@@ -414,7 +429,7 @@ class Phone {
      * seen to stay as it was for half a minute after the app and the web view had changed: `uiautomator` only hears of
      * changes through events, and not every change of a web view reaches it.
      */
-    private fun freshen() {
+    fun freshen() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             automation.clearCache()
         } else {
@@ -465,18 +480,44 @@ class Phone {
         pressed = SystemClock.uptimeMillis()
     }
 
+    /**
+     * Presses what bears the name once it can be pressed and stands where it stood a moment before. A button may be grey
+     * until what it acts on is there (a typed signature's picture), and that may then push it down: pressed too soon,
+     * nothing comes of it, as a person who sees it grey would expect.
+     */
     private fun tapLabel(pattern: Pattern, what: String) {
         for (attempt in 1..5) {
             try {
-                val label = waitLabel(pattern) ?: break
+                val label = standingStill(pattern) ?: break
                 asAPerson { label.click() }
                 return
             } catch (redrawn: StaleObjectException) {
                 device.waitForIdle()
             }
         }
-        val label = waitLabel(pattern) ?: run { fail("$what is not on the screen:\n${describe()}"); error("unreachable") }
+        val label = standingStill(pattern) ?: run { fail("$what is not on the screen:\n${describe()}"); error("unreachable") }
         asAPerson { label.click() }
+    }
+
+    /**
+     * Found enabled and in the same place twice, a quarter of a second apart; as found last where it never is, which the
+     * log then says.
+     */
+    private fun standingStill(pattern: Pattern): UiObject2? {
+        var label = waitLabel(pattern) ?: return null
+        var place = label.visibleBounds
+        repeat(20) {
+            SystemClock.sleep(250)
+            label = waitLabel(pattern) ?: return null
+            val now = label.visibleBounds
+            if (now == place && label.isEnabled) return label
+            place = now
+        }
+        Log.w(
+            "namat-e2e",
+            "FINDING: pressed though ${pattern.pattern()} never " + if (label.isEnabled) "stood still" else "was enabled"
+        )
+        return label
     }
 
     fun press(label: String) = tapLabel(exactly(label), "“$label”")

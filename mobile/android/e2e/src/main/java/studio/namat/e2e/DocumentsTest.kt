@@ -662,6 +662,8 @@ class DocumentsTest {
                 .filter { line -> listOf("Bound", "Binding", "Crashed", "Enabled").any { line.startsWith("$it services") } }
                 .joinToString(" ")
             var proof = 0
+            /** The line the listener wrote when it was connected, which says when: another one means it was anew. */
+            var connection = ""
             var attempt = 0
             var first = emptyList<String>()
             while (proof == 0 && attempt < 3) {
@@ -678,12 +680,13 @@ class DocumentsTest {
                         "settings put secure enabled_accessibility_services $SENDER/studio.namat.testsender.Listener"
                     )
                     phone.shell("settings put secure accessibility_enabled 1")
-                    phone.until("the listener listens") { heard().any { it == "listening" } && bound() }
+                    phone.until("the listener listens") { heard().any { it.startsWith("listening ") } && bound() }
+                    connection = heard().last { it.startsWith("listening ") }
                 } catch (failure: AssertionError) {
                     Log.w(
                         "namat-e2e",
                         "FINDING: try $attempt: ${failure.message?.lines()?.first()}; " +
-                            "said listening ${heard().any { it == "listening" }}, bound ${bound()}; ${services()}"
+                            "said listening ${heard().any { it.startsWith("listening ") }}, bound ${bound()}; ${services()}"
                     )
                     continue
                 }
@@ -693,7 +696,7 @@ class DocumentsTest {
                 } else {
                     // a document of its own each time, so that the count stays one for each opening
                     val late = "late-$attempt.pdf"
-                    phone.shell("logcat -c") // past the listener's "listening", which is looked for further down
+                    phone.shell("logcat -c")
                     phone.send("view", late)
                     phone.assertOpen(late)
                     SystemClock.sleep(3_000)
@@ -741,7 +744,9 @@ class DocumentsTest {
             phone.keepEvidence("after-a-save")
 
             // a listener that was connected anew meanwhile may have missed anything
-            assertFalse("the listener was connected anew", (first + warm + saving).any { it == "listening" })
+            // (by when it was made: `logcat -c` has been seen to leave the line of this one behind)
+            val connections = (first + warm + saving).filter { it.startsWith("listening ") }.distinct()
+            assertTrue("the listener was connected anew: $connection, then $connections", connections.all { it == connection })
 
             val told = controls + mapOf(
                 "opening, app cold" to times(Words.OPENING, first),
@@ -797,8 +802,7 @@ class DocumentsTest {
         // where it was put is where the person looks: nothing is moved, and a photo not wholly in view fails
         phone.until("the photo is on the page, magenta above lime") { phone.photoIsUpright() == true }
         // a wide screen has the strip of small pictures beside the page, and they show what was put on a page
-        val screen = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration
-        if (screen.smallestScreenWidthDp >= 600) {
+        if (phone.wideScreen) {
             phone.until("the small picture of the page shows the photo, upright too") {
                 phone.photoIsUpright(besideThePage = true) == true
             }

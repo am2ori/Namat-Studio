@@ -18,7 +18,7 @@ cd mobile/android && ./gradlew :app:assembleDebug testDebugUnitTest :app:lintDeb
 Release: `:app:bundleRelease`. Signed only when `NAMAT_KEYSTORE`, `NAMAT_KEYSTORE_PASSWORD`, `NAMAT_KEY_ALIAS` and
 `NAMAT_KEY_PASSWORD` are all set. `versionCode` = (major·10000 + minor·100 + patch)·100 + `NAMAT_BUILD`.
 In the newest commit's message "[measure]" adds the measuring jobs, "[emulators]" the newer web view on Android 10
-and 11, "[newweb]" runs only those two. A green job proves nothing: read the job summary.
+and 11, "[newweb]" runs only those two, "[android17]" adds the Android 17 phone to them. A green job proves nothing: read the job summary.
 
 ## Signing for Google Play (the owner, when the account exists)
 
@@ -201,6 +201,18 @@ that does not say its size is stopped when the room runs out. What was just save
 
 ## Open
 
+- Two failures seen on 2027-01-01 that were the system's, and accepted. Each test had passed on the same app code in
+  both builds.
+  - Android 11 with a newer web view, release build, `printsToAPdfThroughTheSystemDialog` (run 53189025139): the
+    system's files app (`com.google.android.documentsui`) ended with a fatal exception just after "Show roots" was
+    pressed in its open dialog. Nothing was printed; our app stood unharmed.
+  - The same system, release build, `theBarsFollowTheLookChosenInTheApp` (run 53193021545), gestures, device light,
+    after the fourth quick turn: the app was dark and the status bar's icons light, but the gesture line stayed dark for
+    7 s. Our reading is that in gesture mode the system chooses that line's colour itself, from what lies under it; this
+    has not been proved.
+- With web views 145 (Android 17) and 162 (Android 11, newer) the accessibility tree gives the reading area no name
+  ("Document pages", set on the page as a region's label): it is there, nameless, as the thing that scrolls. With 124 it
+  has the name (run 53184595086). What TalkBack says of it is **not looked at**.
 - Android 10's picker may leave a new file out of "Recent": its downloads provider hands out at most 12 files and picks
   them before they are sorted by date (AOSP `DownloadStorageProvider.queryRecentDocuments`, android10-release). The
   file is in "Downloads". Seen once, on a folder the debug run had filled with about 23 files; with the folder emptied

@@ -65,6 +65,7 @@ class PicturesTest {
         assumeTrue(size != null)
         phone.shell("rm -rf $PICTURES/$size/$language")
         phone.shell("mkdir -p $PICTURES/$size/$language")
+        cleanBar()
         val scenes = file.getJSONArray("scenes")
         val failures = mutableListOf<String>()
         for (number in 0 until scenes.length()) {
@@ -340,13 +341,19 @@ class PicturesTest {
     private fun goToPage(number: Int) {
         settle(1_000)
         val chip = Pattern.compile(".*" + Pattern.quote(Words.PAGE_CHIP) + ".*", Pattern.DOTALL)
-        // the number at the corner shows while the pages move, and is pressed then
-        val view = view()
-        gesture(listOf(view.centerX() to view.centerY(), view.centerX() to view.centerY() - 80), 10)
-        checkNotNull(waitFor(chip)) { "no page number at the corner" }.click()
-        val field = device.wait(
-            Until.findObject(By.pkg(APP).clazz("android.widget.EditText")), 15_000
-        ) ?: error("no field for the page number")
+        // the number at the corner shows while the pages move, and is pressed then; it fades again, and a press that
+        // comes too late for it finds the page: then the pages are moved and it is pressed again
+        var found: UiObject2? = null
+        for (attempt in 1..3) {
+            val view = view()
+            val by = if (attempt % 2 == 1) -80 else 80
+            gesture(listOf(view.centerX() to view.centerY(), view.centerX() to view.centerY() + by), 10)
+            checkNotNull(waitFor(chip)) { "no page number at the corner" }.click()
+            found = device.wait(Until.findObject(By.pkg(APP).clazz("android.widget.EditText")), 5_000)
+            if (found != null) break
+            Log.w("namat-e2e", "no field after pressing the page number, try $attempt")
+        }
+        val field = found ?: error("no field for the page number")
         field.text = number.toString()
         press(if (Words.arabic) "انتقال" else "Go")
         SystemClock.sleep(1_500)
@@ -377,7 +384,60 @@ class PicturesTest {
         Log.w("namat-e2e", "the screen did not stand still")
     }
 
+    /** What the system's status bar says it shows: one line for each of its icons and for the clock. */
+    private fun bar(): List<String> {
+        phone.freshen()
+        val lowest = device.displayHeight / 15
+        return device.findObjects(By.pkg("com.android.systemui"))
+            .mapNotNull {
+                runCatching {
+                    if (it.visibleBounds.top > lowest) null else (it.contentDescription ?: it.text)?.trim()
+                }.getOrNull()
+            }
+            .filter { it.isNotEmpty() }
+    }
+
+    /** As a store wants it: ten o'clock, a full battery that is not charging, Wi-Fi at most, and nothing else. */
+    private fun wanted(lines: List<String>) =
+        lines.any { it.startsWith("10:00") } &&
+            lines.count { it.startsWith("Wifi") } <= 1 &&
+            lines.all { it.startsWith("10:00") || it == "Wifi signal full." || Regex("Battery.*100.*").matches(it) } &&
+            lines.none { "charging" in it }
+
+    /**
+     * Asks the system for its demonstration bar until the bar is that: asked once, just after the device has started,
+     * it has been seen not to come at all. The system's own part hears of the permission only when it changes, so it is
+     * taken away and given again each time. A Wi-Fi sign asked for has been seen to come out twice: then none is asked
+     * for, and the real one is left out too.
+     */
+    private fun cleanBar() {
+        val end = SystemClock.uptimeMillis() + 90_000
+        var wifi = "show -e level 4 -e fully true"
+        var lines = bar()
+        while (!wanted(lines)) {
+            if (SystemClock.uptimeMillis() >= end) {
+                phone.keepEvidence("bar-$size-$language")
+                error("the status bar is not clean: $lines")
+            }
+            if (lines.count { it.startsWith("Wifi") } > 1) wifi = "hide"
+            phone.shell("settings put global sysui_demo_allowed 0")
+            phone.shell("settings put global sysui_demo_allowed 1")
+            SystemClock.sleep(1_000)
+            for (command in listOf(
+                "enter", "clock -e hhmm 1000", "battery -e level 100 -e plugged false",
+                "network -e wifi $wifi", "network -e mobile hide", "network -e airplane hide",
+                "network -e nosim hide", "notifications -e visible false",
+            )) {
+                phone.shell("am broadcast -a com.android.systemui.demo -e command $command")
+            }
+            SystemClock.sleep(2_000)
+            lines = bar()
+        }
+        Log.i("namat-e2e", "the status bar: $lines")
+    }
+
     private fun take(name: String) {
+        cleanBar()
         val screen = automation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, true)
         screen.setHasAlpha(false) // written without a channel for it
         val own = File(instrumentation.targetContext.getExternalFilesDir(null), "picture.png")
