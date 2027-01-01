@@ -35,7 +35,7 @@ concurrency:
 jobs:
   build:
     # "[newweb]" in the commit message runs only the trials with a newer web view on Android 10 and 11.
-    if: ${{ !contains(github.event.head_commit.message, '[newweb]') && !contains(github.event.head_commit.message, '[trial]') && (!contains(github.event.head_commit.message, '[pictures]') || contains(github.event.head_commit.message, '[emulators]')) }}
+    if: ${{ !contains(github.event.head_commit.message, '[newweb]') && (!contains(github.event.head_commit.message, '[pictures]') || contains(github.event.head_commit.message, '[emulators]')) }}
     runs-on: ubuntu-latest
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
     timeout-minutes: 30
@@ -162,7 +162,7 @@ jobs:
           retention-days: 90
 
   emulator:
-    if: ${{ !contains(github.event.head_commit.message, '[newweb]') && !contains(github.event.head_commit.message, '[trial]') && (!contains(github.event.head_commit.message, '[pictures]') || contains(github.event.head_commit.message, '[emulators]')) }}
+    if: ${{ !contains(github.event.head_commit.message, '[newweb]') && (!contains(github.event.head_commit.message, '[pictures]') || contains(github.event.head_commit.message, '[emulators]')) }}
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
@@ -317,69 +317,6 @@ jobs:
         if: always()
         with:
           name: android-measure-${{ matrix.ram }}
-          path: mobile/android/ci-results/
-          retention-days: 7
-
-  trial:
-    # The listening test alone against the release build: to be removed after the run.
-    if: ${{ contains(github.event.head_commit.message, '[trial]') }}
-    name: Trial, release build, ${{ matrix.language }}
-    runs-on: ubuntu-latest
-    continue-on-error: ${{ github.ref != 'refs/heads/main' }}
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        language: [ar, en]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            mobile/package-lock.json
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-          cache: gradle
-      - name: Interface
-        run: |
-          npm ci
-          npm run build:mobile
-          cd mobile && npm ci && npx cap sync android
-      - name: Hardware acceleration for the emulator
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Build what is tested
-        working-directory: mobile/android
-        run: |
-          keytool -genkeypair -keystore "$RUNNER_TEMP/throwaway.jks" -storepass throwaway -keypass throwaway \
-            -alias ci -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=CI throwaway'
-          export NAMAT_KEYSTORE="$RUNNER_TEMP/throwaway.jks" NAMAT_KEYSTORE_PASSWORD=throwaway
-          export NAMAT_KEY_ALIAS=ci NAMAT_KEY_PASSWORD=throwaway
-          ./gradlew :app:assembleRelease :testsender:assembleDebug :e2e:assembleDebug --console=plain
-      - uses: reactivecircus/android-emulator-runner@v2
-        env:
-          NAMAT_LANGUAGE: ${{ matrix.language }}
-        with:
-          api-level: '35'
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          ram-size: 3072M
-          disk-size: 6G
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: mobile/android/ci/trial.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: trial-release-${{ matrix.language }}
           path: mobile/android/ci-results/
           retention-days: 7
 

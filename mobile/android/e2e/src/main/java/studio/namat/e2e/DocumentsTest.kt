@@ -796,6 +796,13 @@ class DocumentsTest {
         // judged on the drawn page: saving draws all marks of a page into one picture of the page's size
         // where it was put is where the person looks: nothing is moved, and a photo not wholly in view fails
         phone.until("the photo is on the page, magenta above lime") { phone.photoIsUpright() == true }
+        // a wide screen has the strip of small pictures beside the page, and they show what was put on a page
+        val screen = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration
+        if (screen.smallestScreenWidthDp >= 600) {
+            phone.until("the small picture of the page shows the photo, upright too") {
+                phone.photoIsUpright(besideThePage = true) == true
+            }
+        }
         phone.press(Words.DONE)
         phone.assertSees(Words.UNSAVED)
         save()

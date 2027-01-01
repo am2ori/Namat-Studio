@@ -81,23 +81,31 @@ class Phone {
 
     /**
      * The test photo (made by make-photo.py) as the screen shows it: it is magenta over lime and twice as high as wide
-     * only when it was turned as its own notes say. Null while the two colours are not both there.
+     * only when it was turned as its own notes say. Null while the two colours are not both there. Looked for on the
+     * page, within the reading area; or, with `besideThePage`, in what stands at that area's sides, which on a wide
+     * screen is the strip of small pictures. Never over both: each shows the photo, and measured together they are
+     * neither.
      */
-    fun photoIsUpright(): Boolean? {
-        val (magenta, lime) = photoColours() ?: return null
+    fun photoIsUpright(besideThePage: Boolean = false): Boolean? {
+        val area = waitLabel(exactly(Words.PAGES_AREA), 0)?.visibleBounds ?: return null
+        val (magenta, lime) = photoColours { x, y ->
+            if (besideThePage) y >= area.top && y < area.bottom && (x < area.left || x >= area.right)
+            else area.contains(x, y)
+        } ?: return null
         if (!magenta.found || !lime.found) return null
         val width = maxOf(magenta.right, lime.right) - minOf(magenta.left, lime.left)
         val height = maxOf(magenta.bottom, lime.bottom) - minOf(magenta.top, lime.top)
         return magenta.bottom <= lime.top + 12 && height > width * 3 / 2
     }
 
-    /** Where the two colours of the test photo are on the screen. */
-    private fun photoColours(): Pair<Spot, Spot>? {
+    /** Where the two colours of the test photo are, among the places of the screen that `within` names. */
+    private fun photoColours(within: (Int, Int) -> Boolean): Pair<Spot, Spot>? {
         val screen = automation.takeScreenshot() ?: return null
         val magenta = Spot()
         val lime = Spot()
         for (y in 0 until screen.height step 3) {
             for (x in 0 until screen.width step 3) {
+                if (!within(x, y)) continue
                 val pixel = screen.getPixel(x, y)
                 val (r, g, b) = Triple(Color.red(pixel), Color.green(pixel), Color.blue(pixel))
                 // two colours the interface has nowhere, not among the tools' colours either
