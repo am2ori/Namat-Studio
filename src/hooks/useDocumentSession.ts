@@ -18,6 +18,7 @@ import {
   destroyPdfDocument,
   extractAllFormFields,
   loadPdfJsDocument,
+  passwordAsked,
   loadPdfWriter,
   renderPageThumbnail,
 } from '../services/pdfEngine';
@@ -182,7 +183,10 @@ export function useDocumentSession() {
   const promptForPassword = useCallback(
     (name: string, incorrect: boolean) =>
       new Promise<string | null>((resolve) => {
-        setPasswordPrompt({ fileName: name, incorrect, resolve });
+        setPasswordPrompt((before) => {
+          before?.resolve(null); // one question at a time: the one before counts as not answered
+          return { fileName: name, incorrect, resolve };
+        });
       }),
     []
   );
@@ -571,9 +575,9 @@ export function useDocumentSession() {
         try {
           doc = await loadPdfJsDocument(bytes, useVectorFontEngine, password);
         } catch (loadErr) {
-          const errObj = loadErr as { name?: string; code?: number } | null;
-          if (errObj?.name === 'PasswordException' || errObj?.code === 1 || errObj?.code === 2) {
-            const entered = await promptForPassword(name, errObj.code === 2 || Boolean(password));
+          const asked = passwordAsked(loadErr);
+          if (asked) {
+            const entered = await promptForPassword(name, asked.wrong || Boolean(password));
             if (entered === null) return;
             password = entered;
             continue;
@@ -1336,6 +1340,7 @@ export function useDocumentSession() {
     pdfDoc,
     activePassword,
     passwordPrompt,
+    promptForPassword,
     submitPasswordPrompt,
     cancelPasswordPrompt,
     currentPage,

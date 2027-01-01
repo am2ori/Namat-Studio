@@ -22,6 +22,7 @@ class Drafts(
      * Replaces the draft of `id`; without `content` only what is beside it. Nothing is dropped to make room: `NO_SPACE`
      * when all drafts would take too much, or too little would stay free on the device.
      */
+    @Synchronized
     fun keep(id: String, meta: String, content: File?, now: Long = System.currentTimeMillis()) {
         val own = File(folder, nameOf(id))
         val before = all().firstOrNull { it.id == id }
@@ -53,6 +54,7 @@ class Drafts(
         Draft(json.getString("id"), json.getString("meta"), data, json.getLong("changedAt"))
     }.sortedByDescending { it.changedAt }
 
+    @Synchronized
     fun drop(ids: List<String>) {
         ids.forEach { File(folder, nameOf(it)).deleteRecursively() }
     }

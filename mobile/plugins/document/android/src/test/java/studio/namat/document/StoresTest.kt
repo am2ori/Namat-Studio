@@ -46,6 +46,48 @@ class StoresTest {
         assertEquals(Codes.NO_SPACE, error.code)
     }
 
+    private fun aCopy(content: String) = File(folder.newFolder(), "ref_copy").apply { writeText(content) }
+
+    private fun refusingLinks() = Stages(folder.newFolder(), link = { _, _ -> throw java.io.IOException("refused") })
+
+    @Test
+    fun aStageFromACopyHoldsItsContentAfterTheCopyIsGone() {
+        for (stages in listOf(Stages(folder.newFolder()), refusingLinks())) {
+            val copy = aCopy("the content")
+
+            val stage = stages.from(copy)
+            copy.delete()
+
+            assertEquals("the content", stages.complete(stage).readText())
+        }
+    }
+
+    @Test
+    fun nothingIsAppendedToAStageFromACopy() {
+        val copy = aCopy("the content")
+        val stages = Stages(folder.newFolder())
+        val stage = stages.from(copy)
+
+        val error = assertThrows(NamatException::class.java) { stages.append(stage, byteArrayOf(1)) }
+
+        assertEquals(Codes.FAILED, error.code)
+        assertEquals("the content", copy.readText())
+    }
+
+    /** A link takes no room, so none is asked for; a second writing of the content does. */
+    @Test
+    fun roomIsAskedForOnlyWhereTheContentIsWrittenAgain() {
+        val copy = aCopy("the content")
+        val full = { 0L }
+
+        val linked = Stages(folder.newFolder(), free = full)
+        linked.complete(linked.from(copy))
+
+        val refused = Stages(folder.newFolder(), link = { _, _ -> throw java.io.IOException("refused") }, free = full)
+        val error = assertThrows(NamatException::class.java) { refused.from(copy) }
+        assertEquals(Codes.NO_SPACE, error.code)
+    }
+
     @Test
     fun aDraftIsReplacedAsAWholeAndDropped() {
         val drafts = Drafts(folder.newFolder(), free = { Long.MAX_VALUE })
@@ -166,6 +208,22 @@ class StoresTest {
     }
 
     private val ref = "0aaaaaaa-1111-2222-3333-444444444444"
+
+    @Test
+    fun whatWaitsOfADocumentThatWasSavedIntoIsNeverGivenAgain() {
+        val file = File(folder.root, "waiting.json")
+        val waiting = Waiting(file)
+        waiting.add(listOf(document("a"), document("b")))
+        waiting.gave(listOf(document("a"), document("b")))
+
+        // given, no receipt yet, and saved into before the page ended
+        waiting.savedInto("a")
+
+        val next = Waiting(file)
+        next.newPage()
+        assertEquals(listOf("b_1"), next.take().first.map { it.getString("copy") })
+        assertEquals(setOf("b_1"), next.copies())
+    }
 
     private fun copies(waiting: Waiting = Waiting(File(folder.root, "waiting.json")), free: Long = Long.MAX_VALUE) =
         Copies(File(folder.root, "copies"), waiting, leaveFree = 100, free = { free })
@@ -312,4 +370,151 @@ class StoresTest {
         assertTrue(long.toByteArray().size <= 200)
         assertTrue(long.endsWith(".pdf"))
     }
+
+    @Test
+    fun aDocumentIsSaidToBeComingBeforeItIsRead() {
+        val order = mutableListOf<String>()
+
+        val answer = Coming().announced({ "a.pdf" }, { order.add("coming $it") }) {
+            order.add("read")
+            "answer"
+        }
+
+        assertEquals(listOf("coming a.pdf", "read"), order)
+        assertEquals("answer", answer)
+    }
+
+    @Test
+    fun aDocumentWhoseNameIsSlowOrFailsIsSaidToBeComingWithoutOne() {
+        val never = java.util.concurrent.CountDownLatch(1)
+        val said = mutableListOf<String>()
+        val coming = Coming(patienceMillis = 50)
+
+        coming.announced({ never.await(); "late.pdf" }, { said.add(it) }) {}
+        coming.announced({ throw SecurityException("refused") }, { said.add(it) }) {}
+
+        assertEquals(listOf("", ""), said)
+    }
+
+
+    @Test
+    fun aPieceAsBytesGoesIntoTheStageItNames() {
+        val stages = Stages(folder.newFolder())
+        val stage = stages.begin(3)
+
+        val answer = stages.appendMessage((stage + "abc").toByteArray())
+
+        assertEquals(stage to "", answer)
+        assertEquals("abc", stages.complete(stage).readText())
+        assertEquals("as bytes", stages.way(stage))
+    }
+
+    /** Not a name, not a stage of this run, and one made from a copy: nothing is written. */
+    @Test
+    fun aPieceAsBytesGoesIntoNothingElse() {
+        val own = folder.newFolder()
+        val stages = Stages(own)
+        val left = java.util.UUID.randomUUID().toString()
+        File(own, left).writeText("")
+        val copy = aCopy("the content")
+        val fromCopy = stages.from(copy)
+
+        assertEquals(Codes.UNKNOWN_STAGE, stages.appendMessage("short".toByteArray()).second)
+        assertEquals(Codes.UNKNOWN_STAGE, stages.appendMessage((left + "abc").toByteArray()).second)
+        assertEquals(Codes.FAILED, stages.appendMessage((fromCopy + "abc").toByteArray()).second)
+        assertEquals("", File(own, left).readText())
+        assertEquals("the content", copy.readText())
+    }
+
+
+    /** The plugin of an ended page and the new one work through the same objects and the same threads. */
+    @Test
+    fun whatOnePluginWritesTheOtherDoesNotWriteOver() {
+        val own = folder.newFolder("own")
+        val old = Stores.of(own, folder.newFolder("cache"))
+        val new = Stores.of(own, folder.root)
+
+        new.registry.remember("content://b", "b.pdf", true)
+        old.registry.remember("content://a", "a.pdf", true)
+
+        val onDisk = Registry(File(own, "documents.json")).all().map { it.name }.sorted()
+        assertEquals(listOf("a.pdf", "b.pdf"), onDisk)
+        assertTrue(old.work === new.work && old.saver === new.saver && old.waiting === new.waiting)
+    }
+
+    /** One keeping of a draft at a time: two would each remove the content the other has just written. */
+    @Test
+    fun aDraftIsKeptByOneAtATime() {
+        val held = java.util.concurrent.CountDownLatch(1)
+        val goOn = java.util.concurrent.CountDownLatch(1)
+        var calls = 0
+        val drafts = Drafts(folder.newFolder(), free = {
+            if (calls++ == 0) {
+                held.countDown()
+                goOn.await()
+            }
+            Long.MAX_VALUE
+        })
+        val content = aCopy("the pages")
+        val first = kotlin.concurrent.thread { drafts.keep("a", "1", content) }
+        held.await()
+
+        val second = kotlin.concurrent.thread { drafts.keep("a", "2", content) }
+        second.join(300)
+        val waited = second.isAlive
+        goOn.countDown()
+        first.join()
+        second.join()
+
+        assertTrue("the second did not wait for the first", waited)
+        assertEquals("the pages", drafts.all().single().data.readText())
+        assertEquals("2", drafts.all().single().meta)
+    }
+
+    /** A job of an ended page finishes late: what it "gave" is still to be offered to the new page. */
+    @Test
+    fun whatWasGivenToAnEndedPageIsOfferedToTheNewOne() {
+        val waiting = Waiting(File(folder.root, "waiting.json"))
+        val earlier = waiting.newPage()
+        val document = JSONObject().put("copy", "r_1").put("name", "a.pdf")
+        waiting.add(listOf(document))
+        waiting.newPage()
+
+        waiting.gave(listOf(document), earlier)
+
+        assertEquals(listOf("r_1"), waiting.take().first.map { it.getString("copy") })
+    }
+
+
+    /** Opening the very document that is being saved waits for it, and nothing else waits with it. */
+    @Test
+    fun openingADocumentBeingSavedWaitsOffTheQueue() {
+        val stores = Stores.of(folder.newFolder("own"), folder.newFolder("cache"))
+        val goOn = java.util.concurrent.CountDownLatch(1)
+        val writing = java.util.concurrent.CountDownLatch(1)
+        var stored = "old".toByteArray()
+        val slow = object : Target {
+            override fun openRead() = stored.inputStream()
+            override fun openWrite() = object : java.io.ByteArrayOutputStream() {
+                override fun close() {
+                    writing.countDown()
+                    goOn.await()
+                    stored = toByteArray()
+                }
+            }
+        }
+        val content = aCopy("new content")
+        val saving = kotlin.concurrent.thread { stores.saves.replace("r", "{}", slow, content) }
+        writing.await()
+        val order = java.util.concurrent.LinkedBlockingQueue<String>()
+
+        stores.afterSaves(listOf("r")) { order.add("opened ${String(stored)}") }
+        stores.afterSaves(listOf("other")) { order.add("another") }
+
+        assertEquals("another", order.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+        goOn.countDown()
+        saving.join()
+        assertEquals("opened new content", order.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+    }
+
 }

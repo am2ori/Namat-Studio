@@ -20,6 +20,18 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- "Merge a file" asks for the password of a file that has one. It also says when a signature of an added file no longer
+  holds.
+- "Extract pages" keeps the order the pages were typed in.
+- Copies and extracted pages made from a file with a password say that they have none. The question for the password no
+  longer claims that a save takes it off: the saved file keeps it.
+- A new stamp, signature, picture, tick or date no longer lands exactly on the mark before it, hiding it: it stands a
+  little lower and to the side.
+- "Merge a file" and "Extract pages" take along what belongs to the pages. A layer that is switched off stays off, so its
+  words are not shown. Links and bookmarks lead to their pages, and page numbers stay as printed. Form fields of an added
+  file are fields of the whole form, with a new name where one was taken, and its attachments come too; what its
+  signature shows stays on the page, without a signature that no longer holds. Extracted pages keep their form, language
+  and reading direction, and leave the pictures and words of the other pages behind.
 - A save leaves the title, author, subject, keywords and program of a document as its maker wrote them, and changes only
   what was changed under "Document properties". Before, it wrote the file's name as the title and the author of this app
   as the author over them, into every document. What earlier versions put there is taken out at the next save.
@@ -54,7 +66,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Search in a long document no longer says that there is nothing before every page was read. While it reads, it says
   that it is searching and that the count is not final.
 - A mark on a page can be reached with a screen reader and with the keyboard. It has a name (what it is, its page and
-  its words); Enter chooses it, the arrows move it (with Shift in larger steps) and Delete takes it away.
+  its words). Enter or Space chooses it; then the arrows move it (with Shift in larger steps), Delete takes it away
+  and Escape lets go. A mark that only has the focus is not changed. On a computer this is in "Edit & Sign".
 - Before a file signed with a certificate is saved over, the app asks, and offers to save a copy first.
 - A file with a password that is saved keeps what it allowed (printing, copying, changing), and the protected copy
   allows everything: its password is only for opening. Before, both came out forbidding all of it.

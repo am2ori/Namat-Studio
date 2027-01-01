@@ -408,7 +408,7 @@ async function stampWidgets(doc: PDFDocument, goes: (widget: PDFDict) => boolean
  * Makes a form part of its pages, for a copy: all of it, or only the signatures already made, which a copy with other
  * contents would show as broken. What the boxes look like stays.
  */
-export async function formIntoPages(doc: PDFDocument, what: 'all' | 'signatures'): Promise<void> {
+export async function formIntoPages(doc: PDFDocument, what: 'all' | 'signatures'): Promise<boolean> {
   const lib = await import('pdf-lib');
   const t = tools(lib, doc);
   const { catalog, context } = doc;
@@ -448,4 +448,5 @@ export async function formIntoPages(doc: PDFDocument, what: 'all' | 'signatures'
   }
   // What a signature allowed to be done with the file goes with it.
   if (what === 'all' || signatures) catalog.delete(t.name('Perms'));
+  return signatures;
 }

@@ -23,12 +23,16 @@ logcat=$!
 ./gradlew :app:installDebug :testsender:installDebug :e2e:installDebug --console=plain
 adb shell am instrument -w -e class studio.namat.e2e.DocumentsTest studio.namat.e2e/androidx.test.runner.AndroidJUnitRunner 2>&1 |
   tee "$out/instrument.txt"
+# `am instrument` ends well whatever the tests did
+status=0
+grep -q '^OK (' "$out/instrument.txt" || status=1
+language=en
+newer_web_view=yes
+. ci/release-test.sh
 kill "$logcat"
 # said in the job's log, not only in the device's
 grep -o "put away a window of another program.*" "$out/logcat.txt" | tee -a "$out/webview.txt"
-adb pull /sdcard/namat-e2e "$out/evidence" >/dev/null 2>&1 || true
-# `am instrument` ends well whatever the tests did
-if ! grep -q '^OK (' "$out/instrument.txt"; then
+if [ "$status" -ne 0 ]; then
   echo "FAILED on Android $android" | tee -a "$out/webview.txt"
   exit 1
 fi

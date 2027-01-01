@@ -3,6 +3,9 @@ name: Android app
 # Builds the Android app (debug and release), runs its unit tests and lint, and uses it on emulators through the
 # system's own screens (mobile/android/e2e). Publishes nothing. On any branch but main a failure does not fail the run
 # (a red run sends mail): read the job summaries and logs.
+#
+# Words in the newest commit's message ask for more than the usual jobs: "[emulators]" the newer web view on Android 10
+# and 11, "[newweb]" those two alone, "[measure]" large files and memory, "[drafts]" only the keeping of drafts.
 
 on:
   workflow_dispatch:
@@ -164,7 +167,7 @@ jobs:
         include:
           # Android 10 as it comes: its web view is too old, so this is the test of that message.
           - { name: 'Android 10, phone', api: '29', target: google_apis, device: pixel_4, ram: 3072 }
-          - { name: 'Android 15, phone', api: '35', target: google_apis, device: pixel_6, ram: 3072 }
+          - { name: 'Android 15, phone, Arabic', api: '35', target: google_apis, device: pixel_6, ram: 3072, language: ar }
           - { name: 'Android 15, tablet', api: '35', target: google_apis, device: pixel_tablet, ram: 3072 }
           # with 3 GB this system spends its time ending its own apps, and the tests measure that instead
           - { name: 'Android 17, phone, 16 KB pages', api: '37.0', target: google_apis_ps16k, device: pixel_8, ram: 4096 }
@@ -202,6 +205,8 @@ jobs:
           export NAMAT_KEY_ALIAS=ci NAMAT_KEY_PASSWORD=throwaway
           ./gradlew :app:assembleDebug :app:assembleRelease :testsender:assembleDebug :e2e:assembleDebug --console=plain
       - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          NAMAT_LANGUAGE: ${{ matrix.language }}
         with:
           api-level: ${{ matrix.api }}
           target: ${{ matrix.target }}
@@ -229,7 +234,10 @@ jobs:
 
   measure:
     # Large files and memory. Takes long, so only when asked for: "[measure]" in the commit message, or by hand.
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[measure]')
+    # "[drafts]" asks for the rounds that keep a draft alone, on the smallest and the largest of the devices.
+    if: >-
+      github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[measure]') ||
+      contains(github.event.head_commit.message, '[drafts]')
     name: measure with ${{ matrix.ram }} MB
     runs-on: ubuntu-latest
     continue-on-error: ${{ github.ref != 'refs/heads/main' }}
@@ -237,7 +245,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ram: [2048, 3072, 4096]
+        ram: ${{ fromJSON(contains(github.event.head_commit.message, '[drafts]') && '[2048, 4096]' || '[2048, 3072, 4096]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -265,9 +273,12 @@ jobs:
       - name: Build what is tested
         working-directory: mobile/android
         run: ./gradlew :app:assembleDebug :e2e:assembleDebug --console=plain
+      # ends before the job's own limit, so that what was measured is always uploaded
       - uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 150
         env:
-          SIZES: '50 150 300 500'
+          SIZES: ${{ contains(github.event.head_commit.message, '[drafts]') && '50 150' || '50 150 300 500' }}
+          DRAFTS_ONLY: ${{ contains(github.event.head_commit.message, '[drafts]') && 'yes' || '' }}
         with:
           api-level: '35'
           target: google_apis
@@ -278,12 +289,13 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: mobile/android/ci/measure.sh
+      # also when the job ran out of time: the log is written as the measuring goes
       - name: Measurements
-        if: success() || failure()
+        if: always()
         run: |
-          { echo "### ${{ matrix.ram }} MB"; echo '```'; cat mobile/android/ci-results/measure.txt || echo 'nothing measured'; cat mobile/android/ci-results/probe.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### ${{ matrix.ram }} MB"; echo '```'; cat mobile/android/ci-results/measure.txt || grep NAMAT-MEASURE mobile/android/ci-results/logcat.txt || echo 'nothing measured'; cat mobile/android/ci-results/probe.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
-        if: success() || failure()
+        if: always()
         with:
           name: android-measure-${{ matrix.ram }}
           path: mobile/android/ci-results/
@@ -338,7 +350,13 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Build what is tested
         working-directory: mobile/android
-        run: ./gradlew :app:assembleDebug :testsender:assembleDebug :e2e:assembleDebug --console=plain
+        run: |
+          # a key for this run only, so that the shrunk release build can be installed and used
+          keytool -genkeypair -keystore "$RUNNER_TEMP/throwaway.jks" -storepass throwaway -keypass throwaway \
+            -alias ci -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=CI throwaway'
+          export NAMAT_KEYSTORE="$RUNNER_TEMP/throwaway.jks" NAMAT_KEYSTORE_PASSWORD=throwaway
+          export NAMAT_KEY_ALIAS=ci NAMAT_KEY_PASSWORD=throwaway
+          ./gradlew :app:assembleDebug :app:assembleRelease :testsender:assembleDebug :e2e:assembleDebug --console=plain
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
@@ -353,7 +371,7 @@ jobs:
       - name: What it showed
         if: success() || failure()
         run: |
-          { echo '```'; cat mobile/android/ci-results/webview.txt; tail -20 mobile/android/ci-results/instrument.txt; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          { echo '```'; cat mobile/android/ci-results/webview.txt; tail -20 mobile/android/ci-results/instrument.txt; echo "Release build: $(grep -E '^(OK \(|Tests run)' mobile/android/ci-results/release.txt || echo 'NOT TESTED')"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: success() || failure()
         with:

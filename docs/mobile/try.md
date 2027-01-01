@@ -2,36 +2,31 @@
 
 The phone page (`dist-mobile`) in Chromium with touch and the stand-in for the phone's own part, from `claude/busy-bell-kwfqwb` (`cff7022`, later `16f65f8`). Saved files were judged with qpdf, pdftotext, pdftoppm, mutool, pdfinfo and pdfsig. The trying changed nothing in `src/`; some of the faults were mended afterwards on the same branch.
 
-The faults left open have a failing test in `tests/mobile/try/`, left out of the normal run:
+The tests in `tests/mobile/try/` need tools that are not part of the project and are left out of the normal run:
 
 ```
 npx vite build --config vite.mobile.config.ts
 npx playwright test -c tests/mobile/try/playwright.config.ts --trace off    # needs qpdf and poppler
 ```
 
-## Still open
-
-| How bad    | Steps → expected → what came                                                                                                                                                                                             | Where                                                                                                             | Desktop | Test                  |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | ------- | --------------------- |
-| Wrong file | Type an Arabic line with a Latin word and a number behind it ("ISO 9001", "iPhone 15", "ABC-12"), Save. The page shows it right. Came: **other programs read "9001 ISO" and "12-ABC"**, so a search there finds nothing. | `visualOrder.ts`: a number after Latin in a right-to-left line, and what stands between them, belong to the Latin | code    | `words-order.spec.ts` |
-
 ## What the app changes that nobody asked it to
 
-Tried with two files that have the things below (`tests/mobile/try/theirs-a.pdf`, `theirs-b.pdf`), a signed copy and a
+Tried with two files that have the things below (`tests/shared/theirs-a.pdf`, `theirs-b.pdf`), a signed copy and a
 copy marked as PDF 2.0, each written by the app and compared with what went in. The desktop uses the same writer; only
-the phone page was run. Failing tests: `keeps.spec.ts`.
+the phone page was run.
 
 **Open, add a mark, save** and **open, turn, save** keep: PDF version, author and creation date, the XMP record, a custom
 info entry, bookmarks, page labels, named destinations, links, layers and which are off, attachments, comments,
 highlights, replies and popups, fields with their scripts, tooltips and order of calculation, document scripts, open
 action, viewer preferences, page layout and mode, language, output intent, tags, all page boxes, tab order, thumbnails.
-Title, subject, keywords and creator were replaced; they stay now, and only the producer is written. A signed file is
-asked about first.
+Title, subject, keywords and creator stay, and only the producer is written. A signed file is asked about first.
 
-| What the person did | What goes                                                                                                                                                                                                                                                                                                                                                                           | Told? | Would a person miss it                                          |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | --------------------------------------------------------------- |
-| "Extract pages"     | A **layer that is off is shown**. The form is no longer a form (answers become drawing). Bookmarks, page labels, named destinations (links by name go nowhere), attachments, XMP, title, author, dates, custom info, language, tags, viewer settings, document scripts, output intent.                                                                                              | No    | Yes: hidden words appear, the form, the links, the bookmarks    |
-| "Merge a file"      | Of the **second file**: its **fields are no longer fields for other programs** (their boxes are not in the form; also between two files saved here); a layer that is off is shown; bookmarks, attachments, named destinations (its links by name and to its pages go nowhere), its totals are no longer calculated, tags, document scripts. Page labels run on from the first file. | No    | Yes: hidden words appear, links, bookmarks, attachments, totals |
+**"Extract pages"** and **"Merge a file"** keep layers and which are off, links and bookmarks (a link that went by a name
+now points at its page), page labels and form fields; a merged file also keeps the second file's attachments. Still left
+behind: from extracted pages the attachments, XMP, dates, custom info, tags, viewer settings (but the reading direction),
+document scripts and output intent; from the second file of a merge its tags and document scripts. A signature of the second file stays
+as what it shows. Extracted pages list only the pictures and fonts they name; a page whose content cannot be read keeps
+the whole list.
 
 ## Files of 2.2.6 in the new version
 
@@ -46,6 +41,19 @@ Tried besides, files of 2.2.6 changed in the new version: every mark deleted lea
 numbers too when switched off), answers changed, emptied, unticked and chosen again are what the file then says, and a
 file with our marks keeps everything visible in its "Smaller file" copy, where marks are drawing and no longer marks.
 "Merge a file" with a second file that has a watermark or page numbers keeps its marks as drawing.
+
+## The computer page against 2.2.6
+
+Both built and served (the tag in a folder of its own), used with mouse and keyboard, mostly in English: forms and their
+Tab order, a text box, page buttons pressed quickly, merge with undo and redo, document properties, passwords, a signed
+file, search, two files of one name, 600 pages. Two things were worse and are mended: keys after Tab moved and removed a mark while reading, and the hint of a tall empty
+field read "Type" alone.
+
+Then the rest, beside 2.2.6: what is handed to the printer (a filled form, a file with every mark, one with a watermark
+and page numbers), the ways of saving one by one, a note typed, stamp, signature and picture placed and dragged, copy
+text, the slideshow, and the round again in Arabic. Nothing worse; the printed form now keeps its boxes and its second
+line. To judge: a new stamp, signature and picture all land in the middle of what is on the screen, so one covers the
+last until it is dragged away. Extract and "Merge a file" are left: they are being rebuilt.
 
 ## Mended since
 

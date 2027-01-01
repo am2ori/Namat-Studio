@@ -1,6 +1,7 @@
 /**
  * Turns "1-3, 5, 8-" into page numbers. A range with no end runs to the last page and one with no start
- * begins at page 1. Out-of-range numbers are clamped away; the result is sorted and has no duplicates.
+ * begins at page 1. Out-of-range numbers are clamped away; the pages keep the order
+ * they were typed in, and one named twice stands at its first place.
  * Returns an empty list when nothing valid was typed. Arabic-Indic digits and the Arabic comma are accepted.
  */
 export function parsePageRange(input: string, totalPages: number): number[] {
@@ -22,5 +23,5 @@ export function parsePageRange(input: string, totalPages: number): number[] {
       if (p >= 1 && p <= totalPages) pages.add(p);
     }
   }
-  return [...pages].sort((a, b) => a - b);
+  return [...pages];
 }
