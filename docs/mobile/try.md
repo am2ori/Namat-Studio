@@ -20,6 +20,25 @@ npx playwright test -c tests/mobile/try/playwright.config.ts --trace off    # ne
 | Work lost  | Fill a form in **2.2.6** and save. In another program add a page in front, or put a file saved here behind it (qpdf). Open it here. Expected: the answers in the boxes. Came: **the boxes are empty** (the words show through them from the page below), and after any change and Save the answers are in neither the boxes nor the attached data; other programs show empty boxes. The app speaks of marks, not answers. | a 2.2.6 file whose pages do not match its data is taken "as seen", and its answers were never in the boxes        | code    | `changed-elsewhere.spec.ts` |
 | Wrong file | Type an Arabic line with a Latin word and a number behind it ("ISO 9001", "iPhone 15", "ABC-12"), Save. The page shows it right. Came: **other programs read "9001 ISO" and "12-ABC"**, so a search there finds nothing.                                                                                                                                                                                                  | `visualOrder.ts`: a number after Latin in a right-to-left line, and what stands between them, belong to the Latin | code    | `words-order.spec.ts`       |
 
+## What the app changes that nobody asked it to
+
+Tried with two files that have the things below (`tests/mobile/try/theirs-a.pdf`, `theirs-b.pdf`), a signed copy and a
+copy marked as PDF 2.0, each written by the app and compared with what went in. The desktop uses the same writer; only
+the phone page was run. Failing tests: `keeps.spec.ts`.
+
+**Open, add a mark, save** and **open, turn, save** keep: PDF version, author and creation date, the XMP record, a custom
+info entry, bookmarks, page labels, named destinations, links, layers and which are off, attachments, comments,
+highlights, replies and popups, fields with their scripts, tooltips and order of calculation, document scripts, open
+action, viewer preferences, page layout and mode, language, output intent, tags, all page boxes, tab order, thumbnails.
+They replace **title, subject, keywords, creator and producer** (the title with the file name; being mended). A signed
+file is asked about first.
+
+| What the person did | What goes                                                                                                                                                                                                                                                                              | Told? | Would a person miss it                                          |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | --------------------------------------------------------------- |
+| "Extract pages"     | A **layer that is off is shown**. The form is no longer a form (answers become drawing). Bookmarks, page labels, named destinations (links by name go nowhere), attachments, XMP, title, author, dates, custom info, language, tags, viewer settings, document scripts, output intent. | No    | Yes: hidden words appear, the form, the links, the bookmarks    |
+| "Merge a file"      | Of the **second file**: a layer that is off is shown; bookmarks, attachments, named destinations (its links by name and to its pages go nowhere), its totals are no longer calculated, tags, document scripts. Page labels run on from the first file.                                 | No    | Yes: hidden words appear, links, bookmarks, attachments, totals |
+| "Smaller file"      | **The form is no longer a form**: every field becomes drawing. The panel says "Text and drawings are not touched".                                                                                                                                                                     | No    | Yes: the copy cannot be filled in or changed                    |
+
 ## Mended since
 
 The apps as the stores would see them: [review.md](review.md).
