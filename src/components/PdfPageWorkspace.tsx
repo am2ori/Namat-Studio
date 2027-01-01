@@ -14,6 +14,23 @@ import {
 } from '../types/pdf';
 import { releasePageCanvas, renderPageToCanvas } from '../services/pdfEngine';
 import {
+  cutBoxWarning,
+  cutFieldWarning,
+  FIELD_LINE_HEIGHT,
+  FIELD_TOP,
+  fieldStartSize,
+  fitFieldText,
+  layoutTextBox,
+  LINE_HEIGHT,
+  measureOnCanvas,
+  NOTE_HEADER,
+  shownFieldText,
+  type TextBoxLayout,
+} from '../services/markLayout';
+import { showToast } from '../state/uiStore';
+import { useFontsReady } from '../hooks/useFontsReady';
+import { MarkLines } from './MarkLines';
+import {
   boundsOfPoints,
   computeArrowGeometry,
   getArrowEndpoints,
@@ -286,6 +303,12 @@ const SinglePageSheet = memo(function SinglePageSheet({
     width: Math.round(595 * scale),
     height: Math.round(842 * scale),
   });
+  /** The page's own size in points, not rounded as `pageSize` is: the lines of text are worked out in it. */
+  const [pagePoints, setPagePoints] = useState<{ width: number; height: number }>({
+    width: 595,
+    height: 842,
+  });
+  const fontsReady = useFontsReady();
   const [isNearViewport, setIsNearViewport] = useState<boolean>(!isLazyContinuous || pageNumber <= 2);
   const [isRendering, setIsRendering] = useState<boolean>(false);
 
@@ -320,6 +343,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
       .then((p) => {
         if (!active) return;
         const vp = p.getViewport({ scale });
+        setPagePoints({ width: vp.width / scale, height: vp.height / scale });
         setPageSize({
           width: Math.max(1, Math.floor(vp.width)),
           height: Math.max(1, Math.floor(vp.height)),
@@ -683,6 +707,49 @@ const SinglePageSheet = memo(function SinglePageSheet({
     }
   };
 
+  // The boxes of typed text, as the writer will draw them. Worked out again when the fonts arrive.
+  const boxes = useMemo(() => {
+    const out = new Map<string, TextBoxLayout>();
+    if (!fontsReady) return out;
+    for (const a of pageAnnotations) {
+      if (a.type !== 'text' && a.type !== 'note') continue;
+      out.set(a.id, layoutTextBox(a, pagePoints.width, pagePoints.height, measureOnCanvas));
+    }
+    return out;
+  }, [pageAnnotations, pagePoints, fontsReady]);
+
+  // Said once when a text stops fitting on its page or in its field, so that nothing is cut without a word.
+  const cutRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!fontsReady) return;
+    const now = new Set<string>();
+    let warning = '';
+    for (const [id, box] of boxes) {
+      if (!box.cut) continue;
+      now.add(id);
+      if (!cutRef.current.has(id)) warning = cutBoxWarning(pageNumber, lang);
+    }
+    for (const field of pageFormFields) {
+      if (field.fieldType !== 'text' && field.fieldType !== 'select') continue;
+      const text = shownFieldText(field);
+      if (!text) continue;
+      const { width, height } = pagePoints;
+      const fit = fitFieldText(field, text, field.width * width, field.height * height, measureOnCanvas);
+      if (!fit.cut) continue;
+      now.add(field.id);
+      if (!cutRef.current.has(field.id)) warning = cutFieldWarning(pageNumber, lang);
+    }
+    cutRef.current = now;
+    if (warning) showToast(warning, 'problem');
+  }, [boxes, pageFormFields, pagePoints, fontsReady, pageNumber, lang]);
+
+  const writingStyle = (color: string, box: TextBoxLayout | undefined): React.CSSProperties => ({
+    color,
+    fontSize: `${(box?.fontSize ?? 16) * scale}px`,
+    lineHeight: LINE_HEIGHT,
+    padding: `${(box?.padding ?? 4) * scale}px`,
+  });
+
   const isDrawingMode =
     activeTool === 'pen' ||
     activeTool === 'highlight' ||
@@ -898,12 +965,15 @@ const SinglePageSheet = memo(function SinglePageSheet({
           const isDisabled = Boolean(field.readOnly || isViewOnlyLocked);
           const pixelHeight = field.height * pageSize.height;
           const pixelWidth = field.width * pageSize.width;
+          // The size of the letters in the file, at this zoom.
+          const value = shownFieldText(field);
           const computedFontSize =
-            field.fontSize && field.fontSize > 0
-              ? Math.max(9, Math.min(field.fontSize * scale, pixelHeight * 0.72))
-              : field.multiline
-                ? Math.max(10, 12 * scale)
-                : Math.max(9, Math.min(15 * scale, pixelHeight * 0.58));
+            scale *
+            (value && fontsReady
+              ? fitFieldText(field, value, pixelWidth / scale, pixelHeight / scale, measureOnCanvas).fontSize
+              : fieldStartSize(field, pixelHeight / scale));
+          // The border of the box takes one of the pixels of each side.
+          const sidePadding = `${Math.max(0, 4 * scale - 1)}px`;
 
           const baseHighlightClasses = highlightFormFields
             ? 'bg-blue-500/[0.11] hover:bg-blue-500/[0.18] focus:bg-white/95 border border-blue-600/45 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/35'
@@ -952,9 +1022,11 @@ const SinglePageSheet = memo(function SinglePageSheet({
                   placeholder={highlightFormFields && !isDisabled ? tx.typeHerePlaceholder : ''}
                   style={{
                     fontSize: `${computedFontSize}px`,
-                    lineHeight: 1.3,
+                    lineHeight: FIELD_LINE_HEIGHT,
+                    paddingInline: sidePadding,
+                    paddingTop: `${Math.max(0, FIELD_TOP * scale - 1)}px`,
                   }}
-                  className={`w-full h-full px-1.5 py-1 rounded-[2px] text-slate-900 font-bold resize-none focus:outline-none transition-colors select-text ${baseHighlightClasses} ${alignClass}`}
+                  className={`w-full h-full rounded-[2px] text-slate-900 font-bold resize-none focus:outline-none transition-colors select-text ${baseHighlightClasses} ${alignClass}`}
                 />
               )}
 
@@ -975,8 +1047,9 @@ const SinglePageSheet = memo(function SinglePageSheet({
                       field.comb && field.maxLen && field.maxLen > 1
                         ? `${Math.max(1, pixelWidth / field.maxLen - computedFontSize * 0.62)}px`
                         : undefined,
+                    paddingInline: sidePadding,
                   }}
-                  className={`w-full h-full px-1.5 rounded-[2px] text-slate-900 font-bold focus:outline-none transition-colors select-text ${baseHighlightClasses} ${alignClass}`}
+                  className={`w-full h-full rounded-[2px] text-slate-900 font-bold focus:outline-none transition-colors select-text ${baseHighlightClasses} ${alignClass}`}
                 />
               )}
 
@@ -1067,6 +1140,10 @@ const SinglePageSheet = memo(function SinglePageSheet({
         {/* Rendered Custom Interactive Annotations */}
         {pageAnnotations.map((ann) => {
           const isSelected = selectedAnnotationId === ann.id;
+          // A text box or note is as tall as its text asks, and moves up at the lower edge: shown, not stored.
+          const box = boxes.get(ann.id);
+          const shownY = box ? box.y / (pageSize.height / scale) : ann.y;
+          const shownHeight = box ? box.height / (pageSize.height / scale) : ann.height;
           const placeToolbarBelow = ann.y < 0.12;
           const alignToolbarLeft = ann.x < 0.35;
 
@@ -1085,17 +1162,17 @@ const SinglePageSheet = memo(function SinglePageSheet({
                   startClientX: e.clientX,
                   startClientY: e.clientY,
                   origX: ann.x,
-                  origY: ann.y,
+                  origY: shownY,
                   origW: ann.width,
-                  origH: ann.height,
+                  origH: shownHeight,
                   origPoints: ann.points,
                 });
               }}
               style={{
                 left: `${ann.x * 100}%`,
-                top: `${ann.y * 100}%`,
+                top: `${shownY * 100}%`,
                 width: `${ann.width * 100}%`,
-                height: `${ann.height * 100}%`,
+                height: `${shownHeight * 100}%`,
                 pointerEvents: isDrawingMode || touch?.lockMarks ? 'none' : 'auto',
               }}
               data-annotation-id={ann.id}
@@ -1122,9 +1199,9 @@ const SinglePageSheet = memo(function SinglePageSheet({
                         startClientX: e.clientX,
                         startClientY: e.clientY,
                         origX: ann.x,
-                        origY: ann.y,
+                        origY: shownY,
                         origW: ann.width,
-                        origH: ann.height,
+                        origH: shownHeight,
                         origPoints: ann.points,
                       });
                     }}
@@ -1317,20 +1394,16 @@ const SinglePageSheet = memo(function SinglePageSheet({
                       onChange={(e) => onUpdateAnnotation(ann.id, { text: e.target.value })}
                       onPointerDown={(e) => e.stopPropagation()}
                       placeholder={tx.directTextPlaceholder}
-                      className="w-full h-full p-1 bg-white/85 focus:bg-white/95 font-bold leading-snug resize-none focus:outline-none select-text"
-                      style={{
-                        color: ann.color || '#0f172a',
-                        fontSize: `${Math.max(10, (ann.fontSize || 16) * scale)}px`,
-                      }}
+                      className="w-full h-full overflow-hidden bg-white/85 focus:bg-white/95 font-bold resize-none focus:outline-none select-text"
+                      style={writingStyle(ann.color || '#0f172a', box)}
                     />
+                  ) : box && ann.text ? (
+                    <MarkLines box={box} scale={scale} color={ann.color || '#0f172a'} />
                   ) : (
                     <div
                       dir="auto"
-                      className="w-full h-full p-1 font-bold leading-snug whitespace-pre-wrap break-words select-none"
-                      style={{
-                        color: ann.color || '#0f172a',
-                        fontSize: `${Math.max(10, (ann.fontSize || 16) * scale)}px`,
-                      }}
+                      className="w-full h-full font-bold select-none"
+                      style={writingStyle(ann.color || '#0f172a', box)}
                     >
                       {ann.text || tx.clickToType}
                     </div>
@@ -1341,7 +1414,8 @@ const SinglePageSheet = memo(function SinglePageSheet({
               {ann.type === 'note' && (
                 <div
                   onDoubleClick={() => onOpenTextModal(ann.id, ann.text || '')}
-                  className="w-full h-full bg-yellow-200 border-2 border-yellow-400 rounded-xl shadow-md flex flex-col overflow-hidden"
+                  // The frame is an outline: a border would take room from the lines.
+                  className="w-full h-full bg-yellow-200 outline-2 -outline-offset-2 outline-yellow-400 outline rounded-xl shadow-md flex flex-col overflow-hidden"
                 >
                   <div
                     onPointerDown={(e) => {
@@ -1353,13 +1427,15 @@ const SinglePageSheet = memo(function SinglePageSheet({
                         startClientX: e.clientX,
                         startClientY: e.clientY,
                         origX: ann.x,
-                        origY: ann.y,
+                        origY: shownY,
                         origW: ann.width,
-                        origH: ann.height,
+                        origH: shownHeight,
                         origPoints: ann.points,
                       });
                     }}
-                    className="bg-yellow-300 px-2 py-0.5 flex items-center justify-between text-yellow-900 text-[10px] font-extrabold cursor-move"
+                    className="bg-yellow-300 shrink-0 overflow-hidden px-2 flex items-center justify-between text-yellow-900 font-extrabold cursor-move"
+                    // As tall as in the file.
+                    style={{ height: `${NOTE_HEADER * scale}px`, fontSize: `${11 * scale}px` }}
                   >
                     <span className="flex items-center gap-1">
                       <MessageSquare className="w-3 h-3" />
@@ -1375,18 +1451,16 @@ const SinglePageSheet = memo(function SinglePageSheet({
                       onChange={(e) => onUpdateAnnotation(ann.id, { text: e.target.value })}
                       onPointerDown={(e) => e.stopPropagation()}
                       placeholder={tx.notePlaceholder}
-                      className="flex-1 w-full p-1.5 bg-yellow-100/90 text-slate-900 font-bold leading-snug resize-none focus:outline-none select-text"
-                      style={{
-                        fontSize: `${Math.max(9, (ann.fontSize || 13) * scale)}px`,
-                      }}
+                      className="flex-1 min-h-0 w-full overflow-hidden bg-yellow-100/90 font-bold resize-none focus:outline-none select-text"
+                      style={writingStyle('#1e293b', box)}
                     />
+                  ) : box && ann.text ? (
+                    <MarkLines box={box} scale={scale} color="#1e293b" />
                   ) : (
                     <div
                       dir="auto"
-                      className="flex-1 w-full p-1.5 text-slate-900 font-bold leading-snug whitespace-pre-wrap break-words overflow-hidden"
-                      style={{
-                        fontSize: `${Math.max(9, (ann.fontSize || 13) * scale)}px`,
-                      }}
+                      className="flex-1 min-h-0 w-full font-bold overflow-hidden"
+                      style={writingStyle('#1e293b', box)}
                     >
                       {ann.text || tx.notePlaceholder}
                     </div>
@@ -1414,9 +1488,9 @@ const SinglePageSheet = memo(function SinglePageSheet({
                       startClientX: e.clientX,
                       startClientY: e.clientY,
                       origX: ann.x,
-                      origY: ann.y,
+                      origY: shownY,
                       origW: ann.width,
-                      origH: ann.height,
+                      origH: shownHeight,
                       origPoints: ann.points,
                       origImage: ann.imageDataUrl,
                     });

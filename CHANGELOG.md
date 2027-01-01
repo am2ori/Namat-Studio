@@ -12,6 +12,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Typed text is no longer cut off. A text box or note grows to hold what is typed, and moves up at the lower edge of the
+  page; in a form field the letters get smaller until the text fits. The screen and the saved, printed or shared file
+  break the lines at the same words at every zoom. When a text is longer than a page, or than its field even in small
+  letters, the app says so. Text that was hidden in documents saved before shows again.
 - A picture, signature or stamp put on a page keeps its shape in the saved, printed and shared file. It was right on the
   screen, but the file had it stretched to fill its frame: an upright photo came out much too wide. Files saved before
   are put right when they are opened and saved again, unless the edits were made permanent.
