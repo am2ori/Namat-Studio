@@ -79,6 +79,17 @@ export function MobileApp() {
     imageUploadInputRef: imageInput,
   });
 
+  // A document that arrives from another app while one is edited is shown as it is, to be read: editing was of the
+  // other one, which keeps what was typed and drawn.
+  const shownDoc = useRef('');
+  useEffect(() => {
+    const before = shownDoc.current;
+    shownDoc.current = session.activeDocId;
+    if (!before || before === session.activeDocId) return;
+    uiActions.setActiveTab('read');
+    uiActions.setActiveTool('select');
+  }, [session.activeDocId]);
+
   const hasDocument = Boolean(session.pdfDoc);
   const reading = hasDocument && !isHomeShown;
   const showPages = reading && activeTab === 'pages' && !isViewOnlyLocked;
