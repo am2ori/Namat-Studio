@@ -1,6 +1,7 @@
 package studio.namat.e2e
 
 import android.graphics.Bitmap
+import android.graphics.Point
 import android.graphics.Rect
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -32,6 +33,7 @@ class LookTest {
     fun showsTheIconAsItComesAndThemed() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("look") == "true")
         phone.home()
+        putOnHomeScreen()
         val plain = icon("themed-off")
 
         device.swipe(device.displayWidth / 2, device.displayHeight / 3, device.displayWidth / 2, device.displayHeight / 3, 300)
@@ -42,6 +44,19 @@ class LookTest {
 
         val themed = icon("themed-on")
         assertTrue("the icon looks the same with themed icons on", !plain.sameAs(themed))
+    }
+
+    /** From the list of apps, as a person does: the launcher does not always put a new app on the home screen itself. */
+    private fun putOnHomeScreen() {
+        if (device.wait(Until.hasObject(By.text("Namat PDF")), 5_000)) return
+        val (x, y) = device.displayWidth / 2 to device.displayHeight
+        device.swipe(x, y * 3 / 4, x, y / 5, 30)
+        val inList = device.wait(Until.findObject(By.text("Namat PDF")), 20_000)
+        keep("app-list")
+        assertNotNull("the app is not in the list of apps", inList)
+        inList!!.drag(Point(x, y * 11 / 20), 600)
+        device.waitForIdle()
+        phone.home()
     }
 
     /** The app's icon on the home screen, cut out of a picture of it. */
