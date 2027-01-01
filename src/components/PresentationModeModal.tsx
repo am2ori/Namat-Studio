@@ -6,6 +6,7 @@ import {
   measureOnCanvas,
   NOTE_HEADER,
   shownFieldText,
+  takesLines,
   uprightSize,
 } from '../services/markLayout';
 import { MarkLines } from './MarkLines';
@@ -491,7 +492,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                   paddingInline: `${4 * slideScale}px`,
                 }}
                 className={`pointer-events-none absolute flex text-slate-900 font-bold overflow-hidden ${
-                  field.multiline
+                  takesLines(field)
                     ? 'items-start whitespace-pre-wrap break-words'
                     : 'items-center whitespace-pre'
                 }`}

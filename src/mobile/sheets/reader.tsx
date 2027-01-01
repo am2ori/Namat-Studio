@@ -319,10 +319,18 @@ export function FormsSheet({ session, annotationOps }: SheetContext) {
               <select
                 className={FIELD}
                 disabled={off}
-                value={String(field.value ?? '')}
-                onChange={(e) => change(field.id, e.target.value)}
+                multiple={field.multiple}
+                value={field.multiple ? String(field.value ?? '').split('\n') : String(field.value ?? '')}
+                onChange={(e) =>
+                  change(
+                    field.id,
+                    field.multiple
+                      ? Array.from(e.target.selectedOptions, (o) => o.value).join('\n')
+                      : e.target.value
+                  )
+                }
               >
-                <option value="">—</option>
+                {!field.multiple && <option value="">—</option>}
                 {(field.options ?? []).map((o, i) => (
                   <option key={i} value={o.exportValue}>
                     {o.displayValue || o.exportValue}

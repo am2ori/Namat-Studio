@@ -1129,14 +1129,22 @@ const SinglePageSheet = memo(function SinglePageSheet({
                   <select
                     dir="auto"
                     disabled={isDisabled}
-                    value={String(field.value ?? '')}
-                    onChange={(e) => onUpdateFormField(field.id, e.target.value)}
+                    multiple={field.multiple}
+                    value={field.multiple ? String(field.value ?? '').split('\n') : String(field.value ?? '')}
+                    onChange={(e) =>
+                      onUpdateFormField(
+                        field.id,
+                        field.multiple
+                          ? Array.from(e.target.selectedOptions, (o) => o.value).join('\n')
+                          : e.target.value
+                      )
+                    }
                     style={{
                       fontSize: `${computedFontSize}px`,
                     }}
                     className={`w-full h-full px-1 rounded-[2px] text-slate-900 font-bold focus:outline-none transition-colors cursor-pointer ${baseHighlightClasses}`}
                   >
-                    <option value="">{tx.selectOptionPlaceholder}</option>
+                    {!field.multiple && <option value="">{tx.selectOptionPlaceholder}</option>}
                     {(field.options || []).map((opt, idx) => (
                       <option key={`${opt.exportValue}_${idx}`} value={opt.exportValue}>
                         {opt.displayValue || opt.exportValue}

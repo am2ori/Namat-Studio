@@ -25,6 +25,7 @@ import {
   NOTE_HEADER,
   noteFont,
   shownFieldText,
+  takesLines,
   uprightSize,
   textFont,
   type TextBoxLayout,
@@ -265,7 +266,7 @@ async function renderOverlay(
             chars.forEach((ch, idx) => {
               ctx.fillText(ch, fx + (first + idx) * cellW + cellW / 2, fy + fh / 2);
             });
-          } else if (!field.multiline) {
+          } else if (!takesLines(field)) {
             const align = field.textAlignment || (isRtl ? 'right' : 'left');
             ctx.textAlign = align;
             ctx.textBaseline = 'middle';
@@ -578,7 +579,7 @@ function wordsOf(
     const fit = fitFieldText(field, text, w, h, measureOnCanvas);
     const rtl = detectTextDirection(text) === 'rtl';
     fit.lines.forEach((line, i) => {
-      const baseline = field.multiline
+      const baseline = takesLines(field)
         ? y + FIELD_TOP + i * fit.fontSize * FIELD_LINE_HEIGHT + fit.fontSize * 0.8
         : y + h / 2 + fit.fontSize * 0.3;
       add(line, fieldFont(fit.fontSize), fit.fontSize, baseline, (m) => (rtl ? x + w - 4 - m : x + 4));

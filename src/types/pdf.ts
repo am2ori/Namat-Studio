@@ -98,6 +98,8 @@ export interface PdfFormField {
   turn?: 0 | 90 | 180 | 270;
   /** Boxes with the same group are one field of the form: one answer, shown in each of them. */
   group?: string;
+  /** A list that takes several answers: `value` then holds the chosen values, one to a line. */
+  multiple?: boolean;
 }
 
 export interface WatermarkSettings {

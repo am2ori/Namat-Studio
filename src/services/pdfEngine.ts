@@ -297,8 +297,15 @@ export async function extractAllFormFields(
                 displayValue: cleanFormUnicodeString(o?.displayValue ?? o?.exportValue ?? ''),
               }))
             : [];
-          const val = cleanFormUnicodeString(ann.fieldValue);
+          const multiple = Boolean(ann.multiSelect);
+          const val = multiple
+            ? (Array.isArray(ann.fieldValue) ? ann.fieldValue : [ann.fieldValue])
+                .map((v: unknown) => cleanFormUnicodeString(v))
+                .filter(Boolean)
+                .join('\n')
+            : cleanFormUnicodeString(ann.fieldValue);
           pageFields.push({
+            ...(multiple ? { multiple } : {}),
             id: String(ann.id || `${pageNumber}_${fieldName}_${pageFields.length}`),
             fieldName,
             label,

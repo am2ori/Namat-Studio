@@ -291,23 +291,37 @@ export async function writeFormAnswers(
     }
 
     if (type !== 'Tx' && type !== 'Ch') continue;
-    const current = comparableAnswer(t.textOf(t.inherited(group[0].dict, 'V')));
+    // A list that takes several holds its choices in an array; here they stand one to a line.
+    const valueInFile = () => {
+      const held = t.inherited(group[0].dict, 'V');
+      return held instanceof lib.PDFArray
+        ? held
+            .asArray()
+            .map((_, n) => t.textOf(held.lookup(n)))
+            .join('\n')
+        : t.textOf(held);
+    };
+    const current = comparableAnswer(valueInFile());
     // Several boxes of one field show one value: the one that was typed, in whichever box.
     const typed = answered.find((w) => comparableAnswer(w.answer!.value) !== current)?.answer;
-    const value = typed ? String(typed.value ?? '') : t.textOf(t.inherited(group[0].dict, 'V'));
+    const value = typed ? String(typed.value ?? '') : valueInFile();
     if (typed) {
       valuesChanged = true;
       field.delete(t.name('I'));
       field.delete(t.name('RV')); // the old rich text would be shown instead
-      if (type === 'Ch' && !value) field.delete(t.name('V'));
+      const options = t.inherited(group[0].dict, 'Opt');
+      const indexOf = (chosen: string) =>
+        options instanceof lib.PDFArray
+          ? options.asArray().findIndex((_, n) => t.textOf(options.lookup(n)) === chosen)
+          : -1;
+      const chosen = typed.multiple ? value.split('\n').filter(Boolean) : [value].filter(Boolean);
+      if (type === 'Ch' && chosen.length === 0) field.delete(t.name('V'));
+      else if (typed.multiple)
+        field.set(t.name('V'), doc.context.obj(chosen.map((c) => PDFHexString.fromText(c))));
       else field.set(t.name('V'), PDFHexString.fromText(value));
-      if (type === 'Ch' && value) {
-        const options = t.inherited(group[0].dict, 'Opt');
-        const index =
-          options instanceof lib.PDFArray
-            ? options.asArray().findIndex((_, n) => t.textOf(options.lookup(n)) === value)
-            : -1;
-        if (index >= 0) field.set(t.name('I'), doc.context.obj([index]));
+      const indices = chosen.map(indexOf).filter((index) => index >= 0);
+      if (type === 'Ch' && indices.length > 0) {
+        field.set(t.name('I'), doc.context.obj(indices.sort((a, b) => a - b)));
       }
     }
     for (const widget of group) {
