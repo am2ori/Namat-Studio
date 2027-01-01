@@ -300,18 +300,23 @@ export function FormsSheet({ session, annotationOps }: SheetContext) {
         const name = field.label || field.fieldName;
         const off = locked || field.readOnly;
         // The buttons of one choice share the field's name: each says which of them it is, by its own value
-        // ("red"), or where that is only a number, by its place in the form's own order.
+        // ("red"), or by its place in the form's own order.
         const group =
           field.fieldType === 'radio'
             ? session.formFields.filter((f) => f.fieldType === 'radio' && f.fieldName === field.fieldName)
             : [];
+        // Values that only count them (0, 1, 2) say nothing by themselves; others, also numbers, do.
+        const values = group.map((f) => f.radioButtonValue ?? '');
+        const isCounted = group.every((_, i) => values.includes(String(i)));
         const value = field.radioButtonValue ?? '';
         const which =
           group.length < 2
             ? name
-            : /^\d+$/.test(value)
+            : isCounted
               ? t.choice(name, Number(value) + 1, group.length)
-              : `${name}${t.comma}${value}`;
+              : value
+                ? `${name}${t.comma}${value}`
+                : t.choice(name, group.indexOf(field) + 1, group.length);
         const caption = `${which} · ${t.page(field.pageNumber)}`;
         if (field.fieldType === 'checkbox' || field.fieldType === 'radio') {
           return (

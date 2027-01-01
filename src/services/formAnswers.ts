@@ -185,9 +185,9 @@ async function appearance(
     doc.getPageCount()
   );
   const resources: Record<string, PDFRef> = {};
-  if (picture && picture.length > 0) {
+  if (picture && picture.tiles.length > 0) {
     operators.push('/Tx BMC');
-    for (const [n, tile] of picture.entries()) {
+    for (const [n, tile] of picture.tiles.entries()) {
       resources[`Answer${n}`] = (await doc.embedPng(tile.png)).ref;
       const bottom = height - tile.y - tile.height;
       operators.push(`q ${tile.width} 0 0 ${tile.height} ${tile.x} ${bottom} cm /Answer${n} Do Q`);

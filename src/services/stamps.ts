@@ -2,8 +2,21 @@ import { plainDataUrl } from './cleanPicture';
 import { generateStampDataUrl } from './pdfEngine';
 import type { AppLanguage } from '../types/pdf';
 
-const plainStamp = (options: Parameters<typeof generateStampDataUrl>[0]): string =>
-  plainDataUrl(generateStampDataUrl(options));
+/** The title and subtitle of the stamps drawn here, by their picture: a mark made of one keeps its words. */
+const written = new Map<string, string>();
+/** The person's own stamp is drawn anew with each letter typed: only the last one is remembered. */
+let ownStamp = '';
+
+export const stampWords = (dataUrl: string): string | undefined => written.get(dataUrl);
+
+/** As they are searched: the stretching and the vowel signs are for the eye. */
+const plainWords = (words: string) => words.replace(/\u0640|[\u064B-\u0652]/g, '');
+
+function plainStamp(options: Parameters<typeof generateStampDataUrl>[0]): string {
+  const picture = plainDataUrl(generateStampDataUrl(options));
+  written.set(picture, plainWords(`${options.titleAr}\n${options.subtitleText}`));
+  return picture;
+}
 
 /** The ready-made stamps, and how they and the person's own are drawn: the same in every interface. */
 export const STAMP_PRESETS = [
@@ -87,7 +100,8 @@ export function customStampDataUrl(
   lang: AppLanguage
 ): string | null {
   if (!title.trim()) return null;
-  return plainStamp({
+  written.delete(ownStamp);
+  ownStamp = plainStamp({
     titleAr: title.trim(),
     subtitleText: subtitle.trim() || 'CUSTOM STAMP',
     color: '#1e40af',
@@ -96,4 +110,5 @@ export function customStampDataUrl(
     includeDate,
     locale: localeOf(lang),
   });
+  return ownStamp;
 }
