@@ -60,3 +60,39 @@ export function boxOfShape(
   const fitted = Math.min(width, tallest / perWidth);
   return { width: fitted, height: fitted * perWidth };
 }
+
+/** How close two middles count as one place, and how far the newer mark then stands from it; parts of the page. */
+const SAME_PLACE = 0.01;
+const ASIDE = 0.03;
+
+/** `value` kept from 0 to `most`, turned back at either end. */
+function turnedBack(value: number, most: number): number {
+  if (most <= 0) return 0;
+  const along = value % (2 * most);
+  return along > most ? 2 * most - along : along;
+}
+
+/**
+ * Where a mark of `size` goes that should not lie middle on middle with one that is there (`others`, of the same page):
+ * a little lower and to the side of `place`, again until free, and inside the page.
+ */
+export function clearOf(
+  place: { x: number; y: number },
+  size: { width: number; height: number },
+  others: readonly { x: number; y: number; width: number; height: number }[]
+): { x: number; y: number } {
+  const taken = ({ x, y }: { x: number; y: number }) =>
+    others.some(
+      (other) =>
+        Math.abs(other.x + other.width / 2 - (x + size.width / 2)) < SAME_PLACE &&
+        Math.abs(other.y + other.height / 2 - (y + size.height / 2)) < SAME_PLACE
+    );
+  let free = place;
+  for (let step = 1; step <= 60 && taken(free); step++) {
+    free = {
+      x: turnedBack(place.x + step * ASIDE, 1 - size.width),
+      y: turnedBack(place.y + step * ASIDE, 1 - size.height),
+    };
+  }
+  return free;
+}
