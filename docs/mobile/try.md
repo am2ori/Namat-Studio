@@ -11,9 +11,10 @@ npx playwright test -c tests/mobile/try/playwright.config.ts --trace off    # ne
 
 ## Still open
 
-| How bad    | Steps → expected → what came                                                                                                                                                                                             | Where                                                                                                             | Desktop | Test                  |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | ------- | --------------------- |
-| Wrong file | Type an Arabic line with a Latin word and a number behind it ("ISO 9001", "iPhone 15", "ABC-12"), Save. The page shows it right. Came: **other programs read "9001 ISO" and "12-ABC"**, so a search there finds nothing. | `visualOrder.ts`: a number after Latin in a right-to-left line, and what stands between them, belong to the Latin | code    | `words-order.spec.ts` |
+| How bad     | Steps → expected → what came                                                                                                                                                                                             | Where                                                                                                             | Desktop | Test                  |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | ------- | --------------------- |
+| Wrong file  | Type an Arabic line with a Latin word and a number behind it ("ISO 9001", "iPhone 15", "ABC-12"), Save. The page shows it right. Came: **other programs read "9001 ISO" and "12-ABC"**, so a search there finds nothing. | `visualOrder.ts`: a number after Latin in a right-to-left line, and what stands between them, belong to the Latin | code    | `words-order.spec.ts` |
+| Looks wrong | Draw a circle much wider than it is high. The page shows two half circles joined by straight lines; the saved file, and every other program, an ellipse. Also in 2.2.6.                                                  | `PdfPageWorkspace.tsx`: a radius in pixels (`rounded-full`) instead of 50%                                        | code    | `circle.spec.ts`      |
 
 ## What the app changes that nobody asked it to
 
@@ -28,10 +29,24 @@ action, viewer preferences, page layout and mode, language, output intent, tags,
 Title, subject, keywords and creator were replaced; they stay now, and only the producer is written. A signed file is
 asked about first.
 
-| What the person did | What goes                                                                                                                                                                                                                                                                              | Told? | Would a person miss it                                          |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | --------------------------------------------------------------- |
-| "Extract pages"     | A **layer that is off is shown**. The form is no longer a form (answers become drawing). Bookmarks, page labels, named destinations (links by name go nowhere), attachments, XMP, title, author, dates, custom info, language, tags, viewer settings, document scripts, output intent. | No    | Yes: hidden words appear, the form, the links, the bookmarks    |
-| "Merge a file"      | Of the **second file**: a layer that is off is shown; bookmarks, attachments, named destinations (its links by name and to its pages go nowhere), its totals are no longer calculated, tags, document scripts. Page labels run on from the first file.                                 | No    | Yes: hidden words appear, links, bookmarks, attachments, totals |
+| What the person did | What goes                                                                                                                                                                                                                                                                                                                                                                           | Told? | Would a person miss it                                          |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | --------------------------------------------------------------- |
+| "Extract pages"     | A **layer that is off is shown**. The form is no longer a form (answers become drawing). Bookmarks, page labels, named destinations (links by name go nowhere), attachments, XMP, title, author, dates, custom info, language, tags, viewer settings, document scripts, output intent.                                                                                              | No    | Yes: hidden words appear, the form, the links, the bookmarks    |
+| "Merge a file"      | Of the **second file**: its **fields are no longer fields for other programs** (their boxes are not in the form; also between two files saved here); a layer that is off is shown; bookmarks, attachments, named destinations (its links by name and to its pages go nowhere), its totals are no longer calculated, tags, document scripts. Page labels run on from the first file. | No    | Yes: hidden words appear, links, bookmarks, attachments, totals |
+
+## Files of 2.2.6 in the new version
+
+Made by the writer of the tag `v2.2.6`: every kind of mark, watermark and page numbers, a filled form, a password, and a
+file of another program with a mark and a changed field. Each opened, marked and saved three times over: every mark comes
+back and can be changed, every answer is there (and now shows in other programs too), the password stays, and from the
+first save to the third only the new check mark is added (same fonts, pictures, streams and attachments). The same three
+saves of `theirs-a.pdf` lose nothing but the name of the producer. Pictures that 2.2.6 drew stretched to their box are
+now drawn as its screen showed them.
+
+Tried besides, files of 2.2.6 changed in the new version: every mark deleted leaves a clean page (watermark and page
+numbers too when switched off), answers changed, emptied, unticked and chosen again are what the file then says, and a
+file with our marks keeps everything visible in its "Smaller file" copy, where marks are drawing and no longer marks.
+"Merge a file" with a second file that has a watermark or page numbers keeps its marks as drawing.
 
 ## Mended since
 

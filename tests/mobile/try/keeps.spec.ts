@@ -125,3 +125,20 @@ test('a layer that is switched off stays unseen in a merged file', async ({ page
   await button(page, /^Save/).click();
   expect(shown(await written(page), 4)).not.toContain('HIDDEN');
 });
+
+test('a merged file keeps the second one’s fields as fields, for other programs too', async ({ page }) => {
+  await open(page, theirs('a'));
+  await button(page, 'Pages').click();
+  phoneOf(page).next = [{ name: 'b.pdf', bytes: theirs('b') }];
+  await button(page, 'Merge a file').click();
+  await expect(button(page, 'Page 6')).toBeVisible();
+  await button(page, /^(Back|Done)/).click();
+  await button(page, /^Save/).click();
+  // Read from the form itself: qpdf also lists boxes that the form does not know, and warns.
+  const doc = await PDFDocument.load(readFileSync(await written(page)));
+  const names = doc
+    .getForm()
+    .getFields()
+    .map((field) => field.getName());
+  expect(names).toEqual(expect.arrayContaining(['qtyB', 'totalB']));
+});
