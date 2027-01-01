@@ -21,7 +21,10 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
     private var pictureDialog: PictureDialog?
 
     override public func load() {
-        DispatchQueue.main.async { self.documents.plugin = self }
+        DispatchQueue.main.async {
+            self.documents.plugin = self
+            TestHooks.watch(self.webView)
+        }
     }
 
     // MARK: - Opening
@@ -159,6 +162,7 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
         if navigationAction.targetFrame?.isMainFrame == true,
            Navigation.startsNewPage(to: navigationAction.request.url, from: webView?.url,
                                     isReload: navigationAction.navigationType == .reload, origin: origin) {
+            TestHooks.trace("a new page")
             // On the file queue now, before the page that is about to load can call anything.
             DispatchQueue.main.async {
                 self.documents.page += 1
@@ -173,6 +177,7 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
         onFileQueue(call) {
             let ref = try call.required("ref")
             guard let info = try self.documents.store.reopen(ref) else { return ["status": "missing"] }
+            TestHooks.trace("reopen hands over size=\(info.size) sha=\(info.sha256.prefix(12))")
             return ["status": "opened", "document": self.json(info)]
         }
     }
@@ -254,6 +259,7 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
             guard let info = try self.documents.store.overwrite(ref, with: stage, beforeSwap: TestHooks.beforeSwap) else {
                 return ["status": "not-writable"]
             }
+            TestHooks.trace("overwrite wrote size=\(info.size) sha=\(info.sha256.prefix(12))")
             return ["status": "saved", "document": self.json(info)]
         }
     }
@@ -411,9 +417,12 @@ public class NamatDocumentPlugin: CAPPlugin, CAPBridgedPlugin {
     // MARK: - Helpers
 
     private func onFileQueue(_ call: CAPPluginCall, _ work: @escaping () throws -> [String: Any]) {
+        TestHooks.trace("asked \(call.methodName ?? "?")")
         documents.queue.async {
             do {
-                call.resolve(try work())
+                let answer = try work()
+                TestHooks.trace("answers \(call.methodName ?? "?")")
+                call.resolve(answer)
             } catch {
                 call.reject(DocumentError.from(error))
             }

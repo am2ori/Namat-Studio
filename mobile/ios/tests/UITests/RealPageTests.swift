@@ -115,6 +115,56 @@ final class RealPageTests: NamatTestCase {
         }
     }
 
+    // What the report on a save that is not known again needs.
+
+    private var trace: [String] {
+        let file = appData().appendingPathComponent("tmp/namat-trace.txt")
+        return ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+    }
+
+    private func printTrace() {
+        for line in trace { print("NAMAT-RESULT trace \(line)") }
+    }
+
+    /// The app writes what the list holds, and the test waits for the line.
+    private func dumpEntries(_ when: String) {
+        func count() -> Int { trace.filter { $0.contains(" entries ") }.count }
+        let before = count()
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                             CFNotificationName("studio.namat.pdf.test.dump-entries" as CFString), nil, nil, true)
+        let written = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in count() > before }, object: nil)
+        let came = XCTWaiter().wait(for: [written], timeout: 15) == .completed
+        let line = came ? trace.last { $0.contains(" entries ") } ?? "?" : "not written"
+        print("NAMAT-RESULT the list \(when): \(line)")
+    }
+
+    private func printDraftNotes() {
+        let fields = ["unconfirmedSave", "diskFingerprint", "writtenAt", "hasUnsavedEdits", "contentInDraft"]
+        for folder in draftFolders {
+            let url = folder.appendingPathComponent("info.json")
+            let info = (try? Data(contentsOf: url)).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+            let meta = (info?["meta"] as? String).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) }
+            let found = fields.map { "\($0)=\((meta as? [String: Any])?[$0] ?? "absent")" }
+            print("NAMAT-RESULT a draft's note: \(found.joined(separator: " "))")
+        }
+    }
+
+    /// Every sentence the app shows in the next `seconds`, once each.
+    private func printWhatIsSaid(for seconds: TimeInterval) -> Set<String> {
+        var seen = Set<String>()
+        let end = Date().addingTimeInterval(seconds)
+        func walk(_ element: XCUIElementSnapshot) {
+            if element.label.count > 14 && seen.insert(element.label).inserted {
+                print("NAMAT-RESULT on the screen at \(Date().timeIntervalSince1970): \(element.label)")
+            }
+            element.children.forEach(walk)
+        }
+        while Date() < end {
+            if let screen = try? app.snapshot() { walk(screen) }
+        }
+        return seen
+    }
+
     private var draftFolders: [URL] {
         let drafts = appData().appendingPathComponent("Library/Application Support/Namat/drafts")
         return (try? FileManager.default.contentsOfDirectory(at: drafts, includingPropertiesForKeys: nil)) ?? []
@@ -224,6 +274,7 @@ final class RealPageTests: NamatTestCase {
         let stalled = XCTDarwinNotificationExpectation(notificationName: "studio.namat.pdf.test.save-stalled")
         button(["Save", "حفظ"]).tap()
         wait(for: [stalled], timeout: 60)
+        dumpEntries("while the save is held")
         XCTAssertGreaterThan(WebProcesses.killAll(), 0, "No web content process was found")
         // The new page's first screen is up while the save is still held.
         let heading = app.buttons.matching(
@@ -239,10 +290,23 @@ final class RealPageTests: NamatTestCase {
         // For the report, should the save not be known: is the note of it still kept anywhere?
         print("NAMAT-RESULT the note of the save is in the web storage: \(holdsTheNote("Library/WebKit")), "
               + "in a draft: \(holdsTheNote("Library/Application Support/Namat/drafts"))")
-        if !heading.waitForExistence(timeout: 5) { button(["fixture"]).tap() }
-        let confirmed = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label CONTAINS 'The save is confirmed' OR label CONTAINS 'تأكد الحفظ'")).firstMatch
-        XCTAssertTrue(confirmed.waitForExistence(timeout: 60), "The app does not say that the save is confirmed")
+        let written = (try? FileManager.default.attributesOfItem(
+            atPath: onMyDevice().appendingPathComponent("fixture.pdf").path))?[.modificationDate] as? Date
+        print("NAMAT-RESULT the file was written at \(written?.timeIntervalSince1970 ?? 0), now \(Date().timeIntervalSince1970)")
+        dumpEntries("before it is opened")
+        printDraftNotes()
+        if !heading.waitForExistence(timeout: 5) {
+            button(["fixture"]).tap()
+            print("NAMAT-RESULT tapped in the list at \(Date().timeIntervalSince1970)")
+        } else {
+            print("NAMAT-RESULT the document was open already")
+        }
+        let said = printWhatIsSaid(for: 10)
+        dumpEntries("after it is opened")
+        printDraftNotes()
+        printTrace()
+        XCTAssertTrue(said.contains { $0.contains("The save is confirmed") || $0.contains("تأكد الحفظ") },
+                      "The app does not say that the save is confirmed")
         XCTAssertTrue(heading.waitForExistence(timeout: 30))
         print("NAMAT-RESULT the heading button reads: \(heading.label)")
         XCTAssertTrue(heading.label.contains("Nothing to save") || heading.label.contains("لا تعديلات للحفظ"), heading.label)

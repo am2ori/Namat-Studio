@@ -1,4 +1,5 @@
 import Foundation
+import WebKit
 
 /// Only in debug builds: lets a test end the app at the worst moment of a save. Release builds have nothing here.
 enum TestHooks {
@@ -29,6 +30,50 @@ enum TestHooks {
     /// The sign the machine waits for after starting the app. It comes from the page's own first call.
     static func pageIsReady() {
         NSLog("Namat: the page is ready")
+    }
+
+    /// What was asked of the app and what it answered, with the time, in a file of the temporary folder that a test
+    /// reads after a failure.
+    static func trace(_ line: String) {
+        traceQueue.async {
+            let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("namat-trace.txt")
+            let text = String(format: "%.3f %@\n", Date().timeIntervalSince1970, line)
+            guard let handle = try? FileHandle(forWritingTo: url) else {
+                _ = try? Data(text.utf8).write(to: url)
+                return
+            }
+            handle.seekToEndOfFile()
+            handle.write(Data(text.utf8))
+            try? handle.close()
+        }
+    }
+
+    private static let traceQueue = DispatchQueue(label: "studio.namat.pdf.trace")
+    private static weak var webView: WKWebView?
+
+    /// Told so by a test, the app writes what the page's list of recent files holds about each file.
+    static func watch(_ view: WKWebView?) {
+        webView = view
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
+            TestHooks.dumpEntries()
+        }, "studio.namat.pdf.test.dump-entries" as CFString, nil, .deliverImmediately)
+    }
+
+    private static func dumpEntries() {
+        let script = """
+        const done = (q) => new Promise((ok, no) => { q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+        const db = await done(indexedDB.open('uts_pdf_studio_db'));
+        const all = await done(db.transaction('recent_meta').objectStore('recent_meta').getAll());
+        return JSON.stringify(all.map((e) => ({ fileName: e.fileName, unconfirmedSave: e.unconfirmedSave,
+          diskFingerprint: e.diskFingerprint, writtenAt: e.writtenAt, hasUnsavedEdits: e.hasUnsavedEdits,
+          contentInDraft: e.contentInDraft })));
+        """
+        webView?.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
+            switch result {
+            case .success(let value): trace("entries \(value as? String ?? "?")")
+            case .failure(let error): trace("entries cannot be read: \(error)")
+            }
+        }
     }
 
     private static let goOn = DispatchSemaphore(value: 0)
@@ -62,5 +107,7 @@ enum TestHooks {
     static func beforeAnswer(_ documents: NamatDocuments, then answer: @escaping () -> Void) { answer() }
     static let forgetsPicks = false
     static func pageIsReady() {}
+    static func trace(_ line: @autoclosure () -> String) {}
+    static func watch(_ view: Any?) {}
     #endif
 }
