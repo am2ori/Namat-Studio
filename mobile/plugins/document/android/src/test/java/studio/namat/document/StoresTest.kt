@@ -209,6 +209,22 @@ class StoresTest {
 
     private val ref = "0aaaaaaa-1111-2222-3333-444444444444"
 
+    @Test
+    fun whatWaitsOfADocumentThatWasSavedIntoIsNeverGivenAgain() {
+        val file = File(folder.root, "waiting.json")
+        val waiting = Waiting(file)
+        waiting.add(listOf(document("a"), document("b")))
+        waiting.gave(listOf(document("a"), document("b")))
+
+        // given, no receipt yet, and saved into before the page ended
+        waiting.savedInto("a")
+
+        val next = Waiting(file)
+        next.newPage()
+        assertEquals(listOf("b_1"), next.take().first.map { it.getString("copy") })
+        assertEquals(setOf("b_1"), next.copies())
+    }
+
     private fun copies(waiting: Waiting = Waiting(File(folder.root, "waiting.json")), free: Long = Long.MAX_VALUE) =
         Copies(File(folder.root, "copies"), waiting, leaveFree = 100, free = { free })
 

@@ -80,6 +80,17 @@ class Waiting(private val file: File) {
         return ++page
     }
 
+    /**
+     * The document `ref` was saved into. What still waits of it is older than the file now, and is never given: a page
+     * would show the old content, and its next save would write that back.
+     */
+    @Synchronized
+    fun savedInto(ref: String) {
+        val (documents, failed) = read()
+        val others = documents.filter { it.optString("ref") != ref }
+        if (others.size < documents.size) write(others, failed)
+    }
+
     /** The names of the copies that are still needed. */
     @Synchronized
     fun copies(): Set<String> = read().first.map { it.getString("copy") }.toSet()

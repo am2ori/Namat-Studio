@@ -580,6 +580,7 @@ class NamatDocumentPlugin : Plugin() {
     private fun saved(known: Known, content: File): JSONObject {
         val uri = Uri.parse(known.uri)
         registry.remember(known.uri, known.name, known.lasting)
+        waiting.savedInto(known.ref)
         return content.inputStream().use {
             val canWrite = Content.canWrite(context, uri)
             copyIn(it, content.length(), known.ref, known.name, canWrite, known.lasting, guarded = false)
