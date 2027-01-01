@@ -14,7 +14,9 @@ npx playwright test -c tests/mobile/try/playwright.config.ts walk- --trace off  
 
 ## Mended while the walk was on (9c2d6df)
 
-Their tests pass there. The new question, page numbers, and a long stamp and watermark were looked at too.
+Their tests pass there. Tried again in both languages: the question (also with the document still open), the pad after
+"Type name" and "Picture", typed names, a stamp of one very long word, the watermark turned and not turned on a wide
+page, and the previews on 320×568 with the largest letters. All whole.
 
 - "Remove from the list" threw unsaved changes away without asking (`walk-remove-unsaved`).
   ![](trial-pictures/last-remove-unsaved.png)
@@ -68,6 +70,8 @@ come back (only "Undo"). Every time. Test `walk-highlight-colour`.
 - A tall empty field of another program's form shows "Type here..." in very large letters.
 - With four kept signatures on 360×740 the pad is below the fold.
 - The Arabic ready stamps print an English second line.
+- Arabic: the tool is "تظليل", the same action on selected text is "تمييز".
+- A photographed signature keeps its paper: a white box hides the text under it.
 
 ## Held
 
@@ -82,6 +86,8 @@ come back (only "Undo"). Every time. Test `walk-highlight-colour`.
 - Search finds Arabic with and without vowel marks; go to page; exports and copies leave "Unsaved changes" alone;
   "back" closes one layer at a time, from every depth tried.
 - Forms, page actions, merge, extract, document details, protected copy, passwords, a damaged file, 420 pages.
+- On tablets a page moved by finger and a merged file with a password (warned of) are saved in the right order.
+- On 360×740 the place is kept through comment, fill & sign, Pages, search, night paper, lock and the slideshow.
 - Settings, privacy, support, licences: complete in both languages; no other system is named.
 
 ## As a store reviewer
@@ -91,6 +97,5 @@ support addresses were not opened; what [review.md](review.md) says about them s
 
 ## Not tried
 
-No phone or tablet: no real fingers, pen, keyboard, notch, share sheet, printer or screen reader. A picture chosen as a
-signature, a merge with a locked file on a tablet, night paper and lock for keeping the place. The parts other than
-"Mended" were walked at 4140308, not again at 9c2d6df.
+No phone or tablet: no real fingers, pen, keyboard, notch, share sheet, printer or screen reader. The walk itself was at
+4140308; at 9c2d6df only the mended things, their neighbours and the items not reached before were tried.
