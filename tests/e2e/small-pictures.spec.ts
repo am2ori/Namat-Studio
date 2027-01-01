@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
+import { ANSWERS, SIGNATURE, signedForm } from '../shared/signedForm';
+import { blackPicture, inkIn } from '../shared/smallPictures';
 import { openPdf } from './helpers';
 
 // The page list and the page grid show what was put on a page, as the page does.
@@ -34,4 +36,15 @@ test('an answer typed into a form shows in the page list and the page grid, on i
   await page.locator('main input, main textarea').first().fill('WWWWWWWW');
   await page.getByRole('button', { name: 'الصفحات' }).first().click();
   await expect(page.getByRole('img', { name: /1/ }).first()).toHaveAttribute('data-edited', '');
+});
+
+test('a signature and the answers of a form show in the page list, each on its page', async ({ page }) => {
+  await page.goto('/');
+  const bytes = await signedForm(await blackPicture(page));
+  await openPdf(page, bytes, 'signed.pdf', 3);
+  const listed = (n: number) => page.getByTestId(`thumbnail-page-${n}`).locator('img');
+  if (!(await listed(1).isVisible())) await page.keyboard.press('F4');
+  await expect.poll(() => inkIn(listed(1), SIGNATURE)).toBeGreaterThan(50);
+  for (const answer of ANSWERS) await expect.poll(() => inkIn(listed(2), answer)).toBeGreaterThan(3);
+  await expect(listed(3)).not.toHaveAttribute('data-edited', '');
 });
