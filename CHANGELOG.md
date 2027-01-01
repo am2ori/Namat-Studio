@@ -20,6 +20,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- "Merge a file" and "Extract pages" take along what belongs to the pages. A layer that is switched off stays off, so its
+  words are not shown. Links and bookmarks lead to their pages, and page numbers stay as printed. Form fields of an added
+  file are fields of the whole form, with a new name where one was taken, and its attachments come too; what its
+  signature shows stays on the page, without a signature that no longer holds. Extracted pages keep their form, language
+  and reading direction, and leave the pictures and words of the other pages behind.
 - A save leaves the title, author, subject, keywords and program of a document as its maker wrote them, and changes only
   what was changed under "Document properties". Before, it wrote the file's name as the title and the author of this app
   as the author over them, into every document. What earlier versions put there is taken out at the next save.
