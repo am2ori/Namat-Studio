@@ -60,6 +60,20 @@ however it was started, on Android 10, 11, 15 and 17, with the system's own call
 | Page process ended during a save | The save goes on to its end; the document is whole; reopened, it says it is saved | 53057835217, `DocumentsTest` |
 | Largest file, memory, drafts | See "Large files" below | 53057835217, `measure.txt` |
 
+## Backup and transfer to another device
+
+The app asks Android to take nothing of it, neither into a cloud backup nor to another device, so the privacy sheet's
+sentence about the device's backup is shown on iOS only. Read from the manifest, the rules and Android's documentation;
+**no backup or transfer was run on a device**.
+
+- Android 10 and 11: `allowBackup="false"` and `fullBackupContent="false"`. The documentation says this switches backup
+  off; it says nothing either way about a transfer between devices on these versions.
+- Android 12 and later: `allowBackup="false"` switches off the cloud backup, but some makers' devices still transfer
+  apps from one device to the next. That is what `data_extraction_rules.xml` is for: it excludes every domain, the
+  device-protected ones too, from `cloud-backup` and from `device-transfer`.
+- Android 16 QPR2 adds a transfer to iOS, which an app takes part in by naming its iOS app in the rules
+  (`cross-platform-transfer`). This app names none.
+
 ## Large files
 
 Android 15 emulators with 2, 3 and 4 GB, scans of 2 MB a page. "Now" is run 53057835217 (aa217f4): the page reads the
