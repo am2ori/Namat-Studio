@@ -1,6 +1,8 @@
 import type { MobileShell } from '../platform/types';
 import { defaultLang, uiActions, useUiStore, type UiValues } from '../state/uiStore';
 
+const LOOK = 'namat_mobile_theme';
+
 /**
  * The look, the language and the way the pages are shown, as chosen. The web view writes its own storage to the disk some
  * seconds late, so a choice made just before the app is swiped away would be lost: the app keeps it too, at once. The
@@ -21,7 +23,7 @@ const CHOICES: {
     apply: (kept) => uiActions.setLang(kept === 'ar' || kept === 'en' ? kept : defaultLang()),
   },
   {
-    key: 'namat_mobile_theme',
+    key: LOOK,
     storedOnlyWhenChosen: true,
     of: (s) => (s.darkMode ? 'dark' : 'light'),
     apply: (kept) => uiActions.setDarkMode(kept === 'dark'),
@@ -36,18 +38,33 @@ const CHOICES: {
   },
 ];
 
+/** Who is told of a press on the look's switch. */
+const presses = new Set<(key: string) => void>();
+
+/**
+ * "Light" or "Dark" was pressed: a choice, also where the picture stays as it is. Without one the app goes on taking the
+ * device's look at its start.
+ */
+export function chooseLook(dark: boolean): void {
+  uiActions.setDarkMode(dark);
+  localStorage.setItem(LOOK, dark ? 'dark' : 'light');
+  presses.forEach((tell) => tell(LOOK));
+}
+
 /** Keeps each change from now on, and brings back what was kept. Returns what ends the keeping. */
 export function keepChoices(shell: Pick<MobileShell, 'keep' | 'kept'>): () => void {
   /** Chosen since the start: what comes back from the app is older. */
   const chosen = new Set<string>();
   const failed = (err: unknown) => console.warn('A choice could not be kept:', err);
+  const keep = (key: string, value: string) => {
+    chosen.add(key);
+    void shell.keep(key, value).catch(failed);
+  };
   const stop = useUiStore.subscribe((state, before) => {
-    for (const { key, of } of CHOICES) {
-      if (of(state) === of(before)) continue;
-      chosen.add(key);
-      void shell.keep(key, of(state)).catch(failed);
-    }
+    for (const { key, of } of CHOICES) if (of(state) !== of(before)) keep(key, of(state));
   });
+  const pressed = (key: string) => keep(key, CHOICES.find((c) => c.key === key)!.of(useUiStore.getState()));
+  presses.add(pressed);
 
   for (const { key, of, apply, storedOnlyWhenChosen } of CHOICES) {
     void shell
@@ -66,5 +83,8 @@ export function keepChoices(shell: Pick<MobileShell, 'keep' | 'kept'>): () => vo
       })
       .catch(failed);
   }
-  return stop;
+  return () => {
+    presses.delete(pressed);
+    stop();
+  };
 }
