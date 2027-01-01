@@ -47,6 +47,26 @@ const given = files.some((f) => relative(dist, f) === 'publisher.json')
 const withoutGiven = (piece) => given.reduce((rest, value) => rest.replaceAll(value, ''), piece);
 
 const faults = [];
+
+// Rules for scrollbars make the web views of phones draw bars that stay and take room. Hiding one is not that.
+const SCROLLBAR_RULES = [
+  /::-webkit-scrollbar[^{}]*\{(?!\s*display:\s*none;?\s*\})/g,
+  /scrollbar-width:\s*(?!none)[a-z]+/g,
+  /scrollbar-color:/g,
+];
+const styles = readdirSync(dist, { recursive: true, withFileTypes: true })
+  .filter((f) => f.isFile() && f.name.endsWith('.css'))
+  .map((f) => join(f.parentPath, f.name));
+if (styles.length === 0) faults.push('no style sheet was found to look into');
+for (const file of styles) {
+  const text = readFileSync(file, 'utf8');
+  for (const pattern of SCROLLBAR_RULES)
+    for (const m of text.matchAll(pattern))
+      faults.push(
+        `${relative(dist, file)}: a rule for scrollbars: …${text.slice(Math.max(0, m.index - 40), m.index + 60)}…`
+      );
+}
+
 const around = (text, at) => text.slice(Math.max(0, at - 50), at + 50).replace(/\s+/g, ' ');
 
 /** The strings a script holds: what a person can be shown. */

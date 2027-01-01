@@ -36,42 +36,6 @@
   }
 }
 
-/* Smooth native-style thin scrollbars for desktop */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
-}
-
-.dark * {
-  scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
-}
-
-::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.45);
-  border-radius: 9999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.8);
-}
-
-.dark ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.28);
-}
-
-.dark ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.5);
-}
-
 /* App-wide selection colour. Kept here, not as Tailwind `selection:` utilities on <body>: those apply to every
    descendant and, in some browsers, painted an opaque rose block with white text over the PDF text layer. */
 ::selection {
