@@ -81,6 +81,15 @@ export function layoutTextBox(
   };
 }
 
+/** Width and height of a field's box as its words see them: swapped when they run up or down the screen. */
+export function uprightSize(
+  field: Pick<PdfFormField, 'turn'>,
+  width: number,
+  height: number
+): [number, number] {
+  return (field.turn ?? 0) % 180 ? [height, width] : [width, height];
+}
+
 /** The size a field's letters have when its value fits: the form's own, or one that suits the box. */
 export function fieldStartSize(
   field: Pick<PdfFormField, 'fontSize' | 'multiline'>,

@@ -14,6 +14,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A form field on a turned page takes its answer whole, written along the page as other programs write it. Before, it was
+  cut to a few tiny letters and the app said the text was too long.
 - Marks stay with their pages when another program removes, adds, sorts, copies or turns pages of a file saved here.
   Before, they came back by page number, onto the wrong pages. Where a file of an older version cannot tell which page
   was which, its marks stay as they are seen, and the app says so.

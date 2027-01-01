@@ -16,6 +16,8 @@ export interface WordRun {
   /** As wide as the line is painted: what a selection covers. */
   width: number;
   rtl: boolean;
+  /** Turned on the page as shown, clockwise. */
+  turn?: number;
 }
 
 /** Bytes of one glyph below. */
@@ -160,8 +162,6 @@ export async function hiddenTextWriter(doc: PDFDocument) {
       font ??= context.nextRef();
       const key = page.node.newFontDictionary(HIDDEN_FONT, font);
       const [shownWidth, shownHeight] = angle % 180 ? [box.height, box.width] : [box.width, box.height];
-      const turn = (angle * Math.PI) / 180;
-      const [cos, sin] = [Math.round(Math.cos(turn)), Math.round(Math.sin(turn))];
       const number = (n: number) => PDFNumber.of(Math.round(n * 1000) / 1000);
       const op = (name: string, args: unknown[] = []) => PDFOperator.of(name as never, args as never);
       page.pushOperators(lib.pushGraphicsState());
@@ -180,6 +180,9 @@ export async function hiddenTextWriter(doc: PDFDocument) {
           box.height,
           angle
         );
+        // The line runs as the page does, less what its own box turned it.
+        const turn = ((angle - (run.turn ?? 0)) * Math.PI) / 180;
+        const [cos, sin] = [Math.round(Math.cos(turn)), Math.round(Math.sin(turn))];
         page.pushOperators(
           op('BT'),
           op('Tf', [key, number(run.size)]),

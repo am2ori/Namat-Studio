@@ -117,12 +117,14 @@ function match(lib: Lib, doc: PDFDocument, widgets: Widget[], formFields: PdfFor
   }
 }
 
-/** How far the words in a box are turned, counterclockwise on the page, so that they stand as on the screen. */
+/**
+ * How far the words in a box are turned on the page, counterclockwise: as the box says itself (`/MK /R`), whatever the
+ * page is turned by. So other programs write them, along the page as it was made.
+ */
 function turnOf(lib: Lib, doc: PDFDocument, widget: Widget): 0 | 90 | 180 | 270 {
   const t = tools(lib, doc);
-  const page = doc.getPage(widget.page - 1).getRotation().angle;
   const own = t.numberOf(t.dictOf(widget.dict.get(t.name('MK')))?.lookup(t.name('R')));
-  return ((((page % 360) + 360) % 360 || ((own % 360) + 360) % 360) as 0 | 90 | 180 | 270) ?? 0;
+  return (((own % 360) + 360) % 360) as 0 | 90 | 180 | 270;
 }
 
 const TURNS = {
@@ -178,7 +180,7 @@ async function appearance(
     width,
     height,
     [],
-    [{ ...shown, x: 0, y: 0, width: 1, height: 1 }],
+    [{ ...shown, x: 0, y: 0, width: 1, height: 1, turn: 0 }], // upright in its own box
     NO_MARKS.watermark,
     NO_MARKS.numbers,
     widget.page,

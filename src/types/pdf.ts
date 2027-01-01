@@ -91,6 +91,11 @@ export interface PdfFormField {
   comb?: boolean;
   fontSize?: number;
   textAlignment?: 'left' | 'center' | 'right';
+  /**
+   * How far the field's words are turned on the screen, clockwise: the turn of the page less the box's own (`/MK /R`).
+   * Other programs write them that way, along the page.
+   */
+  turn?: 0 | 90 | 180 | 270;
 }
 
 export interface WatermarkSettings {

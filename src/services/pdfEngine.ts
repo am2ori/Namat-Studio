@@ -203,6 +203,8 @@ export async function extractAllFormFields(
         const fieldName = String(ann.fieldName || ann.id || `field_${pageNumber}_${pageFields.length}`);
         const label = String(ann.alternativeText || ann.fieldName || '').trim() || undefined;
         const readOnly = Boolean(ann.readOnly);
+        const turn = ((((viewport.rotation - (ann.rotation || 0)) % 360) + 360) % 360) as 0 | 90 | 180 | 270;
+        const before = pageFields.length;
 
         if (ann.fieldType === 'Tx') {
           const val = cleanFormUnicodeString(ann.fieldValue);
@@ -305,6 +307,7 @@ export async function extractAllFormFields(
             readOnly,
           });
         }
+        if (turn && pageFields.length > before) pageFields[pageFields.length - 1].turn = turn;
       }
 
       // Sort fields on page from top-to-bottom, right-to-left (natural Arabic/form tab order)
@@ -583,6 +586,7 @@ export function rotateFormFieldsForPage(
 
     return {
       ...field,
+      turn: (((field.turn ?? 0) + deltaDegrees + 360) % 360) as 0 | 90 | 180 | 270,
       x: newX,
       y: newY,
       width: newW,
