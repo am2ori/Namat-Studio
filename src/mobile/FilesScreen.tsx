@@ -46,7 +46,7 @@ export function FilesScreen({ recentFiles, unsavedIds, onOpen, onNew, onOpenRece
       >
         <h2
           id="recent-title"
-          className={`px-[8px] pb-[8px] text-sm font-bold text-stone-600 dark:text-stone-400 ${recentFiles.length === 0 ? 'sr-only' : ''}`}
+          className={`px-[8px] pb-[8px] text-sm font-bold text-stone-600 dark:text-stone-400 ${recentFiles.length === 0 ? 'sr-only !m-0' : ''}`}
         >
           {t.recent}
         </h2>
