@@ -121,6 +121,20 @@ class GateTest(unittest.TestCase):
         self.one(pages(lambda _: (200, 'The home page')), 'titled “The home page”')
         self.one(pages(there, {'base/assets/public/assets/index-1.js': b''}), 'does not lead')
 
+    def test_the_publisher_and_the_address(self):
+        def owner(given, page=b'mailto:help@example.org'):
+            files = {'base/assets/public/assets/index-1.js': page}
+            if given is not None:
+                files['base/assets/public/publisher.json'] = given
+            return gate.check_publisher(list(files), files.__getitem__)
+
+        both = b'{"publisher": "Example", "email": "help@example.org"}'
+        self.assertEqual(owner(both), [])
+        self.assertEqual(len(owner(None)), 2)
+        self.one(owner(b'{"publisher": "Example", "email": ""}'), 'SUPPORT_EMAIL')
+        self.one(owner(b'{"publisher": "", "email": "help@example.org"}'), 'PUBLISHER')
+        self.one(owner(both, b''), 'not in the page')
+
     def test_the_trial_key_signs_no_release(self):
         def signed(block):
             return gate.check_signer(['META-INF/UPLOAD.RSA'], {'META-INF/UPLOAD.RSA': block}.__getitem__)

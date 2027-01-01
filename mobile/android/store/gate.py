@@ -229,6 +229,20 @@ def check_pages(addresses, names, read, fetch=visit):
     return faults
 
 
+def check_publisher(names, read):
+    """"About" names who publishes the app and where to write: the build writes what it was given beside the page."""
+    path = 'base/assets/public/publisher.json'
+    given = json.loads(read(path)) if path in names else {}
+    faults = [f'"About" holds no {what}: the build was given no {variable}'
+              for key, what, variable in (('publisher', 'publisher', 'PUBLISHER'), ('email', 'address', 'SUPPORT_EMAIL'))
+              if not given.get(key)]
+    ours = b''.join(read(n) for n in names
+                    if n.startswith('base/assets/public/') and n.endswith('.js') and not LIBRARY_CHUNKS.search(n))
+    if given.get('email') and given['email'].encode() not in ours:
+        faults.append('the address given to the build is not in the page')
+    return faults
+
+
 def read_manifest_and_resources(bundle):
     """aapt2 reads the bundle's own form of manifest and resources once they lie like a package's."""
     aapt2 = os.path.join(os.environ['ANDROID_HOME'], 'build-tools')
@@ -282,7 +296,8 @@ def main(arguments):
     faults = gate(path)
     with zipfile.ZipFile(path) as bundle:
         signed = any(re.match(r'META-INF/.*\.(RSA|EC|DSA)$', n) for n in bundle.namelist())
-        pages = check_pages(addresses(), bundle.namelist(), bundle.read)
+        pages = (check_pages(addresses(), bundle.namelist(), bundle.read)
+                 + check_publisher(bundle.namelist(), bundle.read))
     open_points = []
     if '--release' in arguments:
         faults += pages

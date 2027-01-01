@@ -5,6 +5,7 @@
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, extname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { publisher, supportEmail } from './owner-values.mjs';
 
 /** Each placeholder of the pages, the variable that fills it, and the check of its value. */
 const VALUES = [
@@ -30,20 +31,12 @@ export function normalizeSiteUrl(value) {
   return url.origin;
 }
 
-function supportEmail(value) {
-  const address = value?.trim();
-  if (!address) throw new Error('SUPPORT_EMAIL is not set: the address people write to for help');
-  if (!/^[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(address)) {
-    throw new Error(`SUPPORT_EMAIL is not a mail address: ${address}`);
-  }
-  return address;
-}
-
 /** The name goes into HTML, so what HTML reads as markup is written out. */
 function publisherName(value) {
-  const name = value?.trim();
-  if (!name) throw new Error('PUBLISHER is not set: the name of who publishes the apps');
-  return name.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  return publisher(value).replace(
+    /[&<>"]/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]
+  );
 }
 
 function walk(dir) {
