@@ -989,6 +989,8 @@ export async function mergePdfFilesBytes(
     const [plain, ours] = await partsOf(fileBytes);
     const before = mergedDoc.getPageCount();
     const otherDoc = await openUnlocked(plain);
+    // A signature does not hold for the new file: what it shows stays on the page, as in a copy.
+    await formIntoPages(otherDoc, 'signatures');
     const { renamed } = carryPages(await loadPdfLib(), mergedDoc, otherDoc, otherDoc.getPageIndices(), {
       attachments: true,
     });

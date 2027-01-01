@@ -41,6 +41,12 @@ for (const lang of LANGS) {
     // Beside the app's own record of what can still be changed.
     expect(parts.attachments(out).filter((name) => !name.startsWith('namat-'))).toEqual(['A.txt', 'B.txt']);
     expect(parts.form(out).order).toEqual(['totalA', 'totalB']);
+    // Fields of the form, for other programs too.
+    const names = out
+      .getForm()
+      .getFields()
+      .map((field) => field.getName());
+    expect(names).toEqual(['qtyA', 'totalA', 'qtyB', 'totalB']);
   });
 
   test(`extracted pages keep their layers and bookmarks, and nothing of the others (${lang})`, async ({

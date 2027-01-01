@@ -33,8 +33,20 @@ export function carryPages(
   const srcPages = src.getPages();
   const before = dest.getPageCount();
 
-  const dictOf = (object: PDFObject | undefined) => from.lookupMaybe(object, PDFDict);
-  const arrayOf = (object: PDFObject | undefined) => from.lookupMaybe(object, PDFArray);
+  // A file can hold anything anywhere. What is not of the expected kind counts as not there: nothing is thrown.
+  type Context = typeof from;
+  const found = <T>(context: Context, object: PDFObject | undefined, kind: unknown): T | undefined => {
+    const value: unknown = context.lookup(object);
+    return value instanceof (kind as abstract new () => object) ? (value as T) : undefined;
+  };
+  const dictIn = (context: Context, object: PDFObject | undefined) =>
+    found<PDFDict>(context, object, PDFDict);
+  const listIn = (context: Context, object: PDFObject | undefined) =>
+    found<PDFArray>(context, object, PDFArray);
+  const numberIn = (context: Context, object: PDFObject | undefined) =>
+    found<{ asNumber(): number }>(context, object, PDFNumber)?.asNumber();
+  const dictOf = (object: PDFObject | undefined) => dictIn(from, object);
+  const arrayOf = (object: PDFObject | undefined) => listIn(from, object);
   const textOf = (object: PDFObject | undefined): string | undefined => {
     const value = from.lookup(object);
     return value instanceof PDFString || value instanceof PDFHexString || value instanceof PDFName
@@ -157,14 +169,14 @@ export function carryPages(
   const roots = [...new Set([...listed, ...ofKeptBoxes])].filter((ref) => prune(ref, '', 0));
 
   // --- A name the document already has: the added field gets a new one, and the sums that use it too. -------------
-  const destForm = () => to.lookupMaybe(dest.catalog.get(N('AcroForm')), PDFDict);
+  const destForm = () => dictIn(to, dest.catalog.get(N('AcroForm')));
   const destText = (object: PDFObject | undefined) => {
     const value = to.lookup(object);
     return value instanceof PDFString || value instanceof PDFHexString ? value.decodeText() : undefined;
   };
   const taken = new Set(
-    (to.lookupMaybe(destForm()?.get(N('Fields')), PDFArray)?.asArray() ?? []).map((ref) =>
-      destText(to.lookupMaybe(ref, PDFDict)?.get(N('T')))
+    (listIn(to, destForm()?.get(N('Fields')))?.asArray() ?? []).map((ref) =>
+      destText(dictIn(to, ref)?.get(N('T')))
     )
   );
   const ownNames = new Set(roots.map((ref) => textOf(dictOf(ref)?.get(N('T')))));
@@ -189,11 +201,21 @@ export function carryPages(
     if (next !== undefined) renamed.set(name, [next, ...rest].join('.'));
   }
 
+  /** What a stream holds; undefined where it is packed in a way that is not read here. */
+  const decoded = (stream: PDFObject | undefined): Uint8Array | undefined => {
+    if (!(stream instanceof lib.PDFRawStream)) return undefined;
+    try {
+      return lib.decodePDFRawStream(stream).decode();
+    } catch {
+      return undefined;
+    }
+  };
   const scriptOf = (action: PDFDict): string | undefined => {
     const js = from.lookup(action.get(N('JS')));
     if (js instanceof PDFString || js instanceof PDFHexString) return js.decodeText();
     if (!(js instanceof lib.PDFRawStream)) return undefined;
-    const bytes = lib.decodePDFRawStream(js).decode();
+    const bytes = decoded(js);
+    if (!bytes) return undefined;
     const wide = bytes[0] === 0xfe && bytes[1] === 0xff;
     return new TextDecoder(wide ? 'utf-16be' : 'latin1').decode(bytes);
   };
@@ -202,8 +224,17 @@ export function carryPages(
       const action = dictOf(holder!.get(key));
       const script = action && scriptOf(action);
       if (!script) continue;
+      // The sums of Acrobat can also name their fields in one text, "a, b".
+      const listed = script.replace(
+        /(AFSimple_Calculate\s*\(\s*"\w+"\s*,\s*")([^"\\]*)"/g,
+        (_, call: string, names: string) =>
+          `${call}${names
+            .split(/(\s*,\s*)/)
+            .map((part) => renamed.get(part) ?? part)
+            .join('')}"`
+      );
       // A field is named in quotes, in the sums of Acrobat as in `getField`.
-      const changed = script.replace(
+      const changed = listed.replace(
         /(["'])((?:\\.|(?!\1)[^\\\n])*)\1/g,
         (literal, quote: string, inside: string) => {
           const next = renamed.get(inside.replace(/\\(.)/g, '$1'));
@@ -217,13 +248,13 @@ export function carryPages(
 
   // --- Fonts and other means of the form: one name, one thing. ------------------------------------------------------
   const srcDR = dictOf(form?.get(N('DR')));
-  const destDR = () => to.lookupMaybe(destForm()?.get(N('DR')), PDFDict);
+  const destDR = () => dictIn(to, destForm()?.get(N('DR')));
   const newResourceNames = new Map<string, string>(); // "Font/Helv" → its name here
-  const baseFont = (context: typeof from, object: PDFObject | undefined) =>
-    context.lookupMaybe(object, PDFDict)?.get(N('BaseFont'))?.toString();
+  const baseFont = (context: Context, object: PDFObject | undefined) =>
+    dictIn(context, object)?.get(N('BaseFont'))?.toString();
   for (const [category, value] of srcDR?.entries() ?? []) {
     const theirs = dictOf(value);
-    const ours = to.lookupMaybe(destDR()?.get(category), PDFDict);
+    const ours = dictIn(to, destDR()?.get(category));
     for (const [key, entry] of theirs?.entries() ?? []) {
       const mine = ours?.get(key);
       if (!mine) continue;
@@ -269,6 +300,8 @@ export function carryPages(
     node.delete(N('B'));
   }
 
+  if (!whole) leaveOutResources();
+
   const copier: PDFObjectCopier = lib.PDFObjectCopier.for(from, to);
   const map = (copier as unknown as { traversedObjects: Map<PDFObject, PDFObject> }).traversedObjects;
   const newRefs = new Map<number, PDFRef>();
@@ -304,10 +337,14 @@ export function carryPages(
   }
 
   const copy = <T extends PDFObject>(object: T): T => copier.copy(object);
+  /** Nothing is set for a reference that leads nowhere. */
+  const give = (dict: PDFDict, key: string, value: PDFObject | undefined) => {
+    if (value) dict.set(N(key), copy(value));
+  };
 
   /** The dictionary under `key`, made if there is none. */
   const dictAt = (holder: PDFDict, key: string, fill: Record<string, string> = {}): PDFDict => {
-    let dict = to.lookupMaybe(holder.get(N(key)), PDFDict);
+    let dict = dictIn(to, holder.get(N(key)));
     if (!dict) {
       dict = to.obj(fill) as PDFDict;
       holder.set(N(key), to.register(dict));
@@ -315,7 +352,7 @@ export function carryPages(
     return dict;
   };
   const listAt = (holder: PDFDict, key: string): PDFArray => {
-    let list = to.lookupMaybe(holder.get(N(key)), PDFArray);
+    let list = listIn(to, holder.get(N(key)));
     if (!list) {
       list = to.obj([]) as PDFArray;
       holder.set(N(key), list);
@@ -350,9 +387,9 @@ export function carryPages(
       if (form?.has(N(key)) && !mine.has(N(key))) mine.set(N(key), copy(form.get(N(key))!));
     if (from.lookup(form?.get(N('NeedAppearances'))) === lib.PDFBool.True)
       mine.set(N('NeedAppearances'), lib.PDFBool.True);
-    const flags = from.lookupMaybe(form?.get(N('SigFlags')), PDFNumber)?.asNumber() ?? 0;
+    const flags = numberIn(from, form?.get(N('SigFlags'))) ?? 0;
     if (flags) {
-      const had = to.lookupMaybe(mine.get(N('SigFlags')), PDFNumber)?.asNumber() ?? 0;
+      const had = numberIn(to, mine.get(N('SigFlags'))) ?? 0;
       mine.set(N('SigFlags'), PDFNumber.of(had | flags));
     }
     // An XFA form describes the fields it was made with, and would hide the ones that came.
@@ -364,6 +401,89 @@ export function carryPages(
   carryLabels();
   if (attachments) carryAttachments();
   return { renamed };
+
+  // --- What a page does not name does not come: pictures and fonts are often listed once for all pages. -----------
+  function leaveOutResources() {
+    const KINDS = ['XObject', 'Font', 'Pattern', 'Shading', 'Properties', 'ExtGState'];
+    /** The names a content stream uses; undefined if it cannot be read. */
+    const namesIn = (content: PDFObject | undefined): string[] | undefined => {
+      const bytes = decoded(content);
+      if (!bytes) return undefined;
+      const text = new TextDecoder('latin1').decode(bytes);
+      // A name in a string counts too: too much is kept rather than too little.
+      return [...text.matchAll(/\/([^\0\t\n\f\r ()<>[\]{}/%]*)/g)].map((m) => N(m[1]).decodeText());
+    };
+
+    for (const index of new Set(indices)) {
+      const node = srcPages[index].node;
+      const resources = dictOf(node.getInheritableAttribute(N('Resources')));
+      if (!resources) continue;
+      const used = new Set<string>();
+      let readable = true;
+      const seen = new Set<PDFObject>();
+      /** Forms, appearances and letters that use the resources of the page. */
+      const borrowers: PDFDict[] = [];
+
+      const scan = (content: PDFObject | undefined, depth: number) => {
+        const names = namesIn(content);
+        if (!names) {
+          readable = false;
+          return;
+        }
+        for (const name of names) {
+          if (used.has(name)) continue;
+          used.add(name);
+          for (const kind of ['XObject', 'Pattern', 'Font'])
+            follow(dictOf(resources.get(N(kind)))?.get(N(name)), depth + 1);
+        }
+      };
+      const follow = (object: PDFObject | undefined, depth: number) => {
+        const value = from.lookup(object);
+        if (!value || seen.has(value) || depth > MAX_DEPTH) return;
+        seen.add(value);
+        const stream = value instanceof lib.PDFStream ? value : undefined;
+        const dict = stream?.dict ?? (value instanceof PDFDict ? value : undefined);
+        if (!dict) return;
+        const own = dict.get(N('Resources'));
+        if (own !== undefined && dictOf(own) !== resources) return;
+        if (dict.get(N('Subtype')) === N('Type3')) {
+          const letters = dictOf(dict.get(N('CharProcs')));
+          for (const key of letters?.keys() ?? []) scan(from.lookup(letters!.get(key)), depth + 1);
+          borrowers.push(dict);
+        } else if (stream && dict.get(N('Subtype')) !== N('Image')) {
+          borrowers.push(dict);
+          scan(stream, depth);
+        }
+      };
+
+      const contents = from.lookup(node.get(N('Contents')));
+      for (const part of contents instanceof PDFArray ? contents.asArray() : [contents])
+        if (part) scan(from.lookup(part), 0);
+      for (const ref of annotsOf(index)) {
+        const looks = dictOf(dictOf(ref)?.get(N('AP')));
+        for (const key of looks?.keys() ?? []) {
+          const look = from.lookup(looks!.get(key));
+          if (look instanceof lib.PDFStream) follow(look, 0);
+          else if (look instanceof PDFDict) for (const state of look.keys()) follow(look.get(state), 0);
+        }
+      }
+      if (!readable) continue;
+
+      // A dictionary of its own: the shared one stays as it is for the other pages.
+      const mine = from.obj({}) as PDFDict;
+      for (const [key, value] of resources.entries()) mine.set(key, value);
+      for (const kind of KINDS) {
+        const all = dictOf(resources.get(N(kind)));
+        if (!all) continue;
+        const some = from.obj({}) as PDFDict;
+        for (const [key, value] of all.entries()) if (used.has(key.decodeText())) some.set(key, value);
+        mine.set(N(kind), some);
+      }
+      node.set(N('Resources'), mine);
+      // What pointed at the shared dictionary points at this one, which has all it names.
+      for (const dict of borrowers) if (dict.has(N('Resources'))) dict.set(N('Resources'), mine);
+    }
+  }
 
   // --- Layers: those that the pages use, each switched as it was. -------------------------------------------------
   function carryLayers() {
@@ -415,8 +535,7 @@ export function carryPages(
       const some = (arrayOf(dict?.get(N('OCGs')))?.asArray() ?? []).filter((x) => stays.has(x));
       if (!dict || some.length === 0) continue;
       const mineRule = to.obj({}) as PDFDict;
-      for (const key of ['Event', 'Category'])
-        if (dict.has(N(key))) mineRule.set(N(key), copy(dict.get(N(key))!));
+      for (const key of ['Event', 'Category']) give(mineRule, key, dict.get(N(key)));
       mineRule.set(N('OCGs'), to.obj(some.map((x) => copy(x))));
       listAt(plan, 'AS').push(mineRule);
     }
@@ -443,7 +562,7 @@ export function carryPages(
         const goes = action?.get(N('S')) === N('GoTo');
         const target = destination(goes ? action!.get(N('D')) : dict.get(N('Dest')));
         const kids = read(dict.get(N('First')), depth + 1);
-        const count = from.lookupMaybe(dict.get(N('Count')), PDFNumber)?.asNumber() ?? 0;
+        const count = numberIn(from, dict.get(N('Count'))) ?? 0;
         // An action of another kind, such as a web address, belongs to the file as a whole.
         const other = whole && action && !goes ? action : undefined;
         if (whole || target || kids.length > 0)
@@ -456,7 +575,9 @@ export function carryPages(
     if (marks.length === 0) return;
 
     const root = dictAt(dest.catalog, 'Outlines', { Type: 'Outlines' });
-    const rootRef = dest.catalog.get(N('Outlines')) as PDFRef;
+    const held = dest.catalog.get(N('Outlines'));
+    const rootRef = held instanceof PDFRef ? held : to.register(root);
+    dest.catalog.set(N('Outlines'), rootRef);
 
     /** Hangs the marks under `parent`, after what it has; returns how many of them are in sight. */
     const write = (list: Mark[], parent: PDFDict, parentRef: PDFRef): number => {
@@ -465,14 +586,14 @@ export function carryPages(
         const ref = to.nextRef();
         const dict = to.obj({}) as PDFDict;
         to.assign(ref, dict);
-        for (const key of ['Title', 'C', 'F'])
-          if (mark.dict.has(N(key))) dict.set(N(key), copy(from.lookup(mark.dict.get(N(key)))!));
+        for (const key of ['Title', 'C', 'F']) give(dict, key, from.lookup(mark.dict.get(N(key))));
         dict.set(N('Parent'), parentRef);
         if (mark.dest) dict.set(N('Dest'), copy(mark.dest));
         if (mark.action) dict.set(N('A'), copy(mark.action));
         const last = parent.get(N('Last'));
-        if (last instanceof PDFRef) {
-          to.lookup(last, PDFDict).set(N('Next'), ref);
+        const lastMark = dictIn(to, last);
+        if (last instanceof PDFRef && lastMark) {
+          lastMark.set(N('Next'), ref);
           dict.set(N('Prev'), last);
         } else {
           parent.set(N('First'), ref);
@@ -484,7 +605,7 @@ export function carryPages(
       }
       return shown;
     };
-    const had = to.lookupMaybe(root.get(N('Count')), PDFNumber)?.asNumber() ?? 0;
+    const had = numberIn(to, root.get(N('Count'))) ?? 0;
     const shown = write(marks, root, rootRef);
     root.set(N('Count'), PDFNumber.of(Math.max(0, had) + shown));
   }
@@ -496,16 +617,16 @@ export function carryPages(
       const out: [number, PDFDict][] = [];
       const walk = (node: PDFDict | undefined, depth: number) => {
         if (!node || depth > MAX_DEPTH) return;
-        const list = context.lookupMaybe(node.get(N('Nums')), PDFArray);
+        const list = listIn(context, node.get(N('Nums')));
         for (let i = 0; list && i + 1 < list.size(); i += 2) {
-          const start = context.lookupMaybe(list.get(i), PDFNumber);
-          const label = context.lookupMaybe(list.get(i + 1), PDFDict);
-          if (start && label) out.push([start.asNumber(), label]);
+          const start = numberIn(context, list.get(i));
+          const label = dictIn(context, list.get(i + 1));
+          if (start !== undefined && label) out.push([start, label]);
         }
-        for (const kid of context.lookupMaybe(node.get(N('Kids')), PDFArray)?.asArray() ?? [])
-          walk(context.lookupMaybe(kid, PDFDict), depth + 1);
+        for (const kid of listIn(context, node.get(N('Kids')))?.asArray() ?? [])
+          walk(dictIn(context, kid), depth + 1);
       };
-      walk(context.lookupMaybe(document.catalog.get(N('PageLabels')), PDFDict), 0);
+      walk(dictIn(context, document.catalog.get(N('PageLabels'))), 0);
       return out.sort((a, b) => a[0] - b[0]);
     };
     const theirs = rangesOf(src);
@@ -530,9 +651,8 @@ export function carryPages(
         label.set(N('St'), PDFNumber.of(index + 1));
       } else {
         const [start, dict] = theirs[range];
-        for (const key of ['S', 'P'])
-          if (dict.has(N(key))) label.set(N(key), copy(from.lookup(dict.get(N(key)))!));
-        const first = from.lookupMaybe(dict.get(N('St')), PDFNumber)?.asNumber() ?? 1;
+        for (const key of ['S', 'P']) give(label, key, from.lookup(dict.get(N(key))));
+        const first = numberIn(from, dict.get(N('St'))) ?? 1;
         label.set(N('St'), PDFNumber.of(first + index - start));
       }
       out.push([before + k, label]);
@@ -553,15 +673,14 @@ export function carryPages(
     const mine: [string, PDFObject][] = [];
     const walk = (node: PDFDict | undefined, depth: number) => {
       if (!node || depth > MAX_DEPTH) return;
-      const list = to.lookupMaybe(node.get(N('Names')), PDFArray);
+      const list = listIn(to, node.get(N('Names')));
       for (let i = 0; list && i + 1 < list.size(); i += 2) {
         const name = destText(list.get(i));
         if (name !== undefined) mine.push([name, list.get(i + 1)]);
       }
-      for (const kid of to.lookupMaybe(node.get(N('Kids')), PDFArray)?.asArray() ?? [])
-        walk(to.lookupMaybe(kid, PDFDict), depth + 1);
+      for (const kid of listIn(to, node.get(N('Kids')))?.asArray() ?? []) walk(dictIn(to, kid), depth + 1);
     };
-    walk(to.lookupMaybe(names.get(N('EmbeddedFiles')), PDFDict), 0);
+    walk(dictIn(to, names.get(N('EmbeddedFiles'))), 0);
 
     const used = new Set(mine.map(([name]) => name));
     for (const [key, value] of theirs) {
@@ -573,7 +692,7 @@ export function carryPages(
       used.add(name);
       const file = copy(value);
       if (name !== wanted) {
-        const spec = to.lookupMaybe(file, PDFDict);
+        const spec = dictIn(to, file);
         for (const field of ['F', 'UF'])
           if (spec?.has(N(field))) spec.set(N(field), PDFHexString.fromText(name));
       }

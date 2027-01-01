@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import * as lib from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { carryPages } from '../../src/services/carryPages';
+import { mergePdfFilesBytes } from '../../src/services/pdfWriter';
 import * as parts from '../shared/pdfParts';
 
 const theirs = (which: 'a' | 'b') => readFileSync(`tests/shared/theirs-${which}.pdf`);
@@ -111,4 +112,141 @@ describe('extracted pages', () => {
       ['A chapter 3', 1],
     ]);
   });
+});
+
+const N = (name: string) => lib.PDFName.of(name);
+/** A PNG of one black dot. */
+const DOT =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAF/gL+XMWZvwAAAABJRU5ErkJggg==';
+const pictures = (doc: lib.PDFDocument) => parts.everything(doc).match(/\/Subtype \/Image/g)?.length ?? 0;
+
+it('a picture listed for all pages comes only with the page that shows it', async () => {
+  const doc = await lib.PDFDocument.create();
+  const { context } = doc;
+  const shared = context.obj({}) as lib.PDFDict;
+  const listed = context.obj({}) as lib.PDFDict;
+  shared.set(N('XObject'), context.register(listed));
+  const sharedRef = context.register(shared);
+  for (let i = 0; i < 3; i++) {
+    const page = doc.addPage([200, 200]);
+    const picture = await doc.embedPng(Buffer.from(DOT, 'base64'));
+    await picture.embed();
+    listed.set(N(`Im${i}`), picture.ref);
+    page.node.set(N('Contents'), context.register(context.flateStream(`q 9 0 0 9 9 9 cm /Im${i} Do Q`)));
+    page.node.delete(N('Resources'));
+  }
+  doc.catalog.Pages().set(N('Resources'), sharedRef);
+  const made = await doc.save();
+  expect(pictures(await parts.load(made))).toBeGreaterThanOrEqual(3);
+  const one = pictures(await extracted(made, [2]));
+  const two = pictures(await extracted(made, [1, 3]));
+  // A picture with see-through parts is two objects: its own and its mask.
+  expect(two).toBe(2 * one);
+  expect(one * 3).toBe(pictures(await parts.load(made)));
+});
+
+it('a sum that names its fields in one text follows their new names', async () => {
+  const doc = await parts.load(theirs('a'));
+  const field = doc.getForm().getTextField('totalA').acroField.dict;
+  const script = 'AFSimple_Calculate("SUM", "qtyA, totalA");';
+  field.set(
+    N('AA'),
+    doc.context.obj({ C: { S: 'JavaScript', JS: lib.PDFString.of(script.replace(/[()]/g, '\\$&')) } })
+  );
+  const bytes = await doc.save({ updateFieldAppearances: false });
+  const { doc: out } = await merged(bytes, bytes);
+  expect(parts.form(out).scripts).toContain('AFSimple_Calculate("SUM", "qtyA_2, totalA_2")');
+});
+
+describe('a file with odd things in it', () => {
+  const places: [string, (doc: lib.PDFDocument, odd: lib.PDFObject) => void][] = [
+    ['Names', (d, odd) => d.catalog.set(N('Names'), odd)],
+    ['Names/Dests', (d, odd) => d.catalog.set(N('Names'), d.context.obj({ Dests: odd }))],
+    ['Names/EmbeddedFiles', (d, odd) => d.catalog.set(N('Names'), d.context.obj({ EmbeddedFiles: odd }))],
+    [
+      'a name list',
+      (d, odd) => d.catalog.set(N('Names'), d.context.obj({ Dests: { Names: odd, Kids: [odd] } })),
+    ],
+    ['Dests', (d, odd) => d.catalog.set(N('Dests'), odd)],
+    ['AcroForm', (d, odd) => d.catalog.set(N('AcroForm'), odd)],
+    [
+      'Fields',
+      (d, odd) => d.catalog.set(N('AcroForm'), d.context.obj({ Fields: odd, CO: odd, SigFlags: N('x') })),
+    ],
+    ['a field', (d, odd) => d.catalog.set(N('AcroForm'), d.context.obj({ Fields: [odd] }))],
+    ['DR', (d, odd) => d.catalog.lookup(N('AcroForm'), lib.PDFDict).set(N('DR'), odd)],
+    [
+      'DR/Font',
+      (d, odd) => d.catalog.lookup(N('AcroForm'), lib.PDFDict).set(N('DR'), d.context.obj({ Font: odd })),
+    ],
+    ['OCProperties', (d, odd) => d.catalog.set(N('OCProperties'), odd)],
+    ['OCProperties/D', (d, odd) => d.catalog.set(N('OCProperties'), d.context.obj({ OCGs: odd, D: odd }))],
+    ['Outlines', (d, odd) => d.catalog.set(N('Outlines'), odd)],
+    [
+      'a bookmark',
+      (d, odd) => d.catalog.set(N('Outlines'), d.context.obj({ First: odd, Last: odd, Count: N('x') })),
+    ],
+    ['PageLabels', (d, odd) => d.catalog.set(N('PageLabels'), odd)],
+    ['Nums', (d, odd) => d.catalog.set(N('PageLabels'), d.context.obj({ Nums: [odd, odd], Kids: [odd] }))],
+    ['Annots', (d, odd) => d.getPage(0).node.set(N('Annots'), odd)],
+    ['an annotation', (d, odd) => d.getPage(0).node.set(N('Annots'), d.context.obj([odd]))],
+    ['Resources', (d, odd) => d.getPage(0).node.set(N('Resources'), odd)],
+    ['Contents', (d, odd) => d.getPage(0).node.set(N('Contents'), d.context.obj([odd]))],
+  ];
+  const odds: [string, (doc: lib.PDFDocument) => lib.PDFObject][] = [
+    ['a number', () => lib.PDFNumber.of(7)],
+    ['a stream', (d) => d.context.register(d.context.stream('x'))],
+    ['a reference to nothing', (d) => d.context.nextRef()],
+  ];
+
+  async function spoilt(place: (typeof places)[number], odd: (typeof odds)[number]) {
+    const doc = await parts.load(theirs('a'));
+    place[1](doc, odd[1](doc));
+    return doc.save({ updateFieldAppearances: false, useObjectStreams: false });
+  }
+
+  for (const place of places) {
+    it(`is still merged and extracted: ${place[0]}`, async () => {
+      for (const odd of odds) {
+        const bad = await spoilt(place, odd);
+        const good = theirs('b');
+        for (const [first, second] of [
+          [bad, good],
+          [good, bad],
+        ])
+          expect((await merged(first, second)).doc.getPageCount(), odd[0]).toBe(6);
+        expect((await extracted(bad, [1, 3])).getPageCount(), odd[0]).toBe(2);
+      }
+    });
+  }
+});
+
+it('a signed file that is added keeps what the signature shows, not the signature', async () => {
+  const doc = await lib.PDFDocument.create();
+  const page = doc.addPage([400, 400]);
+  const { context } = doc;
+  const look = context.register(
+    context.stream('0 0 1 rg 0 0 100 40 re f', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 100, 40] })
+  );
+  const value = context.register(context.obj({ Type: 'Sig', Contents: lib.PDFHexString.of('00') }));
+  const widget = context.register(
+    context.obj({
+      Type: 'Annot',
+      Subtype: 'Widget',
+      FT: 'Sig',
+      T: lib.PDFString.of('signed'),
+      V: value,
+      Rect: [50, 50, 150, 90],
+      AP: { N: look },
+    })
+  );
+  page.node.set(N('Annots'), context.obj([widget]));
+  doc.catalog.set(N('AcroForm'), context.obj({ Fields: [widget], SigFlags: 3 }));
+  const signed = await doc.save({ updateFieldAppearances: false });
+
+  const { bytes } = await mergePdfFilesBytes(theirs('a'), [signed]);
+  const out = await parts.load(bytes);
+  expect(parts.form(out).fields).toEqual(['qtyA', 'totalA']);
+  expect(parts.everything(out)).not.toContain('/Sig');
+  expect(parts.everything(out)).toContain('0 0 1 rg');
 });
