@@ -109,6 +109,7 @@ export function ModalsHost({ pdfDoc, session, insertGraphicOnCurrentPage }: Moda
         isOpen={Boolean(passwordPrompt)}
         fileName={passwordPrompt?.fileName ?? ''}
         incorrect={Boolean(passwordPrompt?.incorrect)}
+        joins={Boolean(passwordPrompt?.joins)}
         lang={lang}
         onSubmit={session.submitPasswordPrompt}
         onCancel={session.cancelPasswordPrompt}

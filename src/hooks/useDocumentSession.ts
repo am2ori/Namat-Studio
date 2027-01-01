@@ -173,6 +173,8 @@ export function useDocumentSession() {
   const [passwordPrompt, setPasswordPrompt] = useState<{
     fileName: string;
     incorrect: boolean;
+    /** The file is to be added to the open one, not opened. */
+    joins: boolean;
     resolve: (password: string | null) => void;
   } | null>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -181,11 +183,11 @@ export function useDocumentSession() {
   const [useVectorFontEngine] = useState<boolean>(false);
 
   const promptForPassword = useCallback(
-    (name: string, incorrect: boolean) =>
+    (name: string, incorrect: boolean, joins = false) =>
       new Promise<string | null>((resolve) => {
         setPasswordPrompt((before) => {
           before?.resolve(null); // one question at a time: the one before counts as not answered
-          return { fileName: name, incorrect, resolve };
+          return { fileName: name, incorrect, joins, resolve };
         });
       }),
     []

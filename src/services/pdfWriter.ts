@@ -4,6 +4,7 @@
  * (`loadPdfWriter` in `pdfEngine.ts`), so opening and viewing a file does not pay for them (see the bundle budget in
  * `scripts/check-bundle-size.mjs`).
  */
+import { addedFileError } from './addedFile';
 import { carryPages } from './carryPages';
 import type { PDFDocument, SaveOptions } from 'pdf-lib';
 import type {
@@ -968,15 +969,18 @@ export interface MergedPdf {
   signed: number[];
 }
 
-/** A file that is to be added to another: without the drawing of our edits, and the edits. */
-async function partsOf(bytes: Uint8Array, password = ''): Promise<[Uint8Array, ExtractedEditablePdf | null]> {
+/** A file that is to be added to another: our edits, and the document without their drawing. */
+async function partsOf(
+  bytes: Uint8Array,
+  password = ''
+): Promise<[ExtractedEditablePdf | null, PDFDocument]> {
   const { extractEditablePdfState } = await loadEditablePdf();
   let ours = await extractEditablePdfState(bytes, password);
   // A watermark and page numbers are for a whole document: here they stay on the pages that have them.
   if (ours?.envelope.watermark.enabled || ours?.envelope.pageNumbers.enabled) {
     ours = await extractEditablePdfState(bytes, password, true);
   }
-  return [ours?.basePdfBytes ?? bytes, ours];
+  return [ours, await openUnlocked(ours?.basePdfBytes ?? bytes, password)];
 }
 
 export async function mergePdfFilesBytes(
@@ -991,26 +995,29 @@ export async function mergePdfFilesBytes(
   let someKeptAsSeen = false;
   const signed: number[] = [];
   for (const [nth, fileBytes] of additionalFilesBytes.entries()) {
-    const [plain, ours] = await partsOf(fileBytes, passwords[nth]);
-    const before = mergedDoc.getPageCount();
-    const otherDoc = await openUnlocked(plain, passwords[nth]);
-    // A signature does not hold for the new file: what it shows stays on the page, as in a copy.
-    if (await formIntoPages(otherDoc, 'signatures')) signed.push(nth);
-    const { renamed } = carryPages(await loadPdfLib(), mergedDoc, otherDoc, otherDoc.getPageIndices(), {
-      attachments: true,
-    });
-    if (!ours) continue;
-    const here = <T extends { pageNumber: number }>(items: T[]): T[] =>
-      items.map((item) => ({ ...item, pageNumber: item.pageNumber + before }));
-    added.push({
-      annotations: here(ours.envelope.annotations),
-      formFields: here(ours.envelope.formFields).map((field) => ({
-        ...field,
-        fieldName: renamed.get(field.fieldName) ?? field.fieldName,
-      })),
-      changedSince: ours.changedSince,
-    });
-    if (ours.pagesChanged || ours.othersKept) someKeptAsSeen = true;
+    try {
+      const before = mergedDoc.getPageCount();
+      const [ours, otherDoc] = await partsOf(fileBytes, passwords[nth]);
+      // A signature does not hold for the new file: what it shows stays on the page, as in a copy.
+      if (await formIntoPages(otherDoc, 'signatures')) signed.push(nth);
+      const { renamed } = carryPages(await loadPdfLib(), mergedDoc, otherDoc, otherDoc.getPageIndices(), {
+        attachments: true,
+      });
+      if (!ours) continue;
+      const here = <T extends { pageNumber: number }>(items: T[]): T[] =>
+        items.map((item) => ({ ...item, pageNumber: item.pageNumber + before }));
+      added.push({
+        annotations: here(ours.envelope.annotations),
+        formFields: here(ours.envelope.formFields).map((field) => ({
+          ...field,
+          fieldName: renamed.get(field.fieldName) ?? field.fieldName,
+        })),
+        changedSince: ours.changedSince,
+      });
+      if (ours.pagesChanged || ours.othersKept) someKeptAsSeen = true;
+    } catch (error) {
+      throw addedFileError(nth, error);
+    }
   }
   return { bytes: await saveWithoutLeftovers(mergedDoc), added, someKeptAsSeen, signed };
 }

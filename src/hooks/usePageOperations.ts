@@ -1,4 +1,5 @@
-import { mergedFiles, signaturesNotHeld } from '../services/countedWords';
+import { addedFileOf } from '../services/addedFile';
+import { mergedFiles, pagesUnprotected, signaturesNotHeld } from '../services/countedWords';
 import { isSecondPress } from '../services/pressedTwice';
 import { flushSync } from 'react-dom';
 import type { AppLanguage, DocSnapshot, PdfFormField } from '../types/pdf';
@@ -59,10 +60,10 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
       writer: ReturnType<Awaited<ReturnType<typeof loadWriterHost>>['writerFor']>,
       page: number
     ) => Promise<PageChange | null>,
-    failure: { ar: string; en: string } = {
+    failure: (error: unknown) => { ar: string; en: string } = () => ({
       ar: 'تعذر تنفيذ العملية على الصفحات',
       en: 'Could not change the pages',
-    }
+    })
   ): Promise<void> =>
     enqueueForActiveDoc(async (doc) => {
       try {
@@ -89,7 +90,7 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
         showToast(next.message, next.tone);
       } catch (err) {
         console.error('Page operation error:', err);
-        showToast(lang === 'ar' ? failure.ar : failure.en, 'problem');
+        showToast(failure(err)[lang], 'problem');
       }
     });
 
@@ -200,7 +201,11 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
         } catch (error) {
           const asked = passwordAsked(error);
           if (!asked) break;
-          const entered = await session.promptForPassword(chosen[nth].name, asked.wrong || Boolean(password));
+          const entered = await session.promptForPassword(
+            chosen[nth].name,
+            asked.wrong || Boolean(password),
+            true
+          );
           if (entered === null) return null;
           password = entered;
         }
@@ -253,19 +258,26 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
           ...ownId(field, nth),
           group: `merged_${Date.now().toString(36)}_${field.group}`,
         }));
+        const unprotected = password ? [] : chosen.filter((_, nth) => passwords[nth]);
         return {
           bytes: merged,
           remap: ({ annotations, formFields }) => ({
             annotations: [...annotations, ...marks],
             formFields: [...formFields, ...incoming],
           }),
-          tone: signed.length > 0 ? 'problem' : undefined, // stays longer: there is something to read
+          // stays longer: there is something to read
+          tone: signed.length > 0 || unprotected.length > 0 ? 'problem' : undefined,
           message: [
             mergedFiles(chosen.length, lang),
             someKeptAsSeen &&
               (lang === 'ar'
                 ? 'بعض علاماتها تُرى ولا تُعدّل'
                 : 'Some of their marks can be seen but not changed'),
+            unprotected.length > 0 &&
+              pagesUnprotected(
+                unprotected.map((file) => file.name),
+                lang
+              ),
             signed.length > 0 &&
               signaturesNotHeld(
                 signed.map((nth) => chosen[nth].name),
@@ -276,9 +288,17 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
             .join('. '),
         };
       },
-      {
-        ar: 'تعذر دمج الملف، تأكد أنه ملف PDF سليم',
-        en: 'Could not merge file. Make sure it is a valid PDF',
+      (error) => {
+        const broken = chosen[addedFileOf(error) ?? -1]?.name;
+        const others = chosen.length > 1;
+        return {
+          ar:
+            `تعذر دمج ${broken ? `«${broken}»` : 'الملف'}، تأكد أنه ملف PDF سليم` +
+            (others ? '. لم يُضف أي ملف' : ''),
+          en:
+            `Could not merge ${broken ? `“${broken}”` : 'the file'}. Make sure it is a valid PDF` +
+            (others ? '. No file was added' : ''),
+        };
       }
     );
   };

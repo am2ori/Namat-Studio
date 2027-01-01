@@ -1,7 +1,8 @@
 # Hosting the product page
 
 The `site/` folder is a small static site (Arabic at `/`, English at `/en/`, with a privacy and a support page in each
-language) with no JavaScript. It is separate from the app
+language, and another pair under `app/` for the phone and tablet apps, which name no other program and lead only to
+each other and to mail) with no JavaScript. It is separate from the app
 itself (see [hosting-cloudflare.md](hosting-cloudflare.md)), so it gets its own Cloudflare Pages project.
 
 The pages carry search and sharing tags (canonical link, language alternates, Open Graph, structured data, sitemap,

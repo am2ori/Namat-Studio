@@ -55,6 +55,14 @@ text, the slideshow, and the round again in Arabic. Nothing worse; the printed f
 line. To judge: a new stamp, signature and picture all land in the middle of what is on the screen, so one covers the
 last until it is dragged away. Extract and "Merge a file" are left: they are being rebuilt.
 
+## Last look at passwords, order and signatures (`35fc873`)
+
+Phone (360 px) and computer, both languages. Held: one and several files that ask, wrong password, Cancel and Escape
+(nothing is merged), a damaged second file, an owner's password alone (not asked), a file locked by this app with its
+marks, a locked document still locked after saving; typed order with Arabic digits, comma and overlaps; the word about no
+password on extracted pages, modified, final and lighter copy and nowhere else; long messages whole, gone after 6 s; a
+day's round on the computer. What was wrong is under "Mended since".
+
 ## Mended since
 
 The apps as the stores would see them: [review.md](review.md).
@@ -70,6 +78,7 @@ The apps as the stores would see them: [review.md](review.md).
 - Typed words and the words of stamps were pictures only. Tried with pdftotext and mutool on turned and cropped pages: every word lies on its ink, and three saves add no font, picture or stream. (mutool gives Arabic in the order it stands on the page, as it does for a browser's own PDF.)
 - Text cut off in a text box and lines breaking differently in the file; "go to page" landing on another page on tablets; "Page by page" and back losing the place.
 - Marks could not be reached with a screen reader; search saying "No results" while still reading; choices of one group with one name; tools over each other in large text; editing going on in a document that had just arrived; Arabic digits in an English stamp; an empty file said to be missing; two files of one name looking the same.
+- A protected file added to one without a password, unsaid; the word about a signature replaced at once by another; "MB → 746 KB (88%) 5.8" in Arabic; a damaged file among several not named; "5-3" not read.
 
 ## What went well
 

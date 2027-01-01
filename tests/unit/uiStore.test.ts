@@ -41,6 +41,29 @@ describe('ui store', () => {
     expect((await freshStore({}, 800)).useUiStore.getState().showThumbnailsSidebar).toBe(false);
   });
 
+  it('keeps two problems told at once in one message, and a long one as long as it takes to read', async () => {
+    const { useUiStore, showToast } = await freshStore();
+    const shown = () => useUiStore.getState().toastMessage;
+    showToast('Merged');
+    showToast('The signature does not hold', 'problem');
+    expect(shown()).toBe('The signature does not hold');
+    vi.advanceTimersByTime(50);
+    showToast('Changes are not kept', 'problem');
+    showToast('Changes are not kept', 'problem');
+    expect(shown()).toBe('The signature does not hold. Changes are not kept');
+    // One that could be read makes room.
+    vi.advanceTimersByTime(1000);
+    showToast('No space', 'problem');
+    expect(shown()).toBe('No space');
+    vi.advanceTimersByTime(6000);
+    expect(shown()).toBeNull();
+    showToast('x'.repeat(200));
+    vi.advanceTimersByTime(11_900);
+    expect(shown()).not.toBeNull();
+    vi.advanceTimersByTime(200);
+    expect(shown()).toBeNull();
+  });
+
   it('setters take a value or a function of the previous value, like React setters', async () => {
     const { useUiStore, uiActions } = await freshStore();
     uiActions.setActiveTab('edit');

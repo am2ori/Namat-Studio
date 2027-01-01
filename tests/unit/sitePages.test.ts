@@ -101,10 +101,12 @@ describe.each([
 });
 
 const SECOND_PAGES = ['privacy', 'support'];
+/** The pages the phone and tablet apps lead to. */
+const APP_PAGES = ['app/privacy', 'app/support'];
 const ALL_PAGES = [
   'index.html',
   'en/index.html',
-  ...SECOND_PAGES.flatMap((n) => [`${n}/index.html`, `en/${n}/index.html`]),
+  ...[...SECOND_PAGES, ...APP_PAGES].flatMap((n) => [`${n}/index.html`, `en/${n}/index.html`]),
   '404.html',
 ];
 /** Where a link of a page leads, as a file of the site; null for a link that leaves the site. */
@@ -138,12 +140,14 @@ describe('every page', () => {
       const footer = /<footer>[^]*<\/footer>/.exec(read(page))![0];
       const links = [...footer.matchAll(/href="([^"]+)"/g)].map((m) => target(page, m[1]));
       const pre = page.startsWith('en/') ? 'en/' : '';
-      for (const name of SECOND_PAGES) expect(links).toContain(`${pre}${name}/index.html`);
+      // A page of the app leads to the app's own pages.
+      const own = page.includes('app/') ? 'app/' : '';
+      for (const name of SECOND_PAGES) expect(links).toContain(`${pre}${own}${name}/index.html`);
     }
   );
 });
 
-describe.each(SECOND_PAGES)('the %s page', (name) => {
+describe.each([...SECOND_PAGES, ...APP_PAGES])('the %s page', (name) => {
   const both = [
     [`${name}/index.html`, 'ar', `__SITE_URL__/${name}/`],
     [`en/${name}/index.html`, 'en', `__SITE_URL__/en/${name}/`],
@@ -162,7 +166,7 @@ describe.each(SECOND_PAGES)('the %s page', (name) => {
       privacy: { ar: 'سياسة الخصوصية', en: 'Privacy policy' },
       support: { ar: 'الدعم', en: 'Support' },
     };
-    expect(title).toContain(word[name as keyof typeof word][lang]);
+    expect(title).toContain(word[name.replace('app/', '') as keyof typeof word][lang]);
     const desc = /<meta name="description" content="([^"]+)"/.exec(html)?.[1] ?? '';
     expect(desc.length).toBeGreaterThan(70);
     expect(desc.length).toBeLessThanOrEqual(160);
@@ -171,6 +175,24 @@ describe.each(SECOND_PAGES)('the %s page', (name) => {
     expect(html).toContain('mailto:__SUPPORT_EMAIL__');
   });
 });
+
+describe.each(APP_PAGES.flatMap((n) => [`${n}/index.html`, `en/${n}/index.html`]))(
+  '%s, for the app',
+  (page) => {
+    const html = read(page);
+    it('leads only to the other pages of the app, to its other language and to mail', () => {
+      for (const [, href] of html.matchAll(/<a [^>]*href="([^"]+)"/g)) {
+        if (href === 'mailto:__SUPPORT_EMAIL__') continue;
+        expect(target(page, href), href).toMatch(/^(en\/)?app\/(privacy|support)\/index\.html$/);
+      }
+      // Nothing else leaves the site either: no address but the site's own.
+      expect(html).not.toMatch(/https?:\/\//);
+    });
+    it('names the app alone, no program for computers and no source host', () => {
+      expect(html).not.toMatch(/Namat Studio|ستوديو نمط|GitHub|Windows|macOS|Linux|Android|أندرويد/);
+    });
+  }
+);
 
 describe('indexing files', () => {
   it('robots.txt points to the sitemap; the sitemap lists every page but the one for a wrong address', () => {

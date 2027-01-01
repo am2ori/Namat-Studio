@@ -202,7 +202,10 @@ export function CompressSheet({ saveOps }: SheetContext) {
             : w('جارٍ التحضير…', 'Preparing…')
           : outcome
             ? outcome.saved
-              ? `${formatFileSize(outcome.before)} → ${formatFileSize(outcome.after)} (${percentSaved(outcome.before, outcome.after)}%)`
+              ? w(
+                  `من ${formatFileSize(outcome.before)} إلى ${formatFileSize(outcome.after)} (أخف بنسبة ${percentSaved(outcome.before, outcome.after)}%)`,
+                  `${formatFileSize(outcome.before)} → ${formatFileSize(outcome.after)} (${percentSaved(outcome.before, outcome.after)}% lighter)`
+                )
               : outcome.imagesShrunk === 0 || percentSaved(outcome.before, outcome.after) < 3
                 ? w(
                     `لا صور كبيرة يمكن تصغيرها، الملف خفيف أصلاً (${formatFileSize(outcome.before)})`,
