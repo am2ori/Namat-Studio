@@ -43,6 +43,7 @@ import { shortcutKey } from '../services/shortcuts';
 import { isFullscreen as isFullscreenNow, setFullscreen } from '../services/fullscreen';
 import { computeArrowGeometry, getArrowEndpoints } from '../services/annotationGeometry';
 import { LazyThumbFrame } from './LazyThumbFrame';
+import { PageThumb, ThumbEdits } from './PageThumb';
 import { getTranslations } from '../i18n/translations';
 import { scrollSideways } from '../services/scrollSideways';
 import { pageNumberDir, pageNumberText } from '../services/pageNumberText';
@@ -752,54 +753,63 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
       </div>
 
       {/* Filmstrip Slide Picker Popup */}
-      {showFilmstrip && !dock && (
-        <div
-          onWheel={scrollSideways}
-          className="fixed bottom-20 inset-x-4 max-w-4xl mx-auto bg-slate-900/95 backdrop-blur-md border border-slate-700 rounded-2xl p-3 z-50 flex items-center gap-2.5 overflow-x-auto shadow-2xl"
-        >
-          {thumbnails.map((thumb, idx) => {
-            const pNum = idx + 1;
-            const active = pNum === currentPage;
-            return (
-              <button
-                key={pNum}
-                aria-current={active ? 'page' : undefined}
-                type="button"
-                onClick={() => {
-                  onChangePage(pNum);
-                  setShowFilmstrip(false);
-                }}
-                className={`shrink-0 flex flex-col items-center p-1.5 rounded-xl border-2 transition ${
-                  active
-                    ? 'border-blue-500 bg-blue-500/20'
-                    : 'border-transparent hover:border-slate-600 bg-slate-800/70'
-                }`}
-              >
-                <LazyThumbFrame
-                  pageNumber={pNum}
-                  hasThumb={!!thumb}
-                  requestThumbnail={requestThumbnail}
-                  cancelThumbnail={cancelThumbnail}
-                  className="w-20 h-28 bg-white rounded overflow-hidden flex items-center justify-center"
+      <ThumbEdits
+        pdfDoc={pdfDoc}
+        annotations={annotations}
+        formFields={formFields}
+        watermark={watermark}
+        pageNumbers={pageNumbers}
+      >
+        {showFilmstrip && !dock && (
+          <div
+            onWheel={scrollSideways}
+            className="fixed bottom-20 inset-x-4 max-w-4xl mx-auto bg-slate-900/95 backdrop-blur-md border border-slate-700 rounded-2xl p-3 z-50 flex items-center gap-2.5 overflow-x-auto shadow-2xl"
+          >
+            {thumbnails.map((thumb, idx) => {
+              const pNum = idx + 1;
+              const active = pNum === currentPage;
+              return (
+                <button
+                  key={pNum}
+                  aria-current={active ? 'page' : undefined}
+                  type="button"
+                  onClick={() => {
+                    onChangePage(pNum);
+                    setShowFilmstrip(false);
+                  }}
+                  className={`shrink-0 flex flex-col items-center p-1.5 rounded-xl border-2 transition ${
+                    active
+                      ? 'border-blue-500 bg-blue-500/20'
+                      : 'border-transparent hover:border-slate-600 bg-slate-800/70'
+                  }`}
                 >
-                  {thumb ? (
-                    <img
-                      src={thumb}
-                      alt={`${t.slideWord} ${pNum}`}
-                      className="w-full h-full object-contain"
-                    />
-                  ) : (
-                    <span className="text-slate-400 text-xs">{pNum}</span>
-                  )}
-                </LazyThumbFrame>
-                <span className="text-[11px] font-extrabold mt-1">
-                  {t.slideWord} {pNum}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+                  <LazyThumbFrame
+                    pageNumber={pNum}
+                    hasThumb={!!thumb}
+                    requestThumbnail={requestThumbnail}
+                    cancelThumbnail={cancelThumbnail}
+                    className="w-20 h-28 bg-white rounded overflow-hidden flex items-center justify-center"
+                  >
+                    {thumb ? (
+                      <PageThumb
+                        pageNumber={pNum}
+                        src={thumb}
+                        alt={`${t.slideWord} ${pNum}`}
+                        className="w-full h-full object-contain"
+                      />
+                    ) : (
+                      <span className="text-slate-400 text-xs">{pNum}</span>
+                    )}
+                  </LazyThumbFrame>
+                  <span className="text-[11px] font-extrabold mt-1">
+                    {t.slideWord} {pNum}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </ThumbEdits>
 
       {dock?.({
         currentPage,
