@@ -260,6 +260,11 @@ class Phone {
         shell("logcat -d -s NAMAT-READ").lines().firstOrNull { "No worker for the PDF writer" in it }
             ?.let { "in the page (${it.substringAfter("PDF writer:").trim().take(120)})" } ?: "in a worker"
 
+    /** What the window manager last noted about who answers "back" in the app's window. */
+    fun backCallback(): String =
+        shell("logcat -d -s CoreBackPreview").lines().lastOrNull { "$APP.MainActivity" in it }?.substringAfter("}: ")
+            ?: "nothing noted"
+
     /** What the plugin logged. */
     fun pluginLog(): String = shell("logcat -d -s NamatDocument")
 
@@ -587,7 +592,11 @@ class Phone {
      * come from another provider.
      */
     fun choose(name: String, place: String = "Downloads") {
-        openPlace(name, place)
+        if (!openPlace(name, place) && place == "Recent") {
+            keepEvidence("not-in-recent")
+            lookWhyNotListed(name)
+            fail("$name is not in the picker's Recent list (see the log's FINDING lines)")
+        }
         pickShown(name, place)
     }
 
@@ -621,6 +630,24 @@ class Phone {
             device.findObject(pickerWindow().desc("List view"))?.click()
         }
         return device.wait(Until.hasObject(pickerWindow().text(name)), 5_000)
+    }
+
+    /**
+     * A file that "Recent" does not list: whether the media database knows it, how much stands in Downloads, and whether
+     * the picker lists it when opened once more. Written to the log, so that the cause can be told.
+     */
+    private fun lookWhyNotListed(name: String) {
+        val known = shell("content query --uri content://media/external/downloads --projection _display_name:date_added")
+        val row = known.lines().firstOrNull { "_display_name=$name," in it }
+        Log.w("namat-e2e", "FINDING: $name is not in Recent; media database: ${row ?: "no row"}; " +
+            "downloads: ${known.lines().count { "_display_name=" in it }}; web view ${webViewVersion()}")
+        until("the picker is closed") {
+            device.pressBack()
+            device.wait(Until.gone(pickerWindow()), 3_000)
+        }
+        openPicker()
+        Log.w("namat-e2e", "FINDING: $name is listed when the picker is opened again: ${openPlace(name, "Recent")}")
+        keepEvidence("recent-opened-again")
     }
 
     private fun pickShown(name: String, place: String) {

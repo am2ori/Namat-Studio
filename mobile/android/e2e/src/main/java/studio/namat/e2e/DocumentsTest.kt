@@ -490,6 +490,12 @@ class DocumentsTest {
         phone.assertOpen(name)
         device.pressBack() // the document: the files are shown, the document stays open
         phone.assertSees(Words.RECENT)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            // from 16 on, what is left to answer "back" here is the system's own, with its way to the home screen
+            phone.until("the system's own callback answers \"back\": ${phone.backCallback()}") {
+                Regex("mOverrideBehavior=[1-9]").containsMatchIn(phone.backCallback())
+            }
+        }
         device.pressBack() // nothing left: the system leaves the app
         assertTrue("the app did not leave", device.wait(Until.gone(By.pkg(APP).depth(0)), LONG))
 
