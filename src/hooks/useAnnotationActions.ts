@@ -1,3 +1,4 @@
+import { answerField } from '../services/formFields';
 import { useCallback, useRef, type ChangeEvent } from 'react';
 import { flushSync } from 'react-dom';
 import type { AppLanguage, DocSnapshot, KeptSnapshot, PdfAnnotation } from '../types/pdf';
@@ -58,22 +59,7 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
   const handleUpdateFormField = useCallback(
     (fieldId: string, value: string | boolean) => {
       recordHistory(liveDocRef.current, `field:${fieldId}`);
-      setFormFields((prev) => {
-        const target = prev.find((f) => f.id === fieldId);
-        if (!target) return prev;
-
-        if (target.fieldType === 'radio' && value === true) {
-          return prev.map((f) => {
-            if (f.id === fieldId) return { ...f, value: true };
-            if (f.fieldType === 'radio' && f.fieldName === target.fieldName) {
-              return { ...f, value: false };
-            }
-            return f;
-          });
-        }
-
-        return prev.map((f) => (f.id === fieldId ? { ...f, value } : f));
-      });
+      setFormFields((prev) => answerField(prev, fieldId, value));
 
       try {
         pdfDoc?.annotationStorage?.setValue(fieldId, { value });

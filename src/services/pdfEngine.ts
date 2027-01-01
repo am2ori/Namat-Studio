@@ -176,6 +176,13 @@ export async function extractAllFormFields(
   startPage = 1
 ): Promise<PdfFormField[]> {
   const allFields: PdfFormField[] = [];
+  // The boxes on the form's own list are one field when they have one name. A box that was only copied onto a page (a
+  // merge, a doubled page) is not on the list: it shares its answer with those of that name on its own page alone.
+  const listed = new Set(
+    Object.values((await pdfDoc.getFieldObjects().catch(() => null)) ?? {})
+      .flat()
+      .map((object) => (object as { id: string }).id)
+  );
 
   for (let pageNumber = Math.max(1, startPage); pageNumber <= pdfDoc.numPages; pageNumber++) {
     try {
@@ -307,7 +314,11 @@ export async function extractAllFormFields(
             readOnly,
           });
         }
-        if (turn && pageFields.length > before) pageFields[pageFields.length - 1].turn = turn;
+        if (pageFields.length > before) {
+          const made = pageFields[pageFields.length - 1];
+          if (turn) made.turn = turn;
+          made.group = listed.has(String(ann.id)) ? made.fieldName : `${made.fieldName}@${pageNumber}`;
+        }
       }
 
       // Sort fields on page from top-to-bottom, right-to-left (natural Arabic/form tab order)
@@ -629,12 +640,15 @@ export function remapAnnotationsOnPageDuplicate<T extends { id: string; pageNumb
   const shifted = items.map((item) =>
     item.pageNumber > duplicatedPageNumber ? { ...item, pageNumber: item.pageNumber + 1 } : item
   );
+  const stamp = Date.now();
   const cloned = items
     .filter((item) => item.pageNumber === duplicatedPageNumber)
     .map((item, idx) => ({
       ...item,
       id: `${item.id}_dup_${Date.now()}_${idx}`,
       pageNumber: duplicatedPageNumber + 1,
+      // The copy of a form's box is a field of its own in the saved file.
+      ...('group' in item ? { group: `${String(item.group)}+copy${stamp}` } : {}),
     }));
   return [...shifted, ...cloned];
 }

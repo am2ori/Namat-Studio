@@ -195,6 +195,7 @@ export function usePageOperations({ session, lang, recordHistory }: PageOperatio
           incoming = (await extractAllFormFields(mergedDoc, totalPages + 1)).map((f) => ({
             ...f,
             id: `merged_${Date.now().toString(36)}_${f.id}`,
+            group: `merged_${Date.now().toString(36)}_${f.group}`,
           }));
         } finally {
           await destroyPdfDocument(mergedDoc);

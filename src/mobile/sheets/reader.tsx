@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { OutlineList } from './OutlineList';
+import { oncePerField } from '../../services/formFields';
 import { splitSnippet } from '../../services/searchSummary';
 import { formatFileSize } from '../../services/fileSize';
 import { tellApart } from '../../services/sameName';
@@ -296,7 +297,7 @@ export function FormsSheet({ session, annotationOps }: SheetContext) {
         onChange={(on) => uiActions.setHighlightFormFields(on)}
       />
       {session.formFields.length === 0 && <p>{t.noFields}</p>}
-      {session.formFields.map((field) => {
+      {oncePerField(session.formFields).map((field) => {
         const name = field.label || field.fieldName;
         const off = locked || field.readOnly;
         const caption = `${name} · ${t.page(field.pageNumber)}`;

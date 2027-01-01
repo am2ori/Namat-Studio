@@ -96,6 +96,8 @@ export interface PdfFormField {
    * Other programs write them that way, along the page.
    */
   turn?: 0 | 90 | 180 | 270;
+  /** Boxes with the same group are one field of the form: one answer, shown in each of them. */
+  group?: string;
 }
 
 export interface WatermarkSettings {
