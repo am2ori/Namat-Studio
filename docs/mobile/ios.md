@@ -155,4 +155,8 @@ Apple Pencil (needs the interface's drawing screen):
   afterwards. A share that arrives connects the scene with 1 address. So no sentence is shown to the person, who finds
   the app on its start screen. The system's own log of that moment was not kept by the run.
 - Once, on the iPad simulator, the app could not be ended after a save (run 53076991485). It did not happen again.
+- The last run of every test on the code of 2.2.8 (run 53251716497): iPhone SE, iPhone 17 Pro Max and iPad Pro green,
+  the iPad at its third attempt. Before that the simulators failed three times at a start or in the system's picker
+  (one app "does not have a process ID", the tests' own second app did not start, "Browse" went away before it was
+  pressed), and one test that takes three minutes took 35, so the time ran out. None of it came twice on one device.
 - "Open in" from the Files app, signing with a real team, a real device, iCloud, a Pencil: not tried.
