@@ -11,6 +11,9 @@ publishes.
 3. Set `"version": "X.Y.Z"` in `package.json` (and the lock file: `npm install --package-lock-only`), the same version in
    `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and the `namat-studio` entry of `src-tauri/Cargo.lock`.
 4. Check it locally: `node scripts/release-notes.mjs vX.Y.Z` prints the notes, or lists what is missing.
+   Run the end-to-end tests with the browser that GitHub's machines use, not only with your own: the one
+   `npx playwright install chromium` brings, or another with `PW_CHROMIUM_PATH=<its path> npm run e2e`. The tag is made
+   before the tests run there, so a test that fails only there takes the number with it: 2.2.7 never came out.
 5. Merge to `main`. When the push changes `version` in `package.json`, the Release workflow checks the version and
    the CHANGELOG, creates the tag `vX.Y.Z` itself and builds the draft. (Pushing the tag by hand,
    `git tag vX.Y.Z && git push origin vX.Y.Z`, works too.)
