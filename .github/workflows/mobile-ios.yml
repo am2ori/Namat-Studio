@@ -271,6 +271,7 @@ jobs:
           path: ${{ runner.temp }}/out
 
   # "[pictures]" in the message of the pushed commit: the pictures of the store page, and no other tests.
+  # "[ipad]" beside it: the iPad's tests, then the iPad's pictures alone.
   # "[look]": the tests on the iPhone with iOS 27, then two of the scenes on one iPhone, to see the picture tool.
   pictures:
     name: Store pictures, ${{ matrix.device }}
@@ -289,6 +290,7 @@ jobs:
       matrix:
         device: >-
           ${{ fromJSON(contains(github.event.head_commit.message, '[look]') && '["iphone"]'
+          || contains(github.event.head_commit.message, '[ipad]') && '["ipad"]'
           || '["iphone","iphone-large","ipad"]') }}
     steps:
       - uses: actions/checkout@v4
@@ -347,7 +349,11 @@ jobs:
           merge-multiple: true
           path: store
       - name: Check the files
-        run: python3 mobile/ios/scripts/check-pictures.py store | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          DEVICES: ${{ contains(github.event.head_commit.message, '[ipad]') && 'ipad' || '' }}
+        run: |
+          set -o pipefail
+          python3 mobile/ios/scripts/check-pictures.py store $DEVICES | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
