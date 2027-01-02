@@ -209,7 +209,8 @@ that does not say its size is stopped when the room runs out. What was just save
   - The same system, release build, `theBarsFollowTheLookChosenInTheApp` (run 53193021545), gestures, device light,
     after the fourth quick turn: the app was dark and the status bar's icons light, but the gesture line stayed dark for
     7 s. Our reading is that in gesture mode the system chooses that line's colour itself, from what lies under it; this
-    has not been proved.
+    has not been proved. Seen again on 2027-01-02 in the debug build, after the first turn (run 53247717244); the
+    release build passed there, and every other device of that run was green.
 - With web views 145 (Android 17) and 162 (Android 11, newer) the accessibility tree gives the reading area no name
   ("Document pages", set on the page as a region's label): it is there, nameless, as the thing that scrolls. With 124 it
   has the name (run 53184595086). What TalkBack says of it is **not looked at**.
