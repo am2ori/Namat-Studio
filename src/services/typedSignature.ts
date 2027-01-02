@@ -1,5 +1,6 @@
 import { plainDataUrl } from './cleanPicture';
 import { drawFitted, fitText } from './fitText';
+import { withEvenLetters } from './markLayout';
 import { detectTextDirection } from './textLayout';
 
 const font = (size: number) => `italic 800 ${size}px "Cairo", "Tajawal", cursive, sans-serif`;
@@ -9,7 +10,7 @@ export function typedSignature(name: string, color: string): string {
   const canvas = document.createElement('canvas');
   canvas.width = 600;
   canvas.height = 220;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = withEvenLetters(canvas.getContext('2d')!);
   const middle = canvas.width / 2;
 
   // Leaning letters reach further than they are wide.

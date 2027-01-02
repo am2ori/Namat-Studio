@@ -160,12 +160,25 @@ export function fitFieldText(
   return fit;
 }
 
+/**
+ * Letters as wide as their size asks for, at every size. Otherwise Chrome on Linux rounds each letter to whole pixels (up
+ * to version 153 at least), and a line that fits at one zoom is a few per cent too wide at another. Words on the page
+ * have the same from `index.css`. A canvas forgets it when its size is set.
+ */
+export function withEvenLetters(ctx: CanvasRenderingContext2D): CanvasRenderingContext2D {
+  ctx.textRendering = 'geometricPrecision';
+  return ctx;
+}
+
 let context: CanvasRenderingContext2D | null = null;
 
 /** Measures with a canvas of its own, as the writer's canvas draws. Needs the fonts to be loaded. */
 export const measureOnCanvas: Measure = (text, font) => {
-  context ??= document.createElement('canvas').getContext('2d');
-  if (!context) return 0;
+  if (!context) {
+    context = document.createElement('canvas').getContext('2d');
+    if (!context) return 0;
+    withEvenLetters(context);
+  }
   context.font = font;
   return context.measureText(text).width;
 };

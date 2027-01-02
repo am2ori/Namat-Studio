@@ -447,7 +447,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             width: `${slideSize.width}px`,
             height: `${slideSize.height}px`,
           }}
-          className={`relative bg-white shadow-[0_0_70px_rgba(0,0,0,0.85)] rounded-sm transition-all duration-200 shrink-0 ${
+          className={`namat-page relative bg-white shadow-[0_0_70px_rgba(0,0,0,0.85)] rounded-sm transition-all duration-200 shrink-0 ${
             interactionTool === 'laser'
               ? `cursor-none ${dock ? 'touch-none' : ''}`
               : interactionTool === 'pen'

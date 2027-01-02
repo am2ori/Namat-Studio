@@ -10,6 +10,7 @@ import type { TextItem } from 'pdfjs-dist/types/src/display/api';
 import { findInText } from './searchText';
 import { readCalculation, readNumberFormat } from './calculations';
 import { drawFitted, fitText } from './fitText';
+import { withEvenLetters } from './markLayout';
 
 /** What changes and writes PDF files: loaded on first use, see its first comment. */
 export const loadPdfWriter = () => import('./pdfWriter');
@@ -739,7 +740,7 @@ export function generateStampDataUrl(options: {
   const canvas = document.createElement('canvas');
   canvas.width = 560;
   canvas.height = 220;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = withEvenLetters(canvas.getContext('2d')!);
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
