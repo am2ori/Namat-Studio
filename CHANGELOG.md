@@ -5,6 +5,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.7] - 2027-01-02
+
 ### Added
 
 - The words of typed text, notes and stamps, and in a final copy those of filled form fields, can be searched and copied
