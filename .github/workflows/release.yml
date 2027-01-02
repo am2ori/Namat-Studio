@@ -152,7 +152,17 @@ jobs:
               --notes-file release-notes.md \
               --verify-tag
           fi
-          RELEASE_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --jq ".[] | select(.tag_name == \"${TAG}\" and .draft == true) | .id" | head -n 1)"
+          # A new draft can be missing from the list for a moment. Without its number the installers would be built and
+          # attached nowhere (2.2.8).
+          for _ in $(seq 1 30); do
+            RELEASE_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --jq ".[] | select(.tag_name == \"${TAG}\" and .draft == true) | .id" | head -n 1)"
+            if [ -n "$RELEASE_ID" ]; then break; fi
+            sleep 5
+          done
+          if [ -z "$RELEASE_ID" ]; then
+            echo "::error::The draft of ${TAG} is not in the list of releases."
+            exit 1
+          fi
           echo "release_id=${RELEASE_ID}" >> "$GITHUB_OUTPUT"
 
       - name: Upload failure report
