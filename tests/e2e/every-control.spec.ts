@@ -327,7 +327,10 @@ async function press(page: Page, { key, kind }: Control): Promise<void> {
       return;
     }
     default:
-      await target.click({ timeout: 3000 });
+      // A mark is a button for the keyboard and the screen reader only: the mouse takes hold of what lies under it.
+      if (await target.evaluate((el) => 'markButton' in (el as HTMLElement).dataset))
+        await target.press('Enter');
+      else await target.click({ timeout: 3000 });
       return;
   }
 }
@@ -344,7 +347,7 @@ const CLOSES =
   /إغلاق|إلغاء|رجوع|خروج|إنهاء|Close|Cancel|Back|Exit|حفظ النص على الورقة|Save Text on Page|^report\.pdf|ملاءمة عرض الشاشة|Fit to Screen Width|^\d+%$/i;
 /** Words that are meant for the paper, whatever the language of the app. */
 const ON_PAPER =
-  '\\b(?:APPROVED|TOP SECRET|VERIFIED|PRIORITY|PAID|DRAFT)\\b|صفحة \\d من \\d(?: \\(Arabic\\))?';
+  '\\b(?:APPROVED|CONFIDENTIAL|REVIEWED|URGENT|PAID IN FULL|DRAFT COPY)\\b|صفحة \\d من \\d|Page \\d of \\d';
 
 function describeChange(before: Look, after: Look): string {
   const added = after.lines.filter((line) => !before.lines.includes(line));

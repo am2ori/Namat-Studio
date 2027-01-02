@@ -1,14 +1,21 @@
+import { answerField } from '../services/formFields';
+import { recalculate } from '../services/calculations';
 import { useCallback, useRef, type ChangeEvent } from 'react';
+import { isSecondPress } from '../services/pressedTwice';
 import { flushSync } from 'react-dom';
-import type { AppLanguage, DocSnapshot, PdfAnnotation } from '../types/pdf';
+import type { AppLanguage, DocSnapshot, KeptSnapshot, PdfAnnotation } from '../types/pdf';
+import { readContent, versionOf, type PdfContent } from '../services/pdfContent';
+import { pagesReplaced } from '../services/pageNumbers';
+import { isNativeContent } from '../services/nativeCopy';
 import { moveAnnotationPatch } from '../services/annotationGeometry';
+import { boxOfShape, clearOf, pageInView, placeInView } from '../services/markPlacement';
 import { recordChange, redoHistory, undoHistory } from '../state/history';
 import { showToast, uiActions } from '../state/uiStore';
 import type { DocumentSession } from './useDocumentSession';
 import { useLatest } from './useLatest';
 
 /** The PDF bytes a history entry keeps alive (annotation-only entries share the live document's). */
-const historyBytesOf = (snapshot: DocSnapshot): Uint8Array => snapshot.pdfBytes;
+const historyBytesOf = (snapshot: KeptSnapshot): PdfContent => snapshot.pdfBytes;
 
 /**
  * Everything the user does to the edits on a page: add, move, change, delete and duplicate annotations,
@@ -29,6 +36,7 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
     setSelectedAnnotationId,
     enqueueForActiveDoc,
     replaceActiveDocument,
+    mainViewportRef,
   } = session;
   const { setActiveTab, setActiveTool } = uiActions;
 
@@ -49,26 +57,26 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
     [setHistory]
   );
 
+  /** The documents whose person was told that some fields have to be checked. */
+  const toldRef = useRef(new Set<string>());
+  const sayCalculatedElsewhere = useCallback(() => {
+    const id = session.activeDocId;
+    if (toldRef.current.has(id) || !formFields.some((f) => f.calculatedElsewhere)) return;
+    toldRef.current.add(id);
+    showToast(
+      lang === 'ar'
+        ? 'بعض حقول هذا النموذج يحسبها برنامج آخر ولا تُحسب هنا. راجعها'
+        : 'Some fields of this form are calculated by another program, and not here. Check them',
+      'problem'
+    );
+  }, [session.activeDocId, formFields, lang]);
+
   // Update interactive AcroForm field values
   const handleUpdateFormField = useCallback(
     (fieldId: string, value: string | boolean) => {
       recordHistory(liveDocRef.current, `field:${fieldId}`);
-      setFormFields((prev) => {
-        const target = prev.find((f) => f.id === fieldId);
-        if (!target) return prev;
-
-        if (target.fieldType === 'radio' && value === true) {
-          return prev.map((f) => {
-            if (f.id === fieldId) return { ...f, value: true };
-            if (f.fieldType === 'radio' && f.fieldName === target.fieldName) {
-              return { ...f, value: false };
-            }
-            return f;
-          });
-        }
-
-        return prev.map((f) => (f.id === fieldId ? { ...f, value } : f));
-      });
+      setFormFields((prev) => recalculate(answerField(prev, fieldId, value)));
+      sayCalculatedElsewhere();
 
       try {
         pdfDoc?.annotationStorage?.setValue(fieldId, { value });
@@ -76,7 +84,7 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
         // ignore annotationStorage errors
       }
     },
-    [pdfDoc, recordHistory, setFormFields]
+    [pdfDoc, recordHistory, setFormFields, sayCalculatedElsewhere]
   );
 
   // Reset all interactive form fields to empty/unchecked
@@ -99,7 +107,8 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
 
   /** Adds all of them as one step, so that one undo takes them back together. */
   const handleAddAnnotations = (added: PdfAnnotation[]) => {
-    pushHistory([...annotations, ...added]);
+    recordHistory(liveDocRef.current);
+    setAnnotations((prev) => [...prev, ...added]); // a picture is measured first: what came meanwhile stays
   };
 
   const handleAddAnnotation = (ann: PdfAnnotation) => handleAddAnnotations([ann]);
@@ -120,7 +129,8 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
 
   const handleDuplicateAnnotation = (id: string) => {
     const target = annotations.find((a) => a.id === id);
-    if (!target) return;
+    // Not by which mark: after the first press the copy is the chosen one.
+    if (!target || isSecondPress('duplicate-mark')) return;
     const copy: PdfAnnotation = {
       ...target,
       id: `ann_${Date.now()}`,
@@ -139,15 +149,34 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
 
   // Undo and redo wait for page operations that are still running, and go one step at a time.
   const latestHistory = useLatest(history);
-  const step = (move: typeof undoHistory<DocSnapshot>) =>
-    enqueueForActiveDoc(async () => {
+  const step = (move: typeof undoHistory<KeptSnapshot>) =>
+    enqueueForActiveDoc(async (open) => {
       const current = liveDocRef.current;
       const next = current && move(latestHistory.current, current);
       if (!next) return;
       const { state } = next;
       // A page operation replaced the PDF itself, so the old one is loaded again first; if that fails nothing changes.
-      if (state.pdfBytes !== current.pdfBytes) {
-        if (!(await replaceActiveDocument(state.pdfBytes, () => state))) return;
+      if (versionOf(state.pdfBytes) !== versionOf(current.pdfBytes)) {
+        let bytes: PdfContent;
+        try {
+          // A phone's native copy is read in parts as it is; a blob becomes an array again.
+          bytes =
+            __MOBILE__ && isNativeContent(state.pdfBytes)
+              ? state.pdfBytes
+              : await readContent(state.pdfBytes);
+        } catch (err) {
+          console.error('Could not read the earlier version:', err);
+          showToast(
+            lang === 'ar' ? 'تعذرت قراءة النسخة السابقة' : 'The earlier version could not be read',
+            'problem'
+          );
+          return;
+        }
+        const shown = await replaceActiveDocument(bytes, () => {
+          pagesReplaced(open.id);
+          return state;
+        });
+        if (!shown) return;
       }
       flushSync(() => {
         setHistory(next.history);
@@ -160,8 +189,27 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
   const handleUndo = () => step(undoHistory);
   const handleRedo = () => step(redoHistory);
 
+  /**
+   * The page and the place on it where a new mark of this size is in view, and does not lie on another's middle: one
+   * would hide the other.
+   */
+  const whereToPut = (width: number, height: number) => {
+    const view = mainViewportRef.current;
+    const shown = view && pageInView(view);
+    const { pageNumber, ...place } = shown
+      ? {
+          pageNumber: shown.pageNumber,
+          ...placeInView(shown.page, view.getBoundingClientRect(), width, height),
+        }
+      : { pageNumber: currentPage, x: 0.5 - width / 2, y: 0.5 - height / 2 };
+    // Read when asked: a picture is measured first, and marks may have come meanwhile.
+    const there = (liveDocRef.current?.annotations ?? []).filter((a) => a.pageNumber === pageNumber);
+    return { pageNumber, ...clearOf(place, { width, height }, there) };
+  };
+
   // Quick 1-Click Form Fillers (Checkmark ✓, Cross ✗, Today's Date)
   const handleQuickInsertSymbolOrDate = (kind: 'check' | 'cross' | 'date') => {
+    if (isSecondPress(kind)) return;
     const todayStr = new Date().toLocaleDateString(lang === 'ar' ? 'ar-SA' : 'en-US', {
       year: 'numeric',
       month: '2-digit',
@@ -174,10 +222,8 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
 
     const newAnn: PdfAnnotation = {
       id: `ann_${Date.now()}`,
-      pageNumber: currentPage,
+      ...whereToPut(w, h),
       type: 'text',
-      x: 0.5 - w / 2,
-      y: 0.5 - h / 2,
       width: w,
       height: h,
       color: colorVal,
@@ -198,32 +244,44 @@ export function useAnnotationActions({ session, lang }: { session: DocumentSessi
     );
   };
 
-  // Insert Signature / Stamp / Uploaded Image directly onto center of current page
-  const insertGraphicOnCurrentPage = (
+  // A signature, a stamp or an uploaded picture, onto the part of the page that is on the screen.
+  const insertGraphicOnCurrentPage = async (
     type: 'signature' | 'stamp' | 'image',
     dataUrl: string,
     defaultW = 0.3,
     defaultH = 0.11
   ) => {
+    const picture = new Image();
+    picture.src = dataUrl;
+    // A picture that cannot be measured keeps the default box.
+    await picture.decode().catch((err: unknown) => console.warn('Could not measure a picture:', err));
+    // The bars of editing take room from the page: they are there before the page is measured.
+    flushSync(() => {
+      setActiveTool('select');
+      setActiveTab('edit');
+    });
+    const view = mainViewportRef.current;
+    const shown = view && pageInView(view);
+    const size =
+      shown && picture.naturalWidth
+        ? boxOfShape({ width: picture.naturalWidth, height: picture.naturalHeight }, shown.page, defaultW)
+        : { width: defaultW, height: defaultH };
     const newAnn: PdfAnnotation = {
       id: `ann_${Date.now()}`,
-      pageNumber: currentPage,
+      ...whereToPut(size.width, size.height),
       type,
-      x: 0.5 - defaultW / 2,
-      y: type === 'signature' || type === 'stamp' ? 0.72 : 0.4,
-      width: defaultW,
-      height: defaultH,
+      ...size,
       color: '#000000',
       opacity: 1,
       strokeWidth: 1,
       fontSize: 16,
       imageDataUrl: dataUrl,
+      // Loaded with whatever drew the stamp, so it is here already.
+      ...(type === 'stamp' ? { text: (await import('../services/stamps')).stampWords(dataUrl) } : {}),
       createdAt: Date.now(),
     };
     handleAddAnnotation(newAnn);
     setSelectedAnnotationId(newAnn.id);
-    setActiveTool('select');
-    setActiveTab('edit');
     showToast(
       lang === 'ar'
         ? type === 'signature'

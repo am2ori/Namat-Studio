@@ -272,7 +272,7 @@ export const AboutVersionModal: React.FC<AboutVersionModalProps> = ({
           </button>
         </div>
 
-        <div className="p-5 pb-6 space-y-5 flex-1 min-h-0 overflow-y-auto overscroll-contain [scrollbar-width:thin] [scrollbar-gutter:stable]">
+        <div className="p-5 pb-6 space-y-5 flex-1 min-h-0 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
           {/* Creator & Copyright Attribution Card */}
           <div className="p-4 rounded-2xl bg-gradient-to-r from-[#FAF9F6] to-rose-50/70 dark:from-white/5 dark:to-rose-950/30 border border-rose-200/70 dark:border-white/10 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">

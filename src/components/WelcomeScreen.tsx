@@ -125,7 +125,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
               {storageInfo && storageInfo.usage > 0 && (
                 <span
                   data-testid="storage-usage-pill"
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-stone-100 dark:bg-white/5 text-[10px] font-bold text-slate-500 dark:text-slate-400"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-stone-100 dark:bg-white/5 text-[10px] font-bold text-slate-600 dark:text-slate-400"
                 >
                   <HardDrive className="w-3 h-3" />
                   <span>

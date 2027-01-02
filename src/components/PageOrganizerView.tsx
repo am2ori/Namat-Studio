@@ -14,7 +14,9 @@ import {
   Eye,
 } from 'lucide-react';
 import { AppLanguage } from '../types/pdf';
+import { countedPages } from '../services/countedWords';
 import { LazyThumbFrame } from './LazyThumbFrame';
+import { PageThumb } from './PageThumb';
 
 interface PageOrganizerViewProps {
   thumbnails: string[];
@@ -35,7 +37,7 @@ interface PageOrganizerViewProps {
 
 const TEXT = {
   ar: {
-    headerTitle: (count: number) => `طاولة ترتيب وإدارة الصفحات (${count} صفحات)`,
+    headerTitle: (count: number) => `طاولة ترتيب وإدارة الصفحات (${countedPages(count, 'ar')})`,
     headerSub: 'دوّر الصفحات، غيّر ترتيبها، احذف أو ادمج ملفات PDF إضافية بضغطة واحدة',
     mergeBtn: 'دمج ملف PDF',
     blankPageBtn: 'صفحة فارغة',
@@ -53,7 +55,7 @@ const TEXT = {
     deletePage: 'حذف الصفحة',
   },
   en: {
-    headerTitle: (count: number) => `Page Organizer & Manager (${count} pages)`,
+    headerTitle: (count: number) => `Page Organizer & Manager (${countedPages(count, 'en')})`,
     headerSub: 'Rotate, reorder, duplicate, delete, or merge additional PDF files with one click',
     mergeBtn: 'Merge PDF',
     blankPageBtn: 'Blank Page',
@@ -243,7 +245,8 @@ export const PageOrganizerView: React.FC<PageOrganizerViewProps> = ({
                   className="relative flex-1 bg-slate-100 dark:bg-slate-950 rounded-xl overflow-hidden flex items-center justify-center min-h-[150px] sm:min-h-[210px] p-1.5 sm:p-2 cursor-pointer border border-slate-200/70 dark:border-slate-800"
                 >
                   {thumb ? (
-                    <img
+                    <PageThumb
+                      pageNumber={pageNum}
                       src={thumb}
                       alt={tx.pageLabel(pageNum)}
                       className="max-h-44 sm:max-h-56 w-auto object-contain rounded shadow-sm transition group-hover:scale-[1.02]"
@@ -313,7 +316,8 @@ export const PageOrganizerView: React.FC<PageOrganizerViewProps> = ({
                   <button
                     type="button"
                     disabled={thumbnails.length <= 1}
-                    onClick={() => onDeletePage(pageNum)}
+                    // The second half of a double click would hit the page that moved up in the meantime.
+                    onClick={(e) => e.detail < 2 && onDeletePage(pageNum)}
                     className="p-1.5 sm:p-2 rounded-lg hover:bg-red-50 dark:hover:bg-slate-800 disabled:opacity-30 flex items-center justify-center text-red-600"
                     title={tx.deletePage}
                   >

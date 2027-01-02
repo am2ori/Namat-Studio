@@ -75,3 +75,19 @@ test('dragging an annotation is one undo step that puts it back', async ({ page 
   await expect(undoBtn(page)).toBeDisabled();
   await expect(frame.getByText('✓')).toHaveCount(0);
 });
+
+test('closing without saving keeps the file as saved, although its pages were changed since', async ({
+  page,
+}) => {
+  await openPdf(page, await makeSamplePdf(3));
+  await toolbarOf(page).getByRole('button', { name: 'الصفحات' }).first().click();
+  await page.getByTitle('حذف الصفحة').first().click();
+  await expect(page.getByText('تم حذف الصفحة 1')).toBeVisible();
+  await page.getByTitle('إغلاق التبويب الحالي').first().click();
+  await page.getByTestId('confirm-discard').click();
+  await expect(page.getByTitle('إغلاق التبويب الحالي')).toHaveCount(0);
+
+  await page.getByText('sample.pdf').first().click();
+  // It opens in the view it was left in: the page grid, with all three pages again.
+  await expect(page.getByRole('img', { name: 'صفحة 3' })).toBeVisible();
+});

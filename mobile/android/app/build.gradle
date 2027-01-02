@@ -1,0 +1,87 @@
+apply plugin: 'com.android.application'
+
+// Name and number of the version come from the repository's package.json, so the three apps say the same.
+def appVersion = new groovy.json.JsonSlurper().parse(rootProject.file('../../package.json')).version as String
+
+/**
+ * Google Play takes a build only with a higher number than every build before it. The number grows with the version
+ * (major.minor.patch) and, for a second upload of one version, with NAMAT_BUILD (0 to 99).
+ */
+def versionCodeOf = { String version ->
+    def match = version =~ /^(\d+)\.(\d+)\.(\d+)$/
+    if (!match) throw new GradleException("The version '$version' in package.json is not major.minor.patch")
+    def (major, minor, patch) = [match.group(1), match.group(2), match.group(3)].collect { it as long }
+    def build = (System.getenv('NAMAT_BUILD') ?: '0') as long
+    if (major > 200 || minor > 99 || patch > 99 || build < 0 || build > 99) {
+        throw new GradleException("Version $version build $build does not fit the rule for versionCode")
+    }
+    ((major * 10000 + minor * 100 + patch) * 100 + build) as int
+}
+
+// Signing only with what the environment gives; without all of it the release build stays unsigned.
+def signing = ['NAMAT_KEYSTORE', 'NAMAT_KEYSTORE_PASSWORD', 'NAMAT_KEY_ALIAS', 'NAMAT_KEY_PASSWORD']
+    .collectEntries { [(it): System.getenv(it)] }
+def canSign = signing.values().every { it }
+
+android {
+    namespace = "studio.namat.pdf"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "studio.namat.pdf"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode versionCodeOf(appVersion)
+        versionName appVersion
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        // Trial builds only (assembleDebug). This key is public on purpose, so that a trial from any machine installs
+        // over the one before and keeps its list: it proves nothing about who built the file. A release is never signed
+        // with it (the store gate refuses one that is).
+        debug {
+            storeFile file('trial.keystore')
+            storePassword 'android'
+            keyAlias 'trial'
+            keyPassword 'android'
+        }
+        if (canSign) {
+            upload {
+                storeFile file(signing.NAMAT_KEYSTORE)
+                storePassword signing.NAMAT_KEYSTORE_PASSWORD
+                keyAlias signing.NAMAT_KEY_ALIAS
+                keyPassword signing.NAMAT_KEY_PASSWORD
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (canSign) signingConfig signingConfigs.upload
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    lint {
+        abortOnError = true
+        checkDependencies = false
+    }
+}
+
+dependencies {
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.activity:activity:$androidxActivityVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+}
+
+apply from: 'capacitor.build.gradle'

@@ -30,6 +30,11 @@ export async function askQuestion(question: Question): Promise<string | null> {
   return agreed ? (question.choices?.[0]?.id ?? 'ok') : null;
 }
 
-export async function requestConfirm(message: string): Promise<boolean> {
-  return (await askQuestion({ message })) !== null;
+/** `named` says in the heading and on the button what is going to happen; it is for what cannot be undone. */
+export async function requestConfirm(
+  message: string,
+  named?: { title: string; action: string }
+): Promise<boolean> {
+  const choices: Choice[] | undefined = named && [{ id: 'ok', label: named.action, tone: 'danger' }];
+  return (await askQuestion({ message, title: named?.title, choices })) !== null;
 }

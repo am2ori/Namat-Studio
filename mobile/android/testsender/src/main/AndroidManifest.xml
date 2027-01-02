@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application android:label="Namat test sender">
+        <activity
+            android:name=".SendActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <activity android:name=".FromActivity" android:exported="true" />
+        <activity android:name=".DarkActivity" android:exported="true"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity android:name=".LightActivity" android:exported="true"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+
+        <!-- Writes down what a screen reader would be told; switched on by the one test that listens. -->
+        <service
+            android:name=".Listener"
+            android:exported="true"
+            android:label="Namat test listener"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/listener" />
+        </service>
+
+        <!-- Takes a shared PDF and keeps it, so a test can read what arrived. -->
+        <activity
+            android:name=".ReceiveActivity"
+            android:exported="true"
+            android:label="Namat test receiver"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+        </activity>
+
+        <provider
+            android:name=".TestDocuments"
+            android:authorities="studio.namat.testsender.documents"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+    </application>
+</manifest>

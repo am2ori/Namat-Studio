@@ -40,6 +40,8 @@ export interface UiValues {
   isDraggingFileOver: boolean;
   toastMessage: string | null;
   toastTone: ToastTone;
+  /** Counts the messages, so that the same words said twice are two messages. */
+  toastSeq: number;
   /** Pages laid out so far while a document is prepared for the printer. */
   printProgress: PrintProgress | null;
 }
@@ -53,9 +55,13 @@ export interface PrintProgress {
   cancel: () => void;
 }
 
+/** What the app speaks until told otherwise: on a phone the language set for it there, elsewhere Arabic. */
+export const defaultLang = (): AppLanguage =>
+  __MOBILE__ && !navigator.language.toLowerCase().startsWith('ar') ? 'en' : 'ar';
+
 function readLang(): AppLanguage {
   const saved = localStorage.getItem('namat_lang') ?? localStorage.getItem('uts_pdf_lang');
-  return saved === 'en' ? 'en' : 'ar';
+  return saved === 'en' || (__MOBILE__ && saved === 'ar') ? saved : defaultLang();
 }
 
 function readViewMode(): PageViewMode {
@@ -88,6 +94,7 @@ export const useUiStore = create<UiValues>()(() => ({
   isDraggingFileOver: false,
   toastMessage: null,
   toastTone: 'done',
+  toastSeq: 0,
   printProgress: null,
 }));
 
@@ -135,13 +142,23 @@ const text = (arabic: string, english: string): string =>
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
-/** Shows a short message at the bottom of the window: about 3.4 seconds, or longer when something went wrong. */
+let toastSince = 0;
+
+/**
+ * Shows a short message at the bottom of the window: about 3.4 seconds, longer when something went wrong, and as long
+ * as a long one takes to read. Two problems told at once, as by a merge and by the first change of a file, stand in one
+ * message: the second would take the first away before anybody could read it.
+ */
 export function showToast(message: string, tone: ToastTone = 'done'): void {
+  const { toastMessage: before, toastTone } = useUiStore.getState();
+  const unread = before && toastTone === 'problem' && Date.now() - toastSince < 1000;
+  if (unread && tone === 'problem') message = before.includes(message) ? before : `${before}. ${message}`;
+  else toastSince = Date.now();
   clearTimeout(toastTimer);
-  useUiStore.setState({ toastMessage: message, toastTone: tone });
+  useUiStore.setState((s) => ({ toastMessage: message, toastTone: tone, toastSeq: s.toastSeq + 1 }));
   toastTimer = setTimeout(
     () => useUiStore.setState({ toastMessage: null }),
-    tone === 'problem' ? 6000 : 3400
+    Math.max(tone === 'problem' ? 6000 : 3400, message.length * 60)
   );
 }
 
@@ -166,8 +183,8 @@ export function notifyWentOffline(): void {
   uiActions.setIsOffline(true);
   showToast(
     text(
-      'أنت الآن في وضع عدم الاتصال — البرنامج يعمل بكامل مميزاته بدون إنترنت ✓',
-      'Offline mode active — all features work without internet ✓'
+      'أنت الآن في وضع عدم الاتصال — البرنامج يعمل بكامل مميزاته بدون إنترنت',
+      'Offline mode active — all features work without internet'
     )
   );
 }

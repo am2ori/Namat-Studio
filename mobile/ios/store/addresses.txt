@@ -1,0 +1,5 @@
+# The pages both stores ask for; the app links to them (src/mobile/links.ts).
+https://namat.umarali.cc/app/privacy/
+https://namat.umarali.cc/app/support/
+https://namat.umarali.cc/en/app/privacy/
+https://namat.umarali.cc/en/app/support/

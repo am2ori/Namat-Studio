@@ -3,6 +3,8 @@ import { expect, test } from '@playwright/test';
 import { makeSamplePdf, openPdf } from './helpers';
 
 async function expectNoCriticalOrSeriousViolations(page: import('@playwright/test').Page) {
+  // Colours on their way from one look to the other are not what is meant.
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished)));
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();
@@ -20,8 +22,13 @@ async function expectNoCriticalOrSeriousViolations(page: import('@playwright/tes
 
 test.describe('Phase 4.5 accessibility (WCAG 2.1 AA)', () => {
   test('Welcome screen has zero critical/serious violations in light and dark modes', async ({ page }) => {
+    // How much is stored is shown once the browser has answered: here always, and before the first look.
+    await page.addInitScript(() => {
+      navigator.storage.estimate = async () => ({ usage: 3 * 1024 * 1024, quota: 1024 ** 3 });
+    });
     await page.goto('/');
     await expect(page.getByTestId('app-menu-bar')).toBeVisible();
+    await expect(page.getByTestId('storage-usage-pill')).toBeVisible();
     await expectNoCriticalOrSeriousViolations(page);
 
     await page.getByTitle('المظهر الليلي / النهاري').click();

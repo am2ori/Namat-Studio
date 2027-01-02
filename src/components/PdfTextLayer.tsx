@@ -168,12 +168,16 @@ export function PdfTextLayer({
   }, [searchQuery, isActiveSearchPage, activeOccurrenceOnPage]);
 
   return (
-    <div
-      ref={containerRef}
-      data-testid="pdf-text-layer"
-      className={`textLayer namat-text-layer absolute left-0 top-0 overflow-hidden ${
-        selectable ? 'pointer-events-auto select-text' : 'pointer-events-none select-none'
-      }`}
-    />
+    // A page out of sight keeps the layer of its last size until it is drawn again: none of it may stick out. The layer
+    // of a turned page is laid out on its side, so it is cut here and not by a size of its own.
+    <div className="absolute inset-0 overflow-hidden pointer-events-none">
+      <div
+        ref={containerRef}
+        data-testid="pdf-text-layer"
+        className={`textLayer namat-text-layer absolute left-0 top-0 overflow-hidden ${
+          selectable ? 'pointer-events-auto select-text' : 'pointer-events-none select-none'
+        }`}
+      />
+    </div>
   );
 }

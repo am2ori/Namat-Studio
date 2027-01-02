@@ -138,7 +138,9 @@ export async function windowsComputer({ program }) {
           .contexts()
           .flatMap((context) => context.pages())
           .find((one) => one.url().includes('tauri.localhost'))
-      );
+      ).catch(async (error) => {
+        throw new Error(`${error.message}; ${await computer.webView()}`);
+      });
       const { id } = await until('the window', 20, main);
       await ask({ do: 'front', id });
     },
@@ -234,6 +236,23 @@ export async function windowsComputer({ program }) {
       await sleep(1500);
     },
     others,
+    /** For the log, when the page does not come: what the web view has open, and its processes. */
+    async webView() {
+      const targets = await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`, {
+        signal: AbortSignal.timeout(3000),
+      })
+        .then((answer) => answer.json())
+        .then(
+          (list) => list.map(({ type, url }) => `${type} ${url || '(no address)'}`).join(', ') || 'nothing'
+        )
+        .catch((error) => `no answer (${error.message})`);
+      const processes = powershell(
+        `(Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'namat|msedgewebview2|EdgeUpdate' } | ForEach-Object { ` +
+          `$kind = if ($_.CommandLine -match '--type=(\\S+)') { $Matches[1] } else { 'main' }; ` +
+          `"$($_.Name) $kind $([int]((Get-Date) - $_.CreationDate).TotalSeconds)s" }) -join ', '`
+      );
+      return `the web view has open: ${targets}; running: ${processes}`;
+    },
     /** For the log, when a check fails. */
     describe: async () =>
       (await windows())

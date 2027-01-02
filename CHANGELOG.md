@@ -5,6 +5,133 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.7] - 2027-01-02
+
+### Added
+
+- The words of typed text, notes and stamps, and in a final copy those of filled form fields, can be searched and copied
+  in the saved file: they lie under their picture as text that is not painted.
+
+### Changed
+
+- The sample form is in the language of the interface, asks for harmless things and names no other program.
+- An Arabic ready stamp has the same in English below it ("CONFIDENTIAL", "REVIEWED" instead of "TOP SECRET",
+  "VERIFIED"); an English one says it once. An own stamp without a second line stays without one.
+
+### Fixed
+
+- "Merge a file" asks for the password of a file that has one. It says when its pages come into a file without a
+  password, when a signature of an added file no longer holds, and which file is damaged.
+- "Extract pages" keeps the order the pages were typed in; "5-3" is 5, 4, 3.
+- A long message stays as long as it takes to read, and of two told at once neither is lost.
+- Copies and extracted pages made from a file with a password say that they have none. The question for the password no
+  longer claims that a save takes it off: the saved file keeps it.
+- A new stamp, signature, picture, tick or date no longer lands exactly on the mark before it, hiding it: it stands a
+  little lower and to the side.
+- "Merge a file" and "Extract pages" take along what belongs to the pages. A layer that is switched off stays off, so its
+  words are not shown. Links and bookmarks lead to their pages, and page numbers stay as printed. Form fields of an added
+  file are fields of the whole form, with a new name where one was taken, and its attachments come too; what its
+  signature shows stays on the page, without a signature that no longer holds. Extracted pages keep their form, language
+  and reading direction, and leave the pictures and words of the other pages behind.
+- A save leaves the title, author, subject, keywords and program of a document as its maker wrote them, and changes only
+  what was changed under "Document properties". Before, it wrote the file's name as the title and the author of this app
+  as the author over them, into every document. What earlier versions put there is taken out at the next save.
+- The lighter copy, the copy with a password and the modified copy of a form can still be filled in. Before, its fields
+  were turned into drawing without a word; that is now left to the final copy. A copy of a signed file shows the
+  signature and no longer carries it as a broken one.
+- A circle that is wider than high is the same shape on the screen as in the file, and the line of circles and boxes lies
+  inside them in both. On the screen it was a bar with round ends; in the file the line stood half outside.
+- The hint in an empty field, text box or note stands on the right in the Arabic interface.
+- "Fit width" after zooming with the mouse or the fingers keeps the top of the page where it was.
+- The small pictures of the pages show marks, signatures and the answers of a form, and are dark with a dark page.
+- The thin edge of a page shows on all four sides.
+- Back in a document that is still open, the same lines are on the screen, not the top of its page.
+- "Fit page" with two pages side by side shows the whole of both, also where one is higher than the other.
+- After "Fit width" the pages cannot be slid sideways by the old size of a page that is out of sight.
+- Page numbers can be "Page 1 of 5" as well, and switched on in the English interface they are. Before, English pages got
+  them in Arabic words.
+- A found word is not marked any more once the search is closed.
+- After zooming with the mouse or the fingers to another page, "Rotate this page" turns the page that is seen. Before, it
+  turned the one that was seen before the zoom.
+- The place where a document was read is still there after another file was opened.
+- A highlight that is not level looks the same in Firefox and the readers of Linux. They drew an oval over it.
+- A signature is drawn as the hand makes it: a tap or a click is a dot, a fast line is a curve without corners, and the
+  palm of the hand is not drawn along. Before, a tap drew nothing and still let an empty signature be placed.
+- A long typed signature, a long text on one's own stamp and a long watermark are whole: their letters get smaller, or they
+  take two lines. Before, both ends were cut off. The typed signature is shown as it will be placed.
+- The title of a narrow note stays on its one line, inside the note.
+- A key pressed the moment the slideshow appears is not undone.
+- A look at "Type name" or the picture leaves what was drawn as a signature.
+- Removing a file with unsaved changes from the recent files asks first.
+- Extracted pages get a name in the language of the interface.
+- Totals and other fields that a form calculates with the standard sum, product, average, smallest and largest are
+  worked out as the form is filled, with its decimals and separators. No script of a file is run. Where a form calculates
+  in any other way, the app says so once and lets those fields be filled by hand. Before, they kept their old values.
+- A list of a form that takes several answers shows all that are chosen and lets them be changed; they are saved, drawn
+  and printed. Before, one was shown and the others were left out of what was drawn.
+- A form field with several boxes takes one answer: what is typed in one shows in the others at once, and the list of
+  fields has it once.
+- A form field on a turned page takes its answer whole, written along the page as other programs write it. Before, it was
+  cut to a few tiny letters and the app said the text was too long.
+- Marks stay with their pages when another program removes, adds, sorts, copies or turns pages of a file saved here.
+  Before, they came back by page number, onto the wrong pages. Files of older versions are known by their marks and form
+  fields; where that cannot tell which page was which, the marks stay as they are seen, and the app says so.
+- Marks of a file saved here are no longer lost when it is added to another file. Before, they were on the pages at
+  first and gone once the merged file was opened and saved again. Merged in this app, they now come along and can be
+  changed, with the form answers; put together by another program, they stay on their pages as they are, and the app
+  says so.
+- A save at the very moment a signature, stamp or picture comes onto the page holds it. Before, on a busy computer, the
+  file could be written without it; the document then still stood as not saved.
+- In a browser, closing the page at that moment asks about the unsaved change, too.
+- "Duplicate", "Blank page", "Check mark", "Cross mark" and "Date" pressed twice by habit add one, not two.
+- The date inside a stamp is written in the digits of the language of the interface. In English it was in Arabic
+  digits.
+- Search in a long document no longer says that there is nothing before every page was read. While it reads, it says
+  that it is searching and that the count is not final.
+- A mark on a page can be reached with a screen reader and with the keyboard. It has a name (what it is, its page and
+  its words). Enter or Space chooses it; then the arrows move it (with Shift in larger steps), Delete takes it away
+  and Escape lets go. A mark that only has the focus is not changed. On a computer this is in "Edit & Sign".
+- Before a file signed with a certificate is saved over, the app asks, and offers to save a copy first.
+- A file with a password that is saved keeps what it allowed (printing, copying, changing), and the protected copy
+  allows everything: its password is only for opening. Before, both came out forbidding all of it.
+- Large pages can be saved with marks, and no picture comes out empty on iPhone and Safari: no drawing surface is
+  larger than they allow. Only the parts of a page that have something on them are drawn, which also makes saved files
+  smaller and saving faster.
+- Marks, page numbers, the watermark and form answers are saved where they are seen on the screen also when a page's
+  crop box or media box does not begin at its corner. Before, they could land in the wrong place or off the page.
+- A filled form keeps its answers in its fields. Before, they were only a picture on the page and the app's own data:
+  programs that read forms got nothing, and a box with a background looked empty in other viewers. Arabic reads back
+  letter for letter, the frames and backgrounds of the boxes stay in final, printed and shared copies, and an answer
+  changed in another program is shown when the file comes back. Numbers in one-letter boxes of a right-to-left value
+  are no longer reversed.
+- Typed text is no longer cut off. A text box or note grows to hold what is typed, and moves up at the lower edge of the
+  page; in a form field the letters get smaller until the text fits. The screen and the saved, printed or shared file
+  break the lines at the same words at every zoom. When a text is longer than a page, or than its field even in small
+  letters, the app says so. Text that was hidden in documents saved before shows again.
+- A picture, signature or stamp put on a page keeps its shape in the saved, printed and shared file. It was right on the
+  screen, but the file had it stretched to fill its frame: an upright photo came out much too wide. Files saved before
+  are put right when they are opened and saved again, unless the edits were made permanent.
+- Signatures made from large photos could silently fail to be kept for next time. They are now kept at a smaller size,
+  and if there is no room a message says so.
+- Opening a large file takes much less memory on Windows and in Chrome or Edge: the copy kept for "Recent files" stays
+  outside the page.
+- When the kept copy of a recent file cannot be read, the app says so and leaves the entry in the list, with its unsaved
+  edits. Before, it took the file from the disk without a word.
+- Zooming in a long document keeps the page that is being read. One step of zoom on page 80 used to show page 74, because
+  only the scroll position was kept. The same goes for "Fit width", a panel that opens beside the page, a smaller window
+  and a turned tablet, where "Go to page 150" could show page 101. Zooming with Control and the wheel, or with two
+  fingers, keeps the place under the mouse or between the fingers.
+- A button pressed twice by habit no longer changes a page that nobody chose. A double click on "Delete page" took the
+  next page too, "Move" went there and back, and a page pressed while another one was still being deleted was taken by its
+  old number. The second press on a button that closed its dialog or menu no longer reaches what lies below.
+- Zooming with two fingers no longer stops halfway when the fingers rest on text.
+- A quick stroke or box drawn while the computer is busy is kept whole. Its end could be missing, or all of it.
+- The storage note beside "Recent files" has enough contrast to be read easily.
+- The short messages show their tick once, not twice, and Arabic ones give counted words their right form ("صفحتان",
+  "5 صفحات", "11 صفحة").
+- A new picture, signature, stamp, tick or date lands in the part of the page that is on the screen, and the box of a new
+  picture has the picture's shape. It keeps that shape when it is made larger or smaller.
+
 ## [2.2.6] - 2026-12-31
 
 ### Fixed

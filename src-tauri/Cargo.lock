@@ -2001,7 +2001,7 @@ dependencies = [
 
 [[package]]
 name = "namat-studio"
-version = "2.2.6"
+version = "2.2.7"
 dependencies = [
  "gtk",
  "objc2",

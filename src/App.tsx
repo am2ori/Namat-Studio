@@ -112,8 +112,10 @@ export function App() {
       hasSelectedAnnotation: !!session.selectedAnnotationId,
     },
     paused: isPresentationOpen,
-    zoomByWheel: (delta) => {
-      if (shownPdfDoc) session.zoomBy(delta);
+    zoomByWheel: (delta, about) => {
+      if (!shownPdfDoc) return;
+      session.zoomAbout.current = about;
+      session.zoomBy(delta);
     },
     run: runShortcut,
   });
@@ -255,6 +257,7 @@ export function App() {
               onSelectMatch={session.selectMatch}
               onClose={() => setShowSearchBar(false)}
               focusRequest={session.searchFocusRequest}
+              reading={session.pagesTextMap.size < session.totalPages}
             />
           )}
 

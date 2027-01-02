@@ -10,6 +10,7 @@
  * previous bytes array. A byte budget keeps long sessions on big files from piling up old PDFs. The document on the
  * screen does not count: it is in memory anyway, and a file larger than the budget would have no undo at all.
  */
+import { versionOf, type PdfContent } from '../services/pdfContent';
 
 export interface History<S> {
   /** States before each change, oldest first. Undo pops from the end. */
@@ -27,7 +28,7 @@ export interface HistoryLimits<S> {
   /** Largest total size of the distinct PDF byte arrays the history may hold besides the document on the screen. */
   maxBytes: number;
   /** Bytes a snapshot holds on to (null when it holds none of its own). */
-  bytesOf?: (state: S) => Uint8Array | null;
+  bytesOf?: (state: S) => PdfContent | null;
   /** Changes with the same key closer together than this are merged into one entry. */
   coalesceMs: number;
 }
@@ -45,14 +46,17 @@ export function emptyHistory<S>(): History<S> {
 export const canUndo = (h: History<unknown>): boolean => h.past.length > 0;
 export const canRedo = (h: History<unknown>): boolean => h.future.length > 0;
 
-function totalBytes<S>(entries: S[], onScreen: S, bytesOf?: (state: S) => Uint8Array | null): number {
+function totalBytes<S>(entries: S[], onScreen: S, bytesOf?: (state: S) => PdfContent | null): number {
   if (!bytesOf) return 0;
-  const seen = new Set<Uint8Array | null>([bytesOf(onScreen)]);
+  // By version, not by object: a parked one and the array read back from it are the same bytes.
+  const version = (bytes: PdfContent | null) => bytes && versionOf(bytes);
+  const seen = new Set<number | null>([version(bytesOf(onScreen))]);
   let total = 0;
   for (const entry of entries) {
     const bytes = bytesOf(entry);
-    if (bytes && !seen.has(bytes)) {
-      seen.add(bytes);
+    // A copy that the native side keeps takes nothing from the page.
+    if (bytes && !('url' in bytes) && !seen.has(version(bytes))) {
+      seen.add(version(bytes));
       total += bytes.byteLength;
     }
   }

@@ -1,0 +1,36 @@
+/* What only the phone and tablet interface needs on top of index.css. */
+
+/*
+ * The room the system's bars take. The Android app says it in variables of its own: on Android 10 the web view reports 0
+ * for the buttons at the bottom.
+ */
+:root {
+  --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  /* A little more, so that our buttons stand off the system's. */
+  --safe-bottom: calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + 4px);
+  --safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+}
+
+/*
+ * The same by the direction of the writing, for padding that says "start" and "end": sideways, the system's buttons are
+ * on one side of the screen whatever the language.
+ */
+:root {
+  --safe-start: var(--safe-left);
+  --safe-end: var(--safe-right);
+}
+:root[dir='rtl'] {
+  --safe-start: var(--safe-right);
+  --safe-end: var(--safe-left);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

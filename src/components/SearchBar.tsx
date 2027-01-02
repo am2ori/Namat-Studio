@@ -28,6 +28,8 @@ interface SearchBarProps {
   onClose: () => void;
   /** Changes each time the user asks to search again (Ctrl+F): the input takes focus and selects its text. */
   focusRequest?: number;
+  /** The text of the pages is still being read: what was found so far is not all. */
+  reading?: boolean;
 }
 
 /** Text search across all pages: counter (`1 من 3`), Enter/Shift+Enter navigation, and page chips. */
@@ -44,6 +46,7 @@ export function SearchBar({
   onSelectMatch,
   onClose,
   focusRequest = 0,
+  reading,
 }: SearchBarProps) {
   const t = getTranslations(lang);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -119,7 +122,12 @@ export function SearchBar({
                 ? lang === 'ar'
                   ? `${activeMatchIndex + 1} من ${matches.length}`
                   : `${activeMatchIndex + 1} of ${matches.length}`
-                : '0'}
+                : reading
+                  ? lang === 'ar'
+                    ? 'جارٍ البحث'
+                    : 'Searching'
+                  : '0'}
+              {reading && '…'}
             </span>
             <button
               type="button"

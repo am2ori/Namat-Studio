@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import { Trash2, Copy, Plus, Minus, Move, MessageSquare, Edit3 } from 'lucide-react';
 import {
@@ -14,6 +14,24 @@ import {
 } from '../types/pdf';
 import { releasePageCanvas, renderPageToCanvas } from '../services/pdfEngine';
 import {
+  cutBoxWarning,
+  cutFieldWarning,
+  FIELD_LINE_HEIGHT,
+  FIELD_TOP,
+  fieldStartSize,
+  fitFieldText,
+  layoutTextBox,
+  LINE_HEIGHT,
+  measureOnCanvas,
+  NOTE_HEADER,
+  shownFieldText,
+  uprightSize,
+  type TextBoxLayout,
+} from '../services/markLayout';
+import { showToast } from '../state/uiStore';
+import { useFontsReady } from '../hooks/useFontsReady';
+import { MarkLines } from './MarkLines';
+import {
   boundsOfPoints,
   computeArrowGeometry,
   getArrowEndpoints,
@@ -24,9 +42,47 @@ import { TextEditDialog } from './TextEditDialog';
 import { PdfTextLayer } from './PdfTextLayer';
 import { selectedText as pageSelection } from '../services/selectedText';
 import { PdfLinkLayer } from './PdfLinkLayer';
-import { TWO_PAGE_SCALE_FACTOR } from '../hooks/useViewport';
+import { pageNumberDir, pageNumberText } from '../services/pageNumberText';
+import { WATERMARK_TURN, watermarkSize } from '../services/fitText';
+import { TWO_PAGE_SCALE_FACTOR, typicalWidth, wideShare } from '../hooks/useViewport';
+import { useKeepPlace, type Place, type ZoomPoint } from '../hooks/useKeepPlace';
+import { settlePlace } from '../services/placeIn';
+import { useLiveState } from '../hooks/useLiveState';
 
 const EMPTY_ANNOTATIONS: PdfAnnotation[] = [];
+// Loaded when a page first has a mark: the start of the app does not carry it.
+const MarkButton = lazy(() => import('./MarkButton'));
+
+/** Letters smaller than this are not read. */
+const SMALLEST_HINT = 7;
+
+/** How wide `text` is per pixel of letter size, in the fields' letters; 0 until they are there to measure with. */
+function useHintWidth(text: string): number {
+  const [wide, setWide] = useState(0);
+  useEffect(() => {
+    let current = true;
+    const font = `700 100px ${getComputedStyle(document.body).fontFamily}`;
+    // The face for these letters may not have been asked for yet: measured before it came, the words are narrower.
+    void document.fonts
+      .load(font, text)
+      .catch(() => [])
+      .then(() => {
+        if (current) setWide(measureOnCanvas(text, font) / 100);
+      });
+    return () => {
+      current = false;
+    };
+  }, [text]);
+  return wide;
+}
+
+/** The size at which a text this wide per pixel stands whole on one line of the box, at most `largest`; else null. */
+function sizeOfHint(wide: number, width: number, height: number, largest: number): number | null {
+  if (wide <= 0) return null;
+  // A little less than measured: a box rounds its width down.
+  const size = Math.min(largest, (0.96 * width) / wide, height / FIELD_LINE_HEIGHT);
+  return size >= SMALLEST_HINT ? size : null;
+}
 const EMPTY_FORM_FIELDS: PdfFormField[] = [];
 
 export interface PageContextMenuPayload {
@@ -38,16 +94,34 @@ export interface PageContextMenuPayload {
   selectionRects: Array<{ x: number; y: number; width: number; height: number }>;
 }
 
+/**
+ * How the pages behave under fingers (the phone and tablet apps). Left out, everything is as on the desktop.
+ */
+export interface PageTouchOptions {
+  /** Marks cannot be picked or moved, so that a finger scrolls over them (reading). */
+  lockMarks: boolean;
+  /** Opens the box in which the words of a text or note are written. */
+  onEditText: (annotationId: string, text: string) => void;
+  /** A mark was chosen by keyboard or screen reader, whatever tool is in hand. */
+  onChooseMark: (annotationId: string) => void;
+  /** What the person chose for the next mark of a tool: colour, width, size. */
+  toolStyle: (tool: ToolType) => Partial<Pick<PdfAnnotation, 'color' | 'strokeWidth' | 'fontSize'>>;
+}
+
 interface PdfPageWorkspaceProps {
+  touch?: PageTouchOptions;
   pdfDoc: pdfjsLib.PDFDocumentProxy;
   scrollContainerRef?: React.RefObject<HTMLElement | null>;
   currentPage: number;
   totalPages: number;
   pageViewMode: PageViewMode;
-  scrollToPageSignal: { page: number; seq: number } | null;
+  scrollToPageSignal: { page: number; seq: number; left?: Place } | null;
   onPageVisibleInScroll: (pageNumber: number) => void;
   onJumpToPage: (page: number) => void;
   scale: number;
+  /** Phones and tablets: every page's width in points, so that a page wider than most is drawn smaller. */
+  pageWidths?: number[] | null;
+  zoomAbout?: React.MutableRefObject<ZoomPoint | null>;
   nightPaperMode: boolean;
   activeTool: ToolType;
   onResetToolToSelect: () => void;
@@ -58,6 +132,8 @@ interface PdfPageWorkspaceProps {
   onUpdateFormField: (fieldId: string, value: string | boolean) => void;
   selectedAnnotationId: string | null;
   onSelectAnnotation: (id: string | null) => void;
+  /** False where a mark cannot be chosen (the computer's reading view): then it is no stop for the keyboard. */
+  canChooseMarks?: boolean;
   onAddAnnotation: (ann: PdfAnnotation) => void;
   onUpdateAnnotation: (id: string, patch: Partial<PdfAnnotation>) => void;
   onDeleteAnnotation: (id: string) => void;
@@ -108,6 +184,37 @@ function ArrowShape({
   );
 }
 
+/** What a menu about a place on a page is told: the place, and the words that are selected there. */
+export function pageMenuPayload(
+  sheet: HTMLElement,
+  pageNumber: number,
+  clientX: number,
+  clientY: number
+): PageContextMenuPayload {
+  const rect = sheet.getBoundingClientRect();
+  const normalizedPoint: NormalizedPoint = {
+    x: Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width))),
+    y: Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height))),
+  };
+  const sel = window.getSelection();
+  const selectedText = (pageSelection.of(sel) || (sel?.toString() ?? '')).trim();
+  const selectionRects: Array<{ x: number; y: number; width: number; height: number }> = [];
+  if (selectedText && sel && sel.rangeCount > 0 && rect.width > 0 && rect.height > 0) {
+    const range = sel.getRangeAt(0);
+    for (const r of Array.from(range.getClientRects())) {
+      if (r.width < 2 || r.height < 2) continue;
+      const x = Math.max(0, Math.min(1, (r.left - rect.left) / rect.width));
+      const y = Math.max(0, Math.min(1, (r.top - rect.top) / rect.height));
+      const right = Math.max(0, Math.min(1, (r.right - rect.left) / rect.width));
+      const bottom = Math.max(0, Math.min(1, (r.bottom - rect.top) / rect.height));
+      if (right > x && bottom > y) {
+        selectionRects.push({ x, y, width: right - x, height: bottom - y });
+      }
+    }
+  }
+  return { clientX, clientY, pageNumber, normalizedPoint, selectedText, selectionRects };
+}
+
 const TEXT = {
   ar: {
     defaultNoteTitle: 'ملاحظة هامة',
@@ -127,7 +234,6 @@ const TEXT = {
     duplicateTitle: 'تكرار العنصر',
     deleteTitle: 'حذف العنصر',
     directTextPlaceholder: 'اكتب النص مباشرة هنا...',
-    clickToType: 'اضغط للكتابة...',
     noteHeader: 'ملاحظة',
     notePlaceholder: 'اكتب ملاحظتك هنا...',
     resizeHandleTitle: 'اسحب لتكبير أو تصغير الإطار',
@@ -150,7 +256,6 @@ const TEXT = {
     duplicateTitle: 'Duplicate Item',
     deleteTitle: 'Delete Item',
     directTextPlaceholder: 'Type text directly here...',
-    clickToType: 'Click to type...',
     noteHeader: 'Sticky Note',
     notePlaceholder: 'Write your note here...',
     resizeHandleTitle: 'Drag to resize box',
@@ -158,6 +263,7 @@ const TEXT = {
 };
 
 interface SinglePageSheetProps {
+  touch?: PageTouchOptions;
   pdfDoc: pdfjsLib.PDFDocumentProxy;
   scrollContainerRef?: React.RefObject<HTMLElement | null>;
   pageNumber: number;
@@ -175,6 +281,8 @@ interface SinglePageSheetProps {
   onUpdateFormField: (fieldId: string, value: string | boolean) => void;
   selectedAnnotationId: string | null;
   onSelectAnnotation: (id: string | null) => void;
+  /** False where a mark cannot be chosen (the computer's reading view): then it is no stop for the keyboard. */
+  canChooseMarks?: boolean;
   onAddAnnotation: (ann: PdfAnnotation) => void;
   onUpdateAnnotation: (id: string, patch: Partial<PdfAnnotation>) => void;
   onDeleteAnnotation: (id: string) => void;
@@ -209,6 +317,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
   onUpdateFormField,
   selectedAnnotationId,
   onSelectAnnotation,
+  canChooseMarks = true,
   onAddAnnotation,
   onUpdateAnnotation,
   onDeleteAnnotation,
@@ -223,8 +332,14 @@ const SinglePageSheet = memo(function SinglePageSheet({
   onPageContextMenu,
   registerPageRef,
   lang,
+  touch: touchOptions,
 }: SinglePageSheetProps) {
+  // Only the phone apps have it: in the desktop's build everything that depends on it falls away.
+  const touch = __MOBILE__ ? touchOptions : undefined;
   const tx = TEXT[lang];
+  const hintWidth = useHintWidth(tx.typeHerePlaceholder);
+  // An empty box stands as its hint is read: "auto" goes by what is typed, and would put an Arabic hint on the left.
+  const emptyDir = lang === 'ar' ? 'rtl' : 'ltr';
   const sheetContainerRef = useRef<HTMLDivElement | null>(null);
   const pdfCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
@@ -235,17 +350,26 @@ const SinglePageSheet = memo(function SinglePageSheet({
     width: Math.round(595 * scale),
     height: Math.round(842 * scale),
   });
+  /** The page's own size in points, not rounded as `pageSize` is: the lines of text are worked out in it. */
+  const [pagePoints, setPagePoints] = useState<{ width: number; height: number }>({
+    width: 595,
+    height: 842,
+  });
+  const fontsReady = useFontsReady();
   const [isNearViewport, setIsNearViewport] = useState<boolean>(!isLazyContinuous || pageNumber <= 2);
   const [isRendering, setIsRendering] = useState<boolean>(false);
 
   // Freehand / Drag creation state
-  const [drawingPoints, setDrawingPoints] = useState<NormalizedPoint[]>([]);
-  const [dragCreateBox, setDragCreateBox] = useState<{
+  const [drawingPoints, setDrawingPoints, pointsNow] = useLiveState<NormalizedPoint[]>([]);
+  const [dragCreateBox, setDragCreateBox, boxNow] = useLiveState<{
     startX: number;
     startY: number;
     curX: number;
     curY: number;
   } | null>(null);
+
+  // A mark chosen without a press keeps the focus: its text box must not take it.
+  const [chosenByKey, setChosenByKey] = useState<string | null>(null);
 
   // Dragging or resizing an existing annotation
   const [interactionState, setInteractionState] = useState<{
@@ -258,6 +382,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
     origW: number;
     origH: number;
     origPoints?: NormalizedPoint[];
+    origImage?: string;
   } | null>(null);
 
   // Update estimated size when scale changes even before canvas renders
@@ -268,6 +393,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
       .then((p) => {
         if (!active) return;
         const vp = p.getViewport({ scale });
+        setPagePoints({ width: vp.width / scale, height: vp.height / scale });
         setPageSize({
           width: Math.max(1, Math.floor(vp.width)),
           height: Math.max(1, Math.floor(vp.height)),
@@ -372,6 +498,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
         width: interactionState.origW,
         height: interactionState.origH,
         points: interactionState.origPoints,
+        imageDataUrl: interactionState.origImage,
       };
 
       if (interactionState.mode === 'move') {
@@ -407,16 +534,9 @@ const SinglePageSheet = memo(function SinglePageSheet({
     };
   };
 
-  const handleOverlayPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.target !== overlayRef.current) return;
+  const tapRef = useRef<{ x: number; y: number } | null>(null);
 
-    if (activeTool === 'hand' || activeTool === 'select') {
-      onSelectAnnotation(null);
-      return;
-    }
-
-    const pt = getNormalizedCoords(e);
-
+  const placeTextOrNote = (pt: NormalizedPoint) => {
     if (activeTool === 'text') {
       const w = 0.34;
       const h = 0.055;
@@ -435,11 +555,13 @@ const SinglePageSheet = memo(function SinglePageSheet({
         fontSize: 16,
         text: '',
         createdAt: Date.now(),
+        ...touch?.toolStyle(activeTool),
       };
       onAddAnnotation(newAnn);
       onSelectAnnotation(newAnn.id);
       onResetToolToSelect();
-      if (window.innerWidth < 640) {
+      if (touch) touch.onEditText(newAnn.id, '');
+      else if (window.innerWidth < 640) {
         onOpenTextModal(newAnn.id, '');
       }
       return;
@@ -464,13 +586,33 @@ const SinglePageSheet = memo(function SinglePageSheet({
         noteTitle: tx.defaultNoteTitle,
         text: '',
         createdAt: Date.now(),
+        ...touch?.toolStyle(activeTool),
       };
       onAddAnnotation(newAnn);
       onSelectAnnotation(newAnn.id);
       onResetToolToSelect();
-      if (window.innerWidth < 640) {
+      if (touch) touch.onEditText(newAnn.id, '');
+      else if (window.innerWidth < 640) {
         onOpenTextModal(newAnn.id, '');
       }
+      return;
+    }
+  };
+
+  const handleOverlayPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.target !== overlayRef.current) return;
+
+    if (activeTool === 'hand' || activeTool === 'select') {
+      onSelectAnnotation(null);
+      return;
+    }
+
+    const pt = getNormalizedCoords(e);
+
+    if (activeTool === 'text' || activeTool === 'note') {
+      // A finger that lands may be about to scroll: under touch, the text is placed when the finger is lifted.
+      if (touch) tapRef.current = { x: e.clientX, y: e.clientY };
+      else placeTextOrNote(pt);
       return;
     }
 
@@ -497,21 +639,34 @@ const SinglePageSheet = memo(function SinglePageSheet({
   };
 
   const handleOverlayPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (drawingPoints.length > 0) {
+    const box = boxNow.current;
+    if (pointsNow.current.length > 0) {
+      setDrawingPoints([...pointsNow.current, getNormalizedCoords(e)]);
+    } else if (box) {
       const pt = getNormalizedCoords(e);
-      setDrawingPoints((prev) => [...prev, pt]);
-      return;
-    }
-    if (dragCreateBox) {
-      const pt = getNormalizedCoords(e);
-      setDragCreateBox((prev) => (prev ? { ...prev, curX: pt.x, curY: pt.y } : null));
+      setDragCreateBox({ ...box, curX: pt.x, curY: pt.y });
     }
   };
 
-  const handleOverlayPointerUp = () => {
-    if (drawingPoints.length > 1 && (activeTool === 'pen' || activeTool === 'highlight')) {
-      const xs = drawingPoints.map((p) => p.x);
-      const ys = drawingPoints.map((p) => p.y);
+  /** The system took the finger (it scrolls, or a second one landed): nothing is drawn. */
+  const handleOverlayPointerCancel = () => {
+    tapRef.current = null;
+    setDrawingPoints([]);
+    setDragCreateBox(null);
+  };
+
+  const handleOverlayPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const tap = __MOBILE__ ? tapRef.current : null;
+    if (tap) {
+      tapRef.current = null;
+      if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12) placeTextOrNote(getNormalizedCoords(e));
+      return;
+    }
+    const points = pointsNow.current;
+    const box = boxNow.current;
+    if (points.length > 1 && (activeTool === 'pen' || activeTool === 'highlight')) {
+      const xs = points.map((p) => p.x);
+      const ys = points.map((p) => p.y);
       const minX = Math.max(0, Math.min(...xs) - 0.01);
       const maxX = Math.min(1, Math.max(...xs) + 0.01);
       const minY = Math.max(0, Math.min(...ys) - 0.01);
@@ -529,8 +684,9 @@ const SinglePageSheet = memo(function SinglePageSheet({
         opacity: activeTool === 'highlight' ? 0.38 : 1,
         strokeWidth: activeTool === 'highlight' ? 18 : 3.5,
         fontSize: 16,
-        points: drawingPoints,
+        points,
         createdAt: Date.now(),
+        ...touch?.toolStyle(activeTool),
       };
       onAddAnnotation(newAnn);
       onSelectAnnotation(newAnn.id);
@@ -540,17 +696,14 @@ const SinglePageSheet = memo(function SinglePageSheet({
     }
     setDrawingPoints([]);
 
-    if (dragCreateBox && activeTool === 'arrow') {
+    if (box && activeTool === 'arrow') {
       // An arrow keeps the two points the user dragged between, so it can point in any direction.
-      const dragged = Math.hypot(
-        dragCreateBox.curX - dragCreateBox.startX,
-        dragCreateBox.curY - dragCreateBox.startY
-      );
-      const start = { x: dragCreateBox.startX, y: dragCreateBox.startY };
+      const dragged = Math.hypot(box.curX - box.startX, box.curY - box.startY);
+      const start = { x: box.startX, y: box.startY };
       const end =
         dragged < 0.02
           ? { x: Math.min(1, start.x + 0.24), y: start.y } // a plain click: default left-to-right arrow
-          : { x: dragCreateBox.curX, y: dragCreateBox.curY };
+          : { x: box.curX, y: box.curY };
       const newArrow: PdfAnnotation = {
         id: `ann_${Date.now()}`,
         pageNumber,
@@ -563,6 +716,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
         fontSize: 16,
         points: [start, end],
         createdAt: Date.now(),
+        ...touch?.toolStyle(activeTool),
       };
       onAddAnnotation(newArrow);
       onSelectAnnotation(newArrow.id);
@@ -571,11 +725,11 @@ const SinglePageSheet = memo(function SinglePageSheet({
       return;
     }
 
-    if (dragCreateBox) {
-      const minX = Math.min(dragCreateBox.startX, dragCreateBox.curX);
-      const minY = Math.min(dragCreateBox.startY, dragCreateBox.curY);
-      const rawW = Math.abs(dragCreateBox.curX - dragCreateBox.startX);
-      const rawH = Math.abs(dragCreateBox.curY - dragCreateBox.startY);
+    if (box) {
+      const minX = Math.min(box.startX, box.curX);
+      const minY = Math.min(box.startY, box.curY);
+      const rawW = Math.abs(box.curX - box.startX);
+      const rawH = Math.abs(box.curY - box.startY);
 
       const w = rawW < 0.02 ? 0.24 : rawW;
       const h = rawH < 0.015 ? (activeTool === 'whiteout' ? 0.045 : 0.1) : rawH;
@@ -594,6 +748,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
         strokeWidth: 3,
         fontSize: 16,
         createdAt: Date.now(),
+        ...(activeTool === 'whiteout' ? {} : touch?.toolStyle(activeTool)),
       };
       onAddAnnotation(newAnn);
       onSelectAnnotation(newAnn.id);
@@ -601,6 +756,50 @@ const SinglePageSheet = memo(function SinglePageSheet({
       onResetToolToSelect();
     }
   };
+
+  // The boxes of typed text, as the writer will draw them. Worked out again when the fonts arrive.
+  const boxes = useMemo(() => {
+    const out = new Map<string, TextBoxLayout>();
+    if (!fontsReady) return out;
+    for (const a of pageAnnotations) {
+      if (a.type !== 'text' && a.type !== 'note') continue;
+      out.set(a.id, layoutTextBox(a, pagePoints.width, pagePoints.height, measureOnCanvas));
+    }
+    return out;
+  }, [pageAnnotations, pagePoints, fontsReady]);
+
+  // Said once when a text stops fitting on its page or in its field, so that nothing is cut without a word.
+  const cutRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!fontsReady) return;
+    const now = new Set<string>();
+    let warning = '';
+    for (const [id, box] of boxes) {
+      if (!box.cut) continue;
+      now.add(id);
+      if (!cutRef.current.has(id)) warning = cutBoxWarning(pageNumber, lang);
+    }
+    for (const field of pageFormFields) {
+      if (field.fieldType !== 'text' && field.fieldType !== 'select') continue;
+      const text = shownFieldText(field);
+      if (!text) continue;
+      const { width, height } = pagePoints;
+      const [boxWidth, boxHeight] = uprightSize(field, field.width * width, field.height * height);
+      const fit = fitFieldText(field, text, boxWidth, boxHeight, measureOnCanvas);
+      if (!fit.cut) continue;
+      now.add(field.id);
+      if (!cutRef.current.has(field.id)) warning = cutFieldWarning(pageNumber, lang);
+    }
+    cutRef.current = now;
+    if (warning) showToast(warning, 'problem');
+  }, [boxes, pageFormFields, pagePoints, fontsReady, pageNumber, lang]);
+
+  const writingStyle = (color: string, box: TextBoxLayout | undefined): React.CSSProperties => ({
+    color,
+    fontSize: `${(box?.fontSize ?? 16) * scale}px`,
+    lineHeight: LINE_HEIGHT,
+    padding: `${(box?.padding ?? 4) * scale}px`,
+  });
 
   const isDrawingMode =
     activeTool === 'pen' ||
@@ -630,35 +829,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
     const sheet = sheetContainerRef.current;
     if (!sheet) return;
     e.preventDefault();
-    const rect = sheet.getBoundingClientRect();
-    const normalizedPoint: NormalizedPoint = {
-      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width))),
-      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height))),
-    };
-    const sel = window.getSelection();
-    const selectedText = (pageSelection.of(sel) || (sel?.toString() ?? '')).trim();
-    const selectionRects: Array<{ x: number; y: number; width: number; height: number }> = [];
-    if (selectedText && sel && sel.rangeCount > 0 && rect.width > 0 && rect.height > 0) {
-      const range = sel.getRangeAt(0);
-      for (const r of Array.from(range.getClientRects())) {
-        if (r.width < 2 || r.height < 2) continue;
-        const x = Math.max(0, Math.min(1, (r.left - rect.left) / rect.width));
-        const y = Math.max(0, Math.min(1, (r.top - rect.top) / rect.height));
-        const right = Math.max(0, Math.min(1, (r.right - rect.left) / rect.width));
-        const bottom = Math.max(0, Math.min(1, (r.bottom - rect.top) / rect.height));
-        if (right > x && bottom > y) {
-          selectionRects.push({ x, y, width: right - x, height: bottom - y });
-        }
-      }
-    }
-    onPageContextMenu({
-      clientX: e.clientX,
-      clientY: e.clientY,
-      pageNumber,
-      normalizedPoint,
-      selectedText,
-      selectionRects,
-    });
+    onPageContextMenu(pageMenuPayload(sheet, pageNumber, e.clientX, e.clientY));
   };
 
   return (
@@ -675,14 +846,15 @@ const SinglePageSheet = memo(function SinglePageSheet({
         onSelectAnnotation(null);
       }}
       onContextMenu={handleSheetContextMenu}
-      className="relative bg-white shadow-xl sm:shadow-2xl rounded-sm transition-shadow duration-200 border border-slate-300 dark:border-slate-700 shrink-0"
+      // The edge is a ring, which takes no room: a border lay under the drawing and shifted what is placed on the page.
+      className="relative bg-white shadow-xl sm:shadow-2xl rounded-sm transition-shadow duration-200 ring-1 ring-slate-300 dark:ring-slate-700 shrink-0"
       style={{
         width: `${pageSize.width}px`,
         height: `${pageSize.height}px`,
       }}
     >
       {/* Subtle Page Number Badge in Continuous / Two-page View */}
-      {totalPages > 1 && (
+      {totalPages > 1 && !touch && (
         <div
           dir="ltr"
           className="pointer-events-none absolute top-2 right-2 z-20 px-2 py-0.5 rounded-md bg-slate-900/60 backdrop-blur-sm text-white text-[10px] font-extrabold tabular-nums"
@@ -694,7 +866,8 @@ const SinglePageSheet = memo(function SinglePageSheet({
       {/* Base PDF Canvas */}
       <canvas
         ref={pdfCanvasRef}
-        className={`block pointer-events-none transition duration-200 ${
+        // A drawing that waits to be made anew at another size must not stick out of its page meanwhile.
+        className={`block max-w-full max-h-full pointer-events-none transition duration-200 ${
           nightPaperMode ? 'invert hue-rotate-180 contrast-95 brightness-95' : ''
         }`}
       />
@@ -723,8 +896,8 @@ const SinglePageSheet = memo(function SinglePageSheet({
             style={{
               color: watermark.color,
               opacity: watermark.opacity,
-              fontSize: `${watermark.fontSize * scale}px`,
-              transform: watermark.diagonal ? 'rotate(-35deg)' : 'none',
+              fontSize: `${watermarkSize(watermark, pagePoints.width, pagePoints.height) * scale}px`,
+              transform: watermark.diagonal ? `rotate(${WATERMARK_TURN}deg)` : 'none',
             }}
           >
             {watermark.text}
@@ -746,9 +919,9 @@ const SinglePageSheet = memo(function SinglePageSheet({
           }`}
           style={{ fontSize: `${Math.max(9, 12 * scale)}px` }}
         >
-          {pageNumbers.format === 'arabic'
-            ? `صفحة ${pageNumber} من ${totalPages}`
-            : `${pageNumber} / ${totalPages}`}
+          <bdi dir={pageNumberDir(pageNumbers.format)}>
+            {pageNumberText(pageNumbers.format, pageNumber, totalPages)}
+          </bdi>
         </div>
       )}
 
@@ -782,8 +955,12 @@ const SinglePageSheet = memo(function SinglePageSheet({
           <path
             d={drawingPoints.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x * 1000} ${p.y * 1000}`).join(' ')}
             fill="none"
-            stroke={activeTool === 'highlight' ? '#facc15' : defaultColor}
-            strokeWidth={activeTool === 'highlight' ? 28 : 6}
+            stroke={
+              touch?.toolStyle(activeTool).color ?? (activeTool === 'highlight' ? '#facc15' : defaultColor)
+            }
+            strokeWidth={
+              (touch?.toolStyle(activeTool).strokeWidth ?? (activeTool === 'highlight' ? 17.5 : 3.75)) * 1.6
+            }
             strokeLinecap="round"
             strokeLinejoin="round"
             opacity={activeTool === 'highlight' ? 0.4 : 1}
@@ -833,19 +1010,49 @@ const SinglePageSheet = memo(function SinglePageSheet({
         onPointerDown={handleOverlayPointerDown}
         onPointerMove={handleOverlayPointerMove}
         onPointerUp={handleOverlayPointerUp}
+        onPointerCancel={__MOBILE__ ? handleOverlayPointerCancel : undefined}
         className={`absolute inset-0 ${canSelectText ? 'pointer-events-none' : ''} ${getTouchAndCursorClass()}`}
       >
         {/* ==================== NATIVE INTERACTIVE ACROFORM FIELDS LAYER ==================== */}
         {pageFormFields.map((field) => {
           const isDisabled = Boolean(field.readOnly || isViewOnlyLocked);
-          const pixelHeight = field.height * pageSize.height;
-          const pixelWidth = field.width * pageSize.width;
+          // As the words of the field see its box: they may run along a turned page.
+          const [pixelWidth, pixelHeight] = uprightSize(
+            field,
+            field.width * pageSize.width,
+            field.height * pageSize.height
+          );
+          const turned: React.CSSProperties | undefined = field.turn
+            ? {
+                position: 'absolute',
+                width: `${pixelWidth}px`,
+                height: `${pixelHeight}px`,
+                left: '50%',
+                top: '50%',
+                transform: `translate(-50%, -50%) rotate(${field.turn}deg)`,
+              }
+            : undefined;
+          // The size of the letters in the file, at this zoom.
+          const value = shownFieldText(field);
           const computedFontSize =
-            field.fontSize && field.fontSize > 0
-              ? Math.max(9, Math.min(field.fontSize * scale, pixelHeight * 0.72))
-              : field.multiline
-                ? Math.max(10, 12 * scale)
-                : Math.max(9, Math.min(15 * scale, pixelHeight * 0.58));
+            scale *
+            (value && fontsReady
+              ? fitFieldText(field, value, pixelWidth / scale, pixelHeight / scale, measureOnCanvas).fontSize
+              : fieldStartSize(field, pixelHeight / scale));
+          // The border of the box takes one of the pixels of each side.
+          const sidePadding = `${Math.max(0, 4 * scale - 1)}px`;
+          // The hint of an empty box is there whole, in letters that fit one line of it, or not at all.
+          const above = field.multiline ? Math.max(0, FIELD_TOP * scale - 1) : 0;
+          const hintSize =
+            !value && field.fieldType === 'text' && highlightFormFields && !isDisabled
+              ? sizeOfHint(
+                  hintWidth,
+                  pixelWidth - 2 * Math.max(0, 4 * scale - 1) - 2,
+                  pixelHeight - above - 2,
+                  computedFontSize
+                )
+              : null;
+          const hint = hintSize === null ? '' : tx.typeHerePlaceholder;
 
           const baseHighlightClasses = highlightFormFields
             ? 'bg-blue-500/[0.11] hover:bg-blue-500/[0.18] focus:bg-white/95 border border-blue-600/45 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/35'
@@ -884,111 +1091,123 @@ const SinglePageSheet = memo(function SinglePageSheet({
                     : tx.fieldClickToFill
               }
             >
-              {field.fieldType === 'text' && field.multiline && (
-                <textarea
-                  dir="auto"
-                  value={String(field.value ?? '')}
-                  readOnly={isDisabled}
-                  maxLength={field.maxLen}
-                  onChange={(e) => onUpdateFormField(field.id, e.target.value)}
-                  placeholder={highlightFormFields && !isDisabled ? tx.typeHerePlaceholder : ''}
-                  style={{
-                    fontSize: `${computedFontSize}px`,
-                    lineHeight: 1.3,
-                  }}
-                  className={`w-full h-full px-1.5 py-1 rounded-[2px] text-slate-900 font-bold resize-none focus:outline-none transition-colors select-text ${baseHighlightClasses} ${alignClass}`}
-                />
-              )}
+              <div className={turned ? 'flex items-center justify-center' : 'contents'} style={turned}>
+                {field.fieldType === 'text' && field.multiline && (
+                  <textarea
+                    dir={field.value ? 'auto' : emptyDir}
+                    value={String(field.value ?? '')}
+                    readOnly={isDisabled}
+                    maxLength={field.maxLen}
+                    onChange={(e) => onUpdateFormField(field.id, e.target.value)}
+                    placeholder={hint}
+                    style={{
+                      fontSize: `${hintSize ?? computedFontSize}px`,
+                      lineHeight: FIELD_LINE_HEIGHT,
+                      paddingInline: sidePadding,
+                      paddingTop: `${Math.max(0, FIELD_TOP * scale - 1)}px`,
+                    }}
+                    className={`w-full h-full rounded-[2px] text-slate-900 font-bold resize-none focus:outline-none transition-colors select-text ${baseHighlightClasses} ${alignClass}`}
+                  />
+                )}
 
-              {field.fieldType === 'text' && !field.multiline && (
-                <input
-                  type="text"
-                  dir="auto"
-                  value={String(field.value ?? '')}
-                  readOnly={isDisabled}
-                  maxLength={field.maxLen}
-                  onChange={(e) => onUpdateFormField(field.id, e.target.value)}
-                  placeholder={
-                    highlightFormFields && !isDisabled && pixelWidth > 55 ? tx.typeHerePlaceholder : ''
-                  }
-                  style={{
-                    fontSize: `${computedFontSize}px`,
-                    letterSpacing:
-                      field.comb && field.maxLen && field.maxLen > 1
-                        ? `${Math.max(1, pixelWidth / field.maxLen - computedFontSize * 0.62)}px`
-                        : undefined,
-                  }}
-                  className={`w-full h-full px-1.5 rounded-[2px] text-slate-900 font-bold focus:outline-none transition-colors select-text ${baseHighlightClasses} ${alignClass}`}
-                />
-              )}
+                {field.fieldType === 'text' && !field.multiline && (
+                  <input
+                    type="text"
+                    dir={field.value ? 'auto' : emptyDir}
+                    value={String(field.value ?? '')}
+                    readOnly={isDisabled}
+                    maxLength={field.maxLen}
+                    onChange={(e) => onUpdateFormField(field.id, e.target.value)}
+                    placeholder={hint}
+                    style={{
+                      fontSize: `${hintSize ?? computedFontSize}px`,
+                      letterSpacing:
+                        // One letter to a cell: for what is typed, not for the hint.
+                        !hint && field.comb && field.maxLen && field.maxLen > 1
+                          ? `${Math.max(1, pixelWidth / field.maxLen - computedFontSize * 0.62)}px`
+                          : undefined,
+                      paddingInline: sidePadding,
+                    }}
+                    className={`w-full h-full rounded-[2px] text-slate-900 font-bold focus:outline-none transition-colors select-text ${baseHighlightClasses} ${alignClass}`}
+                  />
+                )}
 
-              {field.fieldType === 'checkbox' && (
-                <button
-                  type="button"
-                  disabled={isDisabled}
-                  onClick={() => {
-                    if (!isDisabled) {
-                      onUpdateFormField(field.id, !field.value);
+                {field.fieldType === 'checkbox' && (
+                  <button
+                    type="button"
+                    disabled={isDisabled}
+                    onClick={() => {
+                      if (!isDisabled) {
+                        onUpdateFormField(field.id, !field.value);
+                      }
+                    }}
+                    className={`w-full h-full flex items-center justify-center rounded-[2px] transition ${
+                      field.value
+                        ? 'bg-blue-600/15 border border-blue-600 text-slate-950 font-black'
+                        : baseHighlightClasses
+                    } ${isDisabled ? 'cursor-default' : 'cursor-pointer'}`}
+                    style={{
+                      fontSize: `${Math.max(10, Math.min(pixelWidth, pixelHeight) * 0.82)}px`,
+                      lineHeight: 1,
+                    }}
+                  >
+                    {field.value ? '✓' : ''}
+                  </button>
+                )}
+
+                {field.fieldType === 'radio' && (
+                  <button
+                    type="button"
+                    disabled={isDisabled}
+                    onClick={() => {
+                      if (!isDisabled) {
+                        onUpdateFormField(field.id, !field.value);
+                      }
+                    }}
+                    className={`w-full h-full flex items-center justify-center rounded-full transition ${
+                      field.value ? 'bg-blue-600/15 border border-blue-600' : baseHighlightClasses
+                    } ${isDisabled ? 'cursor-default' : 'cursor-pointer'}`}
+                  >
+                    {field.value && (
+                      <span
+                        className="rounded-full bg-slate-900 block"
+                        style={{
+                          width: `${Math.max(5, Math.min(pixelWidth, pixelHeight) * 0.48)}px`,
+                          height: `${Math.max(5, Math.min(pixelWidth, pixelHeight) * 0.48)}px`,
+                        }}
+                      />
+                    )}
+                  </button>
+                )}
+
+                {field.fieldType === 'select' && (
+                  <select
+                    dir="auto"
+                    disabled={isDisabled}
+                    multiple={field.multiple}
+                    value={field.multiple ? String(field.value ?? '').split('\n') : String(field.value ?? '')}
+                    onChange={(e) =>
+                      onUpdateFormField(
+                        field.id,
+                        field.multiple
+                          ? Array.from(e.target.selectedOptions, (o) => o.value).join('\n')
+                          : e.target.value
+                      )
                     }
-                  }}
-                  className={`w-full h-full flex items-center justify-center rounded-[2px] transition ${
-                    field.value
-                      ? 'bg-blue-600/15 border border-blue-600 text-slate-950 font-black'
-                      : baseHighlightClasses
-                  } ${isDisabled ? 'cursor-default' : 'cursor-pointer'}`}
-                  style={{
-                    fontSize: `${Math.max(10, Math.min(pixelWidth, pixelHeight) * 0.82)}px`,
-                    lineHeight: 1,
-                  }}
-                >
-                  {field.value ? '✓' : ''}
-                </button>
-              )}
-
-              {field.fieldType === 'radio' && (
-                <button
-                  type="button"
-                  disabled={isDisabled}
-                  onClick={() => {
-                    if (!isDisabled) {
-                      onUpdateFormField(field.id, !field.value);
-                    }
-                  }}
-                  className={`w-full h-full flex items-center justify-center rounded-full transition ${
-                    field.value ? 'bg-blue-600/15 border border-blue-600' : baseHighlightClasses
-                  } ${isDisabled ? 'cursor-default' : 'cursor-pointer'}`}
-                >
-                  {field.value && (
-                    <span
-                      className="rounded-full bg-slate-900 block"
-                      style={{
-                        width: `${Math.max(5, Math.min(pixelWidth, pixelHeight) * 0.48)}px`,
-                        height: `${Math.max(5, Math.min(pixelWidth, pixelHeight) * 0.48)}px`,
-                      }}
-                    />
-                  )}
-                </button>
-              )}
-
-              {field.fieldType === 'select' && (
-                <select
-                  dir="auto"
-                  disabled={isDisabled}
-                  value={String(field.value ?? '')}
-                  onChange={(e) => onUpdateFormField(field.id, e.target.value)}
-                  style={{
-                    fontSize: `${computedFontSize}px`,
-                  }}
-                  className={`w-full h-full px-1 rounded-[2px] text-slate-900 font-bold focus:outline-none transition-colors cursor-pointer ${baseHighlightClasses}`}
-                >
-                  <option value="">{tx.selectOptionPlaceholder}</option>
-                  {(field.options || []).map((opt, idx) => (
-                    <option key={`${opt.exportValue}_${idx}`} value={opt.exportValue}>
-                      {opt.displayValue || opt.exportValue}
-                    </option>
-                  ))}
-                </select>
-              )}
+                    style={{
+                      fontSize: `${computedFontSize}px`,
+                    }}
+                    className={`w-full h-full px-1 rounded-[2px] text-slate-900 font-bold focus:outline-none transition-colors cursor-pointer ${baseHighlightClasses}`}
+                  >
+                    {!field.multiple && <option value="">{tx.selectOptionPlaceholder}</option>}
+                    {(field.options || []).map((opt, idx) => (
+                      <option key={`${opt.exportValue}_${idx}`} value={opt.exportValue}>
+                        {opt.displayValue || opt.exportValue}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
             </div>
           );
         })}
@@ -1009,16 +1228,22 @@ const SinglePageSheet = memo(function SinglePageSheet({
         {/* Rendered Custom Interactive Annotations */}
         {pageAnnotations.map((ann) => {
           const isSelected = selectedAnnotationId === ann.id;
+          // A text box or note is as tall as its text asks, and moves up at the lower edge: shown, not stored.
+          const box = boxes.get(ann.id);
+          const shownY = box ? box.y / (pageSize.height / scale) : ann.y;
+          const shownHeight = box ? box.height / (pageSize.height / scale) : ann.height;
           const placeToolbarBelow = ann.y < 0.12;
           const alignToolbarLeft = ann.x < 0.35;
+          const operable = canChooseMarks && !isViewOnlyLocked && !touch?.lockMarks;
 
           return (
             <div
               key={ann.id}
               onPointerDown={(e) => {
                 e.stopPropagation();
+                setChosenByKey(null);
                 onSelectAnnotation(ann.id);
-                if ((ann.type === 'text' || ann.type === 'note') && isSelected) {
+                if (!touch && (ann.type === 'text' || ann.type === 'note') && isSelected) {
                   return;
                 }
                 setInteractionState({
@@ -1027,28 +1252,54 @@ const SinglePageSheet = memo(function SinglePageSheet({
                   startClientX: e.clientX,
                   startClientY: e.clientY,
                   origX: ann.x,
-                  origY: ann.y,
+                  origY: shownY,
                   origW: ann.width,
-                  origH: ann.height,
+                  origH: shownHeight,
                   origPoints: ann.points,
                 });
               }}
               style={{
                 left: `${ann.x * 100}%`,
-                top: `${ann.y * 100}%`,
+                top: `${shownY * 100}%`,
                 width: `${ann.width * 100}%`,
-                height: `${ann.height * 100}%`,
-                pointerEvents: isDrawingMode ? 'none' : 'auto',
+                height: `${shownHeight * 100}%`,
+                pointerEvents: isDrawingMode || touch?.lockMarks ? 'none' : 'auto',
               }}
               data-annotation-id={ann.id}
+              // On phones the bar of the chosen mark stands elsewhere; a screen reader finds it here.
+              aria-owns={touch && isSelected ? 'mark-bar' : undefined}
               className={`group absolute touch-none transition-shadow ${
                 isSelected
                   ? 'ring-2 ring-blue-600 shadow-lg z-30'
                   : 'hover:ring-2 hover:ring-blue-400/70 z-20'
               } ${ann.type === 'text' && isSelected ? 'cursor-text' : 'cursor-move'}`}
             >
+              <Suspense fallback={null}>
+                <MarkButton
+                  operable={operable}
+                  mark={ann}
+                  lang={lang}
+                  chosen={isSelected}
+                  onChoose={(byKey) => {
+                    setChosenByKey(byKey ? ann.id : null);
+                    if (touch) touch.onChooseMark(ann.id);
+                    else onSelectAnnotation(ann.id);
+                  }}
+                  onRelease={() => {
+                    setChosenByKey(null);
+                    onSelectAnnotation(null);
+                  }}
+                  onMove={(dx, dy) => {
+                    const x = Math.max(0, Math.min(1 - ann.width, ann.x + dx));
+                    const y = Math.max(0, Math.min(1 - shownHeight, shownY + dy));
+                    const shown = { ...ann, y: shownY, height: shownHeight };
+                    onUpdateAnnotation(ann.id, moveAnnotationPatch(shown, x, y));
+                  }}
+                  onDelete={() => onDeleteAnnotation(ann.id)}
+                />
+              </Suspense>
               {/* Floating Quick-Control Bar */}
-              {isSelected && (
+              {isSelected && !touch && (
                 <div
                   onPointerDown={(e) => e.stopPropagation()}
                   className={`absolute ${placeToolbarBelow ? '-bottom-12' : '-top-12'} ${
@@ -1064,9 +1315,9 @@ const SinglePageSheet = memo(function SinglePageSheet({
                         startClientX: e.clientX,
                         startClientY: e.clientY,
                         origX: ann.x,
-                        origY: ann.y,
+                        origY: shownY,
                         origW: ann.width,
-                        origH: ann.height,
+                        origH: shownHeight,
                         origPoints: ann.points,
                       });
                     }}
@@ -1238,7 +1489,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
 
               {ann.type === 'circle' && (
                 <div
-                  className="w-full h-full rounded-full"
+                  className="w-full h-full rounded-[50%]"
                   style={{
                     border: `${Math.max(2, (ann.strokeWidth || 3) * scale)}px solid ${ann.color}`,
                     backgroundColor: ann.backgroundColor || 'transparent',
@@ -1251,30 +1502,26 @@ const SinglePageSheet = memo(function SinglePageSheet({
                   onDoubleClick={() => onOpenTextModal(ann.id, ann.text || '')}
                   className="w-full h-full flex flex-col overflow-hidden"
                 >
-                  {isSelected ? (
+                  {isSelected && !touch ? (
                     <textarea
-                      autoFocus
-                      dir="auto"
+                      autoFocus={chosenByKey !== ann.id}
+                      dir={ann.text ? 'auto' : emptyDir}
                       value={ann.text || ''}
                       onChange={(e) => onUpdateAnnotation(ann.id, { text: e.target.value })}
                       onPointerDown={(e) => e.stopPropagation()}
                       placeholder={tx.directTextPlaceholder}
-                      className="w-full h-full p-1 bg-white/85 focus:bg-white/95 font-bold leading-snug resize-none focus:outline-none select-text"
-                      style={{
-                        color: ann.color || '#0f172a',
-                        fontSize: `${Math.max(10, (ann.fontSize || 16) * scale)}px`,
-                      }}
+                      className="w-full h-full overflow-hidden bg-white/85 focus:bg-white/95 font-bold resize-none focus:outline-none select-text"
+                      style={writingStyle(ann.color || '#0f172a', box)}
                     />
+                  ) : box && ann.text ? (
+                    <MarkLines box={box} scale={scale} color={ann.color || '#0f172a'} />
                   ) : (
                     <div
                       dir="auto"
-                      className="w-full h-full p-1 font-bold leading-snug whitespace-pre-wrap break-words select-none"
-                      style={{
-                        color: ann.color || '#0f172a',
-                        fontSize: `${Math.max(10, (ann.fontSize || 16) * scale)}px`,
-                      }}
+                      className="w-full h-full font-bold select-none"
+                      style={writingStyle(ann.color || '#0f172a', box)}
                     >
-                      {ann.text || tx.clickToType}
+                      {ann.text || tx.typeHerePlaceholder}
                     </div>
                   )}
                 </div>
@@ -1283,7 +1530,8 @@ const SinglePageSheet = memo(function SinglePageSheet({
               {ann.type === 'note' && (
                 <div
                   onDoubleClick={() => onOpenTextModal(ann.id, ann.text || '')}
-                  className="w-full h-full bg-yellow-200 border-2 border-yellow-400 rounded-xl shadow-md flex flex-col overflow-hidden"
+                  // The frame is an outline: a border would take room from the lines.
+                  className="w-full h-full bg-yellow-200 outline-2 -outline-offset-2 outline-yellow-400 outline rounded-xl shadow-md flex flex-col overflow-hidden"
                 >
                   <div
                     onPointerDown={(e) => {
@@ -1295,40 +1543,40 @@ const SinglePageSheet = memo(function SinglePageSheet({
                         startClientX: e.clientX,
                         startClientY: e.clientY,
                         origX: ann.x,
-                        origY: ann.y,
+                        origY: shownY,
                         origW: ann.width,
-                        origH: ann.height,
+                        origH: shownHeight,
                         origPoints: ann.points,
                       });
                     }}
-                    className="bg-yellow-300 px-2 py-0.5 flex items-center justify-between text-yellow-900 text-[10px] font-extrabold cursor-move"
+                    className="bg-yellow-300 shrink-0 overflow-hidden px-2 flex items-center justify-between text-yellow-900 font-extrabold cursor-move"
+                    // As tall as in the file.
+                    style={{ height: `${NOTE_HEADER * scale}px`, fontSize: `${11 * scale}px` }}
                   >
-                    <span className="flex items-center gap-1">
-                      <MessageSquare className="w-3 h-3" />
-                      {ann.noteTitle || tx.noteHeader}
+                    <span className="flex items-center gap-1 min-w-0">
+                      <MessageSquare className="w-3 h-3 shrink-0" />
+                      <span className="truncate">{ann.noteTitle || tx.noteHeader}</span>
                     </span>
-                    <Move className="w-3 h-3 opacity-60" />
+                    <Move className="w-3 h-3 shrink-0 opacity-60" />
                   </div>
-                  {isSelected ? (
+                  {isSelected && !touch ? (
                     <textarea
-                      autoFocus
-                      dir="auto"
+                      autoFocus={chosenByKey !== ann.id}
+                      dir={ann.text ? 'auto' : emptyDir}
                       value={ann.text || ''}
                       onChange={(e) => onUpdateAnnotation(ann.id, { text: e.target.value })}
                       onPointerDown={(e) => e.stopPropagation()}
                       placeholder={tx.notePlaceholder}
-                      className="flex-1 w-full p-1.5 bg-yellow-100/90 text-slate-900 font-bold leading-snug resize-none focus:outline-none select-text"
-                      style={{
-                        fontSize: `${Math.max(9, (ann.fontSize || 13) * scale)}px`,
-                      }}
+                      className="flex-1 min-h-0 w-full overflow-hidden bg-yellow-100/90 font-bold resize-none focus:outline-none select-text"
+                      style={writingStyle('#1e293b', box)}
                     />
+                  ) : box && ann.text ? (
+                    <MarkLines box={box} scale={scale} color="#1e293b" />
                   ) : (
                     <div
                       dir="auto"
-                      className="flex-1 w-full p-1.5 text-slate-900 font-bold leading-snug whitespace-pre-wrap break-words overflow-hidden"
-                      style={{
-                        fontSize: `${Math.max(9, (ann.fontSize || 13) * scale)}px`,
-                      }}
+                      className="flex-1 min-h-0 w-full font-bold overflow-hidden"
+                      style={writingStyle('#1e293b', box)}
                     >
                       {ann.text || tx.notePlaceholder}
                     </div>
@@ -1341,6 +1589,7 @@ const SinglePageSheet = memo(function SinglePageSheet({
                   <img
                     src={ann.imageDataUrl}
                     alt={ann.type}
+                    aria-hidden="true"
                     draggable={false}
                     className="w-full h-full object-contain pointer-events-none select-none"
                   />
@@ -1356,16 +1605,28 @@ const SinglePageSheet = memo(function SinglePageSheet({
                       startClientX: e.clientX,
                       startClientY: e.clientY,
                       origX: ann.x,
-                      origY: ann.y,
+                      origY: shownY,
                       origW: ann.width,
-                      origH: ann.height,
+                      origH: shownHeight,
                       origPoints: ann.points,
+                      origImage: ann.imageDataUrl,
                     });
                   }}
-                  className="absolute -bottom-3 -right-3 w-7 h-7 rounded-full bg-blue-600 border-2 border-white shadow-lg flex items-center justify-center cursor-nwse-resize z-40 touch-none"
+                  className={
+                    touch
+                      ? // under fingers: 48 pixels to press, 20 to see
+                        'absolute -bottom-6 -right-6 w-12 h-12 flex items-center justify-center z-40 touch-none'
+                      : 'absolute -bottom-3 -right-3 w-7 h-7 rounded-full bg-blue-600 border-2 border-white shadow-lg flex items-center justify-center cursor-nwse-resize z-40 touch-none'
+                  }
                   title={tx.resizeHandleTitle}
                 >
-                  <span className="w-2 h-2 rounded-full bg-white" />
+                  <span
+                    className={
+                      touch
+                        ? 'w-[20px] h-[20px] rounded-full bg-blue-600 border-2 border-white shadow'
+                        : 'w-2 h-2 rounded-full bg-white'
+                    }
+                  />
                 </div>
               )}
             </div>
@@ -1392,6 +1653,8 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
   scrollToPageSignal,
   onPageVisibleInScroll,
   scale,
+  pageWidths,
+  zoomAbout,
   nightPaperMode,
   activeTool,
   onResetToolToSelect,
@@ -1402,6 +1665,7 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
   onUpdateFormField,
   selectedAnnotationId,
   onSelectAnnotation,
+  canChooseMarks,
   onAddAnnotation,
   onUpdateAnnotation,
   onDeleteAnnotation,
@@ -1414,6 +1678,7 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
   onJumpToPage,
   onPageContextMenu,
   lang,
+  touch,
 }) => {
   const pageRefsMap = useRef<Map<number, HTMLDivElement>>(new Map());
   const isProgrammaticScrollRef = useRef<boolean>(false);
@@ -1460,29 +1725,42 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
     return map;
   }, [formFields]);
 
-  // Scroll instantly to the target page when user clicks a thumbnail, next/prev, or page jump input
-  useEffect(() => {
-    if (pageViewMode !== 'continuous' || !scrollToPageSignal) return;
-    const el = pageRefsMap.current.get(scrollToPageSignal.page);
-    if (!el) return;
+  // On phones and tablets the zoom is the pages' own: a pair fills the width, as one page does.
+  const effectiveScale =
+    !__MOBILE__ && pageViewMode === 'two-page'
+      ? Math.max(0.32, +(scale * TWO_PAGE_SCALE_FACTOR).toFixed(2))
+      : scale;
+  const { column, jumpTo, isStill } = useKeepPlace(
+    scrollContainerRef,
+    pageRefsMap,
+    effectiveScale,
+    zoomAbout
+  );
 
+  // Scroll instantly to the target page when user clicks a thumbnail, next/prev, or page jump input. Back from another
+  // way of showing the pages it is the page read there, not the one that somebody jumped to long ago.
+  const shown = useRef({ signal: scrollToPageSignal, pageViewMode });
+  const isFirstLook = useRef(true);
+  useEffect(() => {
+    const isNewSignal = scrollToPageSignal !== shown.current.signal || isFirstLook.current;
+    const isOtherMode = pageViewMode !== shown.current.pageViewMode;
+    // Back in a document that was left: to the same lines, page by page too.
+    const left = scrollToPageSignal !== shown.current.signal ? scrollToPageSignal?.left : undefined;
+    isFirstLook.current = false;
+    shown.current = { signal: scrollToPageSignal, pageViewMode };
+    const page = isNewSignal ? scrollToPageSignal?.page : isOtherMode ? currentPageRef.current : undefined;
+    if (!page || (pageViewMode !== 'continuous' && !left)) return;
     isProgrammaticScrollRef.current = true;
-    const container = scrollContainerRef?.current ?? null;
-    if (container) {
-      const targetTop = Math.max(
-        0,
-        el.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - 16
-      );
-      container.scrollTo({ top: targetTop, behavior: 'auto' });
-    } else {
-      el.scrollIntoView({ behavior: 'auto', block: 'start' });
-    }
+    jumpTo(page, left);
 
     const t = window.setTimeout(() => {
       isProgrammaticScrollRef.current = false;
     }, 180);
-    return () => window.clearTimeout(t);
-  }, [pageViewMode, scrollToPageSignal, scrollContainerRef]);
+    return () => {
+      window.clearTimeout(t);
+      isProgrammaticScrollRef.current = false;
+    };
+  }, [pageViewMode, scrollToPageSignal, jumpTo]);
 
   // Track the page crossing the vertical reading line via a passive rAF-throttled scroll listener
   useEffect(() => {
@@ -1499,8 +1777,14 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
     const updateActivePage = () => {
       rafId = 0;
       if (isProgrammaticScrollRef.current) return;
+      settlePlace(container);
 
       const containerRect = container.getBoundingClientRect();
+      if (!containerRect.height) return;
+      // The page that was asked for stays the current one, as long as it can be seen.
+      const current = isStill() && pageRefsMap.current.get(currentPageRef.current)?.getBoundingClientRect();
+      if (current && current.bottom > containerRect.top && current.top < containerRect.bottom) return;
+
       const focusLine = containerRect.top + containerRect.height * 0.42;
 
       let bestPage: number | null = null;
@@ -1531,16 +1815,23 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
       rafId = window.requestAnimationFrame(updateActivePage);
     };
 
+    // Pages that change their size can push the current one out of sight without a scroll.
+    const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onScroll);
+    if (column.current) resized?.observe(column.current);
     container.addEventListener('scroll', onScroll, { passive: true });
     container.addEventListener('wheel', clearProgrammaticLock, { passive: true });
     container.addEventListener('touchstart', clearProgrammaticLock, { passive: true });
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
+      resized?.disconnect();
       container.removeEventListener('scroll', onScroll);
       container.removeEventListener('wheel', clearProgrammaticLock);
       container.removeEventListener('touchstart', clearProgrammaticLock);
     };
-  }, [pageViewMode, totalPages, scale, onPageVisibleInScroll, scrollContainerRef]);
+  }, [pageViewMode, totalPages, scale, onPageVisibleInScroll, scrollContainerRef, isStill, column]);
+
+  const typical =
+    __MOBILE__ && pageViewMode === 'continuous' && pageWidths ? typicalWidth(pageWidths) : undefined;
 
   // Compute which pages to display based on pageViewMode
   let pagesToDisplay: number[] = [currentPage];
@@ -1551,18 +1842,16 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
     pagesToDisplay = startPage + 1 <= totalPages ? [startPage, startPage + 1] : [startPage];
   }
 
-  const effectiveScale =
-    pageViewMode === 'two-page' ? Math.max(0.32, +(scale * TWO_PAGE_SCALE_FACTOR).toFixed(2)) : scale;
-
   return (
     <div
+      ref={column}
       className={`relative flex ${
         pageViewMode === 'continuous'
           ? 'flex-col items-center gap-5'
           : pageViewMode === 'two-page'
             ? 'flex-row flex-wrap items-start justify-center gap-4'
             : 'items-start justify-center'
-      } min-h-full py-4 px-2 sm:p-6 select-none`}
+      } [overflow-anchor:none] shrink-0 min-h-full py-4 px-2 sm:p-6 select-none`}
     >
       {pagesToDisplay.map((pNum) => (
         <SinglePageSheet
@@ -1573,7 +1862,7 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
           totalPages={totalPages}
           isLazyContinuous={pageViewMode === 'continuous'}
           renderPriority={Math.abs(pNum - currentPage)}
-          scale={effectiveScale}
+          scale={__MOBILE__ ? effectiveScale * wideShare(pageWidths?.[pNum - 1], typical) : effectiveScale}
           nightPaperMode={nightPaperMode}
           activeTool={activeTool}
           onResetToolToSelect={onResetToolToSelect}
@@ -1584,6 +1873,7 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
           onUpdateFormField={onUpdateFormField}
           selectedAnnotationId={selectedAnnotationId}
           onSelectAnnotation={onSelectAnnotation}
+          canChooseMarks={canChooseMarks}
           onAddAnnotation={onAddAnnotation}
           onUpdateAnnotation={onUpdateAnnotation}
           onDeleteAnnotation={onDeleteAnnotation}
@@ -1598,6 +1888,7 @@ export const PdfPageWorkspace: React.FC<PdfPageWorkspaceProps> = ({
           onPageContextMenu={onPageContextMenu}
           registerPageRef={registerPageRef}
           lang={lang}
+          touch={touch}
         />
       ))}
 

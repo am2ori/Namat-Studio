@@ -4,6 +4,7 @@ node_modules/
 # Build outputs
 dist/
 dist-site/
+dist-mobile/
 dist-ssr/
 *.tsbuildinfo
 
@@ -48,3 +49,6 @@ controls-report/
 playwright-report/
 coverage/
 .firebaserc
+
+# Python
+__pycache__/

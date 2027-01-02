@@ -3,7 +3,7 @@
  * saved PDF holds the picture, and everyone who gets the PDF can take it out.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { PDFDocument } from 'pdf-lib';
+import { decodePDFRawStream, PDFDict, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 import { attachEditableMetadataToPdf, extractEditablePdfState } from '../../src/services/editablePdf';
 import { SECRET, withGps } from '../gpsPicture';
 import { installFakeSavePicker, makeSamplePdf, openPdf, readSaves } from './helpers';
@@ -62,6 +62,67 @@ test('a photo added to a page is saved without its place, the right way up', asy
   const [picture, ...more] = await savedPictures(page);
   expect(more).toEqual([]);
   expect(await sizeOf(page, picture)).toEqual([20, 40]);
+});
+
+test('a save at the very moment a signature comes onto the page holds the signature', async ({ page }) => {
+  await openPdf(page, await makeSamplePdf(2), 'a.pdf', 2);
+  const jpeg = await photo(page);
+  await page.getByTitle('تعديل وتوقيع').click();
+  await page.getByRole('button', { name: 'توقيعي' }).first().click();
+  await page.getByRole('button', { name: 'رفع صورة' }).click();
+  await page.evaluate(() => {
+    const looking = new MutationObserver(() => {
+      if (!document.querySelector('main img[alt="signature"]')) return;
+      looking.disconnect();
+      // Closing the page at that moment asks, too.
+      const closing = new Event('beforeunload', { cancelable: true });
+      document.title = window.dispatchEvent(closing) ? 'closes' : 'asks';
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: true }));
+    });
+    looking.observe(document.body, { childList: true, subtree: true });
+  });
+  await page
+    .getByRole('dialog')
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'sign.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+  await expect.poll(async () => (await readSaves(page)).length).toBe(1);
+  expect(await page.title()).toBe('asks');
+  const state = (await extractEditablePdfState(new Uint8Array((await readSaves(page))[0])))!;
+  expect(state.envelope.annotations).toHaveLength(1);
+});
+
+/** Where on a page of the saved file something was drawn over it, in parts of the page's width and height. */
+async function drawnOver(saved: Buffer, pageIndex = 0) {
+  const doc = await PDFDocument.load(saved);
+  const pictures = doc.getPage(pageIndex).node.Resources()!.lookup(PDFName.of('XObject'), PDFDict);
+  const overlay = pictures
+    .values()
+    .map((ref) => doc.context.lookup(ref))
+    .find((it): it is PDFRawStream => it instanceof PDFRawStream && it.dict.has(PDFName.of('SMask')))!;
+  const mask = overlay.dict.lookup(PDFName.of('SMask')) as PDFRawStream;
+  const [width, height] = ['Width', 'Height'].map((key) => Number(mask.dict.get(PDFName.of(key))));
+  const opaque = decodePDFRawStream(mask).decode();
+  let [left, top, right, bottom] = [width, height, 0, 0];
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      if (opaque[y * width + x] > 128) {
+        [left, right] = [Math.min(left, x), Math.max(right, x + 1)];
+        [top, bottom] = [Math.min(top, y), Math.max(bottom, y + 1)];
+      }
+  return { width: right - left, height: bottom - top };
+}
+
+test('a picture has its own shape in the saved file, as on the screen', async ({ page }) => {
+  await openPdf(page, await makeSamplePdf(2), 'a.pdf', 2);
+  const jpeg = await photo(page); // stands upright: 20 x 40
+  await page
+    .locator('input[type=file][accept="image/*"]')
+    .first()
+    .setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+  await expect(page.locator('main img[alt="image"]')).toHaveCount(1);
+  await savedPictures(page);
+  const drawn = await drawnOver((await readSaves(page)).at(-1)!);
+  expect(drawn.width / drawn.height).toBeCloseTo(20 / 40, 1);
 });
 
 test('a signature made from a photo is saved and kept without its place', async ({ page }) => {
@@ -227,4 +288,53 @@ test('a picture that cannot be read gives a message, not an empty frame', async 
     .setInputFiles({ name: 'broken.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not a picture') });
   await expect(page.getByTestId('toast')).toHaveAttribute('data-tone', 'problem');
   await expect(page.locator('main img[alt="image"]')).toHaveCount(0);
+});
+
+test('a signature from a large photo is kept small, so that it fits where it is kept', async ({ page }) => {
+  await openPdf(page, await makeSamplePdf(2), 'a.pdf', 2);
+  // Noise does not compress: the worst a photo can be.
+  const noise = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 4032;
+    canvas.height = 3024;
+    const ctx = canvas.getContext('2d')!;
+    const image = ctx.createImageData(canvas.width, canvas.height);
+    let seed = 1;
+    for (let i = 0; i < image.data.length; i++) {
+      seed = (seed * 48271) % 2147483647;
+      image.data[i] = i % 4 === 3 ? 255 : seed % 256;
+    }
+    ctx.putImageData(image, 0, 0);
+    return canvas.toDataURL('image/jpeg', 0.95).split(',')[1];
+  });
+  await signatures(page);
+  await page.getByRole('button', { name: 'رفع صورة' }).click();
+  await page
+    .getByRole('dialog')
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'sign.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(noise, 'base64') });
+  await expect(page.locator('main img[alt="signature"]')).toHaveCount(1);
+  const [signature] = await kept(page);
+  expect(signature.length).toBeLessThanOrEqual(1_000_000);
+  expect(Math.max(...(await sizeOf(page, signature)))).toBeLessThanOrEqual(1200);
+});
+
+test('a signature under the old name stays there when there is no room to move it', async ({ page }) => {
+  await page.goto('/');
+  const dirty = dataUrlOf(await photo(page));
+  await page.evaluate(
+    (url) => localStorage.setItem('uts_pdf_saved_signatures', JSON.stringify([url])),
+    dirty
+  );
+  await page.addInitScript(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key === 'namat_saved_signatures') throw new DOMException('full', 'QuotaExceededError');
+      original.call(this, key, value);
+    };
+  });
+  await openPdf(page, await makeSamplePdf(2), 'a.pdf', 2);
+  await signatures(page);
+  await expect(page.getByTestId('toast')).toHaveAttribute('data-tone', 'problem');
+  expect(await page.evaluate(() => localStorage.getItem('uts_pdf_saved_signatures'))).toContain(dirty);
 });

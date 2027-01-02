@@ -1,7 +1,9 @@
 import { Suspense, lazy, type MouseEvent, type ReactNode } from 'react';
 import type * as pdfjsLib from 'pdfjs-dist';
-import { PdfPageWorkspace, type PageContextMenuPayload } from './PdfPageWorkspace';
+import { PagesWhenOpen } from './PagesWhenOpen';
+import type { PageContextMenuPayload } from './PdfPageWorkspace';
 import { ThumbnailsSidebar } from './ThumbnailsSidebar';
+import { ThumbEdits } from './PageThumb';
 import { uiActions, useUiStore } from '../state/uiStore';
 import type { DocumentSession } from '../hooks/useDocumentSession';
 import type { usePageOperations } from '../hooks/usePageOperations';
@@ -48,6 +50,7 @@ export function WorkspaceMain({
   const showThumbnailsSidebar = useUiStore((s) => s.showThumbnailsSidebar);
   const highlightFormFields = useUiStore((s) => s.highlightFormFields);
   const nightPaperMode = useUiStore((s) => s.nightPaperMode);
+  const showSearchBar = useUiStore((s) => s.showSearchBar);
   const { setActiveTab, setActiveTool, setShowThumbnailsSidebar } = uiActions;
 
   const {
@@ -120,7 +123,7 @@ export function WorkspaceMain({
           aria-label={lang === 'ar' ? 'منطقة عرض المستند' : 'Document viewport'}
           className="flex-1 overflow-auto relative bg-stone-200/75 dark:bg-[#0B0C0F] flex flex-col min-w-0 focus:outline-none"
         >
-          <PdfPageWorkspace
+          <PagesWhenOpen
             pdfDoc={pdfDoc}
             scrollContainerRef={session.mainViewportRef}
             currentPage={currentPage}
@@ -130,6 +133,7 @@ export function WorkspaceMain({
             onPageVisibleInScroll={session.setCurrentPage}
             onJumpToPage={jumpToPage}
             scale={session.scale}
+            zoomAbout={session.zoomAbout}
             nightPaperMode={nightPaperMode}
             activeTool={reading ? 'hand' : activeTool}
             onResetToolToSelect={() => setActiveTool('select')}
@@ -139,6 +143,7 @@ export function WorkspaceMain({
             isViewOnlyLocked={isViewOnlyLocked}
             onUpdateFormField={annotationOps.handleUpdateFormField}
             selectedAnnotationId={reading ? null : selectedAnnotationId}
+            canChooseMarks={!reading}
             onSelectAnnotation={(id) => {
               if (activeTab === 'edit' && !isViewOnlyLocked) {
                 session.setSelectedAnnotationId(id);
@@ -151,8 +156,9 @@ export function WorkspaceMain({
             watermark={watermark}
             pageNumbers={pageNumbers}
             defaultColor={defaultColor}
-            searchQuery={session.searchQuery}
-            activeSearchMatch={session.activeSearchMatch}
+            // Closing the search ends it on the page; what was typed is there when it is opened again.
+            searchQuery={showSearchBar ? session.searchQuery : ''}
+            activeSearchMatch={showSearchBar ? session.activeSearchMatch : null}
             onPageContextMenu={onPageContextMenu}
             lang={lang}
           />
@@ -207,5 +213,15 @@ export function WorkspaceMain({
     );
   }
 
-  return <div className="flex-1 flex overflow-hidden relative">{content}</div>;
+  return (
+    <ThumbEdits
+      pdfDoc={pdfDoc}
+      annotations={annotations}
+      formFields={formFields}
+      watermark={watermark}
+      pageNumbers={pageNumbers}
+    >
+      <div className="flex-1 flex overflow-hidden relative">{content}</div>
+    </ThumbEdits>
+  );
 }

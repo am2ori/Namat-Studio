@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { PDFArray, PDFBool, PDFDict, PDFDocument, PDFName, StandardFonts, degrees } from 'pdf-lib';
+import {
+  PDFArray,
+  PDFBool,
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFRawStream,
+  StandardFonts,
+  degrees,
+} from 'pdf-lib';
 import {
   attachEditableMetadataToPdf,
   buildEditsEnvelope,
@@ -94,9 +103,10 @@ describe('editablePdf (Phase 2.2 standard /Annots + embedded JSON + clean restor
 
   it('maps normalized visual points to PDF bottom-left coordinates across all 4 rotations', () => {
     expect(visualToPdfPoint(0.25, 0.2, 400, 300, 0)).toEqual([100, 240]);
-    expect(visualToPdfPoint(0, 0, 400, 300, 90)).toEqual([0, 300]);
+    // As PDF.js shows a turned page: its own corner 0,0 is at the top left when turned 90, opposite at 270.
+    expect(visualToPdfPoint(0, 0, 400, 300, 90)).toEqual([0, 0]);
     expect(visualToPdfPoint(0, 0, 400, 300, 180)).toEqual([400, 0]);
-    expect(visualToPdfPoint(0, 0, 400, 300, 270)).toEqual([400, 0]);
+    expect(visualToPdfPoint(0, 0, 400, 300, 270)).toEqual([400, 300]);
     const rect = visualBoxToPdfRect(0.1, 0.1, 0.4, 0.2, 400, 300, 90);
     expect(rect[0]).toBeLessThan(rect[2]);
     expect(rect[1]).toBeLessThan(rect[3]);
@@ -188,6 +198,9 @@ describe('editablePdf (Phase 2.2 standard /Annots + embedded JSON + clean restor
     expect(annots.size()).toBe(4);
     const subtypes = annots.asArray().map((ref) => {
       const dict = inspected.context.lookup(ref, PDFDict);
+      // Without it PDF.js and poppler draw a highlight of their own over ours, a slanting one as an oval.
+      const look = dict.lookup(PDFName.of('AP'), PDFDict).lookup(PDFName.of('N'), PDFRawStream);
+      expect(look.dict.lookup(PDFName.of('Resources'), PDFDict).has(PDFName.of('ExtGState'))).toBe(true);
       expect(dict.get(PDFName.of('NM'))?.toString()).toContain(NAMAT_ANNOT_PREFIX);
       return dict.get(PDFName.of('Subtype'))?.toString();
     });

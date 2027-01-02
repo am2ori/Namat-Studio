@@ -1,6 +1,6 @@
 # دليل نسخة الجوال والانتقال المستقبلي للمتاجر | Mobile PWA & Future Store Roadmap
 
-يعتمد **ستوديو نمط (Namat Studio)** استراتيجية مرحلية ذكية للجوال تجمع بين **الإطلاق الفوري بدون تكلفة كـ PWA** وبين **الجاهزية المعمارية الكاملة للتحول لتطبيق متاجر رسمي (App Store & Google Play)** متى قررت ذلك دون إعادة كتابة أي جزء من الواجهة.
+يعتمد **ستوديو نمط (Namat Studio)** استراتيجية مرحلية ذكية للجوال تجمع بين **الإطلاق الفوري بدون تكلفة كـ PWA** وبين تطبيق للمتاجر (App Store و Google Play) يُبنى على نفس الوظائف.
 
 ---
 
@@ -38,25 +38,7 @@
 
 ---
 
-## الانتقال المستقبلي (المسار 2): متاجر التطبيقات (App Store & Google Play)
+## متاجر التطبيقات (App Store و Google Play)
 
-تم تصميم طبقة المنصة [`src/platform/types.ts`](../src/platform/types.ts) بحيث **لا تلمس واجهة React أي دالة متصفح أو نظام مباشرة**، بل تمر حصراً عبر واجهة `PlatformAdapter` (وتتضمن النوع المحجوز `'mobile-native'` ودوال `openFiles`, `saveOverwrite`, `saveAs`, `canShareFiles`, `shareFile`, `onExternalFileOpen`).
-
-عند رغبتك في إصدار تطبيق رسمي على **Google Play (`.aab` / `.apk`)** و**Apple App Store (`.ipa`)**:
-
-### الخيار 1: عبر Capacitor (الأسرع والأكثر نضجاً لمتاجر الجوال)
-1. تثبيت الغلاف دون المساس بواجهة React:
-   ```bash
-   npm install @capacitor/core @capacitor/filesystem @capacitor/share @capawesome/capacitor-file-picker
-   npm install -D @capacitor/cli @capacitor/android @capacitor/ios
-   npx cap init "Namat Studio" "studio.namat.pdf" --web-dir dist
-   npx cap add android && npx cap add ios
-   ```
-2. إنشاء ملف واحد فقط `src/platform/mobileNative.ts` يطبّق `PlatformAdapter` (`kind: 'mobile-native'`):
-   - `openFiles()` ← عبر `FilePicker.pickFiles({ types: ['application/pdf'] })`
-   - `shareFile()` ← عبر `Share.share({ url: tempFileUri })`
-   - `onExternalFileOpen()` ← عبر `App.addListener('appUrlOpen', ...)` لفتح ملفات `.pdf` مباشرة من واتساب أو مدير الملفات («فتح بواسطة ستوديو نمط»).
-3. اختيار المحوّل في [`src/platform/index.ts`](../src/platform/index.ts) عند `Capacitor.isNativePlatform()`.
-
-### الخيار 2: عبر Tauri v2 Mobile (امتداد لمجلد `src-tauri/` الحالي)
-- تشغيل `npx tauri android init` و`npx tauri ios init` واستخدام نفس البنية الأمنية في `src-tauri/` مع إضافة `tauri-plugin-share` للجوال.
+الخطة الكاملة في [`mobile-plan.md`](mobile-plan.md): القرارات والمراحل ومتطلبات المتجرين وتوزيع العمل. وهي تحل محل ما كان
+مكتوبًا هنا، ومنه أن الواجهة جاهزة للجوال دون تعديل: جُرّبت على مقاس الجوال وتحتاج تصميمًا خاصًا به.

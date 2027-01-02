@@ -12,19 +12,18 @@ import {
   StandardFonts,
   decodePDFRawStream,
 } from 'pdf-lib';
+import { extractAllFormFields, loadPdfJsDocument } from '../../src/services/pdfEngine';
 import {
   deletePageBytes,
   duplicatePageBytes,
-  extractAllFormFields,
   extractPagesBytes,
   insertBlankPageBytes,
-  loadPdfJsDocument,
   mergePdfFilesBytes,
   movePageBytes,
   protectPdfBytes,
   rotatePageBytes,
   verifyPdfOutput,
-} from '../../src/services/pdfEngine';
+} from '../../src/services/pdfWriter';
 import { mergeRestoredFormFields } from '../../src/services/editablePdf';
 
 // The app's own address for it is one of its web server.
@@ -92,7 +91,9 @@ describe('files that restrict what may be done with them', () => {
       expect(await textOfPages(await duplicatePageBytes(locked, 2))).toEqual([P(1), P(2), P(2), P(3)]);
       expect(await textOfPages(await insertBlankPageBytes(locked, 1))).toEqual([P(1), '', P(2), P(3)]);
       const plain = await (await makeDoc()).save();
-      expect(await textOfPages(await mergePdfFilesBytes(plain, [locked]))).toEqual([1, 2, 3, 1, 2, 3].map(P));
+      expect(await textOfPages((await mergePdfFilesBytes(plain, [locked])).bytes)).toEqual(
+        [1, 2, 3, 1, 2, 3].map(P)
+      );
       // and what comes out can be worked on again
       const once = await rotatePageBytes(locked, 1, 90);
       expect(await textOfPages(await movePageBytes(once, 3, 1))).toEqual([P(3), P(1), P(2)]);

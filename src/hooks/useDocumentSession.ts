@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type * as pdfjsLib from 'pdfjs-dist';
 import type {
   DocEdits,
   DocSnapshot,
+  KeptSnapshot,
   OpenPdfDocumentTab,
   PageNumberSettings,
   PdfAnnotation,
@@ -14,33 +15,44 @@ import type {
   WatermarkSettings,
 } from '../types/pdf';
 import {
-  createBlankPdfDocumentBytes,
-  createSamplePdfBytes,
   destroyPdfDocument,
   extractAllFormFields,
   loadPdfJsDocument,
+  passwordAsked,
+  loadPdfWriter,
   renderPageThumbnail,
 } from '../services/pdfEngine';
-import { hasNamatEditsMarker } from '../services/editsMarker';
+import { hasNamatEditsMarker, NAMAT_EDITS_FILENAME } from '../services/editsMarker';
 import {
   getAllRecentFiles,
   getRecentFileBytes,
-  moveRecentFileRecord,
   removeRecentFileRecord,
   requestPersistentStorage,
-  saveRecentFileRecord,
   updateRecentFileMeta,
 } from '../services/recentFilesDb';
 import { fingerprintBytes, makeRecentFileId } from '../services/fileFingerprint';
+import { opening } from '../services/opening';
+import { foundFields, openedFiles } from '../services/countedWords';
 import { loadViewPrefs, removeViewPrefs, saveViewPrefs, type FileViewPrefs } from '../services/viewPrefs';
 import { editSignature, hasUnsavedChanges } from '../services/dirtyState';
-import { APP_AUTHOR, APP_WEBSITE_LABEL } from '../version';
+import { detailsOf, withoutOldDefaults } from '../services/docDetails';
 import { getPlatform, type OpenedFile, type WritableFileHandle } from '../platform';
 import { emptyHistory, type History } from '../state/history';
+import {
+  outsideFormOf,
+  parkHistory,
+  parkUnless,
+  provePark,
+  readContent,
+  versionOf,
+  type PdfContent,
+} from '../services/pdfContent';
+import { adoptCopy, isNativeContent, releaseIfNeverUsed, releaseUnused } from '../services/nativeCopy';
 import { showToast, uiActions, useUiStore } from '../state/uiStore';
 import { useThumbnails } from './useThumbnails';
-import { useRecentFiles } from './useRecentFiles';
+import { useRecentFiles, looseId } from './useRecentFiles';
 import { useViewport } from './useViewport';
+import { placeIn, settlePlace, type Place } from '../services/placeIn';
 import { useSearch } from './useSearch';
 import { useLatest } from './useLatest';
 
@@ -59,14 +71,23 @@ export const DEFAULT_PAGE_NUMBERS: PageNumberSettings = {
   format: 'arabic',
 };
 
+/** Up to here the text of a phone's document is read as soon as it is open. */
+const TEXT_AT_ONCE = 20 * 1024 * 1024;
+const textLater = (content: PdfContent) =>
+  __MOBILE__ && isNativeContent(content) && content.byteLength > TEXT_AT_ONCE;
+
 export interface OpenDocumentOptions {
   fullPath?: string;
   handle?: WritableFileHandle;
+  /** The file at `fullPath` can be opened again later, and `bytes` are what it holds. */
+  lasting?: boolean;
   initialPage?: number;
   /** Edits kept in "Recent files", put back on top of the file. */
   restored?: Partial<Omit<DocEdits, 'pdfBytes'>>;
   /** False when `restored` is what the user last saved. Left out by entries of older versions, which did not know. */
   restoredIsUnsaved?: boolean;
+  /** A save from here of what is being opened has just been found to have arrived. */
+  savedHere?: boolean;
   /** Key in "Recent files" when reopening one of its entries (keeps the same entry). */
   recentId?: string;
   /** Where the entry says the file is, when it is not there any more. */
@@ -127,6 +148,7 @@ export function useDocumentSession() {
   const [scrollToPageSignal, setScrollToPageSignal] = useState<{
     page: number;
     seq: number;
+    left?: Place;
   } | null>(null);
   const [pageInputText, setPageInputText] = useState<string>('1');
 
@@ -149,12 +171,14 @@ export function useDocumentSession() {
   const [fileName, setFileName] = useState<string>('');
   const [desktopFilePath, setDesktopFilePath] = useState<string | undefined>(undefined);
   const [fileHandle, setFileHandle] = useState<WritableFileHandle | undefined>(undefined);
-  const [pdfBytes, setPdfBytes] = useState<Uint8Array | null>(null);
+  const [pdfBytes, setPdfBytes] = useState<PdfContent | null>(null);
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [activePassword, setActivePassword] = useState<string | undefined>(undefined);
   const [passwordPrompt, setPasswordPrompt] = useState<{
     fileName: string;
     incorrect: boolean;
+    /** The file is to be added to the open one, not opened. */
+    joins: boolean;
     resolve: (password: string | null) => void;
   } | null>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -163,9 +187,12 @@ export function useDocumentSession() {
   const [useVectorFontEngine] = useState<boolean>(false);
 
   const promptForPassword = useCallback(
-    (name: string, incorrect: boolean) =>
+    (name: string, incorrect: boolean, joins = false) =>
       new Promise<string | null>((resolve) => {
-        setPasswordPrompt({ fileName: name, incorrect, resolve });
+        setPasswordPrompt((before) => {
+          before?.resolve(null); // one question at a time: the one before counts as not answered
+          return { fileName: name, incorrect, joins, resolve };
+        });
       }),
     []
   );
@@ -190,12 +217,13 @@ export function useDocumentSession() {
     requestThumbnail,
     cancelThumbnail,
     clearThumbnails,
+    readTextNow,
   } = useThumbnails();
 
   // Native Interactive Form Fields (AcroForm) + Custom Annotations + Undo/Redo History
   const [formFields, setFormFields] = useState<PdfFormField[]>([]);
   const [annotations, setAnnotations] = useState<PdfAnnotation[]>([]);
-  const [history, setHistory] = useState<History<DocSnapshot>>(() => emptyHistory());
+  const [history, setHistory] = useState<History<KeptSnapshot>>(() => emptyHistory());
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
 
   // Document-level enhancements for active document
@@ -203,9 +231,9 @@ export function useDocumentSession() {
   const [pageNumbers, setPageNumbers] = useState<PageNumberSettings>(DEFAULT_PAGE_NUMBERS);
   const [metadata, setMetadata] = useState<PdfDocumentMetadata>({
     title: '',
-    author: `${APP_AUTHOR} (${APP_WEBSITE_LABEL})`,
+    author: '',
     subject: '',
-    keywords: 'PDF, Namat Studio, ستوديو نمط',
+    keywords: '',
   });
 
   const newTabFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -251,6 +279,8 @@ export function useDocumentSession() {
     setBasePageHeight,
     computeFitScale,
     zoomBy,
+    zoomAbout,
+    pageWidths,
     fitWidth,
     fitPage,
   } = useViewport({ pdfDoc, currentPage, pageViewMode, showThumbnailsSidebar, activeTab });
@@ -265,56 +295,102 @@ export function useDocumentSession() {
     formFields,
   });
 
-  // Keep active tab synced inside openDocs array whenever active state changes
+  // Only the version on the screen stays in the page's memory: what undo and "as saved" hold of others is parked.
+  const savedBytes = openDocs.find((doc) => doc.id === activeDocId)?.savedState.pdfBytes;
   useEffect(() => {
-    if (!activeDocId || !pdfBytes) return;
-    setOpenDocs((prev) =>
-      prev.map((doc) =>
-        doc.id === activeDocId
-          ? {
-              ...doc,
-              fileName,
-              desktopFilePath,
-              fileHandle,
-              pdfBytes,
-              currentPage,
-              totalPages,
-              annotations,
-              formFields,
-              history,
-              watermark,
-              pageNumbers,
-              metadata,
-            }
-          : doc
-      )
+    if (!pdfBytes) return;
+    const onScreen = versionOf(pdfBytes);
+    const others = [...history.past, ...history.future, ...(savedBytes ? [{ pdfBytes: savedBytes }] : [])]
+      .map((state) => state.pdfBytes)
+      .filter((content) => content instanceof Uint8Array && versionOf(content) !== onScreen);
+    if (others.length === 0) return;
+    void Promise.all(others.map(provePark)).then(() => {
+      setHistory((h) => parkHistory(h, onScreen));
+      setOpenDocs((prev) => {
+        let changed = false;
+        const next = prev.map((doc) => {
+          if (doc.id !== activeDocId) return doc;
+          const savedState = parkUnless(doc.savedState, onScreen);
+          changed = savedState !== doc.savedState;
+          return changed ? { ...doc, savedState } : doc;
+        });
+        return changed ? next : prev;
+      });
+    });
+  }, [pdfBytes, history, savedBytes, activeDocId, setOpenDocs]);
+
+  // Phones: a native copy is let go of when no tab, undo step or "as saved" stands on it, after what is still to be
+  // written has been written.
+  const inUseRef = useRef<Set<object>>(new Set());
+  const writeInTurnRef = useRef<((job: () => Promise<void>) => Promise<void>) | null>(null);
+  useEffect(() => {
+    if (!__MOBILE__) return;
+    const states = [history, ...openDocs.map((doc) => doc.history)].flatMap((h) => [...h.past, ...h.future]);
+    const contents = [
+      ...(pdfBytes ? [pdfBytes] : []),
+      ...[...states, ...openDocs, ...openDocs.map((doc) => doc.savedState)].map((state) => state.pdfBytes),
+    ].map(outsideFormOf);
+    inUseRef.current = new Set(contents);
+    contents.forEach((content) => isNativeContent(content) && adoptCopy(content));
+    // Neither what stands on a copy now nor what does when it is this job's turn: a document that is closed meanwhile is
+    // still to be written, and one that is opened meanwhile is new.
+    const now = inUseRef.current;
+    void writeInTurnRef.current?.(async () => releaseUnused(new Set([...now, ...inUseRef.current])));
+  }, [pdfBytes, history, openDocs]);
+
+  // The active document among the open ones is what is on the screen, from the moment it is there: a save reads it
+  // here, and one that is pressed at once must not leave out the newest mark. Those who draw the list get it a moment
+  // later, so that the change itself is not held up.
+  const shown = useMemo(
+    () => ({
+      fileName,
+      desktopFilePath,
+      fileHandle,
+      pdfBytes,
+      currentPage,
+      totalPages,
+      annotations,
+      formFields,
+      history,
+      watermark,
+      pageNumbers,
+      metadata,
+    }),
+    [
+      fileName,
+      desktopFilePath,
+      fileHandle,
+      pdfBytes,
+      currentPage,
+      totalPages,
+      annotations,
+      formFields,
+      history,
+      watermark,
+      pageNumbers,
+      metadata,
+    ]
+  );
+  useLayoutEffect(() => {
+    const { pdfBytes: bytes } = shown;
+    if (!activeDocId || !bytes) return;
+    openDocsRef.current = openDocsRef.current.map((doc) =>
+      doc.id === activeDocId ? { ...doc, ...shown, pdfBytes: bytes } : doc
     );
-  }, [
-    setOpenDocs,
-    activeDocId,
-    fileName,
-    desktopFilePath,
-    fileHandle,
-    pdfBytes,
-    currentPage,
-    totalPages,
-    annotations,
-    formFields,
-    history,
-    watermark,
-    pageNumbers,
-    metadata,
-  ]);
+  }, [activeDocId, shown]);
+  useEffect(() => showOpenDocs(openDocsRef.current), [activeDocId, shown]);
 
   const {
     recentFiles,
     refreshRecentFiles,
     writeInTurn,
+    addEntry,
+    contentOf,
+    moveEntry,
     rememberTab,
     separateEntry,
     followToNewFile,
     pauseUpdates,
-    persistedRecentBytesRef,
     recentIdByTabRef,
     removeRecent,
     clearRecent,
@@ -322,6 +398,8 @@ export function useDocumentSession() {
     openDocs.find((d) => d.id === activeDocId),
     thumbnails[0]
   );
+
+  writeInTurnRef.current = writeInTurn;
 
   // How the active file is shown (layout + zoom) is remembered per file, in the browser's local storage,
   // a moment after it changes. `pendingViewPrefsRef` holds the latest value so it can be written at once
@@ -347,6 +425,22 @@ export function useDocumentSession() {
     window.addEventListener('pagehide', flushViewPrefs);
     return () => window.removeEventListener('pagehide', flushViewPrefs);
   }, [flushViewPrefs]);
+
+  /** Where each open document was read when it was left: the lines at the upper edge, not only the page. */
+  const placesRef = useRef(new Map<string, Place>());
+  const leavePlace = () => {
+    const view = mainViewportRef.current;
+    const id = activeDocIdRef.current;
+    if (!view || !id) return;
+    settlePlace(view);
+    const sheets = [...view.querySelectorAll<HTMLElement>('[data-page-number]')];
+    const found = placeIn(
+      view,
+      sheets.map((el) => [Number(el.dataset.pageNumber), el])
+    );
+    if (found) placesRef.current.set(id, found);
+    else placesRef.current.delete(id);
+  };
 
   /**
    * Shows a file the way it was last shown (page layout and zoom), or in the default way (fit width, the layout
@@ -383,7 +477,7 @@ export function useDocumentSession() {
    */
   const replaceActiveDocument = useCallback(
     async (
-      bytes: Uint8Array,
+      bytes: PdfContent,
       remap: (
         edits: Pick<DocSnapshot, 'annotations' | 'formFields'>
       ) => Pick<DocSnapshot, 'annotations' | 'formFields'>
@@ -411,7 +505,7 @@ export function useDocumentSession() {
           }
         });
 
-        void populateThumbnailsAndText(doc);
+        void populateThumbnailsAndText(doc, textLater(bytes));
         return true;
       } catch (err) {
         console.error('Failed to reload PDF bytes:', err);
@@ -457,11 +551,9 @@ export function useDocumentSession() {
     setMetadata(tab.metadata);
     resetSearch();
 
-    if (tab.currentPage > 1) {
-      setTimeout(() => {
-        setScrollToPageSignal({ page: tab.currentPage, seq: Date.now() });
-      }, 120);
-    }
+    // Also for the first page: the reading area is still scrolled to where the document before was read.
+    const left = placesRef.current.get(tab.id);
+    setScrollToPageSignal({ page: tab.currentPage, seq: Date.now() + Math.random(), left });
   };
 
   const showNothing = () => {
@@ -496,8 +588,9 @@ export function useDocumentSession() {
   );
 
   // Create and activate a brand new Document Tab safely (and save to Recent Files)
-  const openTab = async (bytes: Uint8Array, name: string, options: OpenDocumentOptions = {}) => {
+  const openTab = async (bytes: PdfContent, name: string, options: OpenDocumentOptions = {}) => {
     flushViewPrefs(); // the file being left keeps the view it had
+    leavePlace();
     try {
       // Open with PDF.js first so password-protected PDFs trigger the bilingual prompt (Phase 4.6)
       // and normal PDFs never download the lazy pdf-lib chunk.
@@ -507,9 +600,9 @@ export function useDocumentSession() {
         try {
           doc = await loadPdfJsDocument(bytes, useVectorFontEngine, password);
         } catch (loadErr) {
-          const errObj = loadErr as { name?: string; code?: number } | null;
-          if (errObj?.name === 'PasswordException' || errObj?.code === 1 || errObj?.code === 2) {
-            const entered = await promptForPassword(name, errObj.code === 2 || Boolean(password));
+          const asked = passwordAsked(loadErr);
+          if (asked) {
+            const entered = await promptForPassword(name, asked.wrong || Boolean(password));
             if (entered === null) return;
             password = entered;
             continue;
@@ -518,9 +611,20 @@ export function useDocumentSession() {
         }
       }
 
-      // Fast zero-cost marker check: only loads pdf-lib when the PDF carries embedded Namat edits.
-      const editable = hasNamatEditsMarker(bytes) ? await import('../services/editablePdf') : null;
-      const extractedEditable = editable && (await editable.extractEditablePdfState(bytes, password));
+      // Fast zero-cost marker check: only loads pdf-lib when the PDF carries embedded Namat edits. On a native copy
+      // PDF.js is asked, which reads only what it needs; edits of ours can only be taken out of the whole file.
+      const marked =
+        __MOBILE__ && isNativeContent(bytes)
+          ? Object.keys((await doc.getAttachments()) ?? {}).includes(NAMAT_EDITS_FILENAME)
+          : hasNamatEditsMarker(bytes as Uint8Array);
+      const editable = marked ? await import('../services/editablePdf') : null;
+      const said = await doc.getMetadata().catch(() => null);
+      const info = (said?.info ?? {}) as Record<string, unknown>;
+      const details = withoutOldDefaults(detailsOf(info, String(said?.metadata?.getRaw() ?? '')));
+      // Kept for "Recent files": a locked file's copy is released when the tab stands on what was taken out of it.
+      const whole = marked ? await readContent(bytes) : null;
+      const extractedEditable =
+        editable && whole && (await editable.extractEditablePdfState(whole, password));
       const workingBytes = extractedEditable ? extractedEditable.basePdfBytes : bytes;
       const envelope = extractedEditable?.envelope ?? null;
       if (extractedEditable) {
@@ -539,20 +643,18 @@ export function useDocumentSession() {
         annotations: envelope?.annotations ?? [],
         formFields:
           editable && envelope
-            ? editable.mergeRestoredFormFields(pristineFields, envelope.formFields)
+            ? editable.mergeRestoredFormFields(
+                pristineFields,
+                envelope.formFields,
+                extractedEditable?.changedSince
+              )
             : pristineFields,
         watermark: { ...(envelope?.watermark ?? DEFAULT_WATERMARK) },
         pageNumbers: { ...(envelope?.pageNumbers ?? DEFAULT_PAGE_NUMBERS) },
-        metadata: envelope?.metadata?.title
-          ? { ...envelope.metadata }
-          : {
-              title: name.replace(/\.pdf$/i, ''),
-              author: `${APP_AUTHOR} (${APP_WEBSITE_LABEL})`,
-              subject: 'PDF Document',
-              keywords: 'PDF, Namat Studio, ستوديو نمط',
-            },
+        metadata: details,
       };
       const edits: DocEdits = { ...inFile, ...options.restored };
+      edits.metadata = withoutOldDefaults(edits.metadata, details, name.replace(/\.pdf$/i, ''));
       // Pictures in documents that were saved before pictures were cleaned (see services/cleanPicture).
       if ([...inFile.annotations, ...edits.annotations].some((a) => a.imageDataUrl)) {
         const { cleanMarkPictures } = await import('../services/cleanPicture');
@@ -574,7 +676,10 @@ export function useDocumentSession() {
       const recId =
         options.recentId ||
         (await makeRecentFileId({ desktopFilePath: options.fullPath, fileName: name, bytes }));
+      // A file this app saved before has its signature broken already, if it had one.
+      const signed = !marked && Boolean(info.IsSignaturesPresent);
       const newTab: OpenPdfDocumentTab = {
+        signed,
         ...edits,
         id: `doc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         fileName: name,
@@ -588,9 +693,13 @@ export function useDocumentSession() {
         // already part of `workingBytes`): no state is equal to an empty signature.
         savedSignature: options.restoredIsUnsaved ? '' : editSignature(savedState),
         diskFingerprint: options.diskFingerprint,
+        savedHere: options.savedHere,
         password,
+        permissions: password ? await doc.getPermissions() : undefined,
+        contentInFile: options.lasting && options.fullPath ? versionOf(workingBytes) : undefined,
       };
       recentIdByTabRef.current.set(newTab.id, recId);
+      if (__MOBILE__ && isNativeContent(workingBytes)) adoptCopy(workingBytes);
       const openedDoc = doc;
       flushSync(() => {
         setOpenDocs((prev) => [...prev, newTab]);
@@ -599,15 +708,44 @@ export function useDocumentSession() {
       });
 
       if (edits.formFields.length > 0) {
+        showToast(foundFields(edits.formFields.length, lang));
+      }
+
+      // One message shows at a time: what matters more comes last.
+      if (extractedEditable?.pagesChanged) {
         showToast(
           lang === 'ar'
-            ? `تم اكتشاف ${edits.formFields.length} حقل تفاعلي قابل للتعبئة المباشرة ✓`
-            : `Detected ${edits.formFields.length} interactive fillable form fields ✓`
+            ? 'غيّر برنامج آخر صفحات هذا الملف. العلامات والإجابات التي أُضيفت من قبل تُرى، ولم يعد تعديلها ممكناً'
+            : 'Another program changed the pages. The marks and answers made before can be seen but no longer changed',
+          'problem'
+        );
+      }
+      if (extractedEditable?.othersKept) {
+        showToast(
+          lang === 'ar'
+            ? 'في هذا الملف صفحات من ملف آخر. العلامات التي جاءت معها تُرى ولا يمكن تعديلها'
+            : 'Some pages came from another file. The marks on them can be seen but not changed',
+          'problem'
+        );
+      }
+      // Said before anything is changed: a saved copy of a signed file no longer carries a signature that holds.
+      if (signed) {
+        showToast(
+          lang === 'ar'
+            ? 'هذا الملف موقّع بشهادة رقمية. حفظ أي تعديل عليه يبطل التوقيع'
+            : 'This file is signed with a certificate. Saving any change to it breaks the signature',
+          'problem'
         );
       }
 
       // The entry in "Recent files" is written in the background: the document is already on the screen.
       void (async () => {
+        // The entry keeps its own copy unless the file itself can be opened again.
+        const kept = newTab.contentInFile
+          ? undefined
+          : password
+            ? (whole ?? (await readContent(bytes)))
+            : await readContent(workingBytes);
         const record: RecentPdfFileRecord = {
           id: recId,
           fileName: name,
@@ -616,7 +754,7 @@ export function useDocumentSession() {
           lastPage: startPage,
           lastOpenedAt: Date.now(),
           fileSize: bytes.byteLength,
-          pdfBytes: password ? bytes : workingBytes,
+          pdfBytes: kept,
           annotations: password ? [] : edits.annotations,
           formFields: password ? [] : edits.formFields,
           ...(password
@@ -629,19 +767,16 @@ export function useDocumentSession() {
               }),
           diskFingerprint: options.diskFingerprint,
         };
-        await writeInTurn(async () => {
-          await saveRecentFileRecord(record);
-          persistedRecentBytesRef.current.set(recId, workingBytes);
-        });
+        await addEntry(record, workingBytes);
         // Never keep a picture (or edits, see above) of a document that asks for a password.
         const thumbnailDataUrl = password ? '' : await renderPageThumbnail(openedDoc, 1, 180).catch(() => '');
         const idNow = recentIdByTabRef.current.get(newTab.id) ?? recId;
         if (thumbnailDataUrl) await writeInTurn(() => updateRecentFileMeta(idNow, { thumbnailDataUrl }));
         void refreshRecentFiles();
         void requestPersistentStorage(); // ask the browser to keep these files (once per page load)
-      })();
+      })().catch((err: unknown) => console.warn('Could not keep the file in recent files:', err));
 
-      void populateThumbnailsAndText(doc);
+      void populateThumbnailsAndText(doc, textLater(workingBytes));
     } catch (err) {
       console.error('Error opening PDF tab:', err);
       showToast(
@@ -660,13 +795,14 @@ export function useDocumentSession() {
     if (!target) return false;
 
     flushViewPrefs(); // the file being left keeps the view it had
+    leavePlace();
 
     try {
       const doc = await loadPdfJsDocument(target.pdfBytes, useVectorFontEngine, target.password);
       const page = await doc.getPage(Math.min(target.currentPage, doc.numPages));
       const vp = page.getViewport({ scale: 1 });
       flushSync(() => showTab(target, doc, vp));
-      void populateThumbnailsAndText(doc);
+      void populateThumbnailsAndText(doc, textLater(target.pdfBytes));
       return true;
     } catch (err) {
       console.error('Error switching tab:', err);
@@ -680,17 +816,31 @@ export function useDocumentSession() {
 
   /** Opens a file from its place (disk or browser file handle), or shows the tab that already has it. */
   const openFile = async (file: OpenedFile, options: OpenDocumentOptions = {}) => {
-    const source = { fullPath: file.fullPath, handle: file.handle };
+    try {
+      await openFromPlace(file, options);
+    } finally {
+      // A phone's copy that became no document goes at once.
+      if (__MOBILE__ && isNativeContent(file.bytes)) releaseIfNeverUsed(file.bytes);
+      if (__MOBILE__) opening.done(file);
+    }
+  };
+
+  const openFromPlace = async (file: OpenedFile, options: OpenDocumentOptions) => {
+    const source = { fullPath: file.fullPath, handle: file.handle, lasting: file.lasting };
     const fingerprint = file.fullPath ? await fingerprintBytes(file.bytes) : undefined;
 
     for (const tab of openDocsRef.current) {
       if (!(await isSameFile(tab, source))) continue;
       const changedOutside = Boolean(
-        fingerprint && tab.diskFingerprint && tab.diskFingerprint !== fingerprint
+        fingerprint &&
+        tab.diskFingerprint &&
+        tab.diskFingerprint !== fingerprint &&
+        tab.unconfirmedSave?.fingerprint !== fingerprint
       );
       if (changedOutside && !hasUnsavedChanges(tab)) {
         // Another program wrote the file meanwhile, and nothing here would be lost: show the new content.
         recentIdByTabRef.current.delete(tab.id);
+        placesRef.current.delete(tab.id);
         await openTab(file.bytes, file.name, {
           ...source,
           initialPage: tab.currentPage,
@@ -719,30 +869,72 @@ export function useDocumentSession() {
     // Entries of older versions can have the key of the file that this one was once saved from.
     const ownEntry = async (id: string | undefined): Promise<string | undefined> => {
       const path = file.fullPath;
-      if (path && id && id !== path) await writeInTurn(() => moveRecentFileRecord(id, path, {}));
+      if (path && id && id !== path) await moveEntry(id, path);
       return path ?? id;
     };
 
     // The app ended last time before the edits in this file were saved: they are still in "Recent files".
     await writeInTurn(async () => {}); // what is being written there comes first
-    const kept = file.fullPath
+    let kept = file.fullPath
       ? (await getAllRecentFiles()).find(
           (rec) => rec.desktopFilePath === file.fullPath && rec.hasUnsavedEdits
         )
       : undefined;
-    const keptBytes = kept && (await getRecentFileBytes(kept.id));
+    let stored: Uint8Array | undefined;
+    if (kept) {
+      const entry = kept;
+      // Where the file is what the edits were made on, a copy is not needed; else the draft may hold one.
+      const isTheFile = file.lasting && entry.diskFingerprint === fingerprint && !entry.contentInDraft;
+      try {
+        stored = isTheFile
+          ? await getRecentFileBytes(entry.id).catch(() => contentOf(entry))
+          : await contentOf(entry);
+        if (!stored && entry.contentInDraft) throw new Error('The draft with the changed pages is gone');
+      } catch (err) {
+        console.warn('Could not read the kept content:', err);
+        // The entry stays as it is. This opening gets a key of its own, so that nothing lands on top of it.
+        await openTab(file.bytes, file.name, {
+          ...options,
+          ...source,
+          recentId: looseId(),
+          diskFingerprint: fingerprint,
+        });
+        showToast(
+          lang === 'ar'
+            ? 'تعذرت قراءة تعديلاتك التي لم تُحفظ. بقيت في القائمة كما هي، والمعروض هو الملف كما هو الآن'
+            : 'Your unsaved changes could not be read. They stay in the list; this is the file as it is now',
+          'problem'
+        );
+        return;
+      }
+    }
+    // A save that was not confirmed before the app closed, and that is in the file now, was ours.
+    const arrived = __MOBILE__ && Boolean(fingerprint) && kept?.unconfirmedSave?.fingerprint === fingerprint;
+    const confirmed = arrived && Boolean(kept?.unconfirmedSave?.untouched);
+    if (confirmed) kept = undefined;
+    // An entry without a copy of its own has its edits for the file itself.
+    const keptBytes: PdfContent | undefined = stored ?? (file.lasting ? file.bytes : undefined);
     if (kept && keptBytes) {
-      const sameFile = kept.diskFingerprint === fingerprint;
+      const sameFile = kept.diskFingerprint === fingerprint || arrived;
       await openTab(keptBytes, kept.fileName, {
         // Changed by another program since then: the edits must not be written over the newer file, so they become a
         // copy without a place.
-        ...(sameFile ? source : {}),
+        ...(sameFile ? { ...source, lasting: !stored && source.lasting } : {}),
         initialPage: kept.lastPage,
         restored: restoredEdits(kept),
         restoredIsUnsaved: true,
         recentId: sameFile ? await ownEntry(kept.id) : separateEntry(kept.id),
         diskFingerprint: sameFile ? fingerprint : undefined,
       });
+      if (!sameFile && !stored) {
+        showToast(
+          lang === 'ar'
+            ? 'الملف تغيّر من برنامج آخر. وضعنا تعديلاتك التي لم تُحفظ على محتواه الجديد في نسخة منفصلة، فتأكد من مواضعها'
+            : 'Another program changed this file. Your unsaved changes are on its new content, in a separate copy: check where they are',
+          'problem'
+        );
+        return;
+      }
       showToast(
         sameFile
           ? lang === 'ar'
@@ -760,11 +952,22 @@ export function useDocumentSession() {
       ...source,
       recentId: await ownEntry(options.recentId),
       diskFingerprint: fingerprint,
+      savedHere: confirmed,
     });
+    if (__MOBILE__ && confirmed) showToast(lang === 'ar' ? 'تأكد الحفظ' : 'The save is confirmed');
   };
 
   // Reopen a file from Recent Files list
   const openRecent = async (rec: RecentPdfFileMeta) => {
+    const done = __MOBILE__ ? opening.hold(rec.fileName) : undefined;
+    try {
+      await reopen(rec);
+    } finally {
+      done?.();
+    }
+  };
+
+  const reopen = async (rec: RecentPdfFileMeta) => {
     const existingTab = openDocsRef.current.find((d) =>
       d.desktopFilePath && rec.desktopFilePath
         ? d.desktopFilePath === rec.desktopFilePath
@@ -777,8 +980,8 @@ export function useDocumentSession() {
 
     // The desktop app opens the file itself, so it shows what is on disk now and "save" writes back to it.
     let movedAway = false;
-    if (rec.desktopFilePath && platform.desktop) {
-      const file = await platform.desktop.reopenFile(rec.desktopFilePath).catch(() => 'missing' as const);
+    if (rec.desktopFilePath && platform.files) {
+      const file = await platform.files.reopenFile(rec.desktopFilePath).catch(() => 'missing' as const);
       if (typeof file === 'object') {
         await openFile(file, { initialPage: rec.lastPage, recentId: rec.id });
         return;
@@ -786,7 +989,30 @@ export function useDocumentSession() {
       movedAway = file === 'missing';
     }
 
-    const storedBytes = await getRecentFileBytes(rec.id);
+    let storedBytes: Uint8Array | undefined;
+    try {
+      storedBytes = await contentOf(rec);
+    } catch (err) {
+      console.warn('Could not read the kept content:', err);
+      showToast(
+        lang === 'ar'
+          ? `تعذرت قراءة النسخة المحفوظة من «${rec.fileName}» الآن، وبقيت في القائمة كما هي`
+          : `The kept copy of "${rec.fileName}" cannot be read just now. It stays in the list`,
+        'problem'
+      );
+      return;
+    }
+    // A phone keeps no copy of a file it can reach by its reference. That it cannot just now says little: cloud storage
+    // may be offline. The entry stays.
+    if (!storedBytes && __MOBILE__ && rec.desktopFilePath) {
+      showToast(
+        lang === 'ar'
+          ? `تعذر الوصول إلى «${rec.fileName}» الآن. ربما نُقل أو حُذف، أو أن التخزين السحابي غير متصل`
+          : `"${rec.fileName}" cannot be reached now. It was moved or deleted, or its cloud storage is offline`,
+        'problem'
+      );
+      return;
+    }
     if (!storedBytes) {
       showToast(
         lang === 'ar'
@@ -801,8 +1027,8 @@ export function useDocumentSession() {
     }
 
     await openTab(storedBytes, rec.fileName, {
-      // The desktop app may only write to files it was given in this session, so its save asks for a place.
-      fullPath: platform.desktop ? undefined : rec.desktopFilePath,
+      // The desktop and phone apps may only write to files they can reach, so their save asks for a place.
+      fullPath: platform.files ? undefined : rec.desktopFilePath,
       initialPage: rec.lastPage || 1,
       restored: restoredEdits(rec),
       restoredIsUnsaved: rec.hasUnsavedEdits,
@@ -811,9 +1037,13 @@ export function useDocumentSession() {
     });
     if (movedAway) {
       showToast(
-        lang === 'ar'
-          ? 'الملف الأصلي نُقل أو حُذف من مكانه. هذه نسخة محفوظة داخل البرنامج، احفظها حيث تريد'
-          : 'The original file was moved or deleted. This is a copy kept in the app: save it where you like',
+        __MOBILE__
+          ? lang === 'ar'
+            ? 'لم يعد التطبيق يصل إلى الملف الأصلي. هذه نسخة محفوظة داخل التطبيق، احفظها حيث تريد'
+            : 'The app can no longer reach the original file. This is a copy kept in the app: save it where you like'
+          : lang === 'ar'
+            ? 'الملف الأصلي نُقل أو حُذف من مكانه. هذه نسخة محفوظة داخل البرنامج، احفظها حيث تريد'
+            : 'The original file was moved or deleted. This is a copy kept in the app: save it where you like',
         'problem'
       );
     }
@@ -833,12 +1063,17 @@ export function useDocumentSession() {
       if (!neighbour || !(await switchTab(neighbour.id))) flushSync(showNothing);
     }
     setOpenDocs((prev) => prev.filter((d) => !ids.includes(d.id)));
+    ids.forEach((id) => placesRef.current.delete(id));
     // The entry in "Recent files" gets the final state now: its regular update waits a moment after each change.
-    for (const tab of closing) {
-      if (!recentIdByTabRef.current.has(tab.id)) continue;
-      await rememberTab(tab, { asSaved: options.discardChanges });
-      recentIdByTabRef.current.delete(tab.id);
-    }
+    // All of them take their turn at once, before what they were read from may go.
+    await Promise.all(
+      closing
+        .filter((tab) => recentIdByTabRef.current.has(tab.id))
+        .map(async (tab) => {
+          await rememberTab(tab, { asSaved: options.discardChanges });
+          recentIdByTabRef.current.delete(tab.id);
+        })
+    );
     void refreshRecentFiles();
   };
 
@@ -879,6 +1114,8 @@ export function useDocumentSession() {
   );
 
   const getDocs = useCallback(() => openDocsRef.current, []);
+  /** The "Recent files" entry of an open document. */
+  const recentIdOfTab = __MOBILE__ ? (tabId: string) => recentIdByTabRef.current.get(tabId) : undefined;
   const getActiveDoc = useCallback(
     () => openDocsRef.current.find((d) => d.id === activeDocIdRef.current),
     []
@@ -913,17 +1150,18 @@ export function useDocumentSession() {
   );
 
   // The browser must ask before the page is closed or reloaded with unsaved work. The desktop app asks in its own
-  // window (`useDesktopShell`).
-  const mustWarnBrowser = unsavedTabIds.size > 0 && !platform.desktop;
+  // window (`useDesktopShell`). What counts is what is on the screen at that moment, not what was drawn a moment before.
+  const mayWarnBrowser = openDocs.length > 0 && !platform.desktop;
   useEffect(() => {
-    if (!mustWarnBrowser) return;
+    if (!mayWarnBrowser) return;
     const warn = (e: BeforeUnloadEvent) => {
+      if (!openDocsRef.current.some(hasUnsavedChanges)) return;
       e.preventDefault();
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [mustWarnBrowser]);
+  }, [mayWarnBrowser]);
 
   /**
    * A tab was written to a file: `saved` is what was written, and the rest says where it is now. Its entry in "Recent
@@ -934,7 +1172,10 @@ export function useDocumentSession() {
       tabId: string,
       saved: DocEdits,
       place: Partial<
-        Pick<OpenPdfDocumentTab, 'fileName' | 'desktopFilePath' | 'fileHandle' | 'diskFingerprint'>
+        Pick<
+          OpenPdfDocumentTab,
+          'fileName' | 'desktopFilePath' | 'fileHandle' | 'diskFingerprint' | 'contentInFile' | 'savedHere'
+        >
       >,
       lockedFile?: Uint8Array
     ): Promise<void> => {
@@ -955,7 +1196,17 @@ export function useDocumentSession() {
       const known = Object.fromEntries(Object.entries(place).filter(([, value]) => value !== undefined));
       setOpenDocs((prev) =>
         prev.map((d) =>
-          d.id === tabId ? { ...d, ...known, savedState: saved, savedSignature: editSignature(saved) } : d
+          d.id === tabId
+            ? {
+                ...d,
+                ...known,
+                contentInFile: place.contentInFile,
+                unconfirmedSave: undefined,
+                // Changed pages while it was saved: what was written is no longer the version on the screen.
+                savedState: parkUnless(saved, versionOf(d.pdfBytes)),
+                savedSignature: editSignature(saved),
+              }
+            : d
         )
       );
       if (tabId === activeDocIdRef.current) {
@@ -978,6 +1229,21 @@ export function useDocumentSession() {
     ]
   );
 
+  /**
+   * What is being written over the file, or was and is not confirmed: kept with the tab and, at once, with its entry, so
+   * that it is known as our own also after the page was ended. Undefined takes it back.
+   */
+  const noteUnconfirmedSave = useCallback(
+    async (tabId: string, unconfirmedSave: OpenPdfDocumentTab['unconfirmedSave']) => {
+      flushSync(() =>
+        setOpenDocs((prev) => prev.map((d) => (d.id === tabId ? { ...d, unconfirmedSave } : d)))
+      );
+      const after = openDocsRef.current.find((d) => d.id === tabId);
+      if (after) await rememberTab(after);
+    },
+    [setOpenDocs, rememberTab]
+  );
+
   const cannotRead = useCallback((name: string) => {
     showToast(
       useUiStore.getState().lang === 'ar'
@@ -997,6 +1263,10 @@ export function useDocumentSession() {
   // Open PDF files with the native dialog when the platform has one (so "save" can write back to them),
   // otherwise with the standard <input type=file>.
   const pickingRef = useRef(false);
+  const cannotOpen = (err: unknown) => {
+    console.error('Open dialog error:', err);
+    showToast(lang === 'ar' ? 'تعذر فتح الملف' : 'Could not open the file', 'problem');
+  };
   const handleTriggerOpenFilePicker = async () => {
     if (pickingRef.current) return; // the dialog is already open
     pickingRef.current = true;
@@ -1006,10 +1276,14 @@ export function useDocumentSession() {
         newTabFileInputRef.current?.click();
         return;
       }
+      if (__MOBILE__) {
+        // All take their place in the queue now, and the picker may be asked for again while they open.
+        for (const file of opened) void enqueue(() => jobs.current.openFile(file)).catch(cannotOpen);
+        return;
+      }
       for (const file of opened) await enqueue(() => jobs.current.openFile(file));
     } catch (err) {
-      console.error('Open dialog error:', err);
-      showToast(lang === 'ar' ? 'تعذر فتح الملف' : 'Could not open the file', 'problem');
+      cannotOpen(err);
     } finally {
       pickingRef.current = false;
     }
@@ -1031,17 +1305,14 @@ export function useDocumentSession() {
       }
     }
     if (openedCount > 1) {
-      showToast(
-        lang === 'ar'
-          ? `تم فتح ${openedCount} ملفات PDF في تبويبات!`
-          : `Opened ${openedCount} PDF files in tabs!`
-      );
+      showToast(openedFiles(openedCount, lang));
     } else if (openedCount === 0) {
       showToast(lang === 'ar' ? 'الرجاء اختيار ملف بصيغة PDF' : 'Please select a valid PDF file', 'problem');
     }
   };
 
   const handleCreateBlankPdf = async () => {
+    const { createBlankPdfDocumentBytes } = await loadPdfWriter();
     const bytes = await createBlankPdfDocumentBytes();
     await openNewDocumentTab(bytes, lang === 'ar' ? 'مستند-جديد-فارغ.pdf' : 'New-Blank-Document.pdf', {
       recentId: `file_new_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, // two of them may be equal
@@ -1051,7 +1322,8 @@ export function useDocumentSession() {
   };
 
   const handleLoadSampleDocument = async () => {
-    const bytes = await createSamplePdfBytes();
+    const { createSamplePdfBytes } = await import('../services/samplePdf'); // only when asked for
+    const bytes = await createSamplePdfBytes(lang);
     await openNewDocumentTab(
       bytes,
       lang === 'ar' ? 'نموذج-استمارة-تفاعلية.pdf' : 'Sample-Interactive-Form.pdf'
@@ -1073,11 +1345,13 @@ export function useDocumentSession() {
     unsavedTabIds,
     getDocs,
     getActiveDoc,
+    recentIdOfTab,
     handleSwitchDocumentTab,
     closeTabs,
     forgetUnsavedEdits,
     cycleDocumentTab,
     markTabSaved,
+    noteUnconfirmedSave,
     // opening
     newTabFileInputRef,
     openNewDocumentTab,
@@ -1096,6 +1370,7 @@ export function useDocumentSession() {
     pdfDoc,
     activePassword,
     passwordPrompt,
+    promptForPassword,
     submitPasswordPrompt,
     cancelPasswordPrompt,
     currentPage,
@@ -1122,6 +1397,7 @@ export function useDocumentSession() {
     setMetadata,
     // thumbnails and text index
     thumbnails,
+    readTextNow,
     pagesTextMap,
     requestThumbnail,
     cancelThumbnail,
@@ -1146,6 +1422,8 @@ export function useDocumentSession() {
     zoomMode,
     isAutoFit,
     zoomBy,
+    zoomAbout,
+    pageWidths,
     fitWidth,
     fitPage,
   };

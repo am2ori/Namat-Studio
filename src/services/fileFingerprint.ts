@@ -1,3 +1,5 @@
+import { readContent, type PdfContent } from './pdfContent';
+
 /**
  * A short identity for a PDF's bytes, so two different files that happen to have the same name
  * (`document.pdf`, `scan.pdf`...) get separate entries in "Recent files" instead of overwriting each other,
@@ -30,7 +32,10 @@ function sampledHash(bytes: Uint8Array): string {
 }
 
 /** `<size>-<hash>`: SHA-256 (first 12 hex chars) of the whole file, or a sampled hash without Web Crypto. */
-export async function fingerprintBytes(bytes: Uint8Array): Promise<string> {
+export async function fingerprintBytes(bytes: PdfContent): Promise<string> {
+  // The native side made the hash while it copied: the same form, without reading the file.
+  if (__MOBILE__ && 'sha256' in bytes) return `${bytes.byteLength}-${bytes.sha256.slice(0, 12)}`;
+  if (!(bytes instanceof Uint8Array)) return fingerprintBytes(await readContent(bytes));
   const subtle = typeof crypto !== 'undefined' ? crypto.subtle : undefined;
   if (subtle) {
     try {
@@ -50,7 +55,7 @@ export async function fingerprintBytes(bytes: Uint8Array): Promise<string> {
 export async function makeRecentFileId(opts: {
   desktopFilePath?: string;
   fileName: string;
-  bytes: Uint8Array;
+  bytes: PdfContent;
 }): Promise<string> {
   if (opts.desktopFilePath) return opts.desktopFilePath;
   return `file_${opts.fileName}_${await fingerprintBytes(opts.bytes)}`;

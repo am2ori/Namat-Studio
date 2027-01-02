@@ -8,13 +8,23 @@ interface PasswordModalProps {
   fileName: string;
   /** True after a previous password attempt failed. */
   incorrect: boolean;
+  /** The file is to be added to the open one, not opened. */
+  joins: boolean;
   lang: AppLanguage;
   onSubmit: (password: string) => void;
   onCancel: () => void;
 }
 
 /** Bilingual password prompt for opening encrypted PDFs (Phase 4.6). Passwords stay strictly in RAM. */
-export function PasswordModal({ isOpen, fileName, incorrect, lang, onSubmit, onCancel }: PasswordModalProps) {
+export function PasswordModal({
+  isOpen,
+  fileName,
+  incorrect,
+  joins,
+  lang,
+  onSubmit,
+  onCancel,
+}: PasswordModalProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [value, setValue] = useState('');
@@ -80,9 +90,13 @@ export function PasswordModal({ isOpen, fileName, incorrect, lang, onSubmit, onC
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-            {lang === 'ar'
-              ? 'أدخل كلمة المرور لفتح المستند محلياً. لا يتم حفظ كلمة المرور على جهازك؛ وعند حفظ الملف ستُنشأ نسخة مفتوحة غير مشفّرة.'
-              : 'Enter the password to open this document locally. Your password is never saved; saving the document creates an unlocked copy.'}
+            {joins
+              ? lang === 'ar'
+                ? 'أدخل كلمة مرور هذا الملف لتُضاف صفحاته إلى الملف المفتوح. لا تُحفظ كلمة المرور على جهازك.'
+                : 'Enter the password of this file to add its pages to the open one. It is never stored on this device.'
+              : lang === 'ar'
+                ? 'أدخل كلمة المرور لفتح المستند. لا تُحفظ كلمة المرور على جهازك. حفظ الملف يُبقيها عليه، أما النسخ الأخرى منه فتخرج بلا كلمة مرور.'
+                : 'Enter the password to open this document. It is never stored on this device. Saving the file keeps its password; other copies of it come without one.'}
           </p>
 
           <div className="relative">
@@ -142,7 +156,13 @@ export function PasswordModal({ isOpen, fileName, incorrect, lang, onSubmit, onC
               disabled={!value}
               className="px-5 py-2 rounded-xl bg-[#E11D48] hover:bg-[#BE123C] disabled:opacity-45 text-white font-extrabold text-xs shadow-sm transition"
             >
-              {lang === 'ar' ? 'فتح الملف' : 'Unlock PDF'}
+              {joins
+                ? lang === 'ar'
+                  ? 'دمج الملف'
+                  : 'Merge file'
+                : lang === 'ar'
+                  ? 'فتح الملف'
+                  : 'Unlock PDF'}
             </button>
           </div>
         </form>

@@ -1,0 +1,20 @@
+{
+  "name": "namat-pdf-mobile",
+  "private": true,
+  "description": "The Android and iPhone/iPad apps around the interface in ../src. See ../docs/mobile-work.md",
+  "license": "Apache-2.0",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "web": "npm --prefix .. run build:mobile",
+    "sync:android": "cap sync android",
+    "sync:ios": "cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.1",
+    "@capacitor/app": "9.0.3",
+    "@capacitor/cli": "9.2.1",
+    "@capacitor/core": "9.2.1",
+    "@capacitor/ios": "9.2.1",
+    "namat-document": "file:plugins/document"
+  }
+}

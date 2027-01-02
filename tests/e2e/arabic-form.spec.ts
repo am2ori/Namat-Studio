@@ -22,6 +22,8 @@ test('Arabic AcroForm: fields are found, Arabic text round-trips exactly, saving
   const main = page.locator('main');
   const textInputs = main.locator('input[type=text]');
   await expect(textInputs).toHaveCount(3);
+  // Empty, the hint stands where Arabic begins.
+  await expect(textInputs.nth(0)).toHaveCSS('direction', 'rtl');
 
   // Arabic and mixed Arabic / Latin / digits text is stored exactly as typed
   await textInputs.nth(0).fill(FULL_NAME);
@@ -31,15 +33,15 @@ test('Arabic AcroForm: fields are found, Arabic text round-trips exactly, saving
   await expect(notes.first()).toHaveValue(NOTES);
 
   // Arabic options in the dropdown
-  const dept = main.locator('select');
-  await expect(dept.locator('option')).toContainText([
-    'الإدارة العامة',
-    'الموارد البشرية',
-    'الشؤون المالية',
-    'تقنية المعلومات',
+  const room = main.locator('select');
+  await expect(room.locator('option')).toContainText([
+    'قاعة القراءة',
+    'قاعة الاجتماعات',
+    'ركن الأطفال',
+    'الحديقة',
   ]);
-  await dept.selectOption({ label: 'الموارد البشرية' });
-  await expect(dept.locator('option:checked')).toHaveText('الموارد البشرية');
+  await room.selectOption({ label: 'قاعة الاجتماعات' });
+  await expect(room.locator('option:checked')).toHaveText('قاعة الاجتماعات');
 
   // Save a copy of the empty form first, then the filled one: the filled one must differ
   // (the values are drawn onto the page).
@@ -66,4 +68,16 @@ test('Arabic AcroForm: fields are found, Arabic text round-trips exactly, saving
     expect(doc.getPageCount()).toBe(1);
   }
   expect(filled.length).toBeGreaterThan(empty.length);
+});
+
+test('the sample form speaks the language of the interface', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('namat_lang', 'en'));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open Sample Interactive Form' }).click();
+  await expect(page.locator('main select option')).toContainText([
+    'Reading room',
+    'Meeting room',
+    'Children’s corner',
+    'Garden',
+  ]);
 });

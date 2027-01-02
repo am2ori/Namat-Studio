@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">نمط PDF</string>
+    <string name="old_web_view_title">يلزم تحديث</string>
+    <string name="old_web_view_message">يحتاج نمط PDF إلى إصدار أحدث من «Android System WebView»، وهو جزء أندرويد الذي يعرض الصفحات. حدّثه من المتجر ثم افتح التطبيق من جديد. ملفاتك كما هي.</string>
+    <string name="old_web_view_button">فتح صفحته في المتجر</string>
+    <string name="old_web_view_no_store">لم يُعثر على متجر. حدّث «Android System WebView» من متجر جهازك أو من تحديث النظام.</string>
+    <string name="broken_web_view_message">الجزء الذي يعرض الصفحات في أندرويد يتوقف مراراً. أعد تشغيل الجهاز، أو حدّث Android System WebView.</string>
+    <string name="page_stopped">اضطُرّ التطبيق إلى البدء من جديد، غالباً لقلة الذاكرة. الملفات المحفوظة كما هي.</string>
+</resources>

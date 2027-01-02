@@ -4,6 +4,7 @@
  * read all of it. The picture is drawn anew: turned as it is meant to be seen, without anything but its pixels, and not
  * larger than a page needs.
  */
+import { scaleWithin } from './canvasLimit';
 import type { PdfAnnotation } from '../types/pdf';
 
 export const LONGEST_SIDE = 2400;
@@ -185,8 +186,20 @@ async function read(blob: Blob): Promise<Readable> {
   }
 }
 
+/** How large a picture may be: its longest side in pixels, and the length of its data URL. */
+export interface PictureLimits {
+  longestSide: number;
+  maxLength: number;
+}
+
+/** A signature is small on the page, and one kept text of a phone holds at most 1 MB. */
+export const SIGNATURE_PICTURE: PictureLimits = { longestSide: 1200, maxLength: 1_000_000 };
+
 /** The picture drawn anew as a data URL: PNG when it has see-through parts, JPEG otherwise. */
-export async function cleanPicture(picture: Blob | string): Promise<string> {
+export async function cleanPicture(
+  picture: Blob | string,
+  limits: PictureLimits = { longestSide: LONGEST_SIDE, maxLength: Infinity }
+): Promise<string> {
   let blob: Blob;
   try {
     blob =
@@ -197,25 +210,38 @@ export async function cleanPicture(picture: Blob | string): Promise<string> {
     throw new UnreadablePictureError();
   }
   const readable = await read(blob);
-  const scale = Math.min(1, LONGEST_SIDE / Math.max(readable.width, readable.height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(readable.width * scale));
-  canvas.height = Math.max(1, Math.round(readable.height * scale));
   try {
-    const context = canvas.getContext('2d', { willReadFrequently: true })!;
-    context.drawImage(readable.source, 0, 0, canvas.width, canvas.height);
-    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
-    let type = 'image/jpeg';
-    for (let i = 3; i < pixels.length; i += 4) {
-      if (pixels[i] < 255) {
-        type = 'image/png';
-        break;
-      }
+    // Smaller and smaller until it fits.
+    for (let side = limits.longestSide; side >= 16; side = Math.floor(side * 0.8)) {
+      const dataUrl = drawn(readable, side);
+      if (dataUrl.length <= limits.maxLength) return dataUrl;
     }
-    return plainDataUrl(canvas.toDataURL(type, 0.9));
+    throw new UnreadablePictureError();
   } finally {
     readable.close();
   }
+}
+
+function drawn(readable: Readable, longestSide: number): string {
+  const scale = scaleWithin(
+    readable.width,
+    readable.height,
+    Math.min(1, longestSide / Math.max(readable.width, readable.height))
+  );
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(readable.width * scale));
+  canvas.height = Math.max(1, Math.round(readable.height * scale));
+  const context = canvas.getContext('2d', { willReadFrequently: true })!;
+  context.drawImage(readable.source, 0, 0, canvas.width, canvas.height);
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+  let type = 'image/jpeg';
+  for (let i = 3; i < pixels.length; i += 4) {
+    if (pixels[i] < 255) {
+      type = 'image/png';
+      break;
+    }
+  }
+  return plainDataUrl(canvas.toDataURL(type, 0.9));
 }
 
 /**

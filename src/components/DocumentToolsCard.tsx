@@ -1,12 +1,8 @@
 import React, { useState } from 'react';
 import { Lock, Scissors, Shrink } from 'lucide-react';
 import type { AppLanguage } from '../types/pdf';
-import {
-  formatFileSize,
-  percentSaved,
-  type CompressionLevel,
-  type CompressionSummary,
-} from '../services/compressPdf';
+import { type CompressionLevel, type CompressionSummary } from '../services/compressPdf';
+import { formatFileSize, percentSaved } from '../services/fileSize';
 
 interface DocumentToolsCardProps {
   lang: AppLanguage;
@@ -87,8 +83,8 @@ export const DocumentToolsCard: React.FC<DocumentToolsCardProps> = ({
         </div>
         <p className="text-xs text-slate-500">
           {ar
-            ? `اكتب الأرقام أو النطاقات، مثل 1-3, 5, 8- (من 1 إلى ${totalPages})`
-            : `Type pages or ranges, like 1-3, 5, 8- (1 to ${totalPages})`}
+            ? `اكتب الأرقام أو النطاقات بالترتيب المطلوب، مثل 5, 1-3, 8- (من 1 إلى ${totalPages})`
+            : `Type pages or ranges in the order you want, like 5, 1-3, 8- (1 to ${totalPages})`}
         </p>
         <div className="flex flex-col sm:flex-row gap-2">
           <input
