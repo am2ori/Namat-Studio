@@ -43,9 +43,18 @@
   color: #fff;
 }
 
+/* Typed words on a page are as wide as in the file, at every zoom: see withEvenLetters in services/markLayout.ts. The
+   browser gives fields a value of their own, so they are named. */
+.namat-page,
+.namat-page :is(input, textarea, select, button) {
+  text-rendering: geometricPrecision;
+}
+
 /* PDF.js interactive TextLayer (Phase 4.1) & search highlights (Phase 4.2) */
 .namat-text-layer {
   text-align: initial;
+  /* PDF.js measures with a canvas of its own, without the above. */
+  text-rendering: auto;
   opacity: 1;
   line-height: 1;
   -webkit-text-size-adjust: none;

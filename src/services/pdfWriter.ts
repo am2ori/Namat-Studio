@@ -31,6 +31,7 @@ import {
   uprightSize,
   textFont,
   type TextBoxLayout,
+  withEvenLetters,
 } from './markLayout';
 import { formIntoPages, writeFormAnswers } from './formAnswers';
 import { readDetails, writeDetails } from './docDetails';
@@ -499,7 +500,7 @@ async function renderOverlay(
       canvas.height = tile.height;
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       if (!ctx) throw new Error('No canvas to draw on');
-      ctx.setTransform(scale, 0, 0, scale, -tile.x, -tile.y);
+      withEvenLetters(ctx).setTransform(scale, 0, 0, scale, -tile.x, -tile.y);
       await paint(ctx, {
         x: tile.x / scale,
         y: tile.y / scale,

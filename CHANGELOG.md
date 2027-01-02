@@ -127,6 +127,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Zooming with two fingers no longer stops halfway when the fingers rest on text.
 - A quick stroke or box drawn while the computer is busy is kept whole. Its end could be missing, or all of it.
 - The storage note beside "Recent files" has enough contrast to be read easily.
+- In Chrome on Linux, typed text and form answers no longer stick out of their boxes when the page is made smaller.
 - The short messages show their tick once, not twice, and Arabic ones give counted words their right form ("صفحتان",
   "5 صفحات", "11 صفحة").
 - A new picture, signature, stamp, tick or date lands in the part of the page that is on the screen, and the box of a new
